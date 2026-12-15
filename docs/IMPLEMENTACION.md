@@ -46,7 +46,7 @@ create table users(
 );
 ```
 
-Las tablas `audit` (registro de auditoría) y `auth_fail` (bloqueo de intentos fallidos), y las columnas `users.sv`, `users.last_login` y `users.prev_login`, las crea la propia app la primera vez que se usa. Si el usuario de la base no tuviera permiso para crearlas, la app sigue funcionando, pero sin esas funciones: conviene revisarlo en el paso 8.
+Las tablas `audit` (registro de auditoría) y `auth_fail` (bloqueo de intentos fallidos), y las columnas `users.sv`, `users.last_login`, `users.prev_login` y `users.cambiar` (debe cambiar su clave al entrar), las crea la propia app la primera vez que se usa. Si el usuario de la base no tuviera permiso para crearlas, la app sigue funcionando, pero sin esas funciones: conviene revisarlo en el paso 8.
 
 3. Copiar la **cadena de conexión** (Connection string) del rol propietario.
 
@@ -98,7 +98,7 @@ Qué conviene saber:
 
 ## 6. Usuarios y permisos
 
-Se crean en el botón del usuario (arriba a la derecha) → *Usuarios* (solo el administrador).
+Se crean en el botón del usuario (arriba a la derecha) → *Usuarios* (solo el administrador). Al crear un usuario (o restablecerle la clave) queda marcado «Que la cambie al entrar por primera vez»: la persona debe crear su propia contraseña antes de poder modificar nada, así la firma electrónica solo la conoce ella.
 
 | Rol | Para quién | Qué puede hacer |
 |---|---|---|
@@ -112,6 +112,8 @@ Buenas prácticas:
 - La persona que redacta un documento idealmente no es la misma que lo aprueba.
 - Cuando alguien deja la empresa o cambia de cargo: cambiar su permiso o borrarlo. Rige de inmediato en todos sus equipos.
 - Para las tablets de planta, crear un usuario de *Solo lectura* por estación o por área.
+- Contraseñas: de 8 a 128 caracteres, sin el nombre de usuario y sin claves comunes (12345678, aaaaaaaa, password…). Lo más fácil de recordar es una frase corta: tres palabras y un número.
+- Si se pierde una tablet o alguien entró en un equipo ajeno: *Mi cuenta* → «Cerrar sesión en los demás equipos».
 
 ## 7. Control documental (cómo se cumple el estándar)
 
@@ -120,8 +122,9 @@ Buenas prácticas:
 | Documentos identificados y con versión | Código por tipo y etapa (p. ej. `POEV-REC-001`), versión `vN`, estado visible en cada pantalla y en cada hoja impresa |
 | Revisión y aprobación antes de usar | Ciclo *Borrador → En revisión → Aprobado*; marca de agua BORRADOR mientras no se apruebe; solo aprobadores pueden aprobar (lo controla el servidor) |
 | Evidencia de aprobación | Firma electrónica: usuario, rol y hora del servidor, más nombre y cargo impresos en la tabla de firmas |
-| Control de cambios | Tabla de modificaciones por versión, versiones anteriores archivadas como solo lectura y registro de auditoría por documento |
-| Documentos obsoletos | Estado *Obsoleto* con firma de quién lo retiró; quedan como referencia, no para uso |
+| Control de cambios | Un documento aprobado no se modifica en el lugar: se abre una **nueva versión** (borrador vN+1). Tabla de modificaciones por versión; el servidor archiva cada versión aprobada y nadie (salvo el administrador) puede alterarla; registro de auditoría por documento |
+| Versión vigente en el punto de uso | Mientras la versión nueva se redacta y revisa, sigue rigiendo la última aprobada: el borrador lo indica («En planta rige la v1 · Ver versión vigente») y la lista maestra muestra «rige vN». Al aprobar la nueva, la anterior queda obsoleta automáticamente |
+| Documentos obsoletos | Estado *Obsoleto* con firma de quién lo retiró; todas sus versiones archivadas pasan a obsoletas; quedan como referencia, no para uso |
 | Lista maestra | *Documentos → Lista maestra*: exportable a Excel y PDF |
 | Revisión periódica | Fecha de próxima revisión calculada sola; avisos en Inicio; tarea de revisión en un clic |
 | Copias impresas | Pie «Copia impresa no controlada…» configurable; el QR de la ficha lleva a la versión vigente |
@@ -152,10 +155,10 @@ Buenas prácticas:
 ## 10. Seguridad (resumen técnico)
 
 - Sesión en cookie `HttpOnly`, `Secure`, `SameSite=Strict`, firmada con HMAC-SHA256; se renueva al usarla y caduca a los 30 días sin entrar. El rol se lee de la base en cada pedido (caché de 15 s), por lo que quitar un permiso rige de inmediato; cambiar la clave cierra las demás sesiones.
-- Claves con `scrypt` y sal aleatoria; mínimo 8 caracteres; cambiar la propia clave exige la actual.
+- Claves con `scrypt` y sal aleatoria; de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes; cambiar la propia clave exige la actual y no acepta repetirla. Los usuarios creados o restablecidos por el administrador deben cambiarla al entrar (hasta entonces el servidor los trata como solo lectura). «Cerrar sesión en los demás equipos» invalida las demás sesiones del usuario.
 - Bloqueo de 15 minutos tras 5 intentos fallidos por usuario y equipo, o 50 por red.
-- Permisos aplicados en el servidor (`api/db.js`): lista cerrada de colecciones, tamaño máximo por documento, reglas de aprobación, configuración solo para administradores, borrado de documentos controlados solo para administradores.
-- Cabeceras de seguridad en `vercel.json`: Content-Security-Policy que solo permite el propio dominio (sin CDN ni fuentes externas: librerías y tipografía están en `public/vendor/`), HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` y `Cross-Origin-Resource-Policy`.
+- Permisos aplicados en el servidor (`api/db.js`): lista cerrada de colecciones, tamaño máximo por documento, reglas de aprobación, configuración solo para administradores, borrado de documentos controlados solo para administradores. Los campos de control documental (versión, fecha de aprobación, firmas electrónicas, versión vigente, envío a revisión, retiro) los calcula el servidor e ignora lo que mande el navegador; los documentos aprobados u obsoletos y las versiones archivadas no se modifican en el lugar.
+- Cabeceras de seguridad en `vercel.json`: Content-Security-Policy que solo permite el propio dominio (sin CDN ni fuentes externas: librerías y tipografía están en `public/vendor/`), HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` y `Cross-Origin-Resource-Policy`; además `X-Robots-Tag: noindex`, meta `robots` y `robots.txt` para que la plataforma no aparezca en buscadores.
 - Los errores de JavaScript en los equipos de los usuarios se informan al servidor (máx. 20 por usuario y hora) y se ven en *Auditoría → Qué: Errores de la app*.
 - Los errores del servidor no muestran detalles internos al navegador: entregan un código de referencia que se busca en los registros de Vercel.
 - IA (si está activada): la clave de Gemini solo existe en el servidor y viaja en una cabecera, no en la dirección; el navegador habla únicamente con `/api/ia`, por lo que la CSP sigue sin permitir dominios externos. El servidor solo envía fuentes que existen en la base (no rutas ni direcciones que mande el navegador), exige sesión y permiso de edición para generar documentos, limita el uso por usuario y hora y registra cada uso en la auditoría sin el contenido. Las instrucciones le indican al modelo que ignore cualquier orden escrita dentro del material subido. El texto que devuelve el chat se muestra escapado y solo admite enlaces internos de la app (`#…`).

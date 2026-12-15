@@ -215,7 +215,7 @@ function cabecera(f) {
 }
 
 async function borrador(req, res, u, b) {
-  if (!L.canWrite(u)) return res.status(403).json({ error: 'Tu usuario es de solo lectura' });
+  if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es de solo lectura' });
   if (!await cupo(u, 'ia_borrador')) return res.status(429).json({ error: `Llegaste al máximo de ${POR_HORA.ia_borrador} documentos con IA por hora. Intenta más tarde.` });
   const d = b.doc && typeof b.doc === 'object' ? b.doc : {};
   if (!s(d.titulo, 200).trim() || !s(d.etapa, 160).trim()) return res.status(400).json({ error: 'Falta el título o la etapa' });

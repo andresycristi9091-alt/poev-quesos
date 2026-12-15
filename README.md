@@ -10,6 +10,8 @@
 - Manuales con editor completo (código, tipo y etapa editables), versiones, Word, ficha rápida, evaluación (preguntas y observación práctica), fuentes y respaldo.
 - **Control documental** (`#maestra`): lista maestra con versión vigente, estado, aprobador, firma electrónica y **revisión periódica** (cada N meses, con aviso previo). Exporta a Excel (CSV) e imprime en PDF.
 - **Aprobación con firma electrónica**: solo los roles *aprobador* y *administrador* pueden aprobar o dejar obsoleto un documento; el servidor registra el usuario y la hora y archiva la versión aprobada. Un editor no puede saltarse esta regla ni llamando a la API directamente.
+- **El servidor es dueño del control documental**: el número de versión, la fecha de aprobación, las firmas electrónicas y el archivo de versiones los pone el servidor; lo que mande el navegador en esos campos se ignora. Un documento aprobado u obsoleto no se modifica en el lugar (solo se puede reubicar de etapa o producto): para cambiarlo se crea una **nueva versión**. Las versiones archivadas no se pueden alterar.
+- **Versión vigente**: mientras se prepara la v2, en planta sigue rigiendo la v1 aprobada. El borrador muestra «📌 En planta rige la v1 · Ver versión vigente», la tarjeta y la lista maestra dicen «rige v1» y el modo capacitación de la planta debe usarse con la versión vigente. Al aprobar la v2, la v1 archivada queda obsoleta («reemplazada por v2»); al dejar obsoleto un documento se retiran todas sus versiones.
 - **Registro de auditoría** (`#auditoria`): el servidor anota cada creación, cambio, aprobación, borrado, subida de archivo, ingreso, intento fallido y cambio de usuarios. Filtros y descarga CSV. Cada documento muestra además su propio historial en «Versiones».
 - **Edición simultánea segura**: si otra persona guardó el documento mientras lo editabas, se avisa quién y cuándo, y se elige entre revisar primero (los cambios quedan en el equipo) o guardar igual.
 - **Sincronización incremental y uso sin conexión**: cada equipo descarga solo lo que cambió (no toda la base cada 6 s) y guarda una copia local; si se corta la red en planta, se puede seguir consultando documentos en modo lectura.
@@ -17,6 +19,8 @@
 - **Respaldo completo** (ZIP con datos **y** fotos, diagramas, logo y archivos de fuentes) y restauración por el administrador; recordatorio mensual en Inicio.
 - **Asistente con IA (opcional)**: en *Subir y armar*, «✨ Generar con IA» redacta el documento completo con todo el material de la etapa: lee textos, mira las fotos y los PDF escaneados, ordena los pasos con su foto, completa las tablas (parámetros, controles, fallas…) y anota lo que falta validar. Se le puede escribir información adicional, que queda guardada como fuente (nota). Nunca inventa valores: lo que no consta va como [PENDIENTE DE VALIDACIÓN], cada dato cita su fuente (F-001…) y el documento nace como Borrador v0. El botón 💬 **Asistente** (abajo a la derecha) responde dónde se cambia cada cosa en la app, con enlaces directos a la pantalla, y qué le falta al documento abierto. Usa **Google Gemini con el plan gratuito de su API** (sin costo, con un cupo diario) desde el servidor; si un modelo se queda sin cupo, pasa solo al siguiente. Se activa con la variable `GEMINI_API_KEY` y, sin ella, la app funciona igual que antes.
 - **Sin dependencias externas en el navegador**: librerías (JSZip, pdf.js, QR) y tipografía alojadas en `public/vendor/`; el navegador no llama a servidores de terceros y la CSP solo permite el propio dominio. Solo si se activa la IA, el servidor (`api/ia.js`) envía a Google el material de la etapa que se va a redactar o la pregunta del asistente.
+- **Usuarios y contraseñas**: el usuario creado por el administrador debe crear su propia contraseña al entrar por primera vez (y después de un restablecimiento); hasta entonces no puede modificar nada. Contraseñas de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes (12345678, aaaaaaaa…).
+- **Privada para buscadores**: `robots.txt`, cabecera `X-Robots-Tag` y meta `noindex` evitan que Google indexe la plataforma.
 - **Mantenimiento**: los errores de la app en los navegadores quedan en la auditoría («Errores de la app»); cuando se publica una versión nueva, las tablets abiertas muestran «Hay una versión nueva · Actualizar».
 
 Guía para replicar la plataforma en otra planta o empresa: [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md).
@@ -33,8 +37,8 @@ Nota técnica: por compatibilidad se mantienen los nombres internos `poev` (cook
 ## Estructura
 - `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA, o con IA a través de `api/ia.js`), ayudas y accesibilidad; `pro.js` = documento PDF y ficha de estación profesionales, modo capacitación, puesta en marcha de procesos nuevos (asistente de ingreso y hoja de ruta), datos de la empresa y duplicar documentos; `procesos.js` = levantamiento de procesos por etapa y SIPOC; `flujos.js` = motor de diagramas de flujo; `ajustes.js` = configuración; `control.js` = lista maestra, revisión periódica y auditoría; `buscar.js` = búsqueda global; `borrar.js` = borrar datos con confirmación; `vendor/` = librerías y tipografía de terceros con sus licencias; `asistente.js` = chat del asistente con IA; `shim.js` = inicio de sesión, cuenta (ver contraseña, cuentas guardadas, sesión), sincronización incremental, copia sin conexión y usuarios; `marca/` = logos de Kairoth para la interfaz.
 - `api/` — funciones de servidor de Vercel: `auth.js` (usuarios, roles admin/aprobador/editor/lector, claves con scrypt, bloqueo tras intentos fallidos, sesión recordada o de navegador, cerrar sesión en otros equipos), `db.js` (datos, reglas de permisos y control documental, firma electrónica, sincronización incremental), `audit.js` (consulta del registro de auditoría y registro de errores de la app), `ia.js` (asistente con IA: genera borradores y responde el chat; máximo 20 documentos y 80 preguntas por usuario y hora; cada uso queda en la auditoría sin su contenido), `blob.js` (fotos y archivos, máx. 4 MB; restauración con id original solo para el administrador), `_lib.js` (sesión, permisos, auditoría y creación automática de tablas nuevas).
-- `vercel.json` — además de las rutas, las cabeceras de seguridad (CSP, HSTS, anti-clickjacking).
-- `vercel.json`, `package.json` — configuración.
+- `vercel.json` — además de las rutas, las cabeceras de seguridad (CSP, HSTS, anti-clickjacking, noindex).
+- `package.json` y `package-lock.json` — dependencia del servidor (`@neondatabase/serverless`) con versión fijada.
 - `datos-iniciales/seed.json` — datos cargados al inicio (13 etapas, 7 productos, 10 documentos vacíos, checklist).
 
 ## Alcance
@@ -58,7 +62,7 @@ La app se limita a las funciones de la práctica de Procesos (Producción): cono
 ## Base de datos (Neon), tablas
 - `docs(col text, id text, data jsonb, updated_at timestamptz, primary key(col,id))`
 - `blobs(id text primary key, mime text, data bytea)`
-- `users(id serial, name text unique, pw text, role text)` (+ `sv`, `last_login` y `prev_login`, que se agregan solas)
+- `users(id serial, name text unique, pw text, role text)` (+ `sv`, `last_login`, `prev_login` y `cambiar`, que se agregan solas)
 - `audit` y `auth_fail`: se crean solas la primera vez que se usa la API (registro de auditoría y bloqueo de intentos fallidos). El SQL completo está en `docs/IMPLEMENTACION.md`.
 
 ## Cómo desplegar de nuevo
@@ -81,9 +85,10 @@ Más → Respaldo: **respaldo completo (ZIP)** con todos los datos y archivos, o
 | Consultar documentos, fichas, modo capacitación | ✔ | ✔ | ✔ | ✔ |
 | Crear y editar borradores, procesos y fuentes | | ✔ | ✔ | ✔ |
 | Enviar a revisión / crear nueva versión | | ✔ | ✔ | ✔ |
-| Aprobar o dejar obsoleto (firma electrónica) | | | ✔ | ✔ |
+| Aprobar o dejar obsoleto (firma electrónica), corregir la fecha de aprobación | | | ✔ | ✔ |
+| Modificar en el lugar un documento aprobado u obsoleto, mover o renombrar documentos con versiones | | | | ✔ |
 | Ver registro de auditoría completo | | | ✔ | ✔ |
 | Configuración del sistema, empresa y formato | | | | ✔ |
 | Borrar documentos ya revisados o aprobados, usuarios | | | | ✔ |
 
-Si el administrador cambia el permiso de alguien, lo borra o le restablece la clave, el cambio rige en segundos en todos sus equipos.
+Si el administrador cambia el permiso de alguien, lo borra o le restablece la clave, el cambio rige en segundos en todos sus equipos. Todo usuario debe tener su propia contraseña: un usuario que aún no cambia la clave entregada por el administrador queda como solo lectura en el servidor.

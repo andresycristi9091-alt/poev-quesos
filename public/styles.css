@@ -133,7 +133,7 @@ canvas.an{width:100%;height:auto;touch-action:none;border-radius:12px;background
 @media(max-width:600px){table{font-size:.85rem}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 /* ayuda, pasos de inicio */
 .intro{display:flex;gap:14px;align-items:flex-start;background:light-dark(#eef1f8,#14224a);border:1px solid light-dark(#cfd8ec,#2a3a66);border-radius:16px;padding:14px 16px;margin:0 0 18px}
-.intro b{display:block}.intro p{margin:.2em 0 0;color:var(--ink)}.intro .ic{font-size:1.5rem;line-height:1}
+.intro .it{flex:1;min-width:0}@media (max-width:560px){.intro{flex-wrap:wrap;gap:10px}.intro .it{flex-basis:calc(100% - 3rem)}.intro .helpbtn{margin-left:auto}}.intro b{display:block}.intro p{margin:.2em 0 0;color:var(--ink)}.intro .ic{font-size:1.5rem;line-height:1}
 .helpbtn{background:transparent;border:0;color:var(--blue);text-decoration:underline;min-height:36px;padding:0 4px;font-weight:700}
 .how{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin:0 0 20px;padding:0;list-style:none;counter-reset:s}
 .how li{counter-increment:s;background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:16px 16px 16px 64px;position:relative;box-shadow:var(--sh)}
@@ -395,6 +395,9 @@ button.del{background:var(--red);color:#fff;border-color:var(--red)}button.del:h
 #lg .lgv{display:block;width:min(300px,70vw);height:auto}
 @media(max-width:860px){#lg .lgv{width:min(340px,82vw)}#lg .rule{display:none}}
 main:focus-visible{outline:none}
+/* versión vigente mientras se prepara una nueva */
+.card.vig,.vig{background:light-dark(#e9f6ee,#10291a);border:1px solid light-dark(#9fd3b2,#2f6b45);color:var(--ink);margin:12px 0}
+.card.vig button{margin-left:6px}
 /* ---------- Asistente con IA ---------- */
 .iab{position:fixed;right:20px;bottom:20px;z-index:60;display:inline-flex;align-items:center;gap:8px;min-height:52px;padding:0 18px;border-radius:99px;background:var(--navy);color:var(--cream);border:1px solid var(--gold);font-weight:800;box-shadow:0 8px 24px #0e1a3a40}
 .iab:hover,.iab.on{background:var(--navy2)}.iab span[aria-hidden]{font-size:1.25rem;line-height:1}

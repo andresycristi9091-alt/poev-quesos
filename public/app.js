@@ -114,6 +114,8 @@ const pendCount=p=>(JSON.stringify(p).match(/PENDIENTE DE VALIDACIÓN|CONTRADICC
 const stCls=e=>'chip st-'+String(e||'Borrador').split(' ')[0];
 const origChip=o=>o==='Autorizado'?'<span class="chip st-Aprobado">Autorizado</span>':o?'<span class="chip st-Borrador">Observado en planta</span>':'<span class="chip">Sin clasificar</span>';
 const lv=(per,c)=>+((per.niveles||{})[c]||0);
+/* versión que rige en planta mientras se prepara una nueva (el servidor la anota al abrir la versión nueva) */
+const vigenteDe=p=>p&&p.vigente&&p.vigente.v&&(p.estado||'Borrador')!=='Aprobado'&&p.estado!=='Obsoleto'?p.vigente:null;
 /* capacitado (nivel ≥1) en una versión anterior a la vigente del documento */
 const turnos=()=>[...new Set(personas().map(p=>p.turno||'Sin turno'))].sort();
 const nextCode=(et,tp)=>{let m=0;for(const c of Object.keys(S.poev)){const r=new RegExp('^'+tp+'-'+et+'-(\\d+)$').exec(c);if(r)m=Math.max(m,+r[1])}return tp+'-'+et+'-'+String(m+1).padStart(3,'0')};
@@ -206,7 +208,7 @@ function listManuales(){
   if(!L.length){el.innerHTML='<div class="empty" style="margin-top:14px">No hay documentos con estos filtros.</div>';return}
   let last='';el.innerHTML=L.map(p=>{let hd='';if(p.etapa!==last){if(last)hd='</div>';last=p.etapa;hd+=`<h3 style="margin:22px 0 10px">${h(p.etapa)} · ${h(etName(p.etapa))}</h3><div class="grid">`}
     const n=(p.pasos||[]).length,f=(p.pasos||[]).filter(s=>s.foto).length,pd=pendCount(p);
-    return hd+`<a class="card" href="#poev-${h(p.codigo.toLowerCase())}"><div class="row" style="justify-content:space-between"><b>${h(p.codigo)}</b><span class="${stCls(p.estado)}">${h(p.estado||'Borrador')} · v${h(p.version||0)}</span></div><div style="font-size:18px;font-weight:700;margin:6px 0">${h(p.titulo)}</div><div class="sm mut">${h(tipoNom(tipoDe(p)))} · ${(p.quesos||[]).map(qName).map(h).join(', ')||'Sin producto asignado'}</div><div class="sm" style="margin-top:6px">${vacio(p)?'Por levantar':`${n} pasos · ${f} con foto`}${pd?` · <span class="pc">${pd} por validar</span>`:''}${p.nuevaLinea?' · <b>Nueva línea</b>':''}</div>${(pr=>`<div class="row sm" style="gap:8px;margin-top:8px;flex-wrap:nowrap">${pgBar(pr)}<b style="white-space:nowrap">${pr} %</b></div>`)(progreso(p))}</a>`}).join('')+'</div>';
+    return hd+`<a class="card" href="#poev-${h(p.codigo.toLowerCase())}"><div class="row" style="justify-content:space-between"><b>${h(p.codigo)}</b><span>${vigenteDe(p)?`<span class="chip okc" title="Versión aprobada que rige en planta">rige v${h(p.vigente.v)}</span> `:''}<span class="${stCls(p.estado)}">${h(p.estado||'Borrador')} · v${h(p.version||0)}</span></span></div><div style="font-size:18px;font-weight:700;margin:6px 0">${h(p.titulo)}</div><div class="sm mut">${h(tipoNom(tipoDe(p)))} · ${(p.quesos||[]).map(qName).map(h).join(', ')||'Sin producto asignado'}</div><div class="sm" style="margin-top:6px">${vacio(p)?'Por levantar':`${n} pasos · ${f} con foto`}${pd?` · <span class="pc">${pd} por validar</span>`:''}${p.nuevaLinea?' · <b>Nueva línea</b>':''}</div>${(pr=>`<div class="row sm" style="gap:8px;margin-top:8px;flex-wrap:nowrap">${pgBar(pr)}<b style="white-space:nowrap">${pr} %</b></div>`)(progreso(p))}</a>`}).join('')+'</div>';
 }
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='fq'){F.q=t.value;listManuales()}});
 document.addEventListener('change',e=>{const t=e.target;
@@ -250,7 +252,8 @@ function vPoev(code){
   if(canW)acts.push('<button data-act="duplicar">Duplicar como base</button>');
   if(window.BORRAR&&BORRAR.puedeDoc(p))acts.push(`<button class="x" data-bx="doc" data-id="${h(code)}">Borrar documento</button>`);
   const PR=window.PRO||{},body=tab==='ficha'?(PR.ficha?PR.ficha(P):fichaHTML(P)):tab==='flujo'?flowTab(P):tab==='completo'?(PR.paper?PR.paper(P):blocksHTML(model(P))):tab==='eval'?evalHTML(P):tab==='hist'?histHTML(P):pasosHTML(P);
-  const ban=est==='Aprobado'?'':`<div class="card" style="background:${est==='Obsoleto'?'#777;color:#fff':'var(--y);color:var(--yi)'};margin:12px 0"><b>${est==='Obsoleto'?'OBSOLETO':'BORRADOR'}</b> · ${est==='Obsoleto'?'no usar, solo referencia':est==='En revisión'?'en revisión: no vigente hasta su aprobación':'no vigente hasta su aprobación'}</div>`;
+  const vg=vigenteDe(p);
+  const ban=est==='Aprobado'?'':`<div class="card" style="background:${est==='Obsoleto'?'#777;color:#fff':'var(--y);color:var(--yi)'};margin:12px 0"><b>${est==='Obsoleto'?'OBSOLETO':'BORRADOR v'+h(p.version||0)}</b> · ${est==='Obsoleto'?'no usar, solo referencia':est==='En revisión'?'en revisión: no vigente hasta su aprobación':'no vigente hasta su aprobación'}</div>${vg?`<div class="card vig" role="note"><b>📌 En planta rige la v${h(vg.v)}</b>, aprobada${vg.fecha?' el '+fmtD(vg.fecha):''}${vg.n?' por '+h(vg.n):''}. ${canW?'Lo que ves aquí es la versión nueva en preparación.':'Para operar usa la versión vigente.'} <button class="p sm" data-act="vervig">Ver versión vigente (v${h(vg.v)})</button></div>`:''}`;
   return`<p class="sm"><a href="#manuales">← Documentos</a> · ${h(p.etapa)} ${h(etName(p.etapa))}</p>
   <div class="row"><b>${h(code)}</b><span class="${stCls(est)}">${h(est)} · v${h(p.version||0)}</span><span class="chip">${h(tipoNom(tipoDe(p)))}</span>${p.nuevaLinea?'<span class="chip">Nueva línea</span>':''}</div><h1 style="margin-top:6px">${h(p.titulo)}</h1><p class="mut" style="margin:0">${(p.quesos||[]).map(qName).map(h).join(', ')||'Sin producto asignado'}${p.actualizado?' · actualizado '+fmtD(p.actualizado):''}</p>
   ${ban}${est==='Aprobado'?'':panelCalidad(P)}
@@ -339,6 +342,11 @@ async function loadVersions(code){
   }catch(e){$('#vers').innerHTML='<p class="pc">'+h(e.message)+'</p>'}
 }
 let VERS={};
+async function verVigente(code){const p=S.poev[code],vg=vigenteDe(p);if(!vg||!db)return;
+  try{const s=await db.collection('poev/'+code+'/versiones').get();s.docs.forEach(d=>VERS[d.id]=d.data());const v=VERS['v'+vg.v];
+    if(!v){toast('No se encontró la versión archivada v'+vg.v);return}
+    modal(code+' · versión vigente v'+vg.v,`<p class="vig card"><b>Versión que rige en planta</b>${vg.fecha?' · aprobada el '+fmtD(vg.fecha):''}${vg.usr?' · firma electrónica de '+h(vg.usr):''}</p>`+blocksHTML(model({...v,codigo:code})))}
+  catch(e){toast('No se pudo abrir la versión vigente: '+(e.message||e))}}
 async function loadAudit(code){
   if(!$('#audd'))return;
   try{const rows=await audit.doc('poev/'+code,60);const el=$('#audd');if(!el)return;
@@ -444,8 +452,10 @@ async function saveEditor(){
 }
 /* renombrar un documento y llevar sus referencias al código nuevo */
 async function renameDoc(old,neu,data){
-  if(!await write('poev/'+neu,data))return false;
-  try{const v=await db.collection('poev/'+old+'/versiones').get();for(const d of v.docs){await write(`poev/${neu}/versiones/${d.id}`,d.data());await del(`poev/${old}/versiones/${d.id}`)}}catch(e){console.error(e)}
+  const p0=S.poev[old]||{};
+  if(!isAdmin&&((+p0.version||0)>0||p0.vigente)){toast('Solo el administrador puede cambiar el código de un documento que ya tiene versiones aprobadas');return false}
+  if(!await write('poev/'+neu,data,false,isAdmin?{restore:true}:undefined))return false;
+  if(isAdmin)try{const v=await db.collection('poev/'+old+'/versiones').get();for(const d of v.docs){await write(`poev/${neu}/versiones/${d.id}`,d.data(),false,{restore:true});await del(`poev/${old}/versiones/${d.id}`)}}catch(e){console.error(e)}
   const mv=o=>{if(o&&Object.prototype.hasOwnProperty.call(o,old)){const n={...o};n[neu]=n[old];delete n[old];return n}};
   for(const [pid,x] of Object.entries(S.personas)){const upd={},nv=mv(x.niveles),vv=mv(x.nivV);if(nv)upd.niveles=nv;if(vv)upd.nivV=vv;['estacion','limpieza','estacion2'].forEach(k=>{if(x[k]===old)upd[k]=neu});if(Object.keys(upd).length)await write('personas/'+pid,{...x,...upd})}
   for(const [id,r] of Object.entries(S.capac))if(r.poev===old)await write('capac/'+id,{...r,poev:neu});
@@ -486,11 +496,10 @@ async function flujoOk(code,to){
   p.cambios.push({v:p.version||0,fecha:today(),desc:(val('fc')||to)+' → '+to,resp:val('fr')});p.estado=to;p.actualizado=today();
   if(await write('poev/'+code,p)){closeModal();toast(code+': '+to);EVT('doc_estado',{codigo:code,estado:to,...p})}
 }
-function nuevaVer(code){modal('Nueva versión de '+code,`<p>La versión actual (v${h(S.poev[code].version)}) queda archivada como obsoleta y se abre un borrador v${(+S.poev[code].version||0)+1}. Hay que revisarla y aprobarla de nuevo, y volver a evaluar a las personas.</p><label>¿Qué cambia?</label><input id="fc"><label>Responsable</label><input id="fr" value="${h(yo())}"><p><button class="p" data-act="nuevaver-ok" data-c="${h(code)}">Crear versión</button></p>`)}
+function nuevaVer(code){modal('Nueva versión de '+code,`<p>Se abre un borrador v${(+S.poev[code].version||0)+1}. La versión actual (v${h(S.poev[code].version)}) queda archivada y <b>sigue rigiendo en planta</b> hasta que se apruebe la nueva; ahí pasa a obsoleta. Después hay que volver a capacitar a las personas en los cambios.</p><label>¿Qué cambia?</label><input id="fc"><label>Responsable</label><input id="fr" value="${h(yo())}"><p><button class="p" data-act="nuevaver-ok" data-c="${h(code)}">Crear versión</button></p>`)}
 async function nuevaVerOk(code){
   const p=structuredClone(S.poev[code]);if(!val('fc')){toast('Describe el cambio');return}
-  if(!await write(`poev/${code}/versiones/v${p.version||0}`,{...p,estado:'Obsoleto',archivado:today()}))return;
-  p.version=(+p.version||0)+1;p.estado='Borrador';p.cambios=[...(p.cambios||[]),{v:p.version,fecha:today(),desc:val('fc'),resp:val('fr')}];p.firmas={...(p.firmas||{}),valido:{},reviso:{},aprobo:{n:((p.firmas||{}).aprobo||{}).n||'',f:''}};p.actualizado=today();delete p.fechaAprob;delete p.aprobacion;delete p.envioRevision;delete p.retiro;
+  p.version=(+p.version||0)+1; /* el servidor archiva la versión aprobada y la mantiene vigente hasta aprobar la nueva */p.estado='Borrador';p.cambios=[...(p.cambios||[]),{v:p.version,fecha:today(),desc:val('fc'),resp:val('fr')}];p.firmas={...(p.firmas||{}),valido:{},reviso:{},aprobo:{n:((p.firmas||{}).aprobo||{}).n||'',f:''}};p.actualizado=today();delete p.fechaAprob;delete p.aprobacion;delete p.envioRevision;delete p.retiro;
   if(await write('poev/'+code,p)){closeModal();toast('Borrador v'+p.version+' creado');EVT('nueva_version',{codigo:code,...p})}
 }
 
@@ -678,7 +687,7 @@ document.addEventListener('click',e=>{
    foto:()=>{sync();pickPhoto(b.dataset.i)},fotodel:()=>{sync();const t=b.dataset.i;if(t==='diag')D.diagrama='';else if(/^ax/.test(t))D.anexos[+t.slice(2)].foto='';else D.pasos[+t].foto='';drawEditor()},
    'ph-undo':()=>{PH.circles.pop();drawPh()},'ph-ok':savePhoto,
    flujo:()=>flujo(code,b.dataset.to),'flujo-ok':()=>flujoOk(b.dataset.c,b.dataset.to),nuevaver:()=>nuevaVer(code),'nuevaver-ok':()=>nuevaVerOk(b.dataset.c),
-   descargar:()=>window.PRO?PRO.docPDF(code):descargar(code),docx:()=>descargarDocx(code),ins:()=>insertMark(b.dataset.m==='c'?CT:PC),verv:()=>{const v=VERS[b.dataset.v];modal(code+' v'+v.version+' ('+v.estado+')',blocksHTML(model({...v,codigo:code})))},
+   descargar:()=>window.PRO?PRO.docPDF(code):descargar(code),docx:()=>descargarDocx(code),ins:()=>insertMark(b.dataset.m==='c'?CT:PC),verv:()=>{const v=VERS[b.dataset.v];modal(code+' v'+v.version+' ('+v.estado+')',blocksHTML(model({...v,codigo:code})))},vervig:()=>verVigente(code),
    queso:()=>quesoForm(b.dataset.id),'queso-ok':()=>quesoOk(b.dataset.id),'queso-del':()=>window.BORRAR?BORRAR.prodForm(b.dataset.id):confirm('¿Borrar este producto?')&&del('quesos/'+b.dataset.id).then(ok=>{if(ok){closeModal();toast('Borrado')}}),
    
    
@@ -693,7 +702,7 @@ function leaveEditor(){if(!D||!Ddirty)return true;sync();edStore();return confir
 addEventListener('beforeunload',e=>{if(D&&Ddirty){sync();edStore();e.preventDefault();e.returnValue=''}});
 
 /* ---------- boot ---------- */
-window.APP={setTab:t=>{T.poevTab=t},me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,get NIV(){return niv()},S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,N3,render,G,niv,ind,qf,ffields,pfields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,personas,lv,turnos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,niveles:DEF_NIV,ind:DEF_IND,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,get NIV(){return niv()},S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,N3,render,G,niv,ind,qf,ffields,pfields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,personas,lv,turnos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,niveles:DEF_NIV,ind:DEF_IND,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}
