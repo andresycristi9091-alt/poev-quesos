@@ -1,32 +1,126 @@
 const { neon } = require('@neondatabase/serverless');
 const crypto = require('crypto');
+const SS = require('./_supersuite');
+const LEG = require('./_legado');
 const sql = neon(process.env.DATABASE_URL);
 const SECRET = process.env.AUTH_SECRET || '';
 const ROLES = ['admin', 'aprobador', 'editor', 'lector'];
 const DAYS = 30, HOURS_SHORT = 12; // sesión recordada: 30 días deslizantes · sin recordar: 12 h y se borra al cerrar el navegador
+/* Accesos (usuarios) por empresa: nunca más de MAX_ACCESOS. La Supersuite puede bajar el tope de una empresa (1 a MAX_ACCESOS). */
+const MAX_ACCESOS = 3;
+const PRINCIPAL = 'principal'; // la planta que ya usaba Kairoth antes de ser multiempresa
 const b64 = b => Buffer.from(b).toString('base64url');
+const J = o => JSON.stringify(o);
 
-/* ---------- esquema: tablas nuevas que se crean solas (idempotente, una vez por instancia) ---------- */
+/* ---------- esquema ----------
+   Multiempresa: cada registro (docs, blobs, users, audit) lleva `emp`, el id de su empresa (tabla empresas).
+   migrar() lleva una base de una sola planta al esquema multiempresa en UNA transacción, con candado, y una sola vez
+   (marca `multiempresa` en kairoth_meta): los datos que había pasan a la empresa `principal` y su configuración guarda
+   los valores que antes venían escritos en el código. En una base vacía crea las tablas. Si falla, no queda nada a medias
+   y el próximo pedido lo vuelve a intentar. */
+/* Una base con datos que aún no es multiempresa SOLO la migra producción. En Vercel las vistas previas de cada rama usan la
+   misma DATABASE_URL que producción: si una vista previa migrara, producción seguiría corriendo el código anterior contra el
+   esquema nuevo y dejaría de guardar. Fuera de Vercel (pruebas) o con KAIROTH_MIGRAR=1 se migra igual. */
+const puedeMigrar = () => { const v = process.env.VERCEL_ENV; return !v || v === 'production' || process.env.KAIROTH_MIGRAR === '1' };
+async function migrar() {
+  const [{ t }] = await sql`select to_regclass('kairoth_meta') is not null t`;
+  if (t && (await sql`select 1 from kairoth_meta where k = 'multiempresa'`).length) return;
+  if (!puedeMigrar()) {
+    const [{ hay }] = await sql`select (to_regclass('docs') is not null or to_regclass('users') is not null) hay`;
+    if (hay) throw new Error('Migración multiempresa pendiente: la aplica solo el despliegue de producción (o KAIROTH_MIGRAR=1). Esta vista previa no toca la base.');
+  }
+  const P = PRINCIPAL;
+  await sql.transaction([
+    sql`select pg_advisory_xact_lock(7272027)`,
+    sql`create table if not exists kairoth_meta(k text primary key, v jsonb, at timestamptz not null default now())`,
+    sql`create table if not exists empresas(id text primary key, nombre text not null, estado text not null default 'activa', max_usuarios int not null default 3, rut text, origen text unique, creada timestamptz not null default now(), actualizada timestamptz not null default now())`,
+    sql`create table if not exists docs(emp text, col text not null, id text not null, data jsonb, updated_at timestamptz default now())`,
+    sql`create table if not exists blobs(emp text, id text not null, mime text, data bytea, creado timestamptz default now())`,
+    sql`create table if not exists users(id serial primary key, emp text, name text unique not null, pw text not null, role text not null default 'editor')`,
+    sql`create table if not exists audit(id bigserial primary key, at timestamptz not null default now(), emp text, usr text, rol text, ip text, op text not null, col text, did text, info jsonb)`,
+    sql`do $$ begin
+      alter table docs add column if not exists emp text;
+      alter table blobs add column if not exists emp text;
+      alter table blobs add column if not exists creado timestamptz default now();
+      alter table users add column if not exists emp text;
+      alter table users add column if not exists sv int not null default 0;
+      alter table users add column if not exists last_login timestamptz;
+      alter table users add column if not exists prev_login timestamptz;
+      alter table users add column if not exists cambiar boolean not null default false;
+      alter table users add column if not exists act_hash text;
+      alter table users add column if not exists act_exp timestamptz;
+      alter table audit add column if not exists emp text;
+    end $$`,
+    // la planta que ya existía pasa a ser la empresa `principal` (solo si había datos)
+    sql`insert into empresas(id, nombre)
+      select ${P}, coalesce(nullif(btrim((select data->>'nombre' from docs where col = 'config' and id = 'empresa' and emp is null limit 1)), ''), ${LEG.nombre})
+      where not exists (select 1 from kairoth_meta where k = 'multiempresa')
+        and (exists (select 1 from users where emp is null) or exists (select 1 from docs where emp is null) or exists (select 1 from blobs where emp is null))
+      on conflict (id) do nothing`,
+    sql`update docs set emp = ${P} where emp is null and exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')`,
+    sql`update blobs set emp = ${P} where emp is null and exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')`,
+    sql`update users set emp = ${P} where emp is null and exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')`,
+    sql`update audit set emp = ${P} where emp is null and exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')`,
+    // llaves primarias por empresa: el mismo código o id puede existir en dos empresas sin chocar
+    sql`do $$ declare c text; begin
+      if exists (select 1 from docs where emp is null) or exists (select 1 from blobs where emp is null) or exists (select 1 from users where emp is null) then
+        raise exception 'Kairoth: quedan registros sin empresa; la migración multiempresa no se completó';
+      end if;
+      alter table docs alter column emp set not null;
+      alter table blobs alter column emp set not null;
+      alter table users alter column emp set not null;
+      select conname into c from pg_constraint where conrelid = 'docs'::regclass and contype = 'p' and pg_get_constraintdef(oid) not like '%emp%';
+      if c is not null then execute format('alter table docs drop constraint %I', c); end if;
+      if not exists (select 1 from pg_constraint where conrelid = 'docs'::regclass and contype = 'p') then
+        alter table docs add constraint docs_pkey primary key (emp, col, id);
+      end if;
+      c := null;
+      select conname into c from pg_constraint where conrelid = 'blobs'::regclass and contype = 'p' and pg_get_constraintdef(oid) not like '%emp%';
+      if c is not null then execute format('alter table blobs drop constraint %I', c); end if;
+      if not exists (select 1 from pg_constraint where conrelid = 'blobs'::regclass and contype = 'p') then
+        alter table blobs add constraint blobs_pkey primary key (emp, id);
+      end if;
+    end $$`,
+    // la empresa principal conserva lo que antes eran valores escritos en el código (solo donde no tenía uno propio)
+    sql`insert into docs(emp, col, id, data, updated_at) select ${P}, 'config', 'empresa', ${J(LEG.empresa)}::jsonb, now()
+      where exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')
+      on conflict (emp, col, id) do update set data = ${J(LEG.empresa)}::jsonb || coalesce(docs.data, '{}'::jsonb), updated_at = now()`,
+    sql`insert into docs(emp, col, id, data, updated_at) select ${P}, 'config', 'general', ${J(LEG.general)}::jsonb, now()
+      where exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')
+      on conflict (emp, col, id) do update set data = ${J(LEG.general)}::jsonb
+        || coalesce((select jsonb_object_agg(x.k, x.v) from jsonb_each(docs.data) as x(k, v) where x.v not in ('""'::jsonb, 'null'::jsonb)), '{}'::jsonb), updated_at = now()`,
+    sql`insert into docs(emp, col, id, data, updated_at) select ${P}, 'config', 'campos', ${J({ queso: LEG.queso })}::jsonb, now()
+      where exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')
+      on conflict (emp, col, id) do update set data = case when jsonb_typeof(docs.data->'queso') = 'array' and jsonb_array_length(docs.data->'queso') > 0
+        then docs.data else coalesce(docs.data, '{}'::jsonb) || ${J({ queso: LEG.queso })}::jsonb end, updated_at = now()`,
+    sql`insert into docs(emp, col, id, data, updated_at) select ${P}, 'config', 'guia', ${J(LEG.guia)}::jsonb, now()
+      where exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')
+      on conflict (emp, col, id) do update set data = coalesce(docs.data, '{}'::jsonb)
+        || case when jsonb_typeof(docs.data->'ejemplos') = 'array' and jsonb_array_length(docs.data->'ejemplos') > 0 then '{}'::jsonb else jsonb_build_object('ejemplos', ${J(LEG.guia.ejemplos)}::jsonb) end
+        || case when jsonb_typeof(docs.data->'vocab') = 'array' and jsonb_array_length(docs.data->'vocab') > 0 then '{}'::jsonb else jsonb_build_object('vocab', ${J(LEG.guia.vocab)}::jsonb) end,
+        updated_at = now()`,
+    sql`insert into kairoth_meta(k, v) values ('multiempresa', jsonb_build_object('principal', exists (select 1 from empresas where id = ${P}))) on conflict (k) do nothing`
+  ]);
+}
+
+/* mejoras que no son imprescindibles (índices, tabla de bloqueos): si algo no se puede crear se registra y se sigue */
+async function opcionales() {
+  const run = async (n, q) => { try { await q() } catch (e) { console.error('ensure ' + n, e.message) } };
+  await Promise.all([
+    run('auth_fail', () => sql`create table if not exists auth_fail(k text primary key, n int not null default 0, first_at timestamptz not null default now(), until timestamptz)`),
+    run('audit_emp_at', () => sql`create index if not exists audit_emp_at on audit(emp, at)`),
+    run('audit_emp_doc', () => sql`create index if not exists audit_emp_doc on audit(emp, col, did, id)`),
+    run('docs_emp_updated', () => sql`create index if not exists docs_emp_updated on docs(emp, updated_at)`),
+    run('users_emp', () => sql`create index if not exists users_emp on users(emp)`),
+    // un nombre de usuario es único en todo Kairoth, sin importar mayúsculas (así se entra sin escribir la empresa)
+    run('users_name_lower', () => sql`create unique index if not exists users_name_lower on users(lower(name))`),
+    run('users_act', () => sql`create index if not exists users_act on users(act_hash) where act_hash is not null`)
+  ]);
+}
+
 let ensured = null;
 function ensure() {
-  // Nunca bota la app: si algo no se puede crear (permisos de la base), se registra y se sigue sin esa mejora
-  if (!ensured) ensured = (async () => {
-    const run = async (n, q) => { try { await q() } catch (e) { console.error('ensure ' + n, e.message) } };
-    await run('audit', () => sql`create table if not exists audit(id bigserial primary key, at timestamptz not null default now(), usr text, rol text, ip text, op text not null, col text, did text, info jsonb)`);
-    await Promise.all([
-      run('audit_at', () => sql`create index if not exists audit_at on audit(at)`),
-      run('audit_col', () => sql`create index if not exists audit_col_at on audit(col, at)`),
-      run('auth_fail', () => sql`create table if not exists auth_fail(k text primary key, n int not null default 0, first_at timestamptz not null default now(), until timestamptz)`),
-      run('users_sv', () => sql`alter table users add column if not exists sv int not null default 0`),
-      run('users_login', () => sql`alter table users add column if not exists last_login timestamptz`),
-      run('users_prev', () => sql`alter table users add column if not exists prev_login timestamptz`),
-      run('docs_updated', () => sql`create index if not exists docs_updated on docs(updated_at)`),
-      run('users_cambiar', () => sql`alter table users add column if not exists cambiar boolean not null default false`),
-      run('audit_doc', () => sql`create index if not exists audit_doc on audit(col, did, id)`),
-      // fecha de subida de cada archivo (los que ya existían quedan con la fecha en que se agrega la columna)
-      run('blobs_creado', () => sql`alter table blobs add column if not exists creado timestamptz default now()`)
-    ]);
-  })();
+  if (!ensured) ensured = (async () => { await migrar(); await opcionales(); })().catch(e => { ensured = null; throw e });
   return ensured;
 }
 
@@ -42,15 +136,18 @@ function hashPw(pw) { const salt = crypto.randomBytes(16).toString('hex'); retur
 function checkPw(pw, stored) { const [salt, h] = String(stored || '').split(':'); if (!salt || !h) return false; const x = crypto.scryptSync(pw, salt, 64).toString('hex'); return x.length === h.length && crypto.timingSafeEqual(Buffer.from(x), Buffer.from(h)); }
 function cookie(req, n) { const m = (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(n + '=')); return m ? m.slice(n.length + 1) : null; }
 
-/* La cookie solo dice quién es. El rol y la vigencia se leen de la base en cada pedido (caché de 15 s por instancia):
-   si el administrador quita permisos, borra al usuario o le cambia la clave, el cambio rige de inmediato. */
+/* La cookie solo dice quién es. El rol, la empresa y la vigencia se leen de la base en cada pedido (caché de 15 s por instancia):
+   si el administrador quita permisos, borra al usuario o le cambia la clave, o la Supersuite suspende la empresa, rige de inmediato.
+   u = { id, n: nombre, r: rol, e: id de la empresa, en: nombre de la empresa, exp, sv, rm, cambiar } */
 const cache = new Map();
 async function me(req) {
   const t = cookie(req, 'poev'), p = verify(t); if (!p) return null;
   const c = cache.get(t); if (c && c.t > Date.now()) return c.u;
   await ensure();
-  const r = await sql`select name, role, sv, cambiar from users where name=${p.n}`;
-  const u = r.length && (r[0].sv || 0) === (p.v || 0) ? { n: r[0].name, r: ROLES.includes(r[0].role) ? r[0].role : 'lector', exp: p.exp, sv: r[0].sv || 0, rm: p.rm !== 0, cambiar: !!r[0].cambiar } : null;
+  const r = await sql`select u.id, u.name, u.role, u.sv, u.cambiar, u.emp, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.name = ${p.n}`;
+  const x = r[0];
+  const u = x && (x.sv || 0) === (p.v || 0) && x.estado === 'activa'
+    ? { id: Number(x.id), n: x.name, r: ROLES.includes(x.role) ? x.role : 'lector', e: x.emp, en: x.en, exp: p.exp, sv: x.sv || 0, rm: p.rm !== 0, cambiar: !!x.cambiar } : null;
   if (cache.size > 500) cache.clear();
   cache.set(t, { u, t: Date.now() + 15000 });
   return u;
@@ -69,8 +166,9 @@ const canWrite = u => !!u && !u.cambiar && ['admin', 'aprobador', 'editor'].incl
 const canApprove = u => !!u && (u.r === 'admin' || u.r === 'aprobador');
 const isAdmin = u => !!u && u.r === 'admin';
 
-/* ---------- contraseñas: largo y claves demasiado comunes ---------- */
-const COMUNES = new Set(['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '123123123', 'password', 'password1', 'contraseña', 'contrasena', 'qwerty123', 'qwertyui', 'abcd1234', 'abc12345', 'iloveyou', 'admin123', 'administrador', 'poev1234', 'queso123', 'quesos123', 'planta123', 'alsur123', 'surlat123', 'cambiar123', 'bienvenido', 'chile123', 'asdfghjk', '11223344', 'kairoth', 'kairoth1', 'kairoth123', 'aether123']);
+/* ---------- usuarios y contraseñas ---------- */
+const okName = n => n.length >= 2 && n.length <= 60 && !/[\u0000-\u001f<>]/.test(n);
+const COMUNES = new Set(['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '123123123', 'password', 'password1', 'contraseña', 'contrasena', 'qwerty123', 'qwertyui', 'abcd1234', 'abc12345', 'iloveyou', 'admin123', 'administrador', 'poev1234', 'queso123', 'quesos123', 'planta123', 'alsur123', 'surlat123', 'cambiar123', 'bienvenido', 'chile123', 'asdfghjk', '11223344', 'kairoth', 'kairoth1', 'kairoth123', 'aether123', 'empresa123', 'supersuite']);
 function claveDebil(pw, name) {
   pw = String(pw || ''); const l = pw.toLowerCase();
   if (pw.length < 8) return 'La contraseña debe tener al menos 8 caracteres';
@@ -79,13 +177,38 @@ function claveDebil(pw, name) {
   if (COMUNES.has(l) || /^(.)\1+$/.test(pw) || '01234567890123456789'.includes(pw) || '98765432109876543210'.includes(pw)) return 'Esa contraseña es demasiado común: usa una frase o mezcla palabras y números';
   return '';
 }
+/* Enlace de activación: la persona crea su propia contraseña con él. En la base queda solo el SHA-256 del código. */
+const sha256 = t => crypto.createHash('sha256').update(String(t)).digest('hex');
+function nuevoEnlace(dias = 7) { const token = crypto.randomBytes(32).toString('base64url'); return { token, hash: sha256(token), exp: new Date(Date.now() + dias * 864e5) }; }
+function urlBase(req) {
+  const env = String(process.env.KAIROTH_URL || '').trim().replace(/\/+$/, '');
+  if (env) return env;
+  const h = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+  return h ? 'https://' + h : '';
+}
+/* Cuántos accesos usa una empresa y cuántos tiene */
+async function accesos(emp) {
+  const [x] = await sql`select e.max_usuarios m, (select count(*)::int from users where emp = ${emp}) n from empresas e where e.id = ${emp}`;
+  return x ? { usados: x.n, max: Math.min(Number(x.m) || MAX_ACCESOS, MAX_ACCESOS) } : { usados: 0, max: 0 };
+}
+
+/* ---------- Supersuite: ficha de una empresa (nombre, estado y accesos; nunca datos de sus documentos ni de sus personas) ---------- */
+async function fichaEmpresa(emp) {
+  const [x] = await sql`select e.id, e.nombre, e.estado, e.max_usuarios, e.creada, (select count(*)::int from users where emp = e.id) usuarios from empresas e where e.id = ${emp}`;
+  if (x) SS.ficha(x, MAX_ACCESOS);
+  return x || null;
+}
 
 /* ---------- utilidades ---------- */
 function ip(req) { return String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || '').split(',')[0].trim().slice(0, 64); }
 async function body(req) { if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body; try { return JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString() : (req.body || '{}')) } catch { return {} } }
-async function audit(req, u, op, col, did, info) {
-  try { await ensure(); await sql`insert into audit(usr, rol, ip, op, col, did, info) values(${u ? u.n : null}, ${u ? u.r : null}, ${ip(req)}, ${op}, ${col || null}, ${did || null}, ${info ? JSON.stringify(info) : null}::jsonb)` }
-  catch (e) { console.error('audit', e) }
+/* Auditoría: cada registro queda en la empresa del usuario (o en `emp` si se indica: órdenes de la Supersuite, intentos fallidos).
+   Además viaja a la Supersuite como evento (solo empresa, módulo, operación e id opaco del usuario). */
+async function audit(req, u, op, col, did, info, emp) {
+  const e = emp !== undefined ? emp : (u && u.e) || null;
+  try { await ensure(); await sql`insert into audit(emp, usr, rol, ip, op, col, did, info) values(${e}, ${u ? u.n : null}, ${u ? u.r : null}, ${ip(req)}, ${op}, ${col || null}, ${did || null}, ${info ? JSON.stringify(info) : null}::jsonb)` }
+  catch (x) { console.error('audit', x) }
+  if (e) SS.evento(e, op, col, u && u.id);
 }
 /* Errores: el detalle queda en el registro del servidor; al navegador va un mensaje y un código para buscarlo */
 function fail(res, e) {
@@ -95,4 +218,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { DAYS, HOURS_SHORT, claveDebil, sql, ensure, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES };
+module.exports = { DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, claveDebil, okName, sql, ensure, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

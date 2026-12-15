@@ -82,45 +82,80 @@ const fdt=s=>s?new Date(s).toLocaleString('es-CL',{day:'numeric',month:'short',y
 /* ---------- inicio de sesión ---------- */
 function loginUI(info){return new Promise(res=>{
   const d=document.createElement('div');d.id='lg';
-  const setup=info.setup,B=info.brand||{};
+  const B=info.brand||{};
   const emp=B.nombre?`<p class="eb">${esc(B.nombre)}${B.planta?' · '+esc(B.planta):''}</p>`:'<p class="eb">Acceso</p>';
   const rec=pref.get('recordar',true),keep=pref.get('mantener',true);
   d.innerHTML=`<div class="lgw">
    <div class="lgb"><picture><source media="(max-width:860px)" srcset="/marca/kairoth-horizontal.svg"><img class="lgv" src="/marca/kairoth-vertical.svg" alt="Kairoth · Estandarización y eficiencia operativa" width="300" height="274"></picture><div class="rule"></div><p class="tag2">Procesos levantados, documentos al día y <em>personas capacitadas</em>.</p><ul class="pts"><li>Procedimientos estándar visuales y control documental</li><li>Diagramas de flujo y fichas de estación</li><li>Modo capacitación en tablet y celular</li></ul></div>
-   <form aria-labelledby="lgt" novalidate>${emp}<h1 id="lgt">${setup?'Crear el administrador':'Iniciar sesión'}</h1><p class="lead">${setup?'Es la primera vez que se abre Kairoth. Crea el usuario que administrará todo (después podrás agregar aprobadores, editores y personas de solo lectura).':'Ingresa con tu usuario y contraseña.'}</p>
+   <form aria-labelledby="lgt" novalidate>${emp}<h1 id="lgt">Iniciar sesión</h1><p class="lead">Ingresa con tu usuario y contraseña.</p>
    <div class="saved" id="lgs"></div>
    <label for="lgn">Usuario</label><input id="lgn" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
-   ${pwField({id:'lgp',name:'password',label:'Contraseña'+(setup?' (mínimo 8 caracteres)':''),ac:setup?'new-password':'current-password',meter:setup,user:'lgn',min:setup?8:1})}
-   ${setup?pwField({id:'lgp2',label:'Repite la contraseña',ac:'new-password',match:'lgp'}):''}
+   ${pwField({id:'lgp',name:'password',label:'Contraseña',ac:'current-password',user:'lgn',min:1})}
    <label class="ckl"><input type="checkbox" id="lgr"${rec?' checked':''}><span>Recordar mi usuario en este equipo<small>Aparece listo la próxima vez y el navegador te ofrece guardar la contraseña.</small></span></label>
    <label class="ckl"><input type="checkbox" id="lgk"${keep?' checked':''}><span>Mantener la sesión iniciada<small>Hasta 30 días. Desmárcalo en equipos compartidos: la sesión se cierra al cerrar el navegador.</small></span></label>
    <div class="er" role="alert" aria-live="assertive"></div>
-   <button class="p" type="submit">${setup?'Crear y entrar':'Entrar'}</button>
-   <p class="fine">Acceso solo para personal autorizado. Cada cambio queda registrado con el usuario, la fecha y la hora.</p></form>
+   <button class="p" type="submit">Entrar</button>
+   <p class="fine">Acceso solo para personal autorizado. Cada cambio queda registrado con el usuario, la fecha y la hora. ¿Primera vez? Abre el enlace de activación que te entregaron para crear tu contraseña.</p></form>
    <div class="foot"><span>© ${new Date().getFullYear()} Kairoth · un proyecto de <b>AETHER</b></span><a href="https://aetherp.online" target="_blank" rel="noopener noreferrer">aetherp.online</a></div></div>`;
   document.body.appendChild(d);
   const f=d.querySelector('form'),n=f.querySelector('#lgn'),p=f.querySelector('#lgp'),er=f.querySelector('.er');
   wirePw(f);
-  const drawSaved=()=>{const box=f.querySelector('#lgs'),l=setup?[]:cuentas.list();
+  const drawSaved=()=>{const box=f.querySelector('#lgs'),l=cuentas.list();
     box.innerHTML=l.length?`<span class="sh">Cuentas guardadas en este equipo</span>`+l.map(x=>`<div class="sacc${n.value&&n.value.toLowerCase()===x.n.toLowerCase()?' on':''}"><button type="button" class="pick" data-pick="${esc(x.n)}"><span class="av">${esc(ini(x.n))}</span><span>${esc(x.n)}<small>${esc(ROLES[x.r]||'')}${x.r&&x.t?' · ':''}${x.t?'último ingreso '+hace(x.t):''}</small></span></button><button type="button" class="forget" data-forget="${esc(x.n)}" aria-label="Olvidar ${esc(x.n)} en este equipo" title="Olvidar en este equipo">✕</button></div>`).join(''):'';};
   drawSaved();
-  const l0=setup?[]:cuentas.list();if(l0.length&&pref.get('recordar',true)){n.value=l0[0].n;drawSaved();setTimeout(()=>p.focus(),50)}else setTimeout(()=>n.focus(),50);
+  const l0=cuentas.list();if(l0.length&&pref.get('recordar',true)){n.value=l0[0].n;drawSaved();setTimeout(()=>p.focus(),50)}else setTimeout(()=>n.focus(),50);
   f.addEventListener('click',e=>{const pk=e.target.closest('[data-pick]');if(pk){n.value=pk.dataset.pick;p.value='';drawSaved();p.focus();return}
     const fg=e.target.closest('[data-forget]');if(fg){cuentas.drop(fg.dataset.forget);if(n.value===fg.dataset.forget)n.value='';drawSaved();n.focus()}});
   n.addEventListener('input',()=>{f.querySelectorAll('.sacc').forEach(s=>s.classList.toggle('on',s.querySelector('[data-pick]').dataset.pick.toLowerCase()===n.value.trim().toLowerCase()))});
   f.onsubmit=async e=>{e.preventDefault();er.textContent='';const bt=f.querySelector('button[type=submit]'),name=n.value.trim(),pw=p.value;
     if(!name){er.textContent='Escribe tu usuario';n.focus();return}
     if(!pw){er.textContent='Escribe tu contraseña';p.focus();return}
-    if(setup){if(pw.length<8){er.textContent='La contraseña debe tener al menos 8 caracteres';p.focus();return}
-      if(pw!==f.querySelector('#lgp2').value){er.textContent='Las contraseñas no coinciden';f.querySelector('#lgp2').focus();return}}
     const rec=f.querySelector('#lgr').checked,keep=f.querySelector('#lgk').checked;
-    bt.disabled=true;bt.textContent=setup?'Creando…':'Entrando…';
-    try{const r=await post('/api/auth',{action:setup?'setup':'login',name,password:pw,remember:keep});
+    bt.disabled=true;bt.textContent='Entrando…';
+    try{const r=await post('/api/auth',{action:'login',name,password:pw,remember:keep});
       pref.set('recordar',rec);pref.set('mantener',keep);
       const real=(r&&r.name)||name;
       if(rec){cuentas.save(real);await guardarEnNavegador(real,pw)}else cuentas.drop(real);
       d.remove();res()}
-    catch(x){er.textContent=x.message;bt.disabled=false;bt.textContent=setup?'Crear y entrar':'Entrar';if(x.status===401){p.select();p.focus()}}};
+    catch(x){er.textContent=x.message;bt.disabled=false;bt.textContent='Entrar';if(x.status===401){p.select();p.focus()}}};
+})}
+
+/* ---------- enlace de activación (#activar=CÓDIGO): lo entrega la Supersuite al habilitar una empresa o restablecer un acceso.
+   La persona crea su propia contraseña; el código se usa una sola vez y se quita de la barra de direcciones al abrirlo. ---------- */
+function tomarEnlace(){const m=/^#activar=([A-Za-z0-9_-]{20,100})$/.exec(location.hash||'');if(!m)return null;try{history.replaceState(null,'',location.pathname+location.search+'#inicio')}catch(e){}return m[1]}
+const LGB='<div class="lgb"><picture><source media="(max-width:860px)" srcset="/marca/kairoth-horizontal.svg"><img class="lgv" src="/marca/kairoth-vertical.svg" alt="Kairoth · Estandarización y eficiencia operativa" width="300" height="274"></picture><div class="rule"></div><p class="tag2">Tu contraseña es tu <em>firma electrónica</em>: solo tú debes conocerla.</p></div>';
+const LGF=()=>`<div class="foot"><span>© ${new Date().getFullYear()} Kairoth · un proyecto de <b>AETHER</b></span><a href="https://aetherp.online" target="_blank" rel="noopener noreferrer">aetherp.online</a></div>`;
+function activarUI(token){return new Promise(async res=>{
+  const d=document.createElement('div');d.id='lg';
+  d.innerHTML=`<div class="lgw">${LGB}<form aria-labelledby="act" novalidate><p class="eb">Activar acceso</p><h1 id="act">Comprobando el enlace…</h1></form>${LGF()}</div>`;
+  document.body.appendChild(d);
+  const f=d.querySelector('form');
+  let info;
+  try{info=await post('/api/auth',{action:'activar_info',token})}
+  catch(x){f.innerHTML=`<p class="eb">Activar acceso</p><h1 id="act">No se pudo usar el enlace</h1><p class="lead">${esc(x.offline?'Sin conexión: conéctate a internet y vuelve a abrir el enlace.':x.message)}</p><button class="p" type="button" id="ir">Ir a iniciar sesión</button>`;
+    f.querySelector('#ir').onclick=()=>{d.remove();res(false)};f.querySelector('#ir').focus();return}
+  const rec=pref.get('recordar',true),keep=pref.get('mantener',true);
+  f.innerHTML=`<p class="eb">${esc(info.empresa)}</p><h1 id="act">Crea tu contraseña</h1><p class="lead">Hola, <b>${esc(info.usuario)}</b>. Con este enlace activas tu acceso a Kairoth. Tu usuario para entrar es <b>${esc(info.usuario)}</b>.</p>
+   <input type="text" id="acu" name="username" autocomplete="username" value="${esc(info.usuario)}" hidden>
+   ${pwField({id:'acn',label:'Contraseña (mínimo 8)',ac:'new-password',meter:true,gen:true,min:8,user:'acu'})}
+   ${pwField({id:'acr',label:'Repite la contraseña',ac:'new-password',match:'acn'})}
+   <label class="ckl"><input type="checkbox" id="acg"${rec?' checked':''}><span>Recordar mi usuario en este equipo</span></label>
+   <label class="ckl"><input type="checkbox" id="ack"${keep?' checked':''}><span>Mantener la sesión iniciada<small>Hasta 30 días. Desmárcalo en equipos compartidos.</small></span></label>
+   <p class="fine">Mejor una frase corta fácil de recordar (por ejemplo, tres palabras y un número). No uses tu nombre de usuario ni claves como 12345678. El enlace sirve una sola vez.</p>
+   <div class="er" role="alert" aria-live="assertive"></div>
+   <button class="p" type="submit">Activar y entrar</button>`;
+  wirePw(f);setTimeout(()=>f.querySelector('#acn').focus(),50);
+  const er=f.querySelector('.er');
+  f.onsubmit=async e=>{e.preventDefault();er.textContent='';const n=f.querySelector('#acn'),r=f.querySelector('#acr'),bt=f.querySelector('button[type=submit]');
+    if(n.value.length<8){er.textContent='La contraseña debe tener al menos 8 caracteres';n.focus();return}
+    if(n.value!==r.value){er.textContent='Las contraseñas no coinciden';r.focus();return}
+    const g=f.querySelector('#acg').checked,k=f.querySelector('#ack').checked;
+    bt.disabled=true;bt.textContent='Activando…';
+    try{const x=await post('/api/auth',{action:'activar',token,password:n.value,remember:k});
+      pref.set('recordar',g);pref.set('mantener',k);
+      const real=(x&&x.name)||info.usuario;if(g){cuentas.save(real);await guardarEnNavegador(real,n.value)}
+      d.remove();res(true)}
+    catch(x){er.textContent=x.message;bt.disabled=false;bt.textContent='Activar y entrar'}};
 })}
 
 /* cuenta nueva o clave restablecida por el administrador: hay que cambiarla antes de usar la plataforma */
@@ -166,7 +201,7 @@ function abrirCuenta(){
   const recordado=cuentas.has(ME.name),admin=ME.role==='admin'&&!OFF;
   m.innerHTML=`<div class="umh"><span class="av lg" aria-hidden="true">${esc(ini(ME.name))}</span><div><p class="eb">Mi cuenta</p><b id="umt">${esc(ME.name)}</b><span class="rl">${esc(ROLES[ME.role]||ME.role)}${OFF?' · sin conexión':''}</span></div><button type="button" id="cl" aria-label="Cerrar el panel">✕</button></div>
   <div class="umb">
-   <section><h3>Sesión</h3><dl class="kv"><dt>Permiso</dt><dd>${esc(ROLES[ME.role]||ME.role)} <span class="mut2">· ${esc(ROLDESC[ME.role]||'')}</span></dd>
+   <section><h3>Sesión</h3><dl class="kv">${ME.empresa&&ME.empresa.nombre?`<dt>Empresa</dt><dd>${esc(ME.empresa.nombre)}</dd>`:''}<dt>Permiso</dt><dd>${esc(ROLES[ME.role]||ME.role)} <span class="mut2">· ${esc(ROLDESC[ME.role]||'')}</span></dd>
     <dt>En este equipo</dt><dd>${ME.rm===false?'Se cierra al cerrar el navegador':'Iniciada hasta 30 días sin uso'}</dd>
     ${ME.prev?`<dt>Ingreso anterior</dt><dd>${esc(fdt(ME.prev))}</dd>`:''}</dl>
     ${OFF?'':`<div class="acts"><button type="button" class="sm" id="lo2">Cerrar sesión en los demás equipos</button></div><p class="mut2">Útil si entraste en un equipo ajeno o perdiste una tablet: este equipo sigue conectado.</p>`}</section>
@@ -213,10 +248,12 @@ function usuariosAdmin(m,msg){
   const us=m.querySelector('#us');
   const opts=sel=>Object.keys(ROLES).map(r=>`<option value="${r}"${r===sel?' selected':''}>${ROLES[r]}</option>`).join('');
   const fd=s=>s?new Date(s).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'nunca';
-  const draw=async()=>{const {users}=await post('/api/auth',{action:'list'});
-    us.innerHTML='<h3>Usuarios</h3><details class="more"><summary>Qué puede hacer cada permiso</summary><p class="mut2">'+Object.keys(ROLES).map(r=>`<b>${ROLES[r]}:</b> ${ROLDESC[r]}`).join('<br>')+'</p></details>'+users.map((x,i)=>`<div class="r"><span class="av" aria-hidden="true">${esc(ini(x.name))}</span><span class="who">${esc(x.name)}<small>${esc(ROLES[x.role]||x.role)} · último ingreso: ${fd(x.last_login)}${x.cambiar?' · <b>debe cambiar su clave</b>':''}</small></span>${x.name===ME.name?'':`<div class="ctl"><select data-a="role" data-n="${esc(x.name)}" aria-label="Permiso de ${esc(x.name)}">${opts(x.role)}</select><button type="button" class="sm" data-a="reset" data-i="${i}" data-n="${esc(x.name)}">Nueva clave</button><button type="button" class="sm x" data-a="delete" data-n="${esc(x.name)}">Borrar</button></div><div class="rp" data-rp="${i}" hidden>${pwField({id:'rp'+i,label:'Nueva contraseña para '+esc(x.name)+' (mín. 8)',ac:'new-password',meter:true,gen:true,req:false})}<label class="ckl"><input type="checkbox" data-cb="${i}" checked><span>Que la cambie al entrar</span></label><div class="acts"><button type="button" class="p sm" data-a="resetok" data-i="${i}" data-n="${esc(x.name)}">Guardar clave</button><button type="button" class="sm" data-a="resetno" data-i="${i}">Cancelar</button></div><p class="mut2">Se cerrará su sesión en todos sus equipos. Entrégale la clave en persona.</p></div>`}</div>`).join('')
-      +`<div class="newu"><h3 style="margin-top:12px">Agregar usuario</h3><label for="nn">Nombre de usuario</label><input id="nn" autocomplete="off" autocapitalize="none" spellcheck="false">${pwField({id:'npw',label:'Contraseña inicial (mínimo 8)',ac:'new-password',meter:true,gen:true,req:false,user:'nn'})}<label for="nr">Permiso</label><select id="nr">${opts('editor')}</select><label class="ckl"><input type="checkbox" id="ncb" checked><span>Que la cambie al entrar por primera vez<small>Así solo esa persona conoce su clave (su firma electrónica). Desmárcalo solo para cuentas compartidas de planta.</small></span></label><div class="acts"><button type="button" id="add" class="p sm">Agregar usuario</button></div></div><p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`;
-    us.querySelector('#add').onclick=async()=>{const nn=us.querySelector('#nn').value.trim(),pw=us.querySelector('#npw').value;if(!nn){msg('Escribe el nombre del usuario');return}if(pw.length<8){msg('La contraseña inicial debe tener al menos 8 caracteres');return}
+  const draw=async()=>{const {users,accesos}=await post('/api/auth',{action:'list'});
+    const ac=accesos||{usados:users.length,max:3},lleno=ac.usados>=ac.max;
+    us.innerHTML=`<h3>Usuarios <span class="chip${lleno?' warnc':''}" title="Accesos usados de los disponibles para tu empresa">${ac.usados} de ${ac.max} accesos</span></h3>`+'<details class="more"><summary>Qué puede hacer cada permiso</summary><p class="mut2">'+Object.keys(ROLES).map(r=>`<b>${ROLES[r]}:</b> ${ROLDESC[r]}`).join('<br>')+'</p></details>'+users.map((x,i)=>`<div class="r"><span class="av" aria-hidden="true">${esc(ini(x.name))}</span><span class="who">${esc(x.name)}<small>${esc(ROLES[x.role]||x.role)} · último ingreso: ${fd(x.last_login)}${x.cambiar?' · <b>debe cambiar su clave</b>':''}</small></span>${x.name===ME.name?'':`<div class="ctl"><select data-a="role" data-n="${esc(x.name)}" aria-label="Permiso de ${esc(x.name)}">${opts(x.role)}</select><button type="button" class="sm" data-a="reset" data-i="${i}" data-n="${esc(x.name)}">Nueva clave</button><button type="button" class="sm x" data-a="delete" data-n="${esc(x.name)}">Borrar</button></div><div class="rp" data-rp="${i}" hidden>${pwField({id:'rp'+i,label:'Nueva contraseña para '+esc(x.name)+' (mín. 8)',ac:'new-password',meter:true,gen:true,req:false})}<label class="ckl"><input type="checkbox" data-cb="${i}" checked><span>Que la cambie al entrar</span></label><div class="acts"><button type="button" class="p sm" data-a="resetok" data-i="${i}" data-n="${esc(x.name)}">Guardar clave</button><button type="button" class="sm" data-a="resetno" data-i="${i}">Cancelar</button></div><p class="mut2">Se cerrará su sesión en todos sus equipos. Entrégale la clave en persona.</p></div>`}</div>`).join('')
+      +(lleno?`<div class="newu"><h3 style="margin-top:12px">Agregar usuario</h3><p class="mut2">Tu empresa ya usa sus ${ac.max} accesos${ac.usados>ac.max?` (tiene ${ac.usados}; el máximo actual es ${ac.max})`:''}. Kairoth permite hasta 3 por empresa: para agregar a alguien, borra un usuario que ya no se use.</p></div><p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`:
+      `<div class="newu"><h3 style="margin-top:12px">Agregar usuario</h3><p class="mut2">Quedan ${ac.max-ac.usados} de ${ac.max} accesos. Los nombres de usuario son únicos en todo Kairoth: usa algo como nombre.apellido.</p><label for="nn">Nombre de usuario</label><input id="nn" autocomplete="off" autocapitalize="none" spellcheck="false">${pwField({id:'npw',label:'Contraseña inicial (mínimo 8)',ac:'new-password',meter:true,gen:true,req:false,user:'nn'})}<label for="nr">Permiso</label><select id="nr">${opts('editor')}</select><label class="ckl"><input type="checkbox" id="ncb" checked><span>Que la cambie al entrar por primera vez<small>Así solo esa persona conoce su clave (su firma electrónica). Desmárcalo solo para cuentas compartidas de planta.</small></span></label><div class="acts"><button type="button" id="add" class="p sm">Agregar usuario</button></div></div><p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`);
+    const add=us.querySelector('#add');if(add)add.onclick=async()=>{const nn=us.querySelector('#nn').value.trim(),pw=us.querySelector('#npw').value;if(!nn){msg('Escribe el nombre del usuario');return}if(pw.length<8){msg('La contraseña inicial debe tener al menos 8 caracteres');return}
       const cb=us.querySelector('#ncb').checked;try{await post('/api/auth',{action:'create',name:nn,password:pw,role:us.querySelector('#nr').value,cambiar:cb});msg('Usuario '+nn+' creado. Entrégale su contraseña inicial en persona'+(cb?': al entrar por primera vez deberá crear la suya.':'.'),true);draw()}catch(e){msg(e.message)}};
     us.querySelector('#aud').onclick=cerrarCuenta;
     us.querySelectorAll('select[data-a=role]').forEach(s=>s.onchange=async()=>{try{await post('/api/auth',{action:'role',name:s.dataset.n,role:s.value});msg('Permiso de '+s.dataset.n+': '+ROLES[s.value],true)}catch(e){msg(e.message);draw()}});
@@ -298,6 +335,7 @@ const audit={async doc(path,limit){return (await J('/api/audit?doc='+encodeURICo
 
 /* Arranque: con red valida la sesión; sin red abre la última copia guardada en este equipo (solo consulta) */
 async function arranque(){
+  const tk=tomarEnlace();if(tk)await activarUI(tk);
   let info;
   try{info=await J('/api/auth')}
   catch(e){
@@ -332,7 +370,7 @@ window.claude={async use(n){
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
 /* versión nueva: el service worker se actualiza solo; se avisa para recargar (útil en tablets que quedan abiertas todo el turno) */
-const APPV='2026.12';
+const APPV='2026.12.2';
 if('serviceWorker'in navigator)addEventListener('load',()=>{
   const had=!!navigator.serviceWorker.controller;let last=Date.now(),shown=false;
   navigator.serviceWorker.register('/sw.js').then(r=>{const up=()=>{if(Date.now()-last<6e5)return;last=Date.now();r.update().catch(()=>{})};setInterval(up,36e5);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()})}).catch(()=>{});
