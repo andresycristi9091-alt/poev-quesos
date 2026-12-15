@@ -1,7 +1,7 @@
 /* Levantamiento de procesos: etapas editables (crear, ordenar, renombrar, borrar), SIPOC, actividades y diagrama */
 (function(){
 const A=()=>window.APP;
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=window.ESC;
 const $=s=>document.querySelector(s);
 const LEVS=['Por levantar','En levantamiento','Levantado','Validado'];
 const LEVC={'Por levantar':'#6b747c','En levantamiento':'#8a6a00','Levantado':'#1f5fbf','Validado':'#157347'};

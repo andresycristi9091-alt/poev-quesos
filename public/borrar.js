@@ -2,7 +2,7 @@
    Todo pide confirmación; los documentos y procesos piden escribir el código o la palabra BORRAR.
    El servidor vuelve a revisar los permisos y deja cada borrado en la auditoría. */
 (function(){
-const A=()=>window.APP,esc=s=>A().h(s);
+const A=()=>window.APP,esc=window.ESC;
 const procs=()=>((A().S().config.procesos||{}).items)||{};
 // Lo mismo que exige el servidor: un editor solo borra borradores que nunca se aprobaron; el administrador, todo
 function puedeDoc(p){const a=A();if(!p)return false;return a.isAdmin||(a.canW&&(p.estado||'Borrador')==='Borrador'&&!(+p.version>0))}
@@ -13,31 +13,23 @@ const confirmIn=(word,id)=>`<label for="${id}">Para confirmar, escribe <b>${esc(
 async function docForm(code){
  const a=A(),S=a.S(),p=S.poev[code];if(!p)return;
  if(!puedeDoc(p)){a.toast('Solo el administrador puede borrar un documento que ya fue revisado o aprobado');return}
- const est=p.estado||'Borrador',per=Object.values(S.personas).filter(x=>(x.niveles||{})[code]!=null||[x.estacion,x.limpieza,x.estacion2].includes(code)).length,
-  cap=Object.values(S.capac).filter(r=>r.poev===code).length,pr=p.proceso&&procs()[p.proceso];
+ const est=p.estado||'Borrador',pr=p.proceso&&procs()[p.proceso];
  let nv='…';
  a.modal('¿Borrar el documento '+code+'?',`<p><b>${esc(code)}</b> · ${esc(p.titulo||'')}<br><span class="${a.stCls(est)}">${esc(est)}</span>${+p.version>0?' · v'+esc(p.version):''}${pr?' · proceso «'+esc(pr.nombre)+'»':''}</p>
  <div class="rec"><b>Se borra para siempre</b>: el documento y <span id="bxnv">${nv}</span> versión(es) archivada(s). Queda registrado en la auditoría quién lo borró. Sus fotos dejan de usarse; el administrador libera ese espacio en <b>Más → Estado del sistema</b> (pasados 30 días).</div>
  ${est==='Aprobado'||est==='En revisión'?`<p class="sm">Si solo ya no se usa, es mejor <b>dejarlo obsoleto</b>: sale de las listas pero se conserva su historia.${a.canAprob&&location.hash.toLowerCase()==='#poev-'+code.toLowerCase()&&est!=='Obsoleto'?` <button class="sm" data-act="flujo" data-to="Obsoleto">Dejar obsoleto en vez de borrar</button>`:''}</p>`:''}
- ${cap?`<label class="ck"><input type="checkbox" id="bxcap"> Borrar también sus ${cap} registro(s) de capacitación (si no, se conservan como evidencia)</label>`:''}
  ${confirmIn(code,'bxc')}${respaldo()}
  <p class="row"><button class="del" data-bx="doc-ok" data-id="${esc(code)}" disabled>Borrar documento</button><button data-act="cerrar" data-m="#modal">Cancelar</button></p>`);
  try{const v=await a.db.collection('poev/'+code+'/versiones').get();const e=document.getElementById('bxnv');if(e)e.textContent=v.docs.length}catch(e){const x=document.getElementById('bxnv');if(x)x.textContent='sus'}
 }
-async function borrarDoc(code,conCap){
- const a=A(),S=a.S();
+async function borrarDoc(code){
+ const a=A();
  if(!await a.del('poev/'+code))return false;
  try{const v=await a.db.collection('poev/'+code+'/versiones').get();for(const d of v.docs)await a.del(`poev/${code}/versiones/${d.id}`)}catch(e){console.error(e)}
- for(const [pid,x] of Object.entries(S.personas)){const upd={};
-  for(const k of ['niveles','nivV'])if(x[k]&&code in x[k]){const n={...x[k]};delete n[code];upd[k]=n}
-  for(const k of ['estacion','limpieza','estacion2'])if(x[k]===code)upd[k]='';
-  if(Object.keys(upd).length)await a.write('personas/'+pid,{...x,...upd})}
- if(conCap)for(const [id,r] of Object.entries(S.capac))if(r.poev===code)await a.del('capac/'+id);
  return true}
 async function docOk(code){
  const b=document.querySelector('[data-bx=doc-ok]');if(b)b.disabled=true;
- const conCap=!!(document.getElementById('bxcap')||{}).checked;
- if(await borrarDoc(code,conCap)){const a=A();a.closeModal();a.toast('Documento '+code+' borrado');if(location.hash.toLowerCase()==='#poev-'+code.toLowerCase())location.hash='manuales';else a.render()}
+ if(await borrarDoc(code)){const a=A();a.closeModal();a.toast('Documento '+code+' borrado');if(location.hash.toLowerCase()==='#poev-'+code.toLowerCase())location.hash='manuales';else a.render()}
  else if(b)b.disabled=false}
 
 /* ---------- proceso nuevo (puesta en marcha) ---------- */
@@ -56,7 +48,7 @@ async function procOk(id){
  const a=A(),b=document.querySelector('[data-bx=proc-ok]');if(b)b.disabled=true;
  const todo=(document.querySelector('input[name=bxm]:checked')||{}).value==='todo';let n=0;
  for(const p of a.poevs().filter(p=>p.proceso===id)){
-  if(todo&&puedeDoc(p)){if(await borrarDoc(p.codigo,false))n++}
+  if(todo&&puedeDoc(p)){if(await borrarDoc(p.codigo))n++}
   else await a.write('poev/'+p.codigo,{proceso:''},true)}
  const items={...procs()};delete items[id];
  if(await a.write('config/procesos',{items},true)){a.closeModal();a.toast('Proceso borrado'+(n?` junto con ${n} documento(s)`:''));if(location.hash.startsWith('#puesta-'))location.hash='puesta';else a.render()}
@@ -107,7 +99,7 @@ document.addEventListener('click',async e=>{
 });
 /* ---------- estado del sistema (administrador): espacio usado y archivos sin uso ---------- */
 const ST={d:null,cargando:false,err:''};
-const tam=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(b?1:0,Math.round(b/1e3))+' KB';
+const tam=b=>A().tam(b);
 const fch=t=>t?new Date(t).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'—';
 async function cargarEstado(){ST.cargando=true;ST.err='';
  try{const r=await fetch('/api/blob?estado=1',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Error '+r.status);ST.d=d}

@@ -2,7 +2,7 @@
 (function(){
 const A=()=>window.APP;
 const $=s=>document.querySelector(s);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=window.ESC;
 const SYM={'★':['b1','Punto crítico de calidad / inocuidad'],'⚠':['b2','Riesgo de seguridad'],'✋':['b3','Punto clave de habilidad']};
 const badges=s=>[...String(s||'')].filter(c=>SYM[c]).map(c=>`<span class="sb ${SYM[c][0]}" title="${esc(SYM[c][1])}">${c}</span>`).join('');
 const stripSym=s=>String(s||'').replace(/[★⚠✋]/g,'').trim();
@@ -285,7 +285,7 @@ const procs=()=>((A().S().config.procesos||{}).items)||{};
 const docsOf=id=>A().poevs().filter(p=>p.proceso===id&&p.estado!=='Obsoleto');
 function nextStep(p){const a=A(),q=a.calidad(p),pr=a.progreso(p),ps=p.pasos||[];
  if(a.vacio(p))return['Levantar información','#subir','Sube fotos, manuales o notas y arma el borrador'];
- if(p.estado==='Borrador'&&!q.ok){const nf=ps.filter(s=>!s.foto).length;return['Completar borrador','#poev-'+p.codigo.toLowerCase(),[q.vacias.length&&q.vacias.length+' secciones vacías',q.pend&&q.pend+' pendientes',nf&&nf+' pasos sin foto',q.noAut.length&&q.noAut.length+' datos sin autorizar'].filter(Boolean).join(' · ')||pr+' %']}
+ if(p.estado==='Borrador'&&!q.ok){const nf=ps.filter(s=>!s.foto).length;return['Completar borrador','#poev-'+p.codigo.toLowerCase(),[q.vacias.length&&q.vacias.length+' secciones obligatorias vacías',q.pend&&q.pend+' pendientes',nf&&nf+' pasos sin foto',q.noAut.length&&q.noAut.length+' datos sin autorizar'].filter(Boolean).join(' · ')||pr+' %']}
  if(p.estado==='Borrador')return['Enviar a revisión','#poev-'+p.codigo.toLowerCase(),'Validar en terreno con el operador'];
  if(p.estado==='En revisión')return['Aprobar','#poev-'+p.codigo.toLowerCase(),'Lo aprueba personal autorizado'];
  return['Usar en capacitación','#entrenar-'+p.codigo.toLowerCase(),'Aprobado: listo para el modo capacitación y la ficha de estación'];
@@ -387,7 +387,7 @@ function vEmpresa(){
  const a=A(),E=a.EMP(),ro=a.isAdmin?'':'disabled',lg=LOGO!=null?LOGO:E.logo;
  const f=(k,l,ph)=>`<label for="e_${k}">${esc(l)}</label><input id="e_${k}" value="${esc(E[k])}" placeholder="${esc(ph||'')}" ${ro}>`;
  const pair=(n,c,l,ph)=>`<fieldset><legend>${esc(l)}</legend><div class="row" style="flex-wrap:nowrap"><div style="flex:1">${f(n,'Nombre',ph)}</div><div style="flex:1">${f(c,'Cargo')}</div></div></fieldset>`;
- return `<p class="sm"><a href="#mas">← Más</a></p><h1>Empresa y formato</h1><p class="mut">Estos datos salen en el encabezado de todos los documentos, en las fichas de estación y en el Word. Los firmantes se proponen solos en cada documento nuevo.</p>
+ return `<p class="sm"><a href="#ajustes">← Configuración</a></p><h1>Empresa y formato</h1><p class="mut">Estos datos salen en el encabezado de todos los documentos, en las fichas de estación y en el Word. Los firmantes se proponen solos en cada documento nuevo.</p>
  <div class="emp"><div><fieldset><legend>Identidad</legend>${f('nombre','Razón social o nombre de la empresa')}${f('planta','Planta o área','Producción')}
  <label>Logo</label><div class="lgbox">${lg?`<img src="${a.img(lg)}" alt="Logo actual">`:'<span class="nl">SIN LOGO</span>'}</div>${a.isAdmin&&a.assets?`<div class="row" style="margin-top:8px"><button class="sm" data-pa="logo">${lg?'Cambiar logo':'Subir logo'}</button>${lg?'<button class="x sm" data-pa="logo-del">Quitar</button>':''}</div><p class="sm mut">PNG o JPG con fondo blanco o transparente. Se ajusta solo.</p>`:''}
  ${f('pie','Nota al pie de cada página','Copia impresa no controlada…')}</fieldset></div>

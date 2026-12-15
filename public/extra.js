@@ -2,7 +2,7 @@
 (function(){
 const A=()=>window.APP;
 const $=s=>document.querySelector(s);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=window.ESC;
 const ROLES=[['paso','Foto de un paso'],['equipo','Foto de equipo o lugar'],['diagrama','Diagrama de flujo'],['manual','Manual o instructivo existente'],['nota','Nota o entrevista']];
 const rolName=r=>(ROLES.find(x=>x[0]===r)||['',r||'Archivo'])[1];
 const ORIGS=['Observado en planta','Autorizado'];
@@ -77,7 +77,7 @@ async function shrink(file){
  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error('No se pudo reducir la foto')),'image/jpeg',.82));
 }
 function guessRol(f){const n=f.name.toLowerCase();if(f.type.startsWith('image/'))return /diagrama|flujo/.test(n)?'diagrama':'paso';return /\.(txt|md)$/.test(n)||f.type==='text/plain'?'nota':'manual'}
-const sizeTxt=b=>b>1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' KB';
+const sizeTxt=b=>A().tam(b);
 
 /* ---------- cola de subida ---------- */
 function addFiles(list){

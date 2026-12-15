@@ -8,7 +8,9 @@ const ROLES={admin:'Administrador',aprobador:'Aprobador',editor:'Editor',lector:
 const ROLDESC={admin:'Todo, incluida la configuración y los usuarios',aprobador:'Edita y además aprueba o retira documentos',editor:'Crea y edita borradores, procesos y fuentes',lector:'Solo consulta (operadores en planta)'};
 const J=async(url,opt)=>{let r;try{r=await fetch(url,{credentials:'same-origin',...opt})}catch(x){const e=new Error('Sin conexión con el servidor');e.offline=true;throw e}let d=null;try{d=await r.json()}catch(e){}if(!r.ok){const e=new Error((d&&d.error)||('Error '+r.status));e.status=r.status;if(d&&d.conflict)e.conflict=d.conflict;throw e}return d};
 const post=(url,b)=>J(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+/* única función para escapar texto antes de ponerlo en HTML: la usan todos los módulos (window.ESC) */
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+window.ESC=esc;
 let ME=null,OFF=false,BRAND=null;
 
 /* ---------- copia local (IndexedDB) para consultar sin conexión ---------- */
@@ -104,7 +106,8 @@ function loginUI(info){return new Promise(res=>{
   const drawSaved=()=>{const box=f.querySelector('#lgs'),l=setup?[]:cuentas.list();
     box.innerHTML=l.length?`<span class="sh">Cuentas guardadas en este equipo</span>`+l.map(x=>`<div class="sacc${n.value&&n.value.toLowerCase()===x.n.toLowerCase()?' on':''}"><button type="button" class="pick" data-pick="${esc(x.n)}"><span class="av">${esc(ini(x.n))}</span><span>${esc(x.n)}<small>${esc(ROLES[x.r]||'')}${x.r&&x.t?' · ':''}${x.t?'último ingreso '+hace(x.t):''}</small></span></button><button type="button" class="forget" data-forget="${esc(x.n)}" aria-label="Olvidar ${esc(x.n)} en este equipo" title="Olvidar en este equipo">✕</button></div>`).join(''):'';};
   drawSaved();
-  const l0=setup?[]:cuentas.list();if(l0.length&&pref.get('recordar',true)){n.value=l0[0].n;drawSaved();setTimeout(()=>p.focus(),50)}else setTimeout(()=>n.focus(),50);
+  const foco=el=>setTimeout(()=>{if(!f.contains(document.activeElement))el.focus()},50); // no quita el foco si la persona (o el gestor de contraseñas) ya está escribiendo
+  const l0=setup?[]:cuentas.list();if(l0.length&&pref.get('recordar',true)){n.value=l0[0].n;drawSaved();foco(p)}else foco(n);
   f.addEventListener('click',e=>{const pk=e.target.closest('[data-pick]');if(pk){n.value=pk.dataset.pick;p.value='';drawSaved();p.focus();return}
     const fg=e.target.closest('[data-forget]');if(fg){cuentas.drop(fg.dataset.forget);if(n.value===fg.dataset.forget)n.value='';drawSaved();n.focus()}});
   n.addEventListener('input',()=>{f.querySelectorAll('.sacc').forEach(s=>s.classList.toggle('on',s.querySelector('[data-pick]').dataset.pick.toLowerCase()===n.value.trim().toLowerCase()))});
@@ -140,7 +143,7 @@ function cambioObligatorio(){return new Promise(res=>{
    <div class="foot"><span>© ${new Date().getFullYear()} Kairoth · un proyecto de <b>AETHER</b></span></div></div>`;
   document.body.appendChild(d);
   const f=d.querySelector('form'),er=f.querySelector('.er'),a=f.querySelector('#ca'),n=f.querySelector('#cn'),r=f.querySelector('#cr');
-  wirePw(f);setTimeout(()=>a.focus(),50);
+  wirePw(f);setTimeout(()=>{if(!f.contains(document.activeElement))a.focus()},50);
   f.querySelector('#cs').onclick=salir;
   f.onsubmit=async e=>{e.preventDefault();er.textContent='';const bt=f.querySelector('button[type=submit]');
     if(!a.value){er.textContent='Escribe la contraseña que te entregaron';a.focus();return}
@@ -230,7 +233,7 @@ function usuariosAdmin(m,msg){
 }
 
 /* ---------- base de datos con sincronización incremental ---------- */
-const TOP=['etapas','quesos','poev','personas','capac','fuentes','config','tareas','bitacora'];
+const TOP=['etapas','quesos','poev','fuentes','config'];
 const subs=new Map(),CACHE={},VER={};let timer=null,kick=null,T=0,lastFull=0,busy=null,saveT=null,sig={};
 TOP.forEach(c=>{CACHE[c]={};VER[c]={}});
 const emit=(c,force)=>{const j=JSON.stringify(CACHE[c]);if(force||sig[c]!==j){sig[c]=j;(subs.get(c)||[]).forEach(f=>f.ok(CACHE[c]))}};

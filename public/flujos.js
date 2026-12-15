@@ -1,7 +1,7 @@
 /* Diagramas de flujo automáticos: motor de dibujo SVG (sin librerías) y pantalla Diagramas */
 (function(){
 const A=()=>window.APP;
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=window.ESC;
 const FONT='Arial, Helvetica, sans-serif';
 const FS=13,LH=16,SFS=11,SLH=13,W=240,PAD=10,GAPY=44,GAPX=56;
 

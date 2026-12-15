@@ -3,7 +3,7 @@
    aprobación por personal autorizado, revisión periódica y trazabilidad de cambios. */
 (function(){
 const A=()=>window.APP;
-const esc=s=>A().h(s);
+const esc=window.ESC;
 const ST={q:'',est:'',rev:'',tipo:''};                       // filtros de la lista maestra
 const AU={rows:[],users:[],more:false,f:{col:'',usr:'',op:'',desde:'',hasta:'',q:''},loading:false,err:'',loaded:false};
 const day=d=>new Date(String(d).slice(0,10)+'T12:00:00');
@@ -85,7 +85,7 @@ function vAuditoria(){
   const rows=AU.rows.map(r=>`<tr><td>${esc(fdt(r.at))}</td><td>${esc(r.usr||'—')}${r.rol?` <small class="mut">${esc(r.rol)}</small>`:''}</td><td>${esc(OPS[r.op]||r.op)}</td><td>${esc(colN(r.col))}</td><td>${link(r)}</td><td>${esc(detalle(r))}</td>${a.isAdmin?`<td><small class="mut">${esc(r.ip||'')}</small></td>`:''}</tr>`).join('');
   return`<p class="sm"><a href="#mas">← Más</a></p><div class="row" style="justify-content:space-between"><h1>Registro de auditoría</h1>${AU.rows.length&&a.dl?'<button data-au="csv">⬇ Descargar (CSV)</button>':''}</div>
   <p class="lead">Todo lo que se crea, modifica, aprueba o borra queda anotado por el servidor con usuario, fecha y hora. Nadie puede editar este registro.</p>
-  <form class="row filt" id="auf"><label>Qué<select name="col">${opt([['','Todo'],['poev','Documentos'],['etapas','Etapas'],['quesos','Productos'],['personas','Personas'],['capac','Capacitación'],['tareas','Tareas'],['config','Configuración'],['fuentes','Fuentes'],['users','Usuarios'],['blobs','Archivos'],['app','Errores de la app']],f.col)}</select></label><label>Usuario<select name="usr">${opt([['','Todos'],...AU.users.map(u=>[u,u])],f.usr)}</select></label><label>Acción<select name="op">${opt([['','Todas'],...Object.entries(OPS)],f.op)}</select></label><label>Desde<input type="date" name="desde" value="${esc(f.desde)}"></label><label>Hasta<input type="date" name="hasta" value="${esc(f.hasta)}"></label><label>Texto<input type="search" name="q" value="${esc(f.q)}" placeholder="código, título…"></label><button class="p">Filtrar</button></form>
+  <form class="row filt" id="auf"><label>Qué<select name="col">${opt([['','Todo'],['poev','Documentos'],['etapas','Etapas'],['quesos','Productos'],['config','Configuración'],['fuentes','Fuentes'],['users','Usuarios'],['blobs','Archivos'],['app','Errores de la app']],f.col)}</select></label><label>Usuario<select name="usr">${opt([['','Todos'],...AU.users.map(u=>[u,u])],f.usr)}</select></label><label>Acción<select name="op">${opt([['','Todas'],...Object.entries(OPS)],f.op)}</select></label><label>Desde<input type="date" name="desde" value="${esc(f.desde)}"></label><label>Hasta<input type="date" name="hasta" value="${esc(f.hasta)}"></label><label>Texto<input type="search" name="q" value="${esc(f.q)}" placeholder="código, título…"></label><button class="p">Filtrar</button></form>
   ${AU.err?`<p class="pc">${esc(AU.err)}</p>`:''}
   ${AU.rows.length?`<div class="tw"><table class="stack mtab"><thead><tr><th scope="col">Fecha y hora</th><th scope="col">Usuario</th><th scope="col">Acción</th><th scope="col">Dónde</th><th scope="col">Registro</th><th scope="col">Detalle</th>${a.isAdmin?'<th scope="col">IP</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`:AU.loading?'':'<div class="empty">Sin registros con esos filtros.</div>'}
   ${AU.loading?'<p class="mut" aria-live="polite">Cargando…</p>':AU.more?'<p><button data-au="more">Cargar más</button></p>':''}`;

@@ -31,7 +31,7 @@ Publicación automática: cada cambio en la rama main se despliega solo en Verce
 En producción: https://www.kairoth.online (Vercel + base de datos Neon Postgres). `kairoth.online` redirige a `www`; la dirección antigua `poev-quesos.vercel.app` ya no existe.
 
 ## Marca
-Estética Aether: marino `#0E1A3A`, dorado `#E0B050`, crema `#F5F3EC` y tipografía Inter (alojada en `public/vendor/fonts/`). Los logos de Kairoth (`public/marca/`) se usan **solo en la interfaz**: barra superior, pantalla de ingreso, panel «Mi cuenta», ícono de la app y de la pestaña. Los archivos oficiales (documento PDF/Word, fichas de estación, diagramas descargados y respaldos) no llevan el logo de Kairoth; usan el logo y los datos de la empresa (Más → Empresa y formato), que en la barra superior aparecen junto a la marca.
+Estética Aether: marino `#0E1A3A`, dorado `#E0B050`, crema `#F5F3EC` y tipografía Inter (alojada en `public/vendor/fonts/`). Los logos de Kairoth (`public/marca/`) se usan **solo en la interfaz**: barra superior, pantalla de ingreso, panel «Mi cuenta», ícono de la app y de la pestaña. Los archivos oficiales (documento PDF/Word, fichas de estación, diagramas descargados y respaldos) no llevan el logo de Kairoth; usan el logo y los datos de la empresa (Configuración → Empresa y formato), que en la barra superior aparecen junto a la marca.
 
 Nota técnica: por compatibilidad se mantienen los nombres internos `poev` (cookie de sesión, copia local y ajustes guardados en cada equipo), así nadie pierde su sesión ni sus ajustes al actualizar.
 
@@ -50,8 +50,11 @@ La app se limita a las funciones de la práctica de Procesos (Producción): cono
 - **Modo capacitación** (`#entrenar-CODIGO`): un paso por pantalla, para tablet o celular, con repaso de preguntas al final. El QR de la ficha de estación abre esta vista.
 - **Ficha de estación**: una hoja A4 horizontal con fotos, ★ críticos, ⚠ seguridad/EPP y ✋ puntos clave. Se imprime una sola o todas las de la lista (Documentos → «Fichas de la lista»).
 - **Documento PDF / Word**: documento controlado con portada, tabla de firmas, encabezado con logo, código y versión en cada página, número de página y marca de agua BORRADOR mientras no esté aprobado.
-- **Más → Empresa y formato**: logo, razón social, nota al pie y firmantes por defecto (`config/empresa`). El responsable de cada cambio es el usuario que inició sesión.
+- **Configuración → Empresa y formato**: logo, razón social, nota al pie y firmantes por defecto (`config/empresa`). El responsable de cada cambio es el usuario que inició sesión.
 - **Editor**: índice de secciones con su estado, avance, autoguardado en el equipo y aviso al salir sin guardar. «Duplicar como base» crea un documento nuevo a partir de otro.
+- **Secciones obligatorias y opcionales**: cada sección de cada tipo de documento se marca como obligatoria u opcional (*Configuración → Secciones*). Una sección opcional vacía no bloquea la aprobación ni cuenta en el avance, y en el documento impreso sale «No aplica». De fábrica son opcionales Definiciones, Descripción del equipo, Componentes, Detención, Limpieza, Fallas y Referencias. En el panel de calidad, «Marcar como «No aplica»…» deja en un paso varias secciones vacías como no aplicables.
+- **Acciones del documento**: a la vista solo el paso siguiente (por ejemplo Editar y Enviar a revisión, o Aprobar), Modo capacitación, el menú «🖨 Imprimir y descargar» (ficha, PDF, Word) y el menú «⋯ Más acciones» (devolver a borrador, dejar obsoleto, duplicar, borrar), según el permiso de cada persona.
+- **Más** se ordena en dos grupos: *Documentos* (lista maestra, fuentes, guía) y *Administración* (configuración, respaldo, auditoría, borrar datos, estado del sistema; cada uno visible según el permiso). Diagramas, SIPOC y productos están en *Procesos*.
 - **Borrar datos** (Más → Borrar datos, o el botón «Borrar» en cada documento y proceso): procesos (solo el proceso o también sus documentos), documentos con sus versiones archivadas, etapas, productos y fuentes. Pide escribir el código o la palabra BORRAR y queda en la auditoría. Un editor solo borra borradores que nunca se aprobaron; lo aprobado o revisado lo borra el administrador.
 
 ## Variables de entorno (en Vercel, tipo «sensible»; NO van en el código)
@@ -73,7 +76,9 @@ La app se limita a las funciones de la práctica de Procesos (Producción): cono
 Nota: el despliegue actual se hizo sin Git (archivos partidos con un `build.js` que los reconstruye); esa carpeta de trabajo no se guarda aquí porque este código ya está completo y sin ese truco. No incluye `api/import.js` (herramienta de importación única, no desplegada).
 
 ## Dónde se guarda la configuración
-Colección `config` (un documento por grupo): `general`, `listas` (tipos, niveles, inducciones), `estructura` (secciones por tipo), `campos` (tablas y campos de fichas), `plantillas`, `induccion`, `guia`, `tareas` (automatizaciones y categorías), `practica` (datos y plan de la práctica), `diagramas`. Si un grupo no existe se usan los valores de fábrica del código. Colecciones de datos nuevas: `tareas` y `bitacora` (horas).
+Colección `config` (un documento por grupo): `empresa` (logo, razón social, firmantes), `general`, `listas` (tipos de documento), `estructura` (secciones por tipo, con su marca de opcional), `campos` (tablas y campos de fichas), `plantillas`, `guia`, `diagramas`, `procesos` (procesos ingresados con el asistente) y `respaldo` (fecha del último respaldo). Si un grupo no existe se usan los valores de fábrica del código.
+
+Los módulos que se quitaron de la app (personas, capacitaciones, tareas y bitácora de horas) ya no se sincronizan con los equipos. Si la base tiene datos de ellos, el respaldo los sigue guardando y restaurando, y el servidor solo deja escribirlos al administrador (al restaurar un respaldo).
 
 ## Respaldo de datos
 Más → Respaldo: **respaldo completo (ZIP)** con todos los datos y archivos, o solo datos (JSON). El administrador restaura cualquiera de los dos desde la misma pantalla. El código no incluye los datos reales: esos viven en Neon. Los archivos que ningún registro usa no entran en el respaldo; el administrador los revisa y libera en Más → Estado del sistema.

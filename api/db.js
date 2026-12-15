@@ -7,6 +7,8 @@ const L = require('./_lib');
    - admin: todo, incluida la configuración del sistema y borrar documentos ya controlados.
    Cada escritura queda en la tabla audit (quién, cuándo, qué cambió). */
 const COLS = ['etapas', 'quesos', 'poev', 'personas', 'capac', 'fuentes', 'config', 'tareas', 'bitacora', 'textos'];
+// Módulos retirados (personas, capacitación, tareas, bitácora): sus datos se leen para el respaldo y solo el administrador los escribe (al restaurar uno antiguo)
+const RETIRADAS = ['personas', 'capac', 'tareas', 'bitacora'];
 const CONFIG_ADMIN = ['general', 'empresa', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia'];
 const MAX = 1.5e6; // tamaño máximo de un documento (bytes de JSON)
 const SEG = /^[^\u0000-\u001f/]{1,120}$/;
@@ -123,6 +125,7 @@ module.exports = async (req, res) => {
     if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.isAdmin(u)) return res.status(403).json({ error: 'Solo el administrador puede cambiar la configuración del sistema' });
     const restore = !!b.restore && L.isAdmin(u); // restaurar respaldo o mover un documento: conserva todo tal como viene
     // El archivo de versiones lo escribe solo el servidor (al aprobar y al abrir una versión nueva): nadie más puede alterarlo
+    if (RETIRADAS.includes(col) && !L.isAdmin(u)) return res.status(403).json({ error: 'Ese módulo ya no existe: sus datos solo los restaura el administrador desde un respaldo' });
     if (P.top === 'versiones' && !L.isAdmin(u)) return res.status(403).json({ error: 'Las versiones archivadas no se pueden modificar: el servidor las guarda al aprobar' });
     let neu = op === 'delete' ? null : op === 'update' ? { ...(old || {}), ...data } : data;
     let snap = null, retirar = null, previo = null;
