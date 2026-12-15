@@ -10,6 +10,15 @@ const J=async(url,opt)=>{let r;try{r=await fetch(url,{credentials:'same-origin',
 const post=(url,b)=>J(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 const esc=window.escapeHTML=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ME=null,OFF=false,BRAND=null;
+/* Sesión con que se abrió esta pestaña (empresa:usuario). La cookie es una sola por navegador: si en otra pestaña se entra con otra
+   cuenta u otra empresa, el servidor rechaza los pedidos de esta (401) y se recarga con la cuenta actual, en vez de leer o
+   guardar datos de una empresa en la otra. Va en TODO pedido a /api de esta app, también en los fetch directos de otros archivos. */
+const sesionId=()=>ME&&ME.empresa&&ME.empresa.id&&ME.name?ME.empresa.id+':'+encodeURIComponent(ME.name):null;
+{const f0=window.fetch.bind(window);window.fetch=(input,init)=>{try{const sid=sesionId(),u=new URL(typeof input==='string'||input instanceof URL?String(input):input.url,location.href);
+  if(sid&&u.origin===location.origin&&u.pathname.startsWith('/api/')){const h=new Headers((init&&init.headers)||(typeof input!=='string'&&input.headers)||undefined);h.set('X-Kairoth-Sesion',sid);init={...(init||{}),headers:h}}}catch(e){}
+  return f0(input,init)}}
+/* URL de un archivo: lleva la empresa, así la caché del navegador nunca mezcla archivos de dos empresas */
+window.blobUrl=id=>id?'/_blob/'+(ME&&ME.empresa&&ME.empresa.id?encodeURIComponent(ME.empresa.id)+'/':'')+encodeURIComponent(id):'';
 
 /* ---------- copia local (IndexedDB) para consultar sin conexión ---------- */
 const IDB={

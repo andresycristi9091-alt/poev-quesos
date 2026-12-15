@@ -154,10 +154,10 @@ function vSubir(){
  ${fil.length?fil.map(srcRow).join(''):'<div class="empty" style="margin-top:12px">Todavía no hay archivos. Arrastra los primeros arriba.</div>'}</section>`;
 }
 function srcRow(f){
- const th=f.mime&&f.mime.startsWith('image/')&&f.blob?`<img src="/_blob/${encodeURIComponent(f.blob)}" alt="${esc(f.desc||f.titulo)}" loading="lazy">`:(f.rol==='nota'?'📝':'📄');
+ const th=f.mime&&f.mime.startsWith('image/')&&f.blob?`<img src="${esc(blobUrl(f.blob))}" alt="${esc(f.desc||f.titulo)}" loading="lazy">`:(f.rol==='nota'?'📝':'📄');
  const a=A();
  return `<div class="src"><div class="th">${th}</div><div><b>${esc(f.id)}</b> · ${esc(f.titulo||f.archivo)}<br><span class="chip">${esc(f.etapas?f.etapas+' · '+a.etName(f.etapas):'Sin etapa')}</span> <span class="chip">${esc(f.quesos?a.qName(f.quesos):'Sin producto')}</span> <span class="chip">${esc(rolName(f.rol))}</span> <span class="chip ${f.orig==='Autorizado'?'st-Aprobado':'st-Borrador'}">${esc(f.orig||'Sin clasificar')}</span> ${f.nchars?`<span class="chip">Texto leído: ${f.nchars} caracteres</span>`:(f.sinTexto?'<span class="chip pc">No se pudo leer el texto</span>':'')}</div>
- <div class="ac2 row">${f.blob?`<a class="sm" href="/_blob/${encodeURIComponent(f.blob)}" target="_blank" rel="noopener">Abrir</a>`:''}${f.nchars?`<button class="sm" data-xa="vtxt" data-id="${esc(f.id)}">Ver texto leído</button>`:''}<button class="sm" data-xa="etq" data-id="${esc(f.id)}">Etiquetas</button><button class="sm x" data-xa="fdel" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.id)}">Quitar</button></div></div></div>`;
+ <div class="ac2 row">${f.blob?`<a class="sm" href="${esc(blobUrl(f.blob))}" target="_blank" rel="noopener">Abrir</a>`:''}${f.nchars?`<button class="sm" data-xa="vtxt" data-id="${esc(f.id)}">Ver texto leído</button>`:''}<button class="sm" data-xa="etq" data-id="${esc(f.id)}">Etiquetas</button><button class="sm x" data-xa="fdel" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.id)}">Quitar</button></div></div></div>`;
 }
 function matching(g){
  const S=srcList();

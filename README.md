@@ -72,7 +72,7 @@ Todas se crean solas la primera vez que se usa la API (no hace falta correr SQL 
 - `docs(emp, col, id, data jsonb, updated_at, primary key(emp, col, id))`
 - `blobs(emp, id, mime, data bytea, creado, primary key(emp, id))`
 - `users(id serial, emp, name único en la plataforma, pw, role, sv, last_login, prev_login, cambiar, act_hash, act_exp)` — `act_hash` es el SHA-256 del enlace de activación (el enlace nunca se guarda).
-- `audit(…, emp, …)`, `auth_fail` (bloqueo de intentos fallidos) y `kairoth_meta` (marca de la migración multiempresa).
+- `audit(…, emp, …)`, `auth_fail` (bloqueo de intentos fallidos), `ordenes` (órdenes de la Supersuite ya aplicadas, para no repetirlas) y `kairoth_meta` (marca de la migración multiempresa).
 
 **Migración multiempresa:** en una base que ya tenía datos (esquema anterior, sin `emp`), la primera llamada a la API de **producción** pasa todo a la empresa `principal` en una sola transacción, una sola vez. Las vistas previas de otras ramas no migran (comparten la base con producción) y, después de migrar, no se puede volver a la versión anterior sin restaurar la base. Ver `docs/SUPERSUITE.md`, sección 4.
 

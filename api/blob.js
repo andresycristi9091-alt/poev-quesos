@@ -56,6 +56,9 @@ module.exports = async (req, res) => {
     }
     if (req.method === 'GET') {
       const id = String(req.query.id || ''); if (!ID.test(id)) return res.status(404).end();
+      // /_blob/<empresa>/<id>: la URL lleva la empresa, así la caché del navegador (un año) nunca mezcla archivos de dos
+      // empresas, y una pestaña que quedó abierta con otra empresa no recibe los de la sesión actual
+      if (req.query.e != null && String(req.query.e) !== u.e) return res.status(404).end();
       const r = await L.sql`select mime, encode(data, 'base64') d from blobs where emp = ${u.e} and id = ${id}`;
       if (!r.length) return res.status(404).end();
       const m = r[0].mime, img = /^image\//.test(m);

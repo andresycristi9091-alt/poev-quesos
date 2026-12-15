@@ -120,7 +120,12 @@ async function opcionales() {
 
 let ensured = null;
 function ensure() {
-  if (!ensured) ensured = (async () => { await migrar(); await opcionales(); })().catch(e => { ensured = null; throw e });
+  if (!ensured) ensured = (async () => {
+    await migrar();
+    // órdenes de la Supersuite ya aplicadas (una reentrega no las repite); nunca guarda enlaces, solo su SHA-256
+    await sql`create table if not exists ordenes(id text primary key, tipo text not null, emp text, at timestamptz not null default now(), resultado jsonb not null default '{}'::jsonb)`;
+    await opcionales();
+  })().catch(e => { ensured = null; throw e });
   return ensured;
 }
 
@@ -138,9 +143,18 @@ function cookie(req, n) { const m = (req.headers.cookie || '').split(/;\s*/).fin
 
 /* La cookie solo dice quién es. El rol, la empresa y la vigencia se leen de la base en cada pedido (caché de 15 s por instancia):
    si el administrador quita permisos, borra al usuario o le cambia la clave, o la Supersuite suspende la empresa, rige de inmediato.
-   u = { id, n: nombre, r: rol, e: id de la empresa, en: nombre de la empresa, exp, sv, rm, cambiar } */
+   u = { id, n: nombre, r: rol, e: id de la empresa, en: nombre de la empresa, exp, sv, rm, cambiar }
+   La app manda en cada pedido a /api la sesión con que se abrió la pestaña (X-Kairoth-Sesion: <empresa>:<usuario>). La cookie es
+   una sola por navegador: si en otra pestaña se entró con otra cuenta (u otra empresa), esta pestaña no debe leer ni guardar con
+   esa sesión. Si no coincide, se responde como sin sesión (401) y la app se recarga con la cuenta actual. */
+const sesionDe = u => u.e + ':' + encodeURIComponent(u.n);
 const cache = new Map();
 async function me(req) {
+  const u = await meCookie(req);
+  const esperada = req && req.headers && req.headers['x-kairoth-sesion'];
+  return u && esperada && String(esperada) !== sesionDe(u) ? null : u;
+}
+async function meCookie(req) {
   const t = cookie(req, 'poev'), p = verify(t); if (!p) return null;
   const c = cache.get(t); if (c && c.t > Date.now()) return c.u;
   await ensure();

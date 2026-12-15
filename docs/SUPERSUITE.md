@@ -39,7 +39,7 @@ Cabecera `X-Supersuite-Firma: t=<segundos unix>,v1=<firma>`, donde `firma = HMAC
 
 **Respuesta:** `200 { "ok": true|false, "mensaje": "…", "datos": { … } }`. `ok: false` con 200 significa que la orden llegó bien pero no se pudo aplicar (el mensaje dice por qué). `401` firma inválida o vencida, `400` cuerpo inválido, `413` cuerpo de más de 256 KB, `503` Kairoth sin `SUPERSUITE_WEBHOOK_SECRET`.
 
-Todas las órdenes son **idempotentes**: si la confirmación se pierde y la Supersuite reentrega la misma orden (mismo `id`), no se duplica nada. Cada orden aplicada queda en la auditoría de la empresa como usuario `supersuite`.
+Todas las órdenes son **idempotentes**: si la confirmación se pierde y la Supersuite reentrega la misma orden (mismo `id`), no se vuelve a aplicar, aunque llegue mucho después. Las que cambian algo quedan registradas en la tabla `ordenes` (en las de sesiones y claves, dentro de la misma transacción que el cambio): un `cuenta.suspender` que llega tarde no deshace un `cuenta.reactivar` posterior, y un `usuario.restablecer` reentregado no borra la clave que la persona ya creó (si aún no la creaba, responde un enlace nuevo y el anterior deja de servir). Un `id` ya usado por otro tipo de orden se rechaza. El registro nunca guarda enlaces de activación. Cada orden aplicada queda además en la auditoría de la empresa como usuario `supersuite`.
 
 ### Órdenes que entiende Kairoth
 

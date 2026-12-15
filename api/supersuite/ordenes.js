@@ -141,13 +141,60 @@ async function cambiarEstado(o, req, estado) {
   return { mensaje: estado === 'suspendida' ? `${e.nombre} suspendida: sus usuarios pierden el acceso en segundos (sus datos se conservan)` : `${e.nombre} reactivada` };
 }
 
+/* ---- registro de órdenes aplicadas ----
+   La Supersuite reentrega una orden (mismo id) si no recibió la confirmación, a veces mucho después. Las que cambian algo
+   quedan en la tabla `ordenes` y una reentrega no se vuelve a aplicar: un cuenta.suspender que llega tarde no deshace un
+   cuenta.reactivar posterior, y un usuario.restablecer repetido no borra la clave que la persona ya creó. En las que tocan
+   sesiones o credenciales, el registro entra en la MISMA transacción que el cambio (si la orden llega dos veces a la vez,
+   solo una lo aplica). empresa.crear tiene su propio registro (empresas.origen). Nunca se guarda un enlace de activación:
+   del restablecimiento solo el SHA-256 del enlace vigente. */
+const REGISTRADAS = new Set(['limites.ajustar', 'cuenta.suspender', 'cuenta.reactivar', 'sesiones.cerrar', 'usuario.restablecer', 'acceso.restablecer']);
+const idDe = o => String(o.id == null ? '' : o.id).trim().slice(0, 200);
+const sinEnlaces = r => ({
+  mensaje: String(r.mensaje || '').replace(/\S*#activar=\S*/g, '[enlace]').slice(0, 500),
+  datos: r.datos ? Object.fromEntries(Object.entries(r.datos).filter(([k]) => !/^enlace/.test(k))) : undefined
+});
+const reclamo = (o, emp, extra = {}) => L.sql`insert into ordenes(id, tipo, emp, resultado) values(${idDe(o)}, ${o.tipo}, ${emp}, ${JSON.stringify(extra)}::jsonb)`;
+const duplicada = err => !!err && err.code === '23505';
+
+/* Respuesta a una orden ya aplicada (null si no lo está). La de un restablecimiento cuyo enlace la persona aún no usa trae un
+   enlace nuevo: el anterior nunca llegó a la Supersuite (por eso la reentrega) y deja de servir. Su clave no se toca. */
+async function repetida(o, req) {
+  const oid = idDe(o);
+  const [prev] = await L.sql`select tipo, emp, resultado from ordenes where id = ${oid}`;
+  if (!prev) return null;
+  if (prev.tipo !== o.tipo) return { ok: false, repetida: true, mensaje: `El id ${oid} ya se usó en otra orden (${prev.tipo})` };
+  const r = prev.resultado || {};
+  if (/restablecer$/.test(o.tipo) && r.uid && r.h) {
+    const enl = L.nuevoEnlace(VIGENCIA_ENLACE);
+    const [filas] = await L.sql.transaction([
+      L.sql`update users set act_hash = ${enl.hash}, act_exp = ${enl.exp.toISOString()} where id = ${r.uid} and emp = ${prev.emp} and act_hash = ${r.h} returning name`,
+      L.sql`update ordenes set resultado = jsonb_set(resultado, '{h}', to_jsonb(${enl.hash}::text)) where id = ${oid}
+        and exists (select 1 from users where id = ${r.uid} and act_hash = ${enl.hash})`
+    ]);
+    if (filas.length) {
+      const url = enlaceDe(req, enl.token);
+      return { repetida: true, mensaje: `Orden ya aplicada. ${filas[0].name} aún no crea su contraseña: entrégale este enlace nuevo (un solo uso, vence en ${VIGENCIA_ENLACE} días; el anterior deja de servir): ${url}`, datos: { usuario: filas[0].name, enlaceActivacion: url, enlaceVence: enl.exp.toISOString() } };
+    }
+    const quien = (r.datos && r.datos.usuario) || 'La persona';
+    return { repetida: true, mensaje: `Orden ya aplicada: ${quien} ya creó su contraseña (o recibió un restablecimiento posterior). No se cambió nada.`, datos: r.datos };
+  }
+  return { repetida: true, mensaje: 'Orden ya aplicada' + (r.mensaje ? ': ' + r.mensaje : '') + '. No se volvió a aplicar.', datos: r.datos };
+}
+
 /* ---- sesiones.cerrar: cierra las sesiones de toda la empresa o de un usuario (datos.usuario) ---- */
 async function cerrarSesiones(o, req) {
   const e = await empresaDe(o), d = o.datos || {};
   const n = primero(d, 'usuario', 'adminUsuario', 'correoDueno');
-  const r = n ? await L.sql`update users set sv = sv + 1 where emp = ${e.id} and lower(name) = lower(${n}) returning name`
-    : await L.sql`update users set sv = sv + 1 where emp = ${e.id} returning name`;
-  if (n && !r.length) throw new Error(`${n} no es un usuario de ${e.nombre}`);
+  if (n && !(await L.sql`select 1 from users where emp = ${e.id} and lower(name) = lower(${n})`).length) throw new Error(`${n} no es un usuario de ${e.nombre}`);
+  let r;
+  try {
+    [, r] = await L.sql.transaction([
+      reclamo(o, e.id),
+      n ? L.sql`update users set sv = sv + 1 where emp = ${e.id} and lower(name) = lower(${n}) returning name`
+        : L.sql`update users set sv = sv + 1 where emp = ${e.id} returning name`
+    ]);
+  } catch (err) { if (duplicada(err)) return repetida(o, req); throw err }
   L.forget();
   await audita(req, e.id, 'sesiones_cerradas', n || e.id, { usuarios: r.length });
   return { mensaje: `Sesiones cerradas: ${r.length} usuario${r.length === 1 ? '' : 's'} de ${e.nombre} deben volver a entrar`, datos: { usuarios: r.length } };
@@ -159,7 +206,12 @@ async function cerrarSesiones(o, req) {
 async function restablecer(o, req) {
   const e = await empresaDe(o), x = await usuarioDe(e, o.datos || {});
   const enl = L.nuevoEnlace(VIGENCIA_ENLACE);
-  await L.sql`update users set pw = ${L.hashPw(crypto.randomBytes(24).toString('base64url'))}, sv = sv + 1, cambiar = true, act_hash = ${enl.hash}, act_exp = ${enl.exp.toISOString()} where id = ${x.id}`;
+  try {
+    await L.sql.transaction([
+      reclamo(o, e.id, { uid: Number(x.id), h: enl.hash }),
+      L.sql`update users set pw = ${L.hashPw(crypto.randomBytes(24).toString('base64url'))}, sv = sv + 1, cambiar = true, act_hash = ${enl.hash}, act_exp = ${enl.exp.toISOString()} where id = ${x.id}`
+    ]);
+  } catch (err) { if (duplicada(err)) return repetida(o, req); throw err }
   L.forget();
   await L.sql`delete from auth_fail where k like ${'u:' + x.name.toLowerCase().replace(/[%_\\]/g, '\\$&') + '|%'}`;
   await audita(req, e.id, 'acceso_restablecido', x.name, {});
@@ -199,8 +251,13 @@ async function aplicar(o, req) {
   const fn = MANEJADORES[o.tipo];
   if (!fn) return { ok: false, mensaje: `Kairoth todavía no sabe aplicar "${String(o.tipo).slice(0, 60)}"` };
   try {
-    const r = await fn(o, req);
-    return { ok: r.ok === undefined ? true : r.ok, mensaje: r.mensaje ? String(r.mensaje).slice(0, 500) : undefined, datos: r.datos };
+    const reg = REGISTRADAS.has(o.tipo);
+    if (reg && !idDe(o)) throw new Error('La orden no trae id');
+    const r = (reg && await repetida(o, req)) || await fn(o, req);
+    const ok = r.ok === undefined ? true : r.ok;
+    if (reg && ok && !r.repetida) await L.sql`insert into ordenes(id, tipo, emp, resultado) values(${idDe(o)}, ${o.tipo}, ${o.clienteId == null ? null : String(o.clienteId)}, ${JSON.stringify(sinEnlaces(r))}::jsonb)
+      on conflict (id) do update set resultado = ordenes.resultado || excluded.resultado`;
+    return { ok, mensaje: r.mensaje ? String(r.mensaje).slice(0, 500) : undefined, datos: r.datos };
   } catch (e) {
     return { ok: false, mensaje: (e instanceof Error ? e.message : String(e)).slice(0, 500) || 'Error al aplicar la orden' };
   }

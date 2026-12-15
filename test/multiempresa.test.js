@@ -186,6 +186,26 @@ test('cada empresa ve y modifica solo lo suyo', async () => {
   assert.equal(st.body.empresa, true);
 });
 
+test('una pestaña que quedó con otra sesión no lee ni guarda en la empresa de la cookie actual', async () => {
+  const { c: cA } = await entrar('jefa', 'clave-jefa-2026');
+  const deA = { 'x-kairoth-sesion': 'principal:jefa' }, deB = { 'x-kairoth-sesion': emp + ':' + encodeURIComponent(adminB) };
+  // la cookie ahora es de B (alguien activó otra cuenta en otra pestaña), pero esta pestaña se abrió como jefa de la principal
+  assert.equal((await llamar(A.db, { query: { cols: 'poev' }, cookie: cB, headers: deA })).statusCode, 401);
+  const w = await llamar(A.db, { method: 'POST', cookie: cB, headers: deA, body: { op: 'set', path: 'poev/POEV-TAB-001', data: { titulo: 'Escrito desde la pestaña vieja' } } });
+  assert.equal(w.statusCode, 401);
+  assert.equal((await sql`select count(*)::int n from docs where id = 'POEV-TAB-001'`)[0].n, 0, 'no se guardó en ninguna empresa');
+  assert.equal((await llamar(A.blob, { method: 'POST', cookie: cB, headers: deA, raw: 'x' })).statusCode, 401);
+  assert.equal((await llamar(A.audit, { query: {}, cookie: cB, headers: deA })).statusCode, 401);
+  // con la sesión que corresponde (o sin cabecera, como los clientes antiguos) todo sigue igual
+  assert.equal((await llamar(A.db, { query: { cols: 'poev' }, cookie: cB, headers: deB })).statusCode, 200);
+  assert.equal((await llamar(A.db, { query: { cols: 'poev' }, cookie: cA, headers: deA })).statusCode, 200);
+  assert.equal((await llamar(A.db, { query: { cols: 'poev' }, cookie: cA })).statusCode, 200);
+  // fotos: la URL lleva la empresa (/_blob/<empresa>/<id>) y debe ser la de la sesión
+  assert.equal((await llamar(A.blob, { query: { id: 'foto1', e: 'principal' }, cookie: cA })).statusCode, 200);
+  assert.equal((await llamar(A.blob, { query: { id: 'foto1', e: emp }, cookie: cA })).statusCode, 404);
+  assert.equal((await llamar(A.blob, { query: { id: 'foto1', e: 'principal' }, cookie: cB })).statusCode, 404);
+});
+
 test('cada empresa tiene como máximo 3 accesos', async () => {
   const crear = (name, c = cB) => llamar(A.auth, { method: 'POST', cookie: c, body: { action: 'create', name, password: 'clave-inicial-2026', role: 'editor' } });
   assert.equal((await crear('jefa')).statusCode, 400, 'nombre ya usado en otra empresa');
@@ -246,6 +266,54 @@ test('cerrar sesiones y restablecer el acceso del administrador', async () => {
   assert.equal((await entrar(adminB, 'Rosas-nueva-2027')).r.statusCode, 200);
   assert.equal((await orden('usuario.restablecer', { usuario: 'jefa' }, emp)).body.ok, false, 'no restablece usuarios de otra empresa');
   assert.equal((await orden('cuenta.suspender', {}, 'emp_no_existe')).body.ok, false);
+});
+
+test('una orden reentregada no se vuelve a aplicar', async () => {
+  const ver = async () => (await sql`select sv, pw, act_hash from users where emp = ${emp} and name = ${adminB}`)[0];
+  // restablecer reentregado ANTES de que la persona use el enlace: enlace nuevo, sin volver a tocar su clave ni sus sesiones
+  const r1 = await orden('usuario.restablecer', {}, emp, 'rst-1');
+  assert.equal(r1.body.ok, true, r1.body.mensaje);
+  const v1 = await ver();
+  const r2 = await orden('usuario.restablecer', {}, emp, 'rst-1');
+  assert.equal(r2.body.ok, true, r2.body.mensaje);
+  assert.match(r2.body.mensaje, /ya aplicada/i);
+  const v2 = await ver();
+  assert.equal(v2.sv, v1.sv);
+  assert.equal(v2.pw, v1.pw);
+  assert.equal((await llamar(A.auth, { method: 'POST', body: { action: 'activar_info', token: tokenDe(r1.body.datos.enlaceActivacion) } })).statusCode, 400, 'el enlace que no llegó deja de servir');
+  const act = await llamar(A.auth, { method: 'POST', body: { action: 'activar', token: tokenDe(r2.body.datos.enlaceActivacion), password: 'Rosas-otra-2028' } });
+  assert.equal(act.statusCode, 200);
+  cB = cookieDe(act);
+  // reentregado DESPUÉS de que creó su clave: no cambia nada (no la desconecta ni le borra la clave)
+  const antes = await ver();
+  const r3 = await orden('usuario.restablecer', {}, emp, 'rst-1');
+  assert.equal(r3.body.ok, true);
+  assert.equal(r3.body.datos.enlaceActivacion, undefined);
+  assert.deepEqual({ ...(await ver()) }, { ...antes });
+  assert.equal((await llamar(A.db, { query: { cols: 'poev' }, cookie: cB })).statusCode, 200);
+  assert.equal((await entrar(adminB, 'Rosas-otra-2028')).r.statusCode, 200);
+
+  // cerrar sesiones reentregado: no vuelve a sacar a quienes ya entraron de nuevo
+  assert.equal((await orden('sesiones.cerrar', {}, emp, 'ses-1')).body.ok, true);
+  cB = (await entrar(adminB, 'Rosas-otra-2028')).c;
+  const s1 = await ver();
+  assert.equal((await orden('sesiones.cerrar', {}, emp, 'ses-1')).body.ok, true);
+  assert.equal((await ver()).sv, s1.sv);
+  assert.equal((await llamar(A.db, { query: { cols: 'poev' }, cookie: cB })).statusCode, 200);
+
+  // una suspensión que llega tarde no deshace la reactivación posterior
+  assert.equal((await orden('cuenta.suspender', {}, emp, 'sus-1')).body.ok, true);
+  assert.equal((await orden('cuenta.reactivar', {}, emp, 'rea-1')).body.ok, true);
+  assert.equal((await orden('cuenta.suspender', {}, emp, 'sus-1')).body.ok, true);
+  assert.equal((await sql`select estado from empresas where id = ${emp}`)[0].estado, 'activa');
+  // un id ya usado por otra orden no se aplica
+  const otra = await orden('cuenta.suspender', {}, emp, 'ses-1');
+  assert.equal(otra.body.ok, false);
+  assert.match(otra.body.mensaje, /ya se usó/);
+  assert.equal((await sql`select estado from empresas where id = ${emp}`)[0].estado, 'activa');
+  // el registro nunca guarda un enlace de activación
+  assert.equal((await sql`select count(*)::int n from ordenes where resultado::text like '%activar=%'`)[0].n, 0);
+  cB = (await entrar(adminB, 'Rosas-otra-2028')).c;
 });
 
 test('empresa.crear con clave inicial obliga a cambiarla al entrar', async () => {

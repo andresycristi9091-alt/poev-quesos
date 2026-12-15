@@ -66,7 +66,7 @@ const parseD=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s||'');return m?new Date(
 const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const addBiz=(s,n)=>{const d=parseD(s);if(!d)return'';let k=0;while(k<n){d.setDate(d.getDate()+1);if(d.getDay()%6)k++}return isoD(d)};
 const rid=()=>Math.random().toString(36).slice(2,10);
-const img=id=>id?'/_blob/'+encodeURIComponent(id):'';
+const img=id=>window.blobUrl(id);
 const toast=m=>{const t=document.createElement('div');t.className='toast';t.setAttribute('role','status');t.textContent=m;document.body.append(t);setTimeout(()=>t.remove(),2600)};
 const banner=m=>{$('#banner').innerHTML=m?'<div class="banner">'+h(m)+'</div>':''};
 
@@ -439,9 +439,12 @@ function openEditor(code){
 }
 /* autoguardado local del editor: si se cierra la pestaña o se corta la conexión, los cambios no se pierden */
 const EDK='poev.ed';let Ddirty=false,edT=null;
-function edStore(){try{if(D&&Ddirty)localStorage.setItem(EDK,JSON.stringify({code:Dnew?'':D.codigo,t:Date.now(),D}));const e=$('#edst');if(e&&Ddirty)e.textContent='Cambios sin guardar · respaldo local '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}catch(e){}}
+function edStore(){try{if(D&&Ddirty)localStorage.setItem(EDK,JSON.stringify({code:Dnew?'':D.codigo,t:Date.now(),u:edUser(),D}));const e=$('#edst');if(e&&Ddirty)e.textContent='Cambios sin guardar · respaldo local '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}catch(e){}}
 function edClear(){try{localStorage.removeItem(EDK)}catch(e){}}
-function edSaved(code){try{const k=JSON.parse(localStorage.getItem(EDK)||'null');if(k&&k.code===(code||'')&&Date.now()-k.t<14*864e5)return k}catch(e){}return null}
+/* el respaldo local es de quien lo dejó: en un equipo compartido no se ofrece a otra persona ni a otra empresa
+   (los anteriores a la versión multiempresa, sin dueño, son de la empresa principal) */
+const edUser=()=>((ME.empresa&&ME.empresa.id)||'')+':'+(ME.name||'');
+function edSaved(code){try{const k=JSON.parse(localStorage.getItem(EDK)||'null');if(k&&k.code===(code||'')&&Date.now()-k.t<14*864e5&&(k.u?k.u===edUser():(ME.empresa&&ME.empresa.id)==='principal'))return k}catch(e){}return null}
 function secState(s){const x=D.sec[sk(s.id)]||{},T=s.tabla,has=conTexto(x.t)||tablaTiene(D,T),pend=/PENDIENTE DE VALIDACIÓN|CONTRADICCIÓN/.test(JSON.stringify([x,T?D[T]:''])||'');
   if(['cambios','firmas','aprobacion','portada','codigo','version'].includes(T))return'a';if(pend)return'pc';if(x.na)return'na';if(has)return'ok';return AUTO.includes(T)?'a':s.opcional?'opt':''}
 function drawIndex(){const e=$('#edx');if(!e||!D)return;const sc=secciones(D.tipo||'POEV'),st=sc.map(s=>[s,secState(s)]),done=st.filter(([,v])=>v&&v!=='pc').length,ic={opt:'◇',ok:'✔',na:'–',a:'·',pc:'!'};
