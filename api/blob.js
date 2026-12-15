@@ -21,6 +21,15 @@ module.exports = async (req, res) => {
     const buf = Buffer.concat(chunks); if (!buf.length) return res.status(400).json({ error: 'Archivo vacío' });
     const ct = String(req.headers['content-type'] || '').split(';')[0].trim();
     const mime = OK[ct] ? ct : 'application/octet-stream';
+    // restaurar un respaldo completo: el administrador vuelve a subir cada archivo con su id original
+    const rid = String(req.query.id || '');
+    if (rid) {
+      if (!L.isAdmin(u)) return res.status(403).json({ error: 'Solo el administrador puede restaurar archivos' });
+      if (!/^[A-Za-z0-9_.~-]{1,100}$/.test(rid)) return res.status(400).json({ error: 'Id inválido' });
+      const r = await L.sql`insert into blobs(id, mime, data) values(${rid}, ${mime}, decode(${buf.toString('base64')}, 'base64')) on conflict (id) do nothing returning id`;
+      if (r.length) await L.audit(req, u, 'upload', 'blobs', rid, { mime, bytes: buf.length, restore: true });
+      return res.json({ id: rid, existia: !r.length });
+    }
     const id = crypto.randomBytes(9).toString('base64url');
     await L.sql`insert into blobs(id, mime, data) values(${id}, ${mime}, decode(${buf.toString('base64')}, 'base64'))`;
     await L.audit(req, u, 'upload', 'blobs', id, { mime, bytes: buf.length });

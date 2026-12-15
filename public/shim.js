@@ -34,7 +34,7 @@ async function salir(){try{await post('/api/auth',{action:'logout'})}catch(e){}a
 
 function userMenu(){
   const box=document.getElementById('usr');if(!box)return;
-  box.innerHTML=`<button id="ub" class="sm" aria-haspopup="dialog" aria-label="Mi cuenta: ${esc(ME.name)}, ${esc(ROLES[ME.role]||ME.role)}">👤 ${esc(ME.name)}</button>`;
+  box.innerHTML=`<button id="ub" class="sm" aria-haspopup="dialog" aria-label="Mi cuenta: ${esc(ME.name)}, ${esc(ROLES[ME.role]||ME.role)}">👤 <span class="un">${esc(ME.name)}</span></button>`;
   box.querySelector('#ub').onclick=()=>{
     if(document.querySelector('.um')){document.querySelector('.um').remove();return}
     const m=document.createElement('div');m.className='um';m.setAttribute('role','dialog');m.setAttribute('aria-label','Mi cuenta');
@@ -120,7 +120,8 @@ const db={
   ver(path){const s=String(path).split('/');return s.length===2&&VER[s[0]]?VER[s[0]][s[1]]||0:0},
   get offline(){return OFF}
 };
-const assets={async upload(blob){if(OFF)throw new Error('Sin conexión: no se pueden subir fotos ahora');const r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':blob.type||'image/jpeg'},body:blob});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'Error al subir');return{id:d.id}}};
+const assets={async upload(blob){if(OFF)throw new Error('Sin conexión: no se pueden subir fotos ahora');const r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':blob.type||'image/jpeg'},body:blob});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'Error al subir');return{id:d.id}},
+  async restore(id,blob){const r=await fetch('/api/blob?id='+encodeURIComponent(id),{method:'POST',credentials:'same-origin',headers:{'Content-Type':blob.type||'application/octet-stream'},body:blob});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'Error al restaurar '+id);return d}};
 const dl={async save({filename,data}){const b=data instanceof Blob?data:new Blob([data],{type:/\.html$/.test(filename)?'text/html':/\.json$/.test(filename)?'application/json':/\.csv$/.test(filename)?'text/csv':'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}};
 const audit={async doc(path,limit){return (await J('/api/audit?doc='+encodeURIComponent(path)+'&limit='+(limit||50))).rows},
   async list(q){const p=new URLSearchParams();for(const k in q||{})if(q[k]!=null&&q[k]!=='')p.set(k,q[k]);return J('/api/audit?'+p)}};
@@ -157,5 +158,22 @@ window.claude={async use(n){
   return null;
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
-if('serviceWorker'in navigator)addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
+/* versión nueva: el service worker se actualiza solo; se avisa para recargar (útil en tablets que quedan abiertas todo el turno) */
+const APPV='2026.12';
+if('serviceWorker'in navigator)addEventListener('load',()=>{
+  const had=!!navigator.serviceWorker.controller;let last=Date.now(),shown=false;
+  navigator.serviceWorker.register('/sw.js').then(r=>{const up=()=>{if(Date.now()-last<6e5)return;last=Date.now();r.update().catch(()=>{})};setInterval(up,36e5);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()})}).catch(()=>{});
+  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||shown)return;shown=true;
+    const d=document.createElement('div');d.id='upd';d.setAttribute('role','status');d.innerHTML='<span>Hay una versión nueva de la app.</span><button type="button" class="p">Actualizar</button><button type="button" aria-label="Cerrar aviso">✕</button>';
+    d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.classList.contains('p'))location.reload();else d.remove()});document.body.append(d)});
+});
+/* errores de la app: se informan al servidor (máx. 5 distintos por carga) para que el administrador los vea en Auditoría */
+const ERRS=new Set();
+function reportErr(msg,src,stack){try{
+  if(!ME||!ME.name||OFF||ERRS.size>=5)return;msg=String(msg||'Error').slice(0,300);if(ERRS.has(msg)||/ResizeObserver|Script error\.?$|AbortError|Failed to fetch|NetworkError|Load failed/i.test(msg))return;ERRS.add(msg);
+  fetch('/api/audit',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({error:{msg,src:String(src||'').slice(0,200),stack:String(stack||'').slice(0,1200),ruta:(location.hash||'#inicio').slice(1,80),ver:APPV}})}).catch(()=>{});
+}catch(e){}}
+addEventListener('error',e=>{if(e&&e.message)reportErr(e.message,(e.filename||'')+':'+(e.lineno||0)+':'+(e.colno||0),e.error&&e.error.stack)});
+addEventListener('unhandledrejection',e=>{const r=e&&e.reason;if(r&&(r.status||r.code==='declined'))return;reportErr(r&&r.message||String(r),'promesa',r&&r.stack)});
+window.reportErr=reportErr;
 })();

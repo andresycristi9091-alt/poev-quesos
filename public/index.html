@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#f2b705"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/icon-192.png"><script src="/shim.js"></script><title>Manuales POEV</title>
 <meta name="description" content="Plataforma de procedimientos estándar visuales (POEV): levantamiento de procesos, control documental, diagramas de flujo, tareas y capacitación del personal de planta.">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="preload" href="/vendor/fonts/figtree-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
 <header class="top" role="banner"><div class="in">
-<a class="logo" href="#inicio" aria-label="Manuales POEV, ir al inicio"><i aria-hidden="true">Q</i><span>Manuales POEV</span></a>
+<a class="logo" href="#inicio" aria-label="Manuales POEV, ir al inicio"><i aria-hidden="true">Q</i><span><span class="lt">Manuales </span>POEV</span></a>
 <nav class="tabs" id="tabs" aria-label="Secciones principales"></nav>
+<button id="gsb" type="button" aria-label="Buscar en toda la app (tecla /)" title="Buscar (tecla / o Ctrl+K)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span>Buscar</span></button>
 <div id="acc" role="group" aria-label="Ajustes de lectura"></div>
 <div id="usr"></div>
 </div></header>
@@ -23,7 +23,7 @@
 <nav class="bot" id="bot" aria-label="Secciones principales"></nav>
 <div id="modal"></div>
 <div id="modal2"></div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="/vendor/jszip-3.10.1.min.js"></script>
 <script src="/flujos.js"></script>
 <script src="/procesos.js"></script>
 <script src="/tareas.js"></script>
@@ -31,6 +31,7 @@
 <script src="/extra.js"></script>
 <script src="/pro.js"></script>
 <script src="/control.js"></script>
+<script src="/buscar.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>

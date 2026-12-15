@@ -117,13 +117,15 @@ Buenas prácticas:
 - [ ] *Más → Registro de auditoría* muestra los pasos anteriores (confirma que la tabla `audit` se creó).
 - [ ] Probar 5 claves erróneas seguidas con un usuario de prueba: debe bloquearse 15 minutos.
 - [ ] En una tablet de planta: instalar la app («Agregar a pantalla de inicio»), entrar con usuario de solo lectura, abrir un documento y probar sin Wi-Fi.
-- [ ] Primer respaldo descargado (*Más → Respaldo*) y guardado en la carpeta corporativa.
+- [ ] Primer **respaldo completo (ZIP)** descargado (*Más → Respaldo*) y guardado en la carpeta corporativa.
 
 ## 9. Respaldo y recuperación
 
 - **Neon** guarda el historial de la base y permite restaurarla a un momento anterior (*Branches → Restore*). Revisar en el plan contratado cuántos días de historial se conservan.
-- **Respaldo JSON** (*Más → Respaldo*): descargar al menos una vez al mes y guardarlo en la carpeta corporativa. Incluye documentos, versiones, procesos, personas, capacitaciones, tareas y configuración (las fotos quedan en la base).
-- Al **restaurar** un respaldo (solo administrador) se conservan las firmas electrónicas originales del archivo y la acción queda marcada en la auditoría.
+- **Respaldo completo ZIP** (*Más → Respaldo → Descargar respaldo completo*): al menos una vez al mes, guardado fuera del computador (carpeta corporativa). Trae `respaldo.json` (documentos, versiones archivadas, procesos, personas, capacitaciones, tareas, fuentes y configuración, leídos directo del servidor), la carpeta `archivos/` con todas las fotos, diagramas, logo y archivos de fuentes, y `LEAME.txt`. Si pasan más de 30 días sin respaldo, Inicio se lo recuerda al administrador.
+- **Respaldo solo datos (JSON)**: liviano, para revisiones rápidas; las fotos quedan como referencia.
+- Al **restaurar** (solo administrador, acepta ZIP o JSON) primero se suben los archivos con su id original (si ya existen no se tocan) y luego los registros. Se conservan las firmas electrónicas originales y todo queda marcado en la auditoría como «restaurado desde respaldo». No se borra lo que no esté en el respaldo.
+- Prueba de recuperación recomendada una vez al año: crear una base Neon vacía, desplegar una copia de la app apuntando a ella, restaurar el último ZIP y verificar documentos y fotos.
 
 ## 10. Seguridad (resumen técnico)
 
@@ -131,7 +133,8 @@ Buenas prácticas:
 - Claves con `scrypt` y sal aleatoria; mínimo 8 caracteres; cambiar la propia clave exige la actual.
 - Bloqueo de 15 minutos tras 5 intentos fallidos por usuario y equipo, o 50 por red.
 - Permisos aplicados en el servidor (`api/db.js`): lista cerrada de colecciones, tamaño máximo por documento, reglas de aprobación, configuración solo para administradores, borrado de documentos controlados solo para administradores.
-- Cabeceras de seguridad en `vercel.json`: Content-Security-Policy estricta para scripts, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
+- Cabeceras de seguridad en `vercel.json`: Content-Security-Policy que solo permite el propio dominio (sin CDN ni fuentes externas: librerías y tipografía están en `public/vendor/`), HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` y `Cross-Origin-Resource-Policy`.
+- Los errores de JavaScript en los equipos de los usuarios se informan al servidor (máx. 20 por usuario y hora) y se ven en *Auditoría → Qué: Errores de la app*.
 - Los errores del servidor no muestran detalles internos al navegador: entregan un código de referencia que se busca en los registros de Vercel.
 - La copia local para uso sin conexión se borra al cerrar sesión. En equipos compartidos, cerrar sesión al terminar.
 
@@ -139,5 +142,6 @@ Buenas prácticas:
 
 - Todo el código está en `public/` (app, sin compilación) y `api/` (servidor). No hay paso de build.
 - Para agregar una colección de datos nueva hay que sumarla en tres lugares: `COLS` en `api/db.js`, `TOP` en `public/shim.js` y `COLS` en `public/app.js`.
-- Al publicar archivos nuevos del front, subir la versión de caché en `public/sw.js` (`poev-vN`).
+- Al publicar archivos nuevos del front, subir la versión de caché en `public/sw.js` (`poev-vN`). Las tablets que tengan la app abierta verán «Hay una versión nueva · Actualizar».
+- Librerías de terceros en `public/vendor/` con la versión en el nombre (`jszip-3.10.1.min.js`, `pdf-3.11.174.min.js`, `qrcode-1.4.4.js`) porque se cachean un año: para actualizar una, agregar el archivo con el nuevo número y cambiar la referencia (`index.html`, `extra.js` o `pro.js`), sin reemplazar el archivo antiguo con el mismo nombre.
 - Cambios de reglas de permisos: solo en `api/db.js` (la app solo muestra u oculta botones; la regla real está en el servidor).

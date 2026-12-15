@@ -114,6 +114,8 @@ const pendCount=p=>(JSON.stringify(p).match(/PENDIENTE DE VALIDACIÓN|CONTRADICC
 const stCls=e=>'chip st-'+String(e||'Borrador').split(' ')[0];
 const origChip=o=>o==='Autorizado'?'<span class="chip st-Aprobado">Autorizado</span>':o?'<span class="chip st-Borrador">Observado en planta</span>':'<span class="chip">Sin clasificar</span>';
 const lv=(per,c)=>+((per.niveles||{})[c]||0);
+/* capacitado (nivel ≥1) en una versión anterior a la vigente del documento */
+const desact=(per,c)=>{const p=S.poev[c];return!!p&&lv(per,c)>=1&&+((per.nivV||{})[c]??p.version??0)<+(p.version||0)};
 const turnos=()=>[...new Set(personas().map(p=>p.turno||'Sin turno'))].sort();
 const nextCode=(et,tp)=>{let m=0;for(const c of Object.keys(S.poev)){const r=new RegExp('^'+tp+'-'+et+'-(\\d+)$').exec(c);if(r)m=Math.max(m,+r[1])}return tp+'-'+et+'-'+String(m+1).padStart(3,'0')};
 const nextF=()=>{let m=0;for(const c of Object.keys(S.fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)m=Math.max(m,+r[1])}return'F-'+String(m+1).padStart(3,'0')};
@@ -137,7 +139,7 @@ async function del(path){try{await db.doc(path).delete();return true}catch(e){to
 /* ---------- routing & render ---------- */
 const NAV=[['inicio','Inicio','⌂'],['tareas','Tareas','☑'],['procesos','Procesos','⇄'],['subir','Subir','⇪'],['manuales','Documentos','▤'],['capacitacion','Capacitación','✓'],['mas','Más','⋯']];
 const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('persona-')?'capacitacion':r.startsWith('proceso-')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':r.startsWith('tarea')?'tareas':['fuentes','guia','respaldo','ajustes','empresa','auditoria'].includes(r)?'mas':r==='maestra'?'manuales':r;
-const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);return''}};
+const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'sección de '+cur(),e.stack);return''}};
 const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
 let pending=false;
 function schedule(){const a=document.activeElement;if(a&&$('#main').contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){pending=true;return}render()}
@@ -157,10 +159,10 @@ function render(){
     else if(r.startsWith('puesta-')&&XV.puesta1)html=XV.puesta1(decodeURIComponent(r.slice(7)));
     else if(r.startsWith('tarea-')&&XV.tarea)html=XV.tarea(decodeURIComponent(r.slice(6)));
     else html=({inicio:vInicio,manuales:vManuales,quesos:vQuesos,capacitacion:vCap,mas:vMas,fuentes:vFuentes,guia:vGuia,respaldo:vRespaldo,...XV}[r]||vInicio)();
-  }catch(e){html='<p class="pc">Error al dibujar: '+h(e.message)+'</p>';console.error(e)}
+  }catch(e){html='<p class="pc">Error al dibujar: '+h(e.message)+'</p>';console.error(e);window.reportErr&&reportErr(e.message,'pantalla '+r,e.stack)}
   m.innerHTML=html;
   if(r==='manuales')listManuales();
-  if(window.XAFTER)try{window.XAFTER(r,m)}catch(e){console.error(e)}
+  if(window.XAFTER)try{window.XAFTER(r,m)}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'después de '+r,e.stack)}
 }
 addEventListener('hashchange',()=>{render();scrollTo(0,0)});
 
@@ -178,6 +180,7 @@ function vInicio(){
   const todo=[];
   A.filter(p=>p.estado==='En revisión').forEach(p=>todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a> espera aprobación de jefatura</li>`));
   A.filter(p=>p.estado==='Borrador'&&!vacio(p)).forEach(p=>{const q=calidad(p);if(q.pend)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>: ${q.pend} datos <span class="pc">${h(PC)}</span></li>`);const nf=(p.pasos||[]).filter(s=>!s.foto).length;if(nf)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>: faltan fotos en ${nf} pasos</li>`)});
+  A.filter(p=>p.estado==='Aprobado'&&+(p.version||0)>0).forEach(p=>{const n=P.filter(x=>desact(x,p.codigo)).length;if(n)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a> v${h(p.version)}: ${n} persona${n>1?'s':''} capacitada${n>1?'s':''} en una versión anterior; explicarles los cambios y registrar la capacitación</li>`)});
   P.forEach(x=>{const ev=addBiz(x.fechaIngreso,3);if(ev&&x.estacion&&lv(x,x.estacion)<N3&&ev<=addBiz(today(),2))todo.push(`<li><a href="#persona-${h(x.id)}">${h(x.nombre)}</a>: evaluación de ${h(x.estacion)} prevista el ${fmtD(ev)}</li>`)});
   return`<div class="metro"><div style="max-width:1240px;margin:auto"><div class="hero"><div><h1>${h(g.lema)}</h1><p style="color:#cfd8df;margin:0">Toca una etapa para ver sus documentos. ${h(g.sub)} Todo documento es borrador hasta que la jefatura lo aprueba.</p></div>
   <div><div class="row" style="justify-content:space-between;color:#cfd8df"><span>${A.length} documentos</span><span>${cnt['Aprobado']} aprobados</span></div><div class="bar" style="margin-top:8px">${segs.map(([n,v,c])=>`<span style="width:${v/tot*100}%;background:${c}" title="${n}: ${v}"></span>`).join('')}</div>
@@ -205,8 +208,8 @@ function vManuales(){
   <div id="list"></div>`;
 }
 function listManuales(){
-  const q=F.q.trim().toLowerCase();
-  const L=poevs().filter(p=>(!F.etapa||p.etapa===F.etapa)&&(!F.tipo||tipoDe(p)===F.tipo)&&(!F.queso||(p.quesos||[]).includes(F.queso)||(p.quesos||[]).includes('TOD'))&&(F.estado?p.estado===F.estado:p.estado!=='Obsoleto')&&(!F.nl||p.nuevaLinea)&&(!q||[p.codigo,p.titulo,...(p.pasos||[]).map(s=>s.accion)].join(' ').toLowerCase().includes(q)));
+  const nz=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),q=nz(F.q.trim()).split(/\s+/).filter(Boolean);
+  const L=poevs().filter(p=>(!F.etapa||p.etapa===F.etapa)&&(!F.tipo||tipoDe(p)===F.tipo)&&(!F.queso||(p.quesos||[]).includes(F.queso)||(p.quesos||[]).includes('TOD'))&&(F.estado?p.estado===F.estado:p.estado!=='Obsoleto')&&(!F.nl||p.nuevaLinea)&&(!q.length||(t=>q.every(w=>t.includes(w)))(nz([p.codigo,p.titulo,...(p.pasos||[]).map(s=>s.accion)].join(' ')))));
   const el=$('#list');if(!el)return;
   if(!L.length){el.innerHTML='<div class="empty" style="margin-top:14px">No hay documentos con estos filtros.</div>';return}
   let last='';el.innerHTML=L.map(p=>{let hd='';if(p.etapa!==last){if(last)hd='</div>';last=p.etapa;hd+=`<h3 style="margin:22px 0 10px">${h(p.etapa)} · ${h(etName(p.etapa))}</h3><div class="grid">`}
@@ -606,9 +609,9 @@ function matrizHTML(){
   if(!P.length)return'<div class="empty">Aún no hay personas. Agrega al personal de la nueva línea con “+ Persona”.</div>';
   const cov=(c,t)=>P.filter(x=>(x.turno||'Sin turno')===t&&lv(x,c)>=3).length;
   return`<div class="row"><select id="mxe" style="width:auto"><option value="">Todas las etapas</option>${etapas().map(e=>`<option value="${h(e.id)}" ${T.mxEtapa===e.id?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}</select><label class="ck" style="margin:0"><input type="checkbox" id="mxnl" ${T.mxNL?'checked':''}> Solo nueva línea</label>${dl?'<button class="sm" data-act="csv">Descargar CSV</button>':''}</div>
-  <p class="sm mut">0 no capacitado · 1 inducción/demostración · 2 práctica supervisada · 3 opera solo · 4 instructor. ↻ = capacitado en una versión anterior del POEV. Meta: ${G().meta} personas con nivel ≥3 por POEV y por turno.</p>
+  <p class="sm mut">0 no capacitado · 1 inducción/demostración · 2 práctica supervisada · 3 opera solo · 4 instructor. ↻ = capacitado en una versión anterior del documento: explicar los cambios y volver a registrar el nivel. Meta: ${G().meta} personas con nivel ≥3 por POEV y por turno.</p>
   <div class="scroll"><table class="mx"><thead><tr><th>Nombre</th><th>Turno</th><th>Estación</th>${C.map(c=>`<th title="${h(c.titulo)}">${c.ind?h(c.codigo):`<a href="#poev-${h(c.codigo.toLowerCase())}">${h(c.codigo.replace('POEV-',''))}</a>`}</th>`).join('')}<th>≥3</th><th>%</th></tr></thead>
-  <tbody>${P.map(x=>{const n=C.filter(c=>lv(x,c.codigo)>=3).length;return`<tr><td><a href="#persona-${h(x.id)}">${h(x.nombre)}</a>${habilitado(x)?' <span class="good" title="Habilitado para operar solo">✔</span>':''}</td><td>${h(x.turno)}</td><td>${h((x.estacion||'').replace('POEV-',''))}</td>${C.map(c=>{const l=lv(x,c.codigo),old=!c.ind&&l>=3&&S.poev[c.codigo]&&+((x.nivV||{})[c.codigo]??S.poev[c.codigo].version)<+S.poev[c.codigo].version;return`<td class="lv${l}">${canW?`<select data-lv="${h(c.codigo)}" data-p="${h(x.id)}" class="lv${l}" aria-label="Nivel ${h(x.nombre)} ${h(c.codigo)}">${[0,1,2,3,4].map(v=>`<option ${v===l?'selected':''}>${v}</option>`).join('')}</select>`:l}${old?'↻':''}</td>`}).join('')}<td><b>${n}</b></td><td>${Math.round(n/(C.length||1)*100)}%</td></tr>`}).join('')}</tbody>
+  <tbody>${P.map(x=>{const n=C.filter(c=>lv(x,c.codigo)>=3).length;return`<tr><td><a href="#persona-${h(x.id)}">${h(x.nombre)}</a>${habilitado(x)?' <span class="good" title="Habilitado para operar solo">✔</span>':''}</td><td>${h(x.turno)}</td><td>${h((x.estacion||'').replace('POEV-',''))}</td>${C.map(c=>{const l=lv(x,c.codigo),old=!c.ind&&desact(x,c.codigo);return`<td class="lv${l}">${canW?`<select data-lv="${h(c.codigo)}" data-p="${h(x.id)}" class="lv${l}" aria-label="Nivel ${h(x.nombre)} ${h(c.codigo)}">${[0,1,2,3,4].map(v=>`<option ${v===l?'selected':''}>${v}</option>`).join('')}</select>`:l}${old?'↻':''}</td>`}).join('')}<td><b>${n}</b></td><td>${Math.round(n/(C.length||1)*100)}%</td></tr>`}).join('')}</tbody>
   <tfoot>${TU.map(t=>`<tr><th colspan="3">Turno ${h(t)}: personas nivel ≥3</th>${C.map(c=>{const v=cov(c.codigo,t);return`<td class="${v<G().meta?'bad':'good'}">${v}</td>`}).join('')}<td></td><td></td></tr>`).join('')}
   <tr><th colspan="3">Instructores (nivel 4)</th>${C.map(c=>`<td>${P.filter(x=>lv(x,c.codigo)>=4).length}</td>`).join('')}<td></td><td></td></tr></tfoot></table></div>`;
 }
@@ -714,13 +717,61 @@ function vGuia(){const g=guia();
   <section><h2>Flujo: de manual existente a POEV aprobado</h2><ol>${g.flujo.map(r=>'<li>'+pc(r)+'</li>').join('')}</ol></section>
   <section><h2>Conflictos entre fuentes</h2>${tbl(['Situación','Qué se hace'],g.conflictos.map(r=>[h(r.s),pc(r.q)]))}</section>
   <section><h2>Vocabulario estándar</h2>${tbl(['Término','No usar','Definición'],g.vocab.map(r=>[h(r.t),h(r.no),h(r.d)]))}</section>`}
-function vRespaldo(){return`<p class="sm"><a href="#mas">← Más</a></p><h1>Respaldo y exportar</h1><p>Descarga todo (documentos con sus versiones archivadas, productos, etapas y levantamiento, personas, capacitaciones, fuentes con su texto, tareas y configuración) en un archivo JSON. Las fotos quedan guardadas en la app y el respaldo guarda su referencia.</p>
-  ${dl?'<p class="row"><button class="p" data-act="backup">Descargar respaldo</button><button data-act="csv">Matriz de capacitación (CSV)</button></p>':'<p class="mut">Las descargas no están disponibles en esta vista.</p>'}
-  ${isAdmin?'<h2>Restaurar respaldo</h2><p class="mut">Escribe cada registro del archivo sobre lo que haya. No borra lo que no esté en el archivo.</p><input type="file" id="rest" accept=".json,application/json">':''}`}
-async function backup(){toast('Preparando respaldo…');const o={exportado:today(),...S,versiones:{},textos:{}};
-  try{for(const c of Object.keys(S.poev)){const v=await db.collection('poev/'+c+'/versiones').get();if(!v.empty){o.versiones[c]={};v.docs.forEach(d=>o.versiones[c][d.id]=d.data())}}const t=await db.collection('textos').get();t.docs.forEach(d=>o.textos[d.id]=d.data())}catch(e){console.error(e)}
-  try{await dl.save({filename:'Respaldo_POEV_'+today()+'.json',data:JSON.stringify(o,null,1)})}catch(e){if(e.code!=='declined')toast(e.message)}}
-document.addEventListener('change',async e=>{if(e.target.id!=='rest')return;const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());let n=0;for(const c of [...COLS,'textos']){for(const [id,d] of Object.entries(o[c]||{})){if(await write(c+'/'+id,d,false,{restore:true}))n++}}for(const [c,vs] of Object.entries(o.versiones||{}))for(const [id,d] of Object.entries(vs)){if(await write(`poev/${c}/versiones/${id}`,d,false,{restore:true}))n++}toast(n+' registros restaurados')}catch(err){toast('Archivo inválido: '+err.message)}});
+function vRespaldo(){const R=(S.config||{}).respaldo||{},dias=R.ultimo?Math.floor((Date.now()-R.ultimo)/864e5):null;
+  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Respaldo y exportar</h1>
+  <p class="${dias===null||dias>30?'pc':'mut'}">${R.ultimo?`Último respaldo: ${fmtD(R.fecha)} (hace ${dias} día${dias===1?'':'s'}) · ${R.tipo==='completo'?'completo con archivos':'solo datos'}${R.usr?' · por '+h(R.usr):''}.`:'Todavía no se registra ningún respaldo.'}${dias===null||dias>30?' Se recomienda un respaldo completo al menos una vez al mes, guardado fuera del computador (pendrive o carpeta compartida de la empresa).':''}</p>
+  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px">
+   <div class="card"><h2 style="margin-top:0">Respaldo completo (ZIP)</h2><p>Todos los datos <b>más las fotos, diagramas, logo y archivos de fuentes</b>. Es el que sirve para recuperar la planta completa o trasladarla a otro servidor.</p>${dl?'<button class="p" data-act="backupzip">Descargar respaldo completo</button>':''}</div>
+   <div class="card"><h2 style="margin-top:0">Solo datos (JSON)</h2><p>Documentos con sus versiones archivadas, productos, etapas y levantamiento, personas, capacitaciones, fuentes con su texto, tareas y configuración. Liviano; las fotos quedan como referencia.</p>${dl?'<button data-act="backup">Descargar solo datos</button>':''}</div>
+  </div>
+  ${dl?'<p class="row" style="margin-top:14px"><button data-act="csv">Matriz de capacitación (CSV)</button></p>':'<p class="mut">Las descargas no están disponibles en esta vista.</p>'}
+  ${isAdmin?'<h2>Restaurar respaldo</h2><p class="mut">Acepta el ZIP completo o el JSON. Escribe cada registro del archivo sobre lo que haya (y sube los archivos que falten); no borra lo que no esté en el respaldo. Las firmas y fechas de aprobación se conservan tal como estaban.</p><input type="file" id="rest" accept=".json,.zip,application/json,application/zip">':''}`}
+/* respaldo: ids de archivos subidos (fotos de pasos y anexos, diagramas, logo, archivos de fuentes) */
+const BKEYS=new Set(['foto','diagrama','logo','blob']);
+function blobIds(o,acc=new Set()){if(Array.isArray(o))o.forEach(x=>blobIds(x,acc));else if(o&&typeof o==='object')for(const [k,v] of Object.entries(o)){if(BKEYS.has(k)&&typeof v==='string'&&/^[A-Za-z0-9_.~-]{1,100}$/.test(v))acc.add(v);else if(v&&typeof v==='object')blobIds(v,acc)}return acc}
+async function snapshotAll(){const o={exportado:today(),exportadoEn:new Date().toISOString(),versiones:{},textos:{}};
+  /* se lee todo directo del servidor (no de la copia en pantalla), para que el respaldo incluya lo último guardado por cualquiera */
+  const cs=await Promise.all(COLS.map(c=>db.collection(c).get()));
+  COLS.forEach((c,i)=>{o[c]={};cs[i].docs.forEach(d=>o[c][d.id]=d.data())});
+  for(const c of Object.keys(o.poev)){const v=await db.collection('poev/'+c+'/versiones').get();if(!v.empty){o.versiones[c]={};v.docs.forEach(d=>o.versiones[c][d.id]=d.data())}}
+  const t=await db.collection('textos').get();t.docs.forEach(d=>o.textos[d.id]=d.data());return o}
+async function backup(full){
+  toast('Preparando respaldo…');let o,falt=0,nf=0;
+  try{o=await snapshotAll()}catch(e){console.error(e);toast('No se pudo leer todo desde el servidor; revisa la conexión e intenta de nuevo.');return}
+  try{
+    if(!full)await dl.save({filename:'Respaldo_POEV_'+today()+'.json',data:JSON.stringify(o,null,1)});
+    else{
+      if(!window.JSZip)throw new Error('No se pudo cargar el compresor ZIP');
+      const z=new JSZip(),ids=[...blobIds(o)],meta={};
+      for(let i=0;i<ids.length;i++){banner(`Respaldo: descargando archivo ${i+1} de ${ids.length}…`);
+        try{const r=await fetch(img(ids[i]),{credentials:'same-origin'});if(!r.ok)throw new Error(r.status);const b=await r.blob();meta[ids[i]]=(b.type||'application/octet-stream').split(';')[0];z.file('archivos/'+ids[i],b);nf++}catch(e){falt++}}
+      banner('Respaldo: comprimiendo…');
+      z.file('respaldo.json',JSON.stringify(o,null,1),{compression:'DEFLATE'});
+      z.file('archivos.json',JSON.stringify(meta,null,1));
+      z.file('LEAME.txt',`Respaldo completo de Manuales POEV\r\nEmpresa: ${EMP().nombre||''}\r\nFecha: ${new Date().toLocaleString('es-CL')}\r\nRegistros: respaldo.json · Archivos: ${nf} en la carpeta archivos/ (tipos en archivos.json)\r\n\r\nPara restaurar: Más > Respaldo y exportar > Restaurar respaldo (solo administrador), y elegir este ZIP.\r\n`);
+      const blob=await z.generateAsync({type:'blob',mimeType:'application/zip'});
+      await dl.save({filename:'Respaldo_POEV_completo_'+today()+'.zip',data:blob});
+    }
+    if(canW)await db.doc('config/respaldo').set({ultimo:Date.now(),fecha:today(),tipo:full?'completo':'datos',usr:ME.name||'',archivos:nf}).catch(()=>{});
+    toast(full?`Respaldo completo descargado (${nf} archivos${falt?`; ${falt} no se encontraron`:''})`:'Respaldo de datos descargado');
+  }catch(e){if(e.code!=='declined')toast(e.message||String(e))}finally{banner('')}}
+document.addEventListener('change',async e=>{if(e.target.id!=='rest')return;const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{let o,files=null;
+    if(/\.zip$/i.test(f.name)||/zip/.test(f.type)){
+      if(!window.JSZip)throw new Error('no se pudo cargar el lector ZIP');
+      const z=await JSZip.loadAsync(f),j=z.file('respaldo.json');if(!j)throw new Error('el ZIP no trae respaldo.json');
+      o=JSON.parse(await j.async('string'));const mf=z.file('archivos.json'),meta=mf?JSON.parse(await mf.async('string')):{};
+      files=Object.entries(meta).map(([id,mime])=>({id,mime,f:z.file('archivos/'+id)})).filter(x=>x.f&&/^[A-Za-z0-9_.~-]{1,100}$/.test(x.id));
+    }else o=JSON.parse(await f.text());
+    if(!o||typeof o!=='object'||!COLS.some(c=>o[c]))throw new Error('no parece un respaldo de esta app');
+    const regs=[];for(const c of [...COLS,'textos'])for(const [id,d] of Object.entries(o[c]||{}))regs.push([c+'/'+id,d]);
+    for(const [c,vs] of Object.entries(o.versiones||{}))for(const [id,d] of Object.entries(vs||{}))regs.push([`poev/${c}/versiones/${id}`,d]);
+    if(!confirm(`Restaurar el respaldo del ${o.exportado?fmtD(o.exportado):'(sin fecha)'}:\n\n• ${regs.length} registros${files?`\n• ${files.length} archivos (fotos, diagramas, logo, fuentes)`:''}\n\nSe escriben sobre lo que haya hoy; lo que no esté en el respaldo no se borra. ¿Continuar?`))return;
+    let n=0,nf=0,bad=0;
+    if(files)for(let i=0;i<files.length;i++){banner(`Restaurando archivo ${i+1} de ${files.length}…`);const x=files[i];try{await assets.restore(x.id,new Blob([await x.f.async('arraybuffer')],{type:x.mime}));nf++}catch(err){bad++;console.error(err)}}
+    for(let i=0;i<regs.length;i++){if(i%10===0)banner(`Restaurando registro ${i+1} de ${regs.length}…`);if(await write(regs[i][0],regs[i][1],false,{restore:true}))n++}
+    toast(`${n} registros${files?` y ${nf} archivos`:''} restaurados${bad?` (${bad} archivos con error)`:''}`);
+  }catch(err){toast('No se pudo restaurar: '+err.message)}finally{banner('')}});
 
 /* ---------- clicks ---------- */
 document.addEventListener('click',e=>{
@@ -745,7 +796,7 @@ document.addEventListener('click',e=>{
    persona:()=>personaForm(b.dataset.id),'persona-ok':()=>personaOk(b.dataset.id),'persona-del':async()=>{if(await write('personas/'+b.dataset.id,{activo:false},true)){closeModal();location.hash='capacitacion'}},
    registrar:()=>{if(!personas().length){toast('Primero agrega personas');return}registrarForm(b.dataset.p||'',code)},'registrar-ok':registrarOk,
    'capac-ed':()=>capacForm(b.dataset.id),'capac-ok':()=>capacOk(b.dataset.id),'capac-del':async()=>{if(confirm('¿Borrar este registro de capacitación?')&&await del('capac/'+b.dataset.id)){closeModal();toast('Registro borrado')}},redraw:()=>{sync();drawEditor()},
-   evaluar:()=>evaluarForm(code),'evaluar-ok':()=>evaluarOk(b.dataset.c),csv,backup,
+   evaluar:()=>evaluarForm(code),'evaluar-ok':()=>evaluarOk(b.dataset.c),csv,backup:()=>backup(false),backupzip:()=>backup(true),
    fuente:()=>fuenteForm(b.dataset.id),'fuente-ok':()=>fuenteOk(b.dataset.id),'fuente-del':async()=>{if(await del('fuentes/'+b.dataset.id)){closeModal();toast('Borrado')}}
   };
   if(M[a]){if(D&&['rowadd','rowdel','pqadd','pqdel','padd','pdel','mv','fotodel'].includes(a))Ddirty=true;if(a==='nuevo'&&cur()!=='manuales'){location.hash='manuales'}M[a]()}

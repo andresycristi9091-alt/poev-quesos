@@ -61,13 +61,15 @@ async function tareaRevision(code){
 }
 
 /* ---------- registro de auditoría ---------- */
-const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña'};
-const COLN={poev:'Documentos',etapas:'Etapas',quesos:'Productos',personas:'Personas',capac:'Capacitación',fuentes:'Fuentes',config:'Configuración',tareas:'Tareas',bitacora:'Bitácora',textos:'Textos subidos',users:'Usuarios',blobs:'Archivos'};
+const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',error_cliente:'Error en la app'};
+const COLN={poev:'Documentos',etapas:'Etapas',quesos:'Productos',personas:'Personas',capac:'Capacitación',fuentes:'Fuentes',config:'Configuración',tareas:'Tareas',bitacora:'Bitácora',textos:'Textos subidos',users:'Usuarios',blobs:'Archivos',app:'App (navegador)'};
 const colN=c=>c?COLN[c]||(/^poev\/.+\/versiones$/.test(c)?'Versiones archivadas':c):'Sesión';
 function detalle(r){const i=r.info||{},p=[];
   if(i.de)p.push(i.de+' → '+(i.estado||''));
   if(i.titulo)p.push(i.titulo);
   if(i.campos&&i.campos.length&&!i.de)p.push('campos: '+i.campos.slice(0,8).join(', ')+(i.campos.length>8?'…':''));
+  if(r.op==='error_cliente')p.push(String(i.msg||'')+(i.src?' ('+i.src+')':''));
+  if(i.restore)p.push('restaurado desde respaldo');
   if(i.rol)p.push('permiso: '+i.rol);if(i.usuario)p.push('usuario: '+i.usuario);if(i.mime)p.push(i.mime+' · '+Math.round((i.bytes||0)/1024)+' KB');
   return p.join(' · ')}
 function link(r){if(r.col==='poev'&&r.op!=='delete')return`<a href="#poev-${esc(String(r.did).toLowerCase())}">${esc(r.did)}</a>`;if(r.col==='tareas'&&r.op!=='delete')return`<a href="#tarea-${esc(encodeURIComponent(r.did))}">${esc(r.did)}</a>`;if(r.col==='etapas'&&r.op!=='delete')return`<a href="#proceso-${esc(encodeURIComponent(r.did))}">${esc(r.did)}</a>`;return esc(r.did||'')}
@@ -87,7 +89,7 @@ function vAuditoria(){
   const rows=AU.rows.map(r=>`<tr><td>${esc(fdt(r.at))}</td><td>${esc(r.usr||'—')}${r.rol?` <small class="mut">${esc(r.rol)}</small>`:''}</td><td>${esc(OPS[r.op]||r.op)}</td><td>${esc(colN(r.col))}</td><td>${link(r)}</td><td>${esc(detalle(r))}</td>${a.isAdmin?`<td><small class="mut">${esc(r.ip||'')}</small></td>`:''}</tr>`).join('');
   return`<p class="sm"><a href="#mas">← Más</a></p><div class="row" style="justify-content:space-between"><h1>Registro de auditoría</h1>${AU.rows.length&&a.dl?'<button data-au="csv">⬇ Descargar (CSV)</button>':''}</div>
   <p class="lead">Todo lo que se crea, modifica, aprueba o borra queda anotado por el servidor con usuario, fecha y hora. Nadie puede editar este registro.</p>
-  <form class="row filt" id="auf"><label>Qué<select name="col">${opt([['','Todo'],['poev','Documentos'],['etapas','Etapas'],['quesos','Productos'],['personas','Personas'],['capac','Capacitación'],['tareas','Tareas'],['config','Configuración'],['fuentes','Fuentes'],['users','Usuarios'],['blobs','Archivos']],f.col)}</select></label><label>Usuario<select name="usr">${opt([['','Todos'],...AU.users.map(u=>[u,u])],f.usr)}</select></label><label>Acción<select name="op">${opt([['','Todas'],...Object.entries(OPS)],f.op)}</select></label><label>Desde<input type="date" name="desde" value="${esc(f.desde)}"></label><label>Hasta<input type="date" name="hasta" value="${esc(f.hasta)}"></label><label>Texto<input type="search" name="q" value="${esc(f.q)}" placeholder="código, título…"></label><button class="p">Filtrar</button></form>
+  <form class="row filt" id="auf"><label>Qué<select name="col">${opt([['','Todo'],['poev','Documentos'],['etapas','Etapas'],['quesos','Productos'],['personas','Personas'],['capac','Capacitación'],['tareas','Tareas'],['config','Configuración'],['fuentes','Fuentes'],['users','Usuarios'],['blobs','Archivos'],['app','Errores de la app']],f.col)}</select></label><label>Usuario<select name="usr">${opt([['','Todos'],...AU.users.map(u=>[u,u])],f.usr)}</select></label><label>Acción<select name="op">${opt([['','Todas'],...Object.entries(OPS)],f.op)}</select></label><label>Desde<input type="date" name="desde" value="${esc(f.desde)}"></label><label>Hasta<input type="date" name="hasta" value="${esc(f.hasta)}"></label><label>Texto<input type="search" name="q" value="${esc(f.q)}" placeholder="código, título…"></label><button class="p">Filtrar</button></form>
   ${AU.err?`<p class="pc">${esc(AU.err)}</p>`:''}
   ${AU.rows.length?`<div class="tw"><table class="stack mtab"><thead><tr><th scope="col">Fecha y hora</th><th scope="col">Usuario</th><th scope="col">Acción</th><th scope="col">Dónde</th><th scope="col">Registro</th><th scope="col">Detalle</th>${a.isAdmin?'<th scope="col">IP</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`:AU.loading?'':'<div class="empty">Sin registros con esos filtros.</div>'}
   ${AU.loading?'<p class="mut" aria-live="polite">Cargando…</p>':AU.more?'<p><button data-au="more">Cargar más</button></p>':''}`;
@@ -101,8 +103,10 @@ function auCsv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',a=A();
 function home(){
   const a=A();if(!Object.keys(a.S().poev).length)return'';
   const R=rows(),c=resumen(R),rv=R.filter(r=>r.est==='En revisión');
-  if(!c.Vencida&&!c['Por vencer']&&!rv.length)return'';
+  const B=(a.S().config||{}).respaldo||{},bd=B.ultimo?Math.floor((Date.now()-B.ultimo)/864e5):null,bk=a.isAdmin&&(bd===null||bd>30);
+  if(!c.Vencida&&!c['Por vencer']&&!rv.length&&!bk)return'';
   const li=[];
+  if(bk)li.push(`<li class="pc">${bd===null?'Aún no hay un <b>respaldo completo</b> registrado':`El último respaldo es de hace <b>${bd} días</b>`}: <a href="#respaldo">descargar respaldo con fotos</a></li>`);
   if(rv.length)li.push(`<li>${a.canAprob?'<b>Tienes que aprobar</b>':'Esperan aprobación'}: ${rv.slice(0,5).map(r=>`<a href="#poev-${esc(r.code.toLowerCase())}">${esc(r.code)}</a>`).join(', ')}${rv.length>5?' y '+(rv.length-5)+' más':''}</li>`);
   if(c.Vencida)li.push(`<li class="pc"><b>${c.Vencida}</b> documento${c.Vencida>1?'s':''} con la revisión periódica vencida</li>`);
   if(c['Por vencer'])li.push(`<li><b>${c['Por vencer']}</b> documento${c['Por vencer']>1?'s':''} por revisar en los próximos ${a.G().avisoRevision} días</li>`);

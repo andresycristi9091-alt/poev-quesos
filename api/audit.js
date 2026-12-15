@@ -1,12 +1,23 @@
 const L = require('./_lib');
-/* Registro de auditoría (solo lectura).
+/* Registro de auditoría.
    - ?doc=col/id : historial de un registro (cualquier usuario con sesión; sin IP).
-   - sin doc     : registro completo con filtros (administrador y aprobador; la IP solo la ve el administrador). */
+   - sin doc     : registro completo con filtros (administrador y aprobador; la IP solo la ve el administrador).
+   - POST {error} : la app informa un error del navegador (máx. 20 por usuario y hora). */
 module.exports = async (req, res) => {
   L.nocache(res);
   try {
     await L.ensure();
     const u = await L.me(req); if (!u) return res.status(401).json({ error: 'No autenticado' });
+    if (req.method === 'POST') {
+      // errores de la app en el navegador: quedan en la auditoría (op error_cliente) para que el administrador los vea
+      const b = await L.body(req), e = b && b.error;
+      if (!e || typeof e !== 'object') return res.status(400).json({ error: 'Falta el error' });
+      const cut = (v, n) => String(v == null ? '' : v).slice(0, n);
+      const n = await L.sql`select count(*)::int n from audit where op = 'error_cliente' and usr = ${u.n} and at > now() - interval '1 hour'`;
+      if (n[0].n >= 20) return res.status(202).json({ ok: true, omitido: true });
+      await L.audit(req, u, 'error_cliente', 'app', cut(e.ruta, 80) || null, { msg: cut(e.msg, 300), src: cut(e.src, 200), stack: cut(e.stack, 1200), ua: cut(req.headers['user-agent'], 160), ver: cut(e.ver, 20) });
+      return res.json({ ok: true });
+    }
     if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
     const q = req.query, lim = Math.min(Math.max(parseInt(q.limit) || 100, 1), 500), before = parseInt(q.before) || null;
     if (q.doc) {

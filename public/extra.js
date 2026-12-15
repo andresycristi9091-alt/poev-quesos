@@ -11,7 +11,7 @@ const MAXB=4e6;
 
 /* ---------- ayudas por pantalla ---------- */
 const HELP={
- inicio:['Resumen de todo el trabajo','Aquí ves cuántos documentos hay, cuáles están aprobados y qué falta por hacer. Cada círculo del metro es una etapa del proceso, desde que llega la leche hasta la bodega: tócalo para ver sus documentos.'],
+ inicio:['Resumen de todo el trabajo','Aquí ves cuántos documentos hay, cuáles están aprobados y qué falta por hacer. Cada círculo del metro es una etapa del proceso: tócalo para ver sus documentos. Para encontrar cualquier cosa usa 🔍 Buscar arriba (o la tecla «/»).'],
  subir:['Sube todo lo que tengas y arma el manual','Paso 1: arrastra o elige fotos, PDF, Word o notas (varios a la vez) y marca a qué etapa y producto pertenece cada uno. Paso 2: elige una etapa y toca «Armar borrador». La app ordena lo que subiste en las secciones del manual y deja marcado lo que falta como [PENDIENTE DE VALIDACIÓN]. No inventa datos.'],
  manuales:['Todos los documentos','Cada tarjeta es un manual o procedimiento. Busca por código o palabra, o filtra por etapa, producto, tipo y estado. El estado dice si ya puede usarse: Borrador y En revisión no están vigentes; solo Aprobado lo está.'],
  quesos:['Parámetros por tipo de producto','Una columna por producto y una fila por parámetro. Lo que está en rojo como [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado. Toca el nombre de un producto para completarlo.'],
@@ -19,7 +19,7 @@ const HELP={
  mas:['Otras herramientas','Fuentes de información, guía para escribir manuales y respaldo de todos los datos.'],
  fuentes:['De dónde sale cada dato','Cada archivo que subes queda aquí con un código (F-001…). Los manuales citan ese código para que siempre se sepa de dónde viene un dato. Agrega o corrige fuentes desde «Subir y armar».'],
  guia:['Cómo escribir un POEV','Las reglas para que todos los documentos se vean y se lean igual: un paso, una foto, una acción, con el verbo primero.'],
- respaldo:['Tus datos son tuyos','Descarga todo en un archivo para guardarlo. Si eres administrador también puedes restaurar un respaldo.'],
+ respaldo:['Tus datos son tuyos','El respaldo completo (ZIP) trae todos los datos más las fotos, diagramas, logo y archivos de fuentes: con él se recupera la planta entera. Hazlo al menos una vez al mes y guárdalo fuera del computador. Si eres administrador también puedes restaurarlo aquí.'],
  poev:['Cómo usar este documento','«Modo capacitación» enseña la operación paso a paso en pantalla completa, ideal para la tablet en la estación. «Ficha de estación» imprime una hoja A4 con fotos y un código QR; «Documento PDF» y «Word» sacan el documento controlado completo. Las pestañas muestran el paso a paso, la ficha, el diagrama de flujo automático, el documento completo, la evaluación y las versiones. El panel amarillo dice qué falta para aprobarlo.'],
  persona:['Ficha de capacitación','Muestra el plan de entrenamiento día a día, los niveles alcanzados por documento y el checklist de inducción. Marca el checklist a medida que se cumple.'],
  tareas:['Tus tareas de práctica, ordenadas','Anota todo lo que tienes que hacer o pega tu lista completa con «Importar lista». La pestaña «Sugeridas» propone tareas solas según lo que falta en la plataforma, y las automatizaciones crean tareas cuando pasa algo (nueva etapa, documento aprobado, persona nueva…). Todo se puede cambiar.'],
@@ -59,7 +59,7 @@ async function docxText(file){
  return decode(xml.replace(/<\/w:p>/g,'\n').replace(/<w:tab\/>/g,' ').replace(/<w:br[^>]*\/>/g,'\n').replace(/<[^>]+>/g,'')).replace(/\n{3,}/g,'\n\n');
 }
 async function pdfText(file){
- if(!window.pdfjsLib){await loadScript('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'}
+ if(!window.pdfjsLib){await loadScript('/vendor/pdf-3.11.174.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='/vendor/pdf.worker-3.11.174.min.js'}
  const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;let out='';
  for(let i=1;i<=Math.min(doc.numPages,60);i++){const c=await (await doc.getPage(i)).getTextContent();let y=null;for(const it of c.items){const yy=it.transform?it.transform[5]:0;if(y!==null&&Math.abs(yy-y)>3)out+='\n';else if(y!==null&&it.str&&!/\s$/.test(out))out+=' ';out+=it.str;y=yy}out+='\n\n'}
  return out;

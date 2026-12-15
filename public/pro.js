@@ -115,7 +115,7 @@ function fichaSheet(p,src,qr){
 
 /* ---------- QR (librería liviana, se carga solo al usarla) ---------- */
 let QRP=null;
-function qrLib(){if(window.qrcode)return Promise.resolve();if(!QRP)QRP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js';s.onload=ok;s.onerror=()=>{QRP=null;no(new Error('sin QR'))};document.head.appendChild(s)});return QRP}
+function qrLib(){if(window.qrcode)return Promise.resolve();if(!QRP)QRP=new Promise((ok,no)=>{const s=document.createElement('script');s.src='/vendor/qrcode-1.4.4.js';s.onload=ok;s.onerror=()=>{QRP=null;no(new Error('sin QR'))};document.head.appendChild(s)});return QRP}
 async function qrSVG(text){try{await qrLib();const q=qrcode(0,'M');q.addData(text);q.make();return q.createSvgTag({cellSize:2,margin:0,scalable:true})}catch(e){return ''}}
 function fillQR(root){root.querySelectorAll('[data-qr]').forEach(async el=>{const s=await qrSVG(el.dataset.qr);if(s){el.innerHTML=s+'Escanea: paso a paso';el.classList.add('qr')}else el.remove()})}
 
