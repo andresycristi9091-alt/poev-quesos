@@ -288,7 +288,7 @@ async function createFrom(ms){
  try{
   const texts=await loadTexts();
   const {doc,stats}=buildDraft(g,ms,texts);
-  const code=a.nextCode(g.etapa,g.tipo||'POEV');
+  const code=(a.codeFor||a.nextCode)(g.etapa,g.tipo||'POEV');
   doc.actualizado=a.today();
   if(!await a.write('poev/'+code,doc))return;
   a.closeModal();
@@ -335,7 +335,10 @@ document.addEventListener('change',e=>{
  if(t.dataset.xf){const it=X.q.find(i=>i.id==t.dataset.id);if(it){it[t.dataset.xf]=t.value;if(t.dataset.xf==='rol')a.render()}return}
  if(t.dataset.xd){X.def[t.dataset.xd]=t.value;return}
  if(t.dataset.xs){X.fil.etapa=t.value;a.render();return}
- if(t.dataset.xg){X.gen[t.dataset.xg]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.xg!=='titulo')a.render();return}
+ if(t.dataset.xg){X.gen[t.dataset.xg]=t.type==='checkbox'?t.checked:t.value;
+  // si la etapa ya tiene su documento vacío de la carga inicial, se propone su título (se llena ese mismo)
+  const g=X.gen;if((t.dataset.xg==='etapa'||t.dataset.xg==='tipo')&&g.etapa&&!g.titulo.trim()&&a.codeFor){const c=a.codeFor(g.etapa,g.tipo||'POEV'),p=a.S().poev[c];if(p&&p.titulo)g.titulo=p.titulo}
+  if(t.dataset.xg!=='titulo')a.render();return}
  if(t.dataset.xq){const s=new Set(X.gen.quesos);t.checked?s.add(t.dataset.xq):s.delete(t.dataset.xq);X.gen.quesos=[...s];a.render();return}
 });
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.xf==='desc'||t.dataset.xf==='paso'){const it=X.q.find(i=>i.id==t.dataset.id);if(it)it[t.dataset.xf]=t.value}if(t.dataset.xg==='titulo'){X.gen.titulo=t.value;const b=document.querySelector('[data-xa=gen]');if(b)b.disabled=!(X.gen.etapa&&t.value.trim())}});

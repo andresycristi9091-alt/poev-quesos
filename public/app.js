@@ -117,6 +117,11 @@ const lv=(per,c)=>+((per.niveles||{})[c]||0);
 /* capacitado (nivel ≥1) en una versión anterior a la vigente del documento */
 const desact=(per,c)=>{const p=S.poev[c];return!!p&&lv(per,c)>=1&&+((per.nivV||{})[c]??p.version??0)<+(p.version||0)};
 const turnos=()=>[...new Set(personas().map(p=>p.turno||'Sin turno'))].sort();
+/* Documento de la carga inicial que sigue vacío («contenido por levantar»): al crear un documento de esa etapa y tipo se llena ese
+   en vez de dejarlo abandonado y crear un código duplicado. Nunca toca un documento creado o editado por alguien. */
+const LLENAS=['responsables','epp','cambios'];
+const hueco=(et,tp)=>Object.keys(S.poev).sort().find(c=>{const p=S.poev[c];if(!p||p.etapa!==et||(p.tipo||'POEV')!==tp||(p.estado||'Borrador')!=='Borrador'||+p.version>0||p.proceso||!vacio(p)||(p.cambios||[]).length!==1||!/por levantar/i.test((p.cambios[0]||{}).desc||'')||!new RegExp('^'+tp+'-'+et+'-\\d+$').test(c))return false;return Object.entries(p).every(([k,v])=>!Array.isArray(v)||!v.length||LLENAS.includes(k))});
+const codeFor=(et,tp)=>hueco(et,tp)||nextCode(et,tp);
 const nextCode=(et,tp)=>{let m=0;for(const c of Object.keys(S.poev)){const r=new RegExp('^'+tp+'-'+et+'-(\\d+)$').exec(c);if(r)m=Math.max(m,+r[1])}return tp+'-'+et+'-'+String(m+1).padStart(3,'0')};
 const nextF=()=>{let m=0;for(const c of Object.keys(S.fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)m=Math.max(m,+r[1])}return'F-'+String(m+1).padStart(3,'0')};
 const symHTML=s=>SYMS.filter(x=>(s||'').includes(x[0])).map(x=>`<span class="sym ${x[1]}" title="${h(x[2])}">${x[0]}</span>`).join(' ');
@@ -181,6 +186,7 @@ function vInicio(){
   A.filter(p=>p.estado==='En revisión').forEach(p=>todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a> espera aprobación de jefatura</li>`));
   A.filter(p=>p.estado==='Borrador'&&!vacio(p)).forEach(p=>{const q=calidad(p);if(q.pend)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>: ${q.pend} datos <span class="pc">${h(PC)}</span></li>`);const nf=(p.pasos||[]).filter(s=>!s.foto).length;if(nf)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>: faltan fotos en ${nf} pasos</li>`)});
   A.filter(p=>p.estado==='Aprobado'&&+(p.version||0)>0).forEach(p=>{const n=P.filter(x=>desact(x,p.codigo)).length;if(n)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a> v${h(p.version)}: ${n} persona${n>1?'s':''} capacitada${n>1?'s':''} en una versión anterior; explicarles los cambios y registrar la capacitación</li>`)});
+  const vacios=A.filter(p=>p.estado==='Borrador'&&vacio(p));if(vacios.length){const v=vacios[0];todo.push(`<li>${vacios.length} documento${vacios.length>1?'s':''} por levantar. Sigue con <a href="#poev-${h(v.codigo.toLowerCase())}">${h(v.codigo)}</a> · ${h(v.titulo||etName(v.etapa))}: sube el material en <a href="#subir">Subir</a> o toca «Editar»</li>`)}
   P.forEach(x=>{const ev=addBiz(x.fechaIngreso,3);if(ev&&x.estacion&&lv(x,x.estacion)<N3&&ev<=addBiz(today(),2))todo.push(`<li><a href="#persona-${h(x.id)}">${h(x.nombre)}</a>: evaluación de ${h(x.estacion)} prevista el ${fmtD(ev)}</li>`)});
   return`<div class="metro"><div style="max-width:1240px;margin:auto"><div class="hero"><div><h1>${h(g.lema)}</h1><p style="color:#cfd8df;margin:0">Toca una etapa para ver sus documentos. ${h(g.sub)} Todo documento es borrador hasta que la jefatura lo aprueba.</p></div>
   <div><div class="row" style="justify-content:space-between;color:#cfd8df"><span>${A.length} documentos</span><span>${cnt['Aprobado']} aprobados</span></div><div class="bar" style="margin-top:8px">${segs.map(([n,v,c])=>`<span style="width:${v/tot*100}%;background:${c}" title="${n}: ${v}"></span>`).join('')}</div>
@@ -446,7 +452,7 @@ document.addEventListener('focusin',e=>{const t=e.target;if(t.closest&&t.closest
 function insertMark(m){if(!lastF||!document.contains(lastF)){toast('Toca primero el campo donde va');return}const el=lastF,a=el.selectionStart??el.value.length,b=el.selectionEnd??a;el.value=el.value.slice(0,a)+m+el.value.slice(b);el.focus();try{el.setSelectionRange(a+m.length,a+m.length)}catch(e){}}
 async function saveEditor(){
   sync();if(!D.etapa){toast('Elige la etapa');return}if(!D.titulo.trim()){toast('Escribe el título');return}
-  const old=D.codigo,code=Dnew?nextCode(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
+  const old=D.codigo,code=Dnew?codeFor(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
   if(!Dnew&&code!==old){if(!/^[A-Z0-9][A-Z0-9._-]*$/.test(code)){toast('Código inválido: usa letras, números y guiones');return}if(S.poev[code]){toast('Ya existe un documento '+code);return}}
   const data={...D};delete data.codigo;delete data.codigoNuevo;data.actualizado=today();
   if(!Dnew&&data.estado==='En revisión'){data.estado='Borrador';data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Editado durante la revisión: vuelve a borrador',resp:yo()||G().elab}]}
@@ -807,7 +813,7 @@ function leaveEditor(){if(!D||!Ddirty)return true;sync();edStore();return confir
 addEventListener('beforeunload',e=>{if(D&&Ddirty){sync();edStore();e.preventDefault();e.returnValue=''}});
 
 /* ---------- boot ---------- */
-window.APP={setTab:t=>{T.poevTab=t},me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,get NIV(){return niv()},S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,N3,render,G,niv,ind,qf,ffields,pfields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,personas,habilitado,lv,turnos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,niveles:DEF_NIV,ind:DEF_IND,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={codeFor,setTab:t=>{T.poevTab=t},me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,get NIV(){return niv()},S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,N3,render,G,niv,ind,qf,ffields,pfields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,personas,habilitado,lv,turnos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,niveles:DEF_NIV,ind:DEF_IND,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}
