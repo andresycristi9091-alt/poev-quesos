@@ -1,11 +1,58 @@
 const L = require('./_lib');
 const crypto = require('crypto');
 const OK = { 'image/jpeg': 1, 'image/png': 1, 'image/webp': 1, 'application/pdf': 1, 'text/plain': 1, 'text/markdown': 1, 'text/csv': 1, 'application/msword': 1, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 1, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 1, 'application/octet-stream': 1 };
+const ID = /^[A-Za-z0-9_.~-]{1,100}$/;
+/* Archivos sin uso: los que no aparecen en ningún registro de la base (documentos, versiones archivadas, fuentes,
+   configuración…), buscados como texto. Ante la duda se conservan: si el id aparece en cualquier parte, cuenta como usado.
+   Solo se pueden borrar los que llevan más de GRACIA días subidos: uno reciente puede estar en un cambio guardado
+   sin conexión que todavía no se sincroniza, o en un borrador del editor que aún no se guarda. */
+const GRACIA = 30;
+const num = x => Number(x) || 0;
+async function estado(res) {
+  await L.ensure();
+  const [db] = await L.sql`select pg_database_size(current_database())::bigint db,
+    pg_total_relation_size(to_regclass('docs'))::bigint docs, pg_total_relation_size(to_regclass('blobs'))::bigint blobs, pg_total_relation_size(to_regclass('audit'))::bigint audit`;
+  const dk = await L.sql`select case when col = 'poev' then 'poev' when col like 'poev/%/versiones' then 'versiones' else 'otros' end k, count(*)::int n from docs group by 1`;
+  const [bl] = await L.sql`select count(*)::int n, coalesce(sum(octet_length(data)), 0)::bigint b from blobs`;
+  const [au] = await L.sql`select count(*)::int n, min(at) desde from audit`;
+  const su = await L.sql`with t as (select coalesce(string_agg(data::text, ' '), '') s from docs)
+    select b.id, b.mime, octet_length(b.data)::bigint bytes, b.creado, (b.creado < now() - make_interval(days => ${GRACIA})) borrable
+    from blobs b cross join t where strpos(t.s, b.id) = 0 order by b.creado nulls first, b.id`;
+  const docs = { poev: 0, versiones: 0, otros: 0 }; for (const x of dk) docs[x.k] = x.n;
+  const L2 = su.map(x => ({ id: x.id, mime: x.mime, bytes: num(x.bytes), creado: x.creado, borrable: !!x.borrable }));
+  const B = L2.filter(x => x.borrable);
+  L.nocache(res);
+  res.json({ gracia: GRACIA, db: num(db.db), tablas: { docs: num(db.docs), blobs: num(db.blobs), audit: num(db.audit) }, docs,
+    archivos: { n: bl.n, bytes: num(bl.b) }, audit: { n: au.n, desde: au.desde },
+    sinUso: { n: L2.length, bytes: L2.reduce((a, x) => a + x.bytes, 0), borrables: B.length, bytesBorrables: B.reduce((a, x) => a + x.bytes, 0), lista: L2.slice(0, 300) } });
+}
+async function liberar(req, res, u) {
+  const ch = []; let n = 0;
+  for await (const c of req) { n += c.length; if (n > 2e5) return res.status(413).json({ error: 'Demasiados archivos de una vez' }); ch.push(c); }
+  let b = {}; try { b = JSON.parse(Buffer.concat(ch).toString() || '{}') } catch { return res.status(400).json({ error: 'Pedido inválido' }) }
+  const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => ID.test(x)))].slice(0, 2000);
+  if (!ids.length) return res.status(400).json({ error: 'No hay archivos para liberar' });
+  // el servidor vuelve a comprobar, en la misma instrucción, que sigan sin uso y sean antiguos: nunca borra uno en uso
+  const r = await L.sql`with t as (select coalesce(string_agg(data::text, ' '), '') s from docs)
+    delete from blobs b using t where b.id = any(${ids}) and strpos(t.s, b.id) = 0 and b.creado < now() - make_interval(days => ${GRACIA})
+    returning b.id, octet_length(b.data)::bigint bytes`;
+  const bytes = r.reduce((a, x) => a + num(x.bytes), 0);
+  if (r.length) await L.audit(req, u, 'purge', 'blobs', null, { n: r.length, bytes, ids: r.slice(0, 200).map(x => x.id) });
+  res.json({ ok: true, n: r.length, bytes, omitidos: ids.length - r.length });
+}
 module.exports = async (req, res) => {
   try {
     const u = await L.me(req); if (!u) return res.status(401).end();
+    if (req.method === 'GET' && req.query.estado != null) {
+      if (!L.isAdmin(u)) return res.status(403).json({ error: 'Solo el administrador ve el estado del sistema' });
+      return await estado(res);
+    }
+    if (req.method === 'DELETE') {
+      if (!L.isAdmin(u) || u.cambiar) return res.status(403).json({ error: 'Solo el administrador puede liberar espacio' });
+      return await liberar(req, res, u);
+    }
     if (req.method === 'GET') {
-      const id = String(req.query.id || ''); if (!/^[A-Za-z0-9_.~-]{1,100}$/.test(id)) return res.status(404).end();
+      const id = String(req.query.id || ''); if (!ID.test(id)) return res.status(404).end();
       const r = await L.sql`select mime, encode(data, 'base64') d from blobs where id = ${id}`;
       if (!r.length) return res.status(404).end();
       const m = r[0].mime, img = /^image\//.test(m);
@@ -25,7 +72,7 @@ module.exports = async (req, res) => {
     const rid = String(req.query.id || '');
     if (rid) {
       if (!L.isAdmin(u)) return res.status(403).json({ error: 'Solo el administrador puede restaurar archivos' });
-      if (!/^[A-Za-z0-9_.~-]{1,100}$/.test(rid)) return res.status(400).json({ error: 'Id inválido' });
+      if (!ID.test(rid)) return res.status(400).json({ error: 'Id inválido' });
       const r = await L.sql`insert into blobs(id, mime, data) values(${rid}, ${mime}, decode(${buf.toString('base64')}, 'base64')) on conflict (id) do nothing returning id`;
       if (r.length) await L.audit(req, u, 'upload', 'blobs', rid, { mime, bytes: buf.length, restore: true });
       return res.json({ id: rid, existia: !r.length });

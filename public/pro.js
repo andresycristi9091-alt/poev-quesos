@@ -197,15 +197,40 @@ function paper(p){const a=A();return `<div class="sheet paper">${docHead(p,srcLi
 function ficha(p){const a=A();return `<p class="sm mut">Así sale impresa en una hoja A4 horizontal.${a.dl?' Usa «🖨 Ficha de estación» para imprimirla.':''}</p><div class="fxwrap">${fichaSheet(p,srcLive,'ph')}</div>`}
 
 /* ================= modo capacitación ================= */
-const TR={code:'',i:0,mode:'pasos',q:[],qi:0,show:false,ok:0,first:new Set(),again:new Set()};
-function trReset(code){Object.assign(TR,{code,i:0,mode:'pasos',q:[],qi:0,show:false,ok:0,first:new Set(),again:new Set()})}
+const TR={code:'',i:0,mode:'pasos',q:[],qi:0,show:false,ok:0,first:new Set(),again:new Set(),draft:false};
+function trReset(code,draft){Object.assign(TR,{code,i:0,mode:'pasos',q:[],qi:0,show:false,ok:0,first:new Set(),again:new Set(),draft:!!draft})}
+/* Qué se enseña: si hay una versión nueva en preparación, la que rige en planta (archivada por el servidor).
+   Quien edita puede elegir practicar con el borrador. VIGC guarda la versión vigente ya cargada. */
+const VIGC={};
+function trDoc(code){
+ const a=A(),p0=a.S().poev[code];if(!p0)return null;
+ const vg=a.vigenteDe?a.vigenteDe(p0):null;
+ if(!vg||TR.draft)return{p:{...p0,codigo:code},vg,fuente:'actual'};
+ const c=VIGC[code];
+ if(c&&c.v===vg.v&&c.data)return{p:{...c.data,codigo:code},vg,fuente:'vigente'};
+ if(c&&c.v===vg.v&&c.err)return{p:{...p0,codigo:code},vg,fuente:'sin-vigente',err:c.err};
+ if(!c||c.v!==vg.v){VIGC[code]={v:vg.v,loading:true};
+  (async()=>{try{if(!a.db)throw new Error('sin conexión');const s=await a.db.collection('poev/'+code+'/versiones').get();const d=s.docs.find(x=>x.id==='v'+vg.v);
+    VIGC[code]=d?{v:vg.v,data:d.data()}:{v:vg.v,err:'no se encontró la versión archivada v'+vg.v}}
+   catch(e){VIGC[code]={v:vg.v,err:(e&&e.message)||'sin conexión'}}
+   if(location.hash.toLowerCase()==='#entrenar-'+code.toLowerCase())a.render()})()}
+ return{loading:true,vg};
+}
 function vEntrenar(code){
  const a=A(),p0=a.S().poev[code];
  if(!p0)return `<div class="tr"><div class="trb"><p>No existe el documento ${esc(code)}. <a href="#manuales">Volver</a></p></div></div>`;
  if(TR.code!==code)trReset(code);
- const p={...p0,codigo:code},ps=p.pasos||[],N=ps.length,f=a.fichaParts(p);
+ const D=trDoc(code);
+ if(D.loading)return `<div class="tr"><div class="trb"><p class="lead" style="padding:24px" role="status">Cargando la versión que rige en planta (v${esc(D.vg.v)})…</p></div></div>`;
+ const p=D.p,ps=p.pasos||[],N=ps.length,f=a.fichaParts(p),canW=a.canW;
+ const sig=+(p0.version||0);
+ const aviso=D.fuente==='vigente'?`<div class="trw ok">Versión vigente v${esc(D.vg.v)}: es la que rige en planta.${canW?` Hay un borrador v${esc(sig)} en preparación. <button class="lnk" data-tr="draft">Practicar con el borrador</button>`:''}</div>`
+  :D.fuente==='sin-vigente'?`<div class="trw bad">No se pudo cargar la versión vigente v${esc(D.vg.v)} (${esc(D.err)}). Lo que ves es el borrador v${esc(sig)}, todavía no aprobado: no lo uses para operar.</div>`
+  :D.vg?`<div class="trw">Borrador v${esc(sig)} en preparación: todavía no es el estándar. En planta rige la v${esc(D.vg.v)}. <button class="lnk" data-tr="vig">Volver a la versión vigente</button></div>`
+  :p.estado==='Obsoleto'?'<div class="trw bad">Documento OBSOLETO: no usar para operar; solo como referencia.</div>'
+  :isAprob(p)?'':'<div class="trw">Documento en borrador: sirve para practicar, todavía no es el estándar vigente.</div>';
  const tot=N+2,pos=TR.mode==='pasos'?TR.i:N+1,pct=Math.round(pos/(tot-1)*100);
- const head=`<div class="trh"><a href="#poev-${esc(code.toLowerCase())}" class="trx" aria-label="Salir del modo capacitación">✕ <span>Salir</span></a><div class="trt"><b>${esc(code)}</b><span>${esc(p.titulo)}</span></div><div class="trn">${TR.mode!=='pasos'?'Repaso':TR.i===0?'Inicio':`Paso ${TR.i} de ${N}`}</div></div><div class="trp" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Avance"><span style="width:${pct}%"></span></div>${isAprob(p)?'':'<div class="trw">Documento en borrador: sirve para practicar, todavía no es el estándar vigente.</div>'}`;
+ const head=`<div class="trh"><a href="#poev-${esc(code.toLowerCase())}" class="trx" aria-label="Salir del modo capacitación">✕ <span>Salir</span></a><div class="trt"><b>${esc(code)}</b><span>${esc(p.titulo)}</span></div><div class="trn">${TR.mode!=='pasos'?'Repaso':TR.i===0?'Inicio':`Paso ${TR.i} de ${N}`}</div></div><div class="trp" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Avance"><span style="width:${pct}%"></span></div>${aviso}`;
  let body='',foot='';
  if(TR.mode==='pasos'&&TR.i===0){
   body=`<div class="tri"><h1>${esc(p.titulo)}</h1><p class="lead">${esc(a.sx(p,'objetivo').t||'Aprende esta operación paso a paso. Lee cada paso, mira la foto y fíjate en los símbolos.')}</p>
@@ -226,19 +251,21 @@ function vEntrenar(code){
  }else{
   const T=TR.first.size+TR.again.size,ok=TR.first.size;
   body=`<div class="tri" style="text-align:center"><div class="medal">${ok===T?'🏆':'📘'}</div><h1>${ok===T?'¡Muy bien!':'Buen avance'}</h1><p class="lead">Supiste <b>${ok} de ${T}</b> preguntas al primer intento.</p><p>${ok===T?'Estás listo para pedir la evaluación práctica con tu instructor.':'Repasa los pasos marcados y vuelve a intentarlo. La práctica supervisada hace al maestro.'}</p>
-  <p class="sm mut">Este repaso no queda registrado: el nivel 3 (opera solo) se obtiene con la evaluación práctica del documento.</p></div>`;
+  <p class="sm mut">Este repaso no queda registrado: para operar solo se requiere aprobar la evaluación práctica del documento.</p></div>`;
   foot=`<button class="big" data-tr="restart">↺ Repetir desde el inicio</button><a class="btn p big" href="#poev-${esc(code.toLowerCase())}" data-tr="toeval">Ir a la evaluación</a>`;
  }
  return `<div class="tr" data-trc="${esc(code)}">${head}<div class="trb">${body}</div><div class="trft">${foot}</div></div>`;
 }
 function trGo(k){
- const a=A(),p=a.S().poev[TR.code];if(!p)return;const N=(p.pasos||[]).length;
- if(k==='next'){if(TR.i<N)TR.i++;else{TR.mode='quiz';TR.q=a.evalQs({...p,codigo:TR.code});TR.qi=0;TR.show=false;TR.first=new Set();TR.again=new Set();if(!TR.q.length)TR.mode='fin'}}
+ const a=A();
+ if(k==='draft'||k==='vig'){trReset(TR.code,k==='draft');a.render();scrollTo(0,0);return}
+ const D=trDoc(TR.code);if(!D||D.loading)return;const p=D.p,N=(p.pasos||[]).length;
+ if(k==='next'){if(TR.i<N)TR.i++;else{TR.mode='quiz';TR.q=a.evalQs(p);TR.qi=0;TR.show=false;TR.first=new Set();TR.again=new Set();if(!TR.q.length)TR.mode='fin'}}
  else if(k==='prev'){if(TR.i>0)TR.i--}
  else if(k==='back'){TR.mode='pasos';TR.i=N}
  else if(k==='ver')TR.show=true;
  else if(k==='si'||k==='no'){const it=TR.q[TR.qi];if(k==='si'&&!TR.again.has(it.q))TR.first.add(it.q);if(k==='no'&&!TR.again.has(it.q)){TR.again.add(it.q);TR.q.push(it)}TR.qi++;TR.show=false;if(TR.qi>=TR.q.length)TR.mode='fin'}
- else if(k==='restart')trReset(TR.code);
+ else if(k==='restart')trReset(TR.code,TR.draft);
  else if(k==='toeval'){return}
  a.render();const b=$('.trb');if(b)b.scrollTop=0;scrollTo(0,0);
 }

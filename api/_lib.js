@@ -22,7 +22,9 @@ function ensure() {
       run('users_prev', () => sql`alter table users add column if not exists prev_login timestamptz`),
       run('docs_updated', () => sql`create index if not exists docs_updated on docs(updated_at)`),
       run('users_cambiar', () => sql`alter table users add column if not exists cambiar boolean not null default false`),
-      run('audit_doc', () => sql`create index if not exists audit_doc on audit(col, did, id)`)
+      run('audit_doc', () => sql`create index if not exists audit_doc on audit(col, did, id)`),
+      // fecha de subida de cada archivo (los que ya existían quedan con la fecha en que se agrega la columna)
+      run('blobs_creado', () => sql`alter table blobs add column if not exists creado timestamptz default now()`)
     ]);
   })();
   return ensured;

@@ -11,7 +11,9 @@
 - **Control documental** (`#maestra`): lista maestra con versión vigente, estado, aprobador, firma electrónica y **revisión periódica** (cada N meses, con aviso previo). Exporta a Excel (CSV) e imprime en PDF.
 - **Aprobación con firma electrónica**: solo los roles *aprobador* y *administrador* pueden aprobar o dejar obsoleto un documento; el servidor registra el usuario y la hora y archiva la versión aprobada. Un editor no puede saltarse esta regla ni llamando a la API directamente.
 - **El servidor es dueño del control documental**: el número de versión, la fecha de aprobación, las firmas electrónicas y el archivo de versiones los pone el servidor; lo que mande el navegador en esos campos se ignora. Un documento aprobado u obsoleto no se modifica en el lugar (solo se puede reubicar de etapa o producto): para cambiarlo se crea una **nueva versión**. Las versiones archivadas no se pueden alterar.
-- **Versión vigente**: mientras se prepara la v2, en planta sigue rigiendo la v1 aprobada. El borrador muestra «📌 En planta rige la v1 · Ver versión vigente», la tarjeta y la lista maestra dicen «rige v1» y el modo capacitación de la planta debe usarse con la versión vigente. Al aprobar la v2, la v1 archivada queda obsoleta («reemplazada por v2»); al dejar obsoleto un documento se retiran todas sus versiones.
+- **Versión vigente**: mientras se prepara la v2, en planta sigue rigiendo la v1 aprobada. El borrador muestra «📌 En planta rige la v1 · Ver versión vigente», la tarjeta y la lista maestra dicen «rige v1», y el **modo capacitación** (y el QR de la ficha) enseña la v1 vigente, no el borrador; quien edita puede practicar con el borrador, con aviso. Un documento obsoleto se marca «no usar para operar». Al aprobar la v2, la v1 archivada queda obsoleta («reemplazada por v2»); al dejar obsoleto un documento se retiran todas sus versiones.
+- **Comparar versiones** («⇄ Qué cambia»): desde el aviso de versión vigente, el historial de versiones o la ventana de envío a revisión/aprobación, muestra sección por sección qué se agregó, quitó o modificó (palabra por palabra) respecto de la versión anterior, sin mezclar datos de control (versión, estado, firmas). Quien aprueba ve exactamente qué cambia antes de firmar.
+- **Estado del sistema** (`#sistema`, solo administrador): espacio usado en la base de datos, fotos y archivos, documentos, versiones y auditoría, y lista de **archivos sin uso** (fotos reemplazadas o de documentos borrados) con vista previa. «Liberar espacio» borra solo los que llevan más de 30 días sin uso; el servidor vuelve a comprobar cada uno y lo deja en la auditoría.
 - **Registro de auditoría** (`#auditoria`): el servidor anota cada creación, cambio, aprobación, borrado, subida de archivo, ingreso, intento fallido y cambio de usuarios. Filtros y descarga CSV. Cada documento muestra además su propio historial en «Versiones».
 - **Edición simultánea segura**: si otra persona guardó el documento mientras lo editabas, se avisa quién y cuándo, y se elige entre revisar primero (los cambios quedan en el equipo) o guardar igual.
 - **Sincronización incremental y uso sin conexión**: cada equipo descarga solo lo que cambió (no toda la base cada 6 s) y guarda una copia local; si se corta la red en planta, se puede seguir consultando documentos en modo lectura.
@@ -58,7 +60,7 @@ La app se limita a las funciones de la práctica de Procesos (Producción): cono
 
 ## Base de datos (Neon), tablas
 - `docs(col text, id text, data jsonb, updated_at timestamptz, primary key(col,id))`
-- `blobs(id text primary key, mime text, data bytea)`
+- `blobs(id text primary key, mime text, data bytea)` (+ `creado`, fecha de subida, que se agrega sola)
 - `users(id serial, name text unique, pw text, role text)` (+ `sv`, `last_login`, `prev_login` y `cambiar`, que se agregan solas)
 - `audit` y `auth_fail`: se crean solas la primera vez que se usa la API (registro de auditoría y bloqueo de intentos fallidos). El SQL completo está en `docs/IMPLEMENTACION.md`.
 
@@ -74,7 +76,7 @@ Nota: el despliegue actual se hizo sin Git (archivos partidos con un `build.js` 
 Colección `config` (un documento por grupo): `general`, `listas` (tipos, niveles, inducciones), `estructura` (secciones por tipo), `campos` (tablas y campos de fichas), `plantillas`, `induccion`, `guia`, `tareas` (automatizaciones y categorías), `practica` (datos y plan de la práctica), `diagramas`. Si un grupo no existe se usan los valores de fábrica del código. Colecciones de datos nuevas: `tareas` y `bitacora` (horas).
 
 ## Respaldo de datos
-Más → Respaldo: **respaldo completo (ZIP)** con todos los datos y archivos, o solo datos (JSON). El administrador restaura cualquiera de los dos desde la misma pantalla. El código no incluye los datos reales: esos viven en Neon.
+Más → Respaldo: **respaldo completo (ZIP)** con todos los datos y archivos, o solo datos (JSON). El administrador restaura cualquiera de los dos desde la misma pantalla. El código no incluye los datos reales: esos viven en Neon. Los archivos que ningún registro usa no entran en el respaldo; el administrador los revisa y libera en Más → Estado del sistema.
 
 ## Roles y permisos (los aplica el servidor)
 | Acción | Lector | Editor | Aprobador | Administrador |
@@ -87,5 +89,6 @@ Más → Respaldo: **respaldo completo (ZIP)** con todos los datos y archivos, o
 | Ver registro de auditoría completo | | | ✔ | ✔ |
 | Configuración del sistema, empresa y formato | | | | ✔ |
 | Borrar documentos ya revisados o aprobados, usuarios | | | | ✔ |
+| Estado del sistema y liberar archivos sin uso | | | | ✔ |
 
 Si el administrador cambia el permiso de alguien, lo borra o le restablece la clave, el cambio rige en segundos en todos sus equipos. Todo usuario debe tener su propia contraseña: un usuario que aún no cambia la clave entregada por el administrador queda como solo lectura en el servidor.

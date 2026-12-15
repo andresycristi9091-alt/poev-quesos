@@ -139,7 +139,7 @@ async function del(path){try{await db.doc(path).delete();return true}catch(e){to
 
 /* ---------- routing & render ---------- */
 const NAV=[['inicio','Inicio','⌂'],['procesos','Procesos','⇄'],['subir','Subir','⇪'],['manuales','Documentos','▤'],['mas','Más','⋯']];
-const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','respaldo','ajustes','empresa','auditoria','borrar'].includes(r)?'mas':r==='maestra'?'manuales':r;
+const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','respaldo','ajustes','empresa','auditoria','borrar','sistema'].includes(r)?'mas':r==='maestra'?'manuales':r;
 const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'sección de '+cur(),e.stack);return''}};
 const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
 let pending=false;
@@ -253,7 +253,7 @@ function vPoev(code){
   if(window.BORRAR&&BORRAR.puedeDoc(p))acts.push(`<button class="x" data-bx="doc" data-id="${h(code)}">Borrar documento</button>`);
   const PR=window.PRO||{},body=tab==='ficha'?(PR.ficha?PR.ficha(P):fichaHTML(P)):tab==='flujo'?flowTab(P):tab==='completo'?(PR.paper?PR.paper(P):blocksHTML(model(P))):tab==='eval'?evalHTML(P):tab==='hist'?histHTML(P):pasosHTML(P);
   const vg=vigenteDe(p);
-  const ban=est==='Aprobado'?'':`<div class="card" style="background:${est==='Obsoleto'?'#777;color:#fff':'var(--y);color:var(--yi)'};margin:12px 0"><b>${est==='Obsoleto'?'OBSOLETO':'BORRADOR v'+h(p.version||0)}</b> · ${est==='Obsoleto'?'no usar, solo referencia':est==='En revisión'?'en revisión: no vigente hasta su aprobación':'no vigente hasta su aprobación'}</div>${vg?`<div class="card vig" role="note"><b>📌 En planta rige la v${h(vg.v)}</b>, aprobada${vg.fecha?' el '+fmtD(vg.fecha):''}${vg.n?' por '+h(vg.n):''}. ${canW?'Lo que ves aquí es la versión nueva en preparación.':'Para operar usa la versión vigente.'} <button class="p sm" data-act="vervig">Ver versión vigente (v${h(vg.v)})</button></div>`:''}`;
+  const ban=est==='Aprobado'?'':`<div class="card" style="background:${est==='Obsoleto'?'#777;color:#fff':'var(--y);color:var(--yi)'};margin:12px 0"><b>${est==='Obsoleto'?'OBSOLETO':'BORRADOR v'+h(p.version||0)}</b> · ${est==='Obsoleto'?'no usar, solo referencia':est==='En revisión'?'en revisión: no vigente hasta su aprobación':'no vigente hasta su aprobación'}</div>${vg?`<div class="card vig" role="note"><b>📌 En planta rige la v${h(vg.v)}</b>, aprobada${vg.fecha?' el '+fmtD(vg.fecha):''}${vg.n?' por '+h(vg.n):''}. ${canW?'Lo que ves aquí es la versión nueva en preparación.':'Para operar usa la versión vigente.'} <button class="p sm" data-act="vervig">Ver versión vigente (v${h(vg.v)})</button> <button class="sm" data-act="cmpvig">⇄ Qué cambia</button></div>`:''}`;
   return`<p class="sm"><a href="#manuales">← Documentos</a> · ${h(p.etapa)} ${h(etName(p.etapa))}</p>
   <div class="row"><b>${h(code)}</b><span class="${stCls(est)}">${h(est)} · v${h(p.version||0)}</span><span class="chip">${h(tipoNom(tipoDe(p)))}</span>${p.nuevaLinea?'<span class="chip">Nueva línea</span>':''}</div><h1 style="margin-top:6px">${h(p.titulo)}</h1><p class="mut" style="margin:0">${(p.quesos||[]).map(qName).map(h).join(', ')||'Sin producto asignado'}${p.actualizado?' · actualizado '+fmtD(p.actualizado):''}</p>
   ${ban}${est==='Aprobado'?'':panelCalidad(P)}
@@ -338,15 +338,75 @@ async function loadVersions(code){
     if(!$('#vers'))return;
     if(s.empty){$('#vers').innerHTML='<p class="mut">No hay versiones archivadas todavía. Se archivan al aprobar y al crear una nueva versión.</p>';return}
     VERS={};s.docs.forEach(d=>VERS[d.id]=d.data());
-    $('#vers').innerHTML='<div class="row">'+s.docs.map(d=>`<button data-act="verv" data-v="${h(d.id)}">v${h(d.data().version)} · ${h(d.data().estado)} · ${fmtD(d.data().archivado)}</button>`).join('')+'</div>';
+    const L=s.docs.map(d=>[d.id,d.data()]).sort((x,y)=>(+y[1].version||0)-(+x[1].version||0));
+    $('#vers').innerHTML='<ul class="verl">'+L.map(([id,v])=>`<li><button data-act="verv" data-v="${h(id)}">v${h(v.version)} · ${h(v.estado)} · ${fmtD(v.archivado)}</button>${(+v.version||0)!==(+S.poev[code].version||0)||(S.poev[code].estado||'Borrador')!==v.estado?`<button class="sm" data-act="cmpv" data-v="${h(id)}">⇄ Qué cambió hasta la v${h(S.poev[code].version||0)} actual</button>`:''}</li>`).join('')+'</ul>';
   }catch(e){$('#vers').innerHTML='<p class="pc">'+h(e.message)+'</p>'}
 }
 let VERS={};
+async function archivo(code){const s=await db.collection('poev/'+code+'/versiones').get(),m={};s.docs.forEach(d=>m[d.id]=d.data());return m}
 async function verVigente(code){const p=S.poev[code],vg=vigenteDe(p);if(!vg||!db)return;
-  try{const s=await db.collection('poev/'+code+'/versiones').get();s.docs.forEach(d=>VERS[d.id]=d.data());const v=VERS['v'+vg.v];
+  try{const v=(await archivo(code))['v'+vg.v];
     if(!v){toast('No se encontró la versión archivada v'+vg.v);return}
     modal(code+' · versión vigente v'+vg.v,`<p class="vig card"><b>Versión que rige en planta</b>${vg.fecha?' · aprobada el '+fmtD(vg.fecha):''}${vg.usr?' · firma electrónica de '+h(vg.usr):''}</p>`+blocksHTML(model({...v,codigo:code})))}
   catch(e){toast('No se pudo abrir la versión vigente: '+(e.message||e))}}
+/* ---------- comparar versiones: qué cambió, sección por sección (sin versión, estado ni firmas) ---------- */
+const CMP_SKIP=['portada','version','cambios','firmas','aprobacion','codigo'];
+function cmpLines(p){
+  const sc=secciones(tipoDe(p)),skip=new Set(sc.filter(x=>CMP_SKIP.includes(x.tabla)).map(x=>x.t)),tb=new Map(sc.map(x=>[x.t,x.tabla])),R=[];let c=null;
+  const add=(k,d)=>{if(c&&!c.skip&&String(k).trim())c.L.push({k:String(k),d:String(d)})};
+  for(const b of model(p)){
+    if(b.t==='h'){c={t:b.x,skip:skip.has(b.x),tabla:tb.get(b.x),L:[]};R.push(c);continue}
+    if(b.t==='h2')add('§'+b.x,'— '+b.x);
+    else if(b.t==='p'||b.t==='meta')String(b.x||'').split('\n').forEach(l=>{l=l.trim();if(l)add(l,l)});
+    else if(b.t==='img')add('img:'+b.id,'🖼 Diagrama (imagen subida)');
+    else if(b.t==='tbl'){const n0=b.head[0]==='N°'?1:0;b.rows.forEach(r=>{
+      if(c&&c.tabla==='anexos'&&/^Foto sugerida · paso /.test(String(r[0])))return; // sugerencias automáticas: cambian solas con los pasos
+      const cs=r.slice(n0),k=cs.map(x=>x&&x.img?'img:'+x.img:String(x??'').trim()).join(' | '),d=(n0?r[0]+'. ':'')+cs.map(x=>x&&x.img?'📷 foto':String(x??'').trim()).filter(Boolean).join(' · ');if(k.replace(/[\s|]/g,''))add(k,d)})}
+  }
+  return R.filter(x=>!x.skip);
+}
+function lcsDiff(a,b){
+  const n=a.length,m=b.length,T=Array.from({length:n+1},()=>new Uint32Array(m+1));
+  for(let i=n-1;i>=0;i--)for(let j=m-1;j>=0;j--)T[i][j]=a[i].k===b[j].k?T[i+1][j+1]+1:Math.max(T[i+1][j],T[i][j+1]);
+  const o=[];let i=0,j=0;
+  while(i<n&&j<m){if(a[i].k===b[j].k){o.push({op:'=',d:b[j].d});i++;j++}else if(T[i+1][j]>=T[i][j+1])o.push({op:'-',d:a[i++].d});else o.push({op:'+',d:b[j++].d})}
+  while(i<n)o.push({op:'-',d:a[i++].d});while(j<m)o.push({op:'+',d:b[j++].d});
+  return o;
+}
+/* una línea modificada se muestra una sola vez, con lo quitado tachado y lo agregado subrayado */
+const cmpTok=s=>String(s).split(/(\s+)/).filter(x=>x!=='');
+const cmpWords=s=>new Set(String(s).toLowerCase().split(/[\s·|.,;:()]+/).filter(Boolean));
+function cmpSim(a,b){const A=cmpWords(a),B=cmpWords(b);if(!A.size||!B.size)return 0;let n=0;A.forEach(x=>{if(B.has(x))n++});return 2*n/(A.size+B.size)}
+function wordDiff(a,b){const x=cmpTok(a).map(k=>({k,d:k})),y=cmpTok(b).map(k=>({k,d:k}));
+  if(x.length*y.length>40000)return`<del>${h(a)}</del> <ins>${h(b)}</ins>`;
+  return lcsDiff(x,y).map(o=>o.op==='='?h(o.d):/^\s+$/.test(o.d)?(o.op==='+'?' ':''):o.op==='-'?`<del>${h(o.d)}</del>`:`<ins>${h(o.d)}</ins>`).join('').replace(/<\/ins>(\s*)<ins>/g,'$1').replace(/<\/del>(\s*)<del>/g,'$1')}
+function cmpHTML(oldP,newP){
+  const A1=cmpLines(oldP),B1=cmpLines(newP),T=[...new Set([...B1.map(x=>x.t),...A1.map(x=>x.t)])],out=[];let nA=0,nQ=0,nM=0;
+  for(const t of T){
+    const a=(A1.find(x=>x.t===t)||{L:[]}).L,b=(B1.find(x=>x.t===t)||{L:[]}).L,ops=lcsDiff(a,b);
+    if(!ops.some(o=>o.op!=='='))continue;
+    let li='',eq=[];
+    const flush=()=>{if(eq.length>2)li+=`<li class="gap">… ${eq.length} línea(s) sin cambios …</li>`;else li+=eq.map(d=>`<li class="eq">${pc(d)}</li>`).join('');eq=[]};
+    for(let i=0;i<ops.length;){
+      if(ops[i].op==='='){eq.push(ops[i++].d);continue}
+      flush();const R=[],Ad=[];while(i<ops.length&&ops[i].op!=='='){(ops[i].op==='-'?R:Ad).push(ops[i].d);i++}
+      const par=new Map(),usado=new Set();
+      R.forEach((r,ri)=>{let best=-1,bs=.5;Ad.forEach((x,ai)=>{if(par.has(ai))return;const v=cmpSim(r,x);if(v>bs){bs=v;best=ai}});if(best>=0){par.set(best,ri);usado.add(ri)}});
+      R.forEach((r,ri)=>{if(!usado.has(ri)){nQ++;li+=`<li class="rm"><span class="sr">Quitado: </span>${pc(r)}</li>`}});
+      Ad.forEach((x,ai)=>{if(par.has(ai)){nM++;li+=`<li class="md"><span class="sr">Modificado: </span>${wordDiff(R[par.get(ai)],x)}</li>`}else{nA++;li+=`<li class="ad"><span class="sr">Agregado: </span>${pc(x)}</li>`}});
+    }
+    flush();
+    out.push(`<section class="cmps"><h3>${h(t)}${!a.length?' <span class="chip okc">nueva</span>':!b.length?' <span class="chip">quitada</span>':''}</h3><ul class="cmpl">${li}</ul></section>`);
+  }
+  return out.length?`<p class="cmpk"><span class="ad">+ ${nA} agregado(s)</span> <span class="md">✎ ${nM} modificado(s)</span> <span class="rm">− ${nQ} quitado(s)</span> <span>· ${out.length} sección(es) con cambios. En lo modificado, lo quitado aparece <del>tachado</del> y lo agregado <ins>subrayado</ins>.</span></p>`+out.join('')
+    :'<p class="good"><b>Sin cambios de contenido</b> entre las dos versiones: solo cambian los datos de control (versión, estado, firmas).</p>';
+}
+async function compararCon(code,vid,sel){
+  const p=S.poev[code];if(!p)return;if(!db){toast('Sin conexión: no se pueden cargar las versiones archivadas');return}
+  try{const o=(await archivo(code))[vid];if(!o){toast('No hay una versión '+vid+' archivada para comparar');return}
+    modal(`Qué cambia de la v${o.version} a la v${p.version||0}`,`<p class="sm mut">Compara la <b>v${h(o.version)}</b> (${h(o.estado)}${o.archivado?', archivada el '+fmtD(o.archivado):''}) con la versión actual <b>v${h(p.version||0)}</b> (${h(p.estado||'Borrador')}), sección por sección.</p>`+cmpHTML({...o,codigo:code},{...p,codigo:code}),'',sel||'#modal','wide')}
+  catch(e){toast('No se pudo comparar: '+(e.message||e))}}
+const cmpBase=p=>{const vg=vigenteDe(p);return vg?'v'+vg.v:(+p.version||0)>=2&&p.estado!=='Aprobado'?'v'+(p.version-1):null};
 async function loadAudit(code){
   if(!$('#audd'))return;
   try{const rows=await audit.doc('poev/'+code,60);const el=$('#audd');if(!el)return;
@@ -426,7 +486,7 @@ function drawEditor(){
   e.innerHTML=`<fieldset id="es-ident"><legend>Identificación</legend>
   <label>Tipo de documento</label><select data-k="tipo">${tiposL().map(([c,n])=>`<option value="${h(c)}" ${tipo===c?'selected':''}>${h(n)}</option>`).join('')}${tiposL().some(x=>x[0]===tipo)?'':`<option selected value="${h(tipo)}">${h(tipo)}</option>`}</select>
   <label>Etapa</label><select data-k="etapa"><option value="">Elegir etapa…</option>${etapas().map(x=>`<option value="${h(x.id)}" ${D.etapa===x.id?'selected':''}>${h(x.id+' · '+x.nombre)}</option>`).join('')}</select>
-  ${Dnew?'<p class="sm mut">El código se asigna solo: TIPO-ETAPA-NNN. Todo documento nace como borrador.</p>':`<label>Código del documento</label><input data-k="codigoNuevo" value="${h(D.codigoNuevo||D.codigo)}" style="text-transform:uppercase"><p class="sm mut">v${h(D.version)} · ${h(D.estado)}. Si cambias el tipo, la etapa o el código, el documento se renombra y se actualizan sus referencias (personas, capacitaciones, tareas y versiones archivadas).</p>`}
+  ${Dnew?'<p class="sm mut">El código se asigna solo: TIPO-ETAPA-NNN. Todo documento nace como borrador.</p>':`<label>Código del documento</label><input data-k="codigoNuevo" value="${h(D.codigoNuevo||D.codigo)}" style="text-transform:uppercase"><p class="sm mut">v${h(D.version)} · ${h(D.estado)}. Si cambias el tipo, la etapa o el código, el documento se renombra y se actualizan sus referencias (versiones archivadas y registros que lo nombran).</p>`}
   <label>Título (una operación, un equipo o un tema)</label>${inp('titulo',D.titulo,'Ej.: Adición de fermento y cuajo en tina')}
   <label>Tipos de producto</label><div class="row">${[...quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-q="${h(q.id)}" ${(D.quesos||[]).includes(q.id)?'checked':''}> ${h(q.nombre)}</label>`).join('')}</div>
   ${inp('nuevaLinea',D.nuevaLinea,'Estación de la nueva línea (prioridad)','chk')}</fieldset>
@@ -487,7 +547,8 @@ function flujo(code,to){
     if(!q.ok){modal('Todavía no se puede aprobar',`<p>${h(code)} sigue como borrador. Según el estándar, no se aprueba con información crítica pendiente.</p><ul><li><b class="pc">${q.pend}</b> datos ${h(PC)} o ${h(CT)}</li><li><b class="pc">${q.sinFuente.length}</b> datos técnicos sin fuente</li><li><b class="pc">${q.noAut.length}</b> datos observados en planta o sin clasificar</li><li><b class="pc">${q.vacias.length}</b> secciones vacías</li>${q.alertas.length?`<li><b class="pc">Revisar:</b> ${q.alertas.map(h).join(' ')}</li>`:''}</ul><p class="sm">El detalle está en el panel “Qué falta para poder aprobarlo”.</p><p><button data-act="cerrar" data-m="#modal">Entendido</button></p>`);return}
   }
   const extra=to==='En revisión'?`<label>Validó en terreno (operador)</label><input id="fv" value="${h((f.valido||{}).n)}" placeholder="Nombre del operador"><label>Revisor (supervisor / calidad)</label><input id="fs" value="${h((f.reviso||{}).n||EMP().revN)}" placeholder="Nombre del revisor"><label>Fecha de envío</label><input id="ff" type="date" value="${today()}">`:to==='Aprobado'?`<label>Revisó (supervisor / calidad)</label><input id="fs" value="${h((f.reviso||{}).n||EMP().revN)}"><label>Aprobó (nombre y cargo que se imprimen)</label><input id="fn" value="${h((f.aprobo||{}).n||EMP().aprobN)}"><label>Fecha de aprobación</label><input id="ff" type="date" value="${today()}"><p class="rec">🔏 Al confirmar se registra la <b>firma electrónica</b> de tu usuario (<b>${h(ME.name)}</b>) con la fecha y hora del servidor. La versión aprobada queda archivada y no se puede modificar; para cambiarla hay que crear una versión nueva.</p>`:to==='Obsoleto'?`<p class="rec">Se registrará que <b>${h(ME.name)}</b> retiró el documento, con fecha y hora. Deja de estar vigente para capacitación y fichas.</p>`:'';
-  modal(to==='Obsoleto'?'Dejar obsoleto':to==='Borrador'?'Devolver a borrador':'Cambiar a '+to,`<p>${h(code)} · ${h(p.titulo)}</p>${extra}<label>Comentario para el control de modificaciones</label><input id="fc" value="${h(to==='En revisión'?'Enviado a revisión':to==='Aprobado'?'Aprobado por personal autorizado':to==='Obsoleto'?'Retirado de uso':'')}"><label>Responsable</label><input id="fr" value="${h(yo())}"><p><button class="p" data-act="flujo-ok" data-to="${h(to)}" data-c="${h(code)}">Confirmar</button></p>`);
+  const cb=(to==='Aprobado'||to==='En revisión')&&cmpBase(p);
+  modal(to==='Obsoleto'?'Dejar obsoleto':to==='Borrador'?'Devolver a borrador':'Cambiar a '+to,`<p>${h(code)} · ${h(p.titulo)}</p>${cb?`<p><button type="button" class="sm" data-act="cmpbase" data-v="${h(cb)}">⇄ Revisar qué cambia respecto de la ${h(cb)}</button></p>`:''}${extra}<label>Comentario para el control de modificaciones</label><input id="fc" value="${h(to==='En revisión'?'Enviado a revisión':to==='Aprobado'?'Aprobado por personal autorizado':to==='Obsoleto'?'Retirado de uso':'')}"><label>Responsable</label><input id="fr" value="${h(yo())}"><p><button class="p" data-act="flujo-ok" data-to="${h(to)}" data-c="${h(code)}">Confirmar</button></p>`);
 }
 async function flujoOk(code,to){
   const p=structuredClone(S.poev[code]);p.firmas=p.firmas||{};p.cambios=p.cambios||[];
@@ -593,7 +654,7 @@ async function quesoOk(id){const c=val('qc').toUpperCase();if(!/^[A-Z0-9]{2,6}$/
 
 /* ---------- CAPACITACIÓN ---------- */
 function vMas(){const c=(href,t,d)=>`<a class="card" href="#${href}"><h3>${t}</h3><p class="mut">${d}</p></a>`;
-  return`<h1>Más</h1><div class="grid">${c('ajustes','⚙ Configuración','Cambia todo: etapas, tipos de documento, secciones, columnas de tablas, campos, nombres, metas, plantillas y automatizaciones.')}${c('empresa','Empresa y formato','Logo, razón social y firmantes que aparecen en todos los documentos y fichas de estación.')}${c('diagramas','Diagramas de flujo','Se generan solos: mapa general, por producto, por etapa, por documento y de la gestión. Descarga el paquete completo.')}${c('quesos','Tipos de producto','Parámetros por variedad y etapas de su flujo.')}${c('fuentes','Fuentes','Manuales e instructivos existentes (F-001…), con sus vacíos y contradicciones.')}${c('guia','Guía para escribir POEV','Las reglas, símbolos, vocabulario y cómo resolver conflictos (editable).')}${c('maestra','📋 Lista maestra de documentos','Versión vigente, aprobaciones y revisiones periódicas de todos los documentos. Exporta a Excel o PDF.')}${canAprob?c('auditoria','🔎 Registro de auditoría','Quién creó, cambió, aprobó o borró cada cosa, con fecha y hora. Filtra y exporta.'):''}${c('respaldo','Respaldo y exportar','Descargar todo en un archivo o restaurar un respaldo.')}${canW?c('borrar','🗑 Borrar datos','Borra procesos, documentos, etapas, productos o fuentes que ya no sirven, con confirmación.'):''}</div>`}
+  return`<h1>Más</h1><div class="grid">${c('ajustes','⚙ Configuración','Cambia todo: etapas, tipos de documento, secciones, columnas de tablas, campos, nombres, metas y plantillas.')}${c('empresa','Empresa y formato','Logo, razón social y firmantes que aparecen en todos los documentos y fichas de estación.')}${c('diagramas','Diagramas de flujo','Se generan solos: mapa general, por producto, por etapa, por documento y de la gestión. Descarga el paquete completo.')}${c('quesos','Tipos de producto','Parámetros por variedad y etapas de su flujo.')}${c('fuentes','Fuentes','Manuales e instructivos existentes (F-001…), con sus vacíos y contradicciones.')}${c('guia','Guía para escribir POEV','Las reglas, símbolos, vocabulario y cómo resolver conflictos (editable).')}${c('maestra','📋 Lista maestra de documentos','Versión vigente, aprobaciones y revisiones periódicas de todos los documentos. Exporta a Excel o PDF.')}${canAprob?c('auditoria','🔎 Registro de auditoría','Quién creó, cambió, aprobó o borró cada cosa, con fecha y hora. Filtra y exporta.'):''}${c('respaldo','Respaldo y exportar','Descargar todo en un archivo o restaurar un respaldo.')}${canW?c('borrar','🗑 Borrar datos','Borra procesos, documentos, etapas, productos o fuentes que ya no sirven, con confirmación.'):''}${isAdmin?c('sistema','🗄 Estado del sistema','Espacio usado en la base de datos y fotos o archivos que ya no usa ningún documento, para liberar espacio.'):''}</div>`}
 function vFuentes(){const L=Object.entries(S.fuentes).map(([id,f])=>({id,...f})).sort((a,b)=>a.id.localeCompare(b.id)),FF=ffields();
   return`<p class="sm"><a href="#mas">← Más</a></p><div class="row" style="justify-content:space-between"><h1>Fuentes</h1>${canW?'<button class="p" data-act="fuente">+ Fuente</button>':''}</div><p class="mut">Cada manual, instructivo, foto de cartel o nota que llegue se registra aquí antes de extraerlo. Nunca se edita el original. Los campos se cambian en Configuración → Campos.</p>
   ${L.length?tbl(['Código',...FF.map(f=>f.l),'Estado',''],L.map(f=>[h(f.id),...FF.map(c=>c.k==='vacios'?pc(f[c.k]):h(fieldShow(c,f[c.k]))),h(f.estado),canW?`<button class="sm" data-act="fuente" data-id="${h(f.id)}">Editar</button>`:''])):'<div class="empty">Sin fuentes registradas todavía.</div>'}`}
@@ -621,7 +682,7 @@ function vRespaldo(){const R=(S.config||{}).respaldo||{},dias=R.ultimo?Math.floo
    <div class="card"><h2 style="margin-top:0">Solo datos (JSON)</h2><p>Documentos con sus versiones archivadas, productos, etapas y levantamiento, fuentes con su texto y configuración. Liviano; las fotos quedan como referencia.</p>${dl?'<button data-act="backup">Descargar solo datos</button>':''}</div>
   </div>
   ${dl?'':'<p class="mut">Las descargas no están disponibles en esta vista.</p>'}
-  ${isAdmin?'<h2>Restaurar respaldo</h2><p class="mut">Acepta el ZIP completo o el JSON. Escribe cada registro del archivo sobre lo que haya (y sube los archivos que falten); no borra lo que no esté en el respaldo. Las firmas y fechas de aprobación se conservan tal como estaban.</p><input type="file" id="rest" accept=".json,.zip,application/json,application/zip">':''}`}
+  ${isAdmin?'<section class="card" style="margin-top:18px"><h2 style="margin-top:0">Restaurar respaldo</h2><p class="mut">Acepta el ZIP completo o el JSON. Escribe cada registro del archivo sobre lo que haya (y sube los archivos que falten); no borra lo que no esté en el respaldo. Las firmas y fechas de aprobación se conservan tal como estaban.</p><label for="rest">Archivo de respaldo</label><input type="file" id="rest" accept=".json,.zip,application/json,application/zip"></section>':''}`}
 /* respaldo: ids de archivos subidos (fotos de pasos y anexos, diagramas, logo, archivos de fuentes) */
 const BKEYS=new Set(['foto','diagrama','logo','blob']);
 function blobIds(o,acc=new Set()){if(Array.isArray(o))o.forEach(x=>blobIds(x,acc));else if(o&&typeof o==='object')for(const [k,v] of Object.entries(o)){if(BKEYS.has(k)&&typeof v==='string'&&/^[A-Za-z0-9_.~-]{1,100}$/.test(v))acc.add(v);else if(v&&typeof v==='object')blobIds(v,acc)}return acc}
@@ -687,7 +748,7 @@ document.addEventListener('click',e=>{
    foto:()=>{sync();pickPhoto(b.dataset.i)},fotodel:()=>{sync();const t=b.dataset.i;if(t==='diag')D.diagrama='';else if(/^ax/.test(t))D.anexos[+t.slice(2)].foto='';else D.pasos[+t].foto='';drawEditor()},
    'ph-undo':()=>{PH.circles.pop();drawPh()},'ph-ok':savePhoto,
    flujo:()=>flujo(code,b.dataset.to),'flujo-ok':()=>flujoOk(b.dataset.c,b.dataset.to),nuevaver:()=>nuevaVer(code),'nuevaver-ok':()=>nuevaVerOk(b.dataset.c),
-   descargar:()=>window.PRO?PRO.docPDF(code):descargar(code),docx:()=>descargarDocx(code),ins:()=>insertMark(b.dataset.m==='c'?CT:PC),verv:()=>{const v=VERS[b.dataset.v];modal(code+' v'+v.version+' ('+v.estado+')',blocksHTML(model({...v,codigo:code})))},vervig:()=>verVigente(code),
+   descargar:()=>window.PRO?PRO.docPDF(code):descargar(code),docx:()=>descargarDocx(code),ins:()=>insertMark(b.dataset.m==='c'?CT:PC),verv:()=>{const v=VERS[b.dataset.v];modal(code+' v'+v.version+' ('+v.estado+')',blocksHTML(model({...v,codigo:code})))},vervig:()=>verVigente(code),cmpvig:()=>{const vg=vigenteDe(S.poev[code]);if(vg)compararCon(code,'v'+vg.v)},cmpv:()=>compararCon(code,b.dataset.v),cmpbase:()=>compararCon(code,b.dataset.v,'#modal2'),
    queso:()=>quesoForm(b.dataset.id),'queso-ok':()=>quesoOk(b.dataset.id),'queso-del':()=>window.BORRAR?BORRAR.prodForm(b.dataset.id):confirm('¿Borrar este producto?')&&del('quesos/'+b.dataset.id).then(ok=>{if(ok){closeModal();toast('Borrado')}}),
    
    

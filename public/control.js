@@ -56,7 +56,7 @@ function printOut(){
 }
 
 /* ---------- registro de auditoría ---------- */
-const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',sesiones_cerradas:'Cerró sus sesiones en otros equipos',error_cliente:'Error en la app'};
+const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',sesiones_cerradas:'Cerró sus sesiones en otros equipos',purge:'Liberó espacio',error_cliente:'Error en la app'};
 const COLN={poev:'Documentos',etapas:'Etapas',quesos:'Productos',personas:'Personas',capac:'Capacitación',fuentes:'Fuentes',config:'Configuración',tareas:'Tareas',bitacora:'Bitácora',textos:'Textos subidos',users:'Usuarios',blobs:'Archivos',app:'App (navegador)'};
 const colN=c=>c?COLN[c]||(/^poev\/.+\/versiones$/.test(c)?'Versiones archivadas':c):'Sesión';
 function detalle(r){const i=r.info||{},p=[];
@@ -66,9 +66,9 @@ function detalle(r){const i=r.info||{},p=[];
   if(r.op==='error_cliente')p.push(String(i.msg||'')+(i.src?' ('+i.src+')':''));
   if(i.restore)p.push('restaurado desde respaldo');
   if(i.cambiar)p.push('debe cambiar la clave al entrar');
-  if(i.rol)p.push('permiso: '+i.rol);if(i.usuario)p.push('usuario: '+i.usuario);if(i.mime)p.push(i.mime+' · '+Math.round((i.bytes||0)/1024)+' KB');
+  if(i.rol)p.push('permiso: '+i.rol);if(i.usuario)p.push('usuario: '+i.usuario);if(i.mime)p.push(i.mime+' · '+Math.round((i.bytes||0)/1024)+' KB');if(r.op==='purge')p.push((i.n||0)+' archivo(s) sin uso · '+Math.round((i.bytes||0)/1024)+' KB');
   return p.join(' · ')}
-function link(r){if(r.col==='poev'&&r.op!=='delete')return`<a href="#poev-${esc(String(r.did).toLowerCase())}">${esc(r.did)}</a>`;if(r.col==='tareas'&&r.op!=='delete')return`<a href="#tarea-${esc(encodeURIComponent(r.did))}">${esc(r.did)}</a>`;if(r.col==='etapas'&&r.op!=='delete')return`<a href="#proceso-${esc(encodeURIComponent(r.did))}">${esc(r.did)}</a>`;return esc(r.did||'')}
+function link(r){if(r.col==='poev'&&r.op!=='delete')return`<a href="#poev-${esc(String(r.did).toLowerCase())}">${esc(r.did)}</a>`;if(r.col==='etapas'&&r.op!=='delete')return`<a href="#proceso-${esc(encodeURIComponent(r.did))}">${esc(r.did)}</a>`;return esc(r.did||'')}
 async function cargar(mas){
   const a=A();if(!a.audit)return;AU.loading=true;AU.err='';a.render();
   try{const d=await a.audit.list({...AU.f,limit:100,before:mas&&AU.rows.length?AU.rows[AU.rows.length-1].id:''});

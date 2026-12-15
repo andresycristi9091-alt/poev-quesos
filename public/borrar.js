@@ -17,7 +17,7 @@ async function docForm(code){
   cap=Object.values(S.capac).filter(r=>r.poev===code).length,pr=p.proceso&&procs()[p.proceso];
  let nv='…';
  a.modal('¿Borrar el documento '+code+'?',`<p><b>${esc(code)}</b> · ${esc(p.titulo||'')}<br><span class="${a.stCls(est)}">${esc(est)}</span>${+p.version>0?' · v'+esc(p.version):''}${pr?' · proceso «'+esc(pr.nombre)+'»':''}</p>
- <div class="rec"><b>Se borra para siempre</b>: el documento, sus fotos dentro del documento y <span id="bxnv">${nv}</span> versión(es) archivada(s). Queda registrado en la auditoría quién lo borró.</div>
+ <div class="rec"><b>Se borra para siempre</b>: el documento y <span id="bxnv">${nv}</span> versión(es) archivada(s). Queda registrado en la auditoría quién lo borró. Sus fotos dejan de usarse; el administrador libera ese espacio en <b>Más → Estado del sistema</b> (pasados 30 días).</div>
  ${est==='Aprobado'||est==='En revisión'?`<p class="sm">Si solo ya no se usa, es mejor <b>dejarlo obsoleto</b>: sale de las listas pero se conserva su historia.${a.canAprob&&location.hash.toLowerCase()==='#poev-'+code.toLowerCase()&&est!=='Obsoleto'?` <button class="sm" data-act="flujo" data-to="Obsoleto">Dejar obsoleto en vez de borrar</button>`:''}</p>`:''}
  ${cap?`<label class="ck"><input type="checkbox" id="bxcap"> Borrar también sus ${cap} registro(s) de capacitación (si no, se conservan como evidencia)</label>`:''}
  ${confirmIn(code,'bxc')}${respaldo()}
@@ -101,10 +101,46 @@ document.addEventListener('input',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset&&e.target.dataset.bxw!=null){const b=e.target.closest('.box').querySelector('button.del');if(b&&!b.disabled)b.click()}});
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-bx]');if(!b)return;const k=b.dataset.bx,id=b.dataset.id,a=A();
- const M={doc:()=>docForm(id),'doc-ok':()=>docOk(id),proc:()=>procForm(id),'proc-ok':()=>procOk(id),prod:()=>prodForm(id),'prod-ok':()=>prodOk(id),
+ const M={'st-act':()=>{ST.d=null;cargarEstado();a.render()},'st-lib':libForm,'st-lib-ok':libOk,doc:()=>docForm(id),'doc-ok':()=>docOk(id),proc:()=>procForm(id),'proc-ok':()=>procOk(id),prod:()=>prodForm(id),'prod-ok':()=>prodOk(id),
   fuente:()=>fuenteForm(id),'fuente-ok':()=>fuenteOk(id)};
  if(M[k]){e.preventDefault();M[k]()}
 });
-window.XV=Object.assign(window.XV||{},{borrar:vBorrar});
+/* ---------- estado del sistema (administrador): espacio usado y archivos sin uso ---------- */
+const ST={d:null,cargando:false,err:''};
+const tam=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(b?1:0,Math.round(b/1e3))+' KB';
+const fch=t=>t?new Date(t).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'—';
+async function cargarEstado(){ST.cargando=true;ST.err='';
+ try{const r=await fetch('/api/blob?estado=1',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Error '+r.status);ST.d=d}
+ catch(e){ST.err=e.message||String(e)}
+ ST.cargando=false;if(location.hash==='#sistema')A().render()}
+function vSistema(){const a=A();
+ const top='<p class="sm"><a href="#mas">← Más</a></p><div class="row" style="justify-content:space-between"><h1>Estado del sistema</h1>'+(a.isAdmin?'<button data-bx="st-act"'+(ST.cargando?' disabled':'')+'>↻ Actualizar</button>':'')+'</div>';
+ if(!a.isAdmin)return top+'<div class="empty">Solo el administrador ve el estado del sistema.</div>';
+ if(!ST.d&&!ST.cargando&&!ST.err)cargarEstado();
+ if(ST.err&&!ST.d)return top+`<div class="card trw bad" role="alert">No se pudo leer el estado: ${esc(ST.err)}</div>`;
+ if(!ST.d)return top+'<p class="mut" role="status">Calculando el espacio usado…</p>';
+ const d=ST.d,su=d.sinUso,k=(t,v,x)=>`<div class="card"><div class="sm mut">${t}</div><div class="big2">${v}</div>${x?`<div class="sm mut">${x}</div>`:''}</div>`;
+ const fila=x=>[/^image\//.test(x.mime)?`<img src="${a.img(x.id)}" alt="" loading="lazy" style="width:72px;height:54px;object-fit:cover;border-radius:6px">`:'📄',esc(x.mime),tam(x.bytes),fch(x.creado),x.borrable?'<span class="chip">sin uso</span>':`<span class="chip warnc">reciente: se conserva</span>`];
+ return top+`${ST.err?`<p class="pc" role="alert">${esc(ST.err)}</p>`:''}
+ <p class="mut">Espacio que ocupa Kairoth en la base de datos. Revisa el límite de almacenamiento de tu plan en Neon; si te acercas, libera los archivos sin uso o borra lo que ya no sirva.</p>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px">
+  ${k('Base de datos (total)',tam(d.db))}${k('Fotos y archivos',tam(d.archivos.bytes),d.archivos.n+' archivo(s)')}${k('Documentos',d.docs.poev,'+ '+d.docs.versiones+' versión(es) archivada(s) · '+tam(d.tablas.docs))}${k('Registro de auditoría',d.audit.n+' evento(s)','desde '+fch(d.audit.desde)+' · '+tam(d.tablas.audit))}
+ </div>
+ <section class="card" style="margin:16px 0"><h2 style="margin-top:0">Archivos sin uso <span class="chip">${su.n}</span></h2>
+  <p class="sm">Fotos y archivos que ya no aparecen en ningún documento, versión archivada, fuente ni configuración: por ejemplo, fotos reemplazadas o de documentos borrados. Solo se liberan los que llevan <b>más de ${d.gracia} días</b> subidos; uno más nuevo puede estar en un cambio que aún no se sincroniza o en un borrador sin guardar.</p>
+  ${su.n?a.tbl(['Vista','Tipo','Tamaño','Subido','Estado'],su.lista.map(fila))+(su.n>su.lista.length?`<p class="sm mut">Se muestran ${su.lista.length} de ${su.n}.</p>`:''):'<div class="empty">No hay archivos sin uso. 👍</div>'}
+  ${su.borrables?`<p class="row"><button class="del" data-bx="st-lib">Liberar ${tam(su.bytesBorrables)} (${su.borrables} archivo${su.borrables===1?'':'s'})</button></p>`:''}
+ </section>`}
+function libForm(){const a=A(),su=ST.d&&ST.d.sinUso;if(!su||!su.borrables)return;
+ a.modal('¿Liberar espacio?',`<p>Se borrarán para siempre <b>${su.borrables} archivo${su.borrables===1?'':'s'}</b> sin uso (${tam(su.bytesBorrables)}).</p>
+ <div class="rec">Ningún documento, versión, fuente ni configuración los usa, por eso <b>un respaldo completo tampoco los incluye</b>: revisa las vistas antes de confirmar. Antes de borrar, el servidor vuelve a comprobar cada uno y conserva cualquiera que haya vuelto a usarse. Queda registrado en la auditoría.</div>
+ ${confirmIn('LIBERAR','bxlib')}
+ <p class="row"><button class="del" data-bx="st-lib-ok" disabled>Liberar espacio</button><button data-act="cerrar" data-m="#modal">Cancelar</button></p>`)}
+async function libOk(){const a=A(),su=ST.d&&ST.d.sinUso;if(!su)return;const ids=su.lista.filter(x=>x.borrable).map(x=>x.id);
+ const b=document.querySelector('[data-bx="st-lib-ok"]');if(b)b.disabled=true;
+ try{const r=await fetch('/api/blob',{method:'DELETE',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids})});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Error '+r.status);
+  a.closeModal();a.toast(d.n?`Se liberaron ${tam(d.bytes)} (${d.n} archivo${d.n===1?'':'s'})${d.omitidos?` · ${d.omitidos} se conservaron porque volvieron a usarse`:''}`:'No se liberó nada: los archivos volvieron a usarse');ST.d=null;cargarEstado();a.render()}
+ catch(e){a.toast('No se pudo liberar: '+(e.message||e));if(b)b.disabled=false}}
+window.XV=Object.assign(window.XV||{},{borrar:vBorrar,sistema:vSistema});
 window.BORRAR={puedeDoc,docForm,procForm,prodForm,fuenteForm};
 })();
