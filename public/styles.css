@@ -253,3 +253,23 @@ details.card>summary{cursor:pointer;list-style-position:inside}
 .savebar{margin-top:16px;position:sticky;bottom:0;background:var(--bg);padding:10px 0;z-index:2;border-top:1px solid var(--line)}
 @media(max-width:900px){.savebar{bottom:76px}}
 @media(max-width:900px){nav.bot{gap:2px}nav.bot a span{font-size:.62rem;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+/* ---- control documental, auditoría, estado de red ---- */
+.kpis2{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px;margin:14px 0}
+.kpi{display:grid;gap:2px;text-align:left;background:var(--surf);border:1px solid var(--line);border-radius:14px;padding:10px 14px;box-shadow:var(--sh);cursor:pointer;color:var(--ink)}
+.kpi b{font-size:1.6rem;line-height:1}.kpi span{font-size:.82rem;color:var(--mut);font-weight:600}
+.kpi.okk b{color:var(--ok)}.kpi.bad{border-color:var(--red)}.kpi.bad b{color:var(--red)}.kpi.warn{border-color:#d99a00}.kpi.warn b{color:#a86f00}
+.filt{gap:8px;align-items:end;margin:8px 0 4px}.filt input[type=search]{flex:1 1 240px;min-width:180px}.filt label{display:grid;gap:2px;font-size:.8rem;font-weight:700;color:var(--mut)}
+.tw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.mtab{font-size:.88rem}.mtab td,.mtab th{vertical-align:top}.mtab th{white-space:nowrap}
+.chip.okc{background:light-dark(#dff3e8,#123524);color:var(--ok)}.chip.warnc{background:light-dark(#fff1cc,#3a2e00);color:light-dark(#7a5200,#ffd36b)}
+#netst{position:fixed;left:50%;transform:translateX(-50%);bottom:84px;z-index:97;background:var(--steel);color:#fff;padding:8px 16px;border-radius:99px;font-size:.88rem;font-weight:700;box-shadow:var(--sh);max-width:calc(100% - 24px);text-align:center}
+#netst.off{background:#7a2b00}
+#lg .brand{margin:0;font-weight:800;color:var(--mut);letter-spacing:.02em;text-transform:uppercase;font-size:.8rem}
+#lg .fine,.mut2{font-size:.8rem;color:var(--mut);margin:6px 0 0}
+.um details{border:1px solid var(--line);border-radius:12px;padding:6px 10px}.um summary{cursor:pointer;font-weight:700}
+.um .r{display:flex;justify-content:space-between;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}.um .r select{max-width:140px}
+@media print{#netst{display:none}}
+.filt select,.filt input[type=date]{width:auto;flex:0 1 190px;min-width:140px}
+.mtab td:first-child{white-space:nowrap}.mtab abbr{text-decoration:none;font-weight:700}
+@media(max-width:700px){.filt select,.filt input[type=date]{flex:1 1 45%}}
+.logo i.img{background:#fff;padding:2px;overflow:hidden}.logo i.img img{width:100%;height:100%;object-fit:contain;display:block}

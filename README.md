@@ -1,4 +1,4 @@
-# Manuales POEV quesería (código fuente)
+# Manuales POEV · plataforma de procesos y control documental (código fuente)
 
 App web (PWA) para levantar los procesos de la planta de quesos, subir material, armar borradores de manuales POEV, organizar las tareas de la práctica, generar diagramas de flujo automáticos y gestionar la capacitación.
 
@@ -8,14 +8,22 @@ App web (PWA) para levantar los procesos de la planta de quesos, subir material,
 - **Tareas** (`#tareas`): tablero, lista, subtareas, fechas, prioridades y vínculos a etapa/documento/persona. «Mi práctica» guarda los datos de la práctica (fechas, horas, objetivos con indicadores automáticos, plan semanal cargable en un clic), bitácora de horas e informe de avance descargable. «Sugeridas» propone tareas según lo que falta; «Automatización» crea tareas solas cuando pasa algo (nueva etapa, documento nuevo/en revisión/aprobado, nueva versión, persona nueva, procesos completos) con plantillas editables; «Importar lista» convierte texto pegado en tareas. El avance de las tareas de levantamiento mueve solo el estado de la etapa.
 - **Configuración** (`#ajustes`): nada es fijo. Nombres y metas, tipos de documento, secciones de cada tipo, columnas de cada tabla (y tablas nuevas), campos de las fichas de queso/etapa/persona/fuente/tarea, plantillas, niveles, inducciones, checklist, guía de redacción; exportar/importar/restablecer.
 - Manuales con editor completo (código, tipo y etapa editables), versiones, Word, ficha rápida, evaluación, matriz de capacitación, fuentes y respaldo.
+- **Control documental** (`#maestra`): lista maestra con versión vigente, estado, aprobador, firma electrónica y **revisión periódica** (cada N meses, con aviso previo, tarea de revisión en un clic). Exporta a Excel (CSV) e imprime en PDF.
+- **Aprobación con firma electrónica**: solo los roles *aprobador* y *administrador* pueden aprobar o dejar obsoleto un documento; el servidor registra el usuario y la hora y archiva la versión aprobada. Un editor no puede saltarse esta regla ni llamando a la API directamente.
+- **Registro de auditoría** (`#auditoria`): el servidor anota cada creación, cambio, aprobación, borrado, subida de archivo, ingreso, intento fallido y cambio de usuarios. Filtros y descarga CSV. Cada documento muestra además su propio historial en «Versiones».
+- **Edición simultánea segura**: si otra persona guardó el documento mientras lo editabas, se avisa quién y cuándo, y se elige entre revisar primero (los cambios quedan en el equipo) o guardar igual.
+- **Sincronización incremental y uso sin conexión**: cada equipo descarga solo lo que cambió (no toda la base cada 6 s) y guarda una copia local; si se corta la red en planta, se puede seguir consultando documentos en modo lectura.
+
+Guía para replicar la plataforma en otra planta o empresa: [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md).
 
 Publicación automática: cada cambio en la rama main se despliega solo en Vercel.
 
 En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Postgres).
 
 ## Estructura
-- `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA), ayudas y accesibilidad; `pro.js` = documento PDF y ficha de estación profesionales, modo capacitación, puesta en marcha de procesos nuevos (asistente de ingreso y hoja de ruta), datos de la empresa y duplicar documentos; `procesos.js` = levantamiento de procesos por etapa y SIPOC; `flujos.js` = motor de diagramas de flujo; `tareas.js` = tareas, práctica, automatizaciones e informe; `ajustes.js` = configuración; `shim.js` = inicio de sesión y conexión a la base de datos.
-- `api/` — funciones de servidor de Vercel: `auth.js` (usuarios y roles admin/editor/lector, claves con scrypt), `db.js` (datos), `blob.js` (fotos y archivos, máx. 4 MB), `_lib.js` (utilidades).
+- `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA), ayudas y accesibilidad; `pro.js` = documento PDF y ficha de estación profesionales, modo capacitación, puesta en marcha de procesos nuevos (asistente de ingreso y hoja de ruta), datos de la empresa y duplicar documentos; `procesos.js` = levantamiento de procesos por etapa y SIPOC; `flujos.js` = motor de diagramas de flujo; `tareas.js` = tareas, práctica, automatizaciones e informe; `ajustes.js` = configuración; `control.js` = lista maestra, revisión periódica y auditoría; `shim.js` = inicio de sesión, sincronización incremental, copia sin conexión y usuarios.
+- `api/` — funciones de servidor de Vercel: `auth.js` (usuarios, roles admin/aprobador/editor/lector, claves con scrypt, bloqueo tras intentos fallidos), `db.js` (datos, reglas de permisos y control documental, firma electrónica, sincronización incremental), `audit.js` (consulta del registro de auditoría), `blob.js` (fotos y archivos, máx. 4 MB), `_lib.js` (sesión, permisos, auditoría y creación automática de tablas nuevas).
+- `vercel.json` — además de las rutas, las cabeceras de seguridad (CSP, HSTS, anti-clickjacking).
 - `vercel.json`, `package.json` — configuración.
 - `datos-iniciales/seed.json` — datos cargados al inicio (13 etapas, 7 quesos, 10 documentos vacíos, checklist).
 
@@ -34,7 +42,8 @@ En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Post
 ## Base de datos (Neon), tablas
 - `docs(col text, id text, data jsonb, updated_at timestamptz, primary key(col,id))`
 - `blobs(id text primary key, mime text, data bytea)`
-- `users` (nombre, clave con hash, rol) — ver `api/auth.js` para las columnas exactas.
+- `users(id serial, name text unique, pw text, role text)` (+ `sv` y `last_login`, que se agregan solas)
+- `audit` y `auth_fail`: se crean solas la primera vez que se usa la API (registro de auditoría y bloqueo de intentos fallidos). El SQL completo está en `docs/IMPLEMENTACION.md`.
 
 ## Cómo desplegar de nuevo
 1. Subir esta carpeta a un repositorio de GitHub.
@@ -49,3 +58,16 @@ Colección `config` (un documento por grupo): `general`, `listas` (tipos, nivele
 
 ## Respaldo de datos
 La app tiene Más → Respaldo (descarga JSON). El código no incluye los datos reales: esos viven en Neon.
+
+## Roles y permisos (los aplica el servidor)
+| Acción | Lector | Editor | Aprobador | Administrador |
+|---|:-:|:-:|:-:|:-:|
+| Consultar documentos, fichas, modo capacitación | ✔ | ✔ | ✔ | ✔ |
+| Crear y editar borradores, tareas, personas, procesos | | ✔ | ✔ | ✔ |
+| Enviar a revisión / crear nueva versión | | ✔ | ✔ | ✔ |
+| Aprobar o dejar obsoleto (firma electrónica) | | | ✔ | ✔ |
+| Ver registro de auditoría completo | | | ✔ | ✔ |
+| Configuración del sistema, empresa y formato | | | | ✔ |
+| Borrar documentos ya revisados o aprobados, usuarios | | | | ✔ |
+
+Si el administrador cambia el permiso de alguien, lo borra o le restablece la clave, el cambio rige en segundos en todos sus equipos.

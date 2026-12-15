@@ -22,6 +22,7 @@ const DEF_REGLAS=[
  {evento:'procesos_completos',activo:true,tareas:[{titulo:'Revisar el paquete final de diagramas con jefatura',cat:'Informe de práctica',prio:'Alta',dias:5,sub:['Descargar el paquete final (Diagramas)','Revisarlo con jefatura','Incluirlo en el informe de práctica']}]}];
 const reglas=()=>Array.isArray(CFG().reglas)?CFG().reglas:DEF_REGLAS;
 const autoLev=()=>CFG().autoLev!==false;
+const modoPract=()=>CFG().practica!==false; // módulo «Mi práctica» (se puede apagar en plantas sin practicante)
 
 /* datos de la práctica (ficha de inscripción): todo editable en Tareas → Práctica */
 const IND=[['','(sin indicador automático)'],['recorrido','Etapas conocidas en terreno'],['entrevistas','Etapas con operadores entrevistados'],['fotos','Pasos con fotografía'],['pasoapaso','Etapas principales documentadas paso a paso'],['condiciones','Documentos con parámetros, controles y seguridad'],['poev','Documentos aprobados'],['capacitacion','Personas capacitadas (nivel ≥1)'],['nuevalinea','Documentos de nuevas líneas'],['diagramas','Etapas con diagrama de flujo']];
@@ -211,7 +212,7 @@ function practica(){
 }
 function auto(){const a=A(),R=RD||reglas();
  return`<p class="mut">Cuando pasa algo en la plataforma, se crean tareas solas con estas plantillas. Puedes cambiar textos, plazos (días hábiles), subtareas, desactivar reglas o agregar otras. Variables: {etapa} {etapaNombre} {codigo} {titulo} {nombre} {version} {fecha}.</p>
- <fieldset><legend>Opciones</legend><label class="ck"><input type="checkbox" id="tauto" ${autoLev()?'checked':''}> El avance de las tareas de levantamiento cambia solo el estado de la etapa (En levantamiento → Levantado) y validar la etapa cierra sus tareas</label><label for="tcats">Categorías (una por línea)</label><textarea id="tcats">${esc(cats().join('\n'))}</textarea></fieldset>
+ <fieldset><legend>Opciones</legend><label class="ck"><input type="checkbox" id="tauto" ${autoLev()?'checked':''}> El avance de las tareas de levantamiento cambia solo el estado de la etapa (En levantamiento → Levantado) y validar la etapa cierra sus tareas</label><label class="ck"><input type="checkbox" id="tpract" ${modoPract()?'checked':''}> Mostrar «Mi práctica» (plan, bitácora de horas e informe de práctica profesional)</label><label for="tcats">Categorías (una por línea)</label><textarea id="tcats">${esc(cats().join('\n'))}</textarea></fieldset>
  <div id="trules">${R.map((r,ri)=>`<fieldset class="rule"><legend><label class="ck" style="display:inline-flex"><input type="checkbox" data-rk="${ri}.activo" ${r.activo!==false?'checked':''}> Regla ${ri+1}</label></legend>
   <label>Cuando…</label><select data-rk="${ri}.evento">${EVENTOS.map(([k,l])=>`<option value="${k}" ${r.evento===k?'selected':''}>${esc(l)}</option>`).join('')}</select>
   ${(r.tareas||[]).map((t,k)=>`<div class="et" style="margin-top:10px"><div class="r"><input data-rk="${ri}.tareas.${k}.titulo" value="${esc(t.titulo)}" placeholder="Título de la tarea" aria-label="Título"><select data-rk="${ri}.tareas.${k}.cat" aria-label="Categoría">${[...new Set([...cats(),t.cat].filter(Boolean))].map(c=>`<option ${t.cat===c?'selected':''}>${esc(c)}</option>`).join('')}</select><select data-rk="${ri}.tareas.${k}.prio" aria-label="Prioridad">${PRIOS.map(p=>`<option ${t.prio===p?'selected':''}>${p}</option>`).join('')}</select><input data-rk="${ri}.tareas.${k}.dias" type="number" min="0" value="${esc(t.dias)}" placeholder="Plazo (días hábiles)" aria-label="Plazo en días hábiles"><textarea data-rk="${ri}.tareas.${k}.sub" placeholder="Subtareas (una por línea)" aria-label="Subtareas">${esc((Array.isArray(t.sub)?t.sub:String(t.sub||'').split('\n')).join('\n'))}</textarea><button class="x sm" data-ta="rt-del" data-r="${ri}" data-k="${k}">Quitar tarea</button></div></div>`).join('')}
@@ -242,8 +243,8 @@ function parseList(txt,defCat){
 }
 function vTareas(){
  const a=A(),L=list(),open=L.filter(t=>t.estado!=='Hecha'),late=open.filter(vencida),wk=open.filter(t=>t.fecha&&t.fecha>=today()&&t.fecha<=a.addBiz(today(),5)),done=L.length-open.length,sg=suggest().length;
- const tabs=[['tablero','Tablero'],['lista','Lista'],['practica','Mi práctica'],['sugeridas',`Sugeridas${sg?' ('+sg+')':''}`],['auto','Automatización'],['importar','Importar lista']];
- const b=T.tab==='lista'?lista():T.tab==='practica'?practica():T.tab==='sugeridas'?sugeridas():T.tab==='auto'?auto():T.tab==='importar'?importar():tablero();
+ const tabs=[['tablero','Tablero'],['lista','Lista'],...(modoPract()?[['practica','Mi práctica']]:[]),['sugeridas',`Sugeridas${sg?' ('+sg+')':''}`],['auto','Automatización'],['importar','Importar lista']];
+ const b=T.tab==='lista'?lista():T.tab==='practica'&&modoPract()?practica():T.tab==='sugeridas'?sugeridas():T.tab==='auto'?auto():T.tab==='importar'?importar():tablero();
  return`<div class="row" style="justify-content:space-between"><h1>Tareas</h1><div class="row">${a.canW?'<button class="p" data-ta="nueva">+ Tarea</button>':''}<button data-ta="csv">CSV</button></div></div>
  <div class="kpis"><div class="card"><b>${open.length}</b>abiertas</div><div class="card"><b class="${late.length?'pc':''}">${late.length}</b>vencidas</div><div class="card"><b>${wk.length}</b>vencen en los próximos 5 días hábiles</div><div class="card"><b>${L.length?Math.round(done/L.length*100):0}%</b>hechas (${done} de ${L.length})</div></div>
  <div class="subtabs">${tabs.map(([k,l])=>`<button class="${T.tab===k?'on':''}" data-ta="tab" data-t="${k}">${l}</button>`).join('')}</div>${b}`;
@@ -312,7 +313,7 @@ async function csv(){const a=A(),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L
 
 /* inicio: próximas tareas */
 function home(){const a=A(),open=list().filter(t=>t.estado!=='Hecha').sort(sortT).slice(0,6),late=list().filter(vencida).length;
- if(!list().length)return a.canW?`<section class="card" style="margin:18px 0"><h2 style="margin:0 0 6px">Tus tareas de práctica</h2><p style="margin:0">Aún no hay tareas. <a href="#tareas" data-ta="go-practica">Carga tu plan de práctica</a> o <a href="#tareas" data-ta="go-importar">pega tu lista</a>.</p></section>`:'';
+ if(!list().length)return a.canW?`<section class="card" style="margin:18px 0"><h2 style="margin:0 0 6px">${modoPract()?'Tus tareas de práctica':'Tareas'}</h2><p style="margin:0">Aún no hay tareas. ${modoPract()?'<a href="#tareas" data-ta="go-practica">Carga tu plan de práctica</a> o ':''}<a href="#tareas" data-ta="go-importar">pega tu lista</a>.</p></section>`:'';
  return`<section class="card" style="margin:18px 0"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Próximas tareas</h2><a href="#tareas">Ver tablero</a></div>${late?`<p class="pc" style="margin:6px 0 0">${late} vencida${late>1?'s':''}</p>`:''}<ul style="list-style:none;padding:0;margin:8px 0 0">${open.map(t=>`<li style="margin:6px 0">${a.canW?`<input type="checkbox" data-tdone="${esc(t.id)}" aria-label="Marcar hecha: ${esc(t.titulo)}" style="vertical-align:middle"> `:''}<a href="#tarea-${enc(t.id)}">${esc(t.titulo)}</a> <span class="sm ${vencida(t)?'pc':'mut'}">${fmtD(t.fecha)}${subProg(t)?' · ☑ '+subProg(t):''}</span></li>`).join('')||'<li class="mut">Todo al día.</li>'}</ul></section>`}
 function forEtapa(id){const a=A(),L=list().filter(t=>t.etapa===id).sort(sortT);if(!L.length)return a.canW?`<p class="mut">Sin tareas. <button class="sm" data-ta="lev-etapa" data-id="${esc(id)}">Crear tareas de levantamiento</button></p>`:'';
  return`<ul style="list-style:none;padding:0;margin:0">${L.map(t=>`<li style="margin:6px 0">${estChip(t.estado)} <a href="#tarea-${enc(t.id)}">${esc(t.titulo)}</a> <span class="sm mut">${fmtD(t.fecha)}${subProg(t)?' · ☑ '+subProg(t):''}</span></li>`).join('')}</ul>`}
@@ -346,7 +347,7 @@ document.addEventListener('click',async ev=>{
  if(k==='r-add'){rsync();rdraft().push({evento:'etapa_nueva',activo:true,tareas:[{titulo:'',cat:cats()[0],prio:'Media',dias:5,sub:[]}]});a.render();return}
  if(k==='r-del'){rsync();rdraft().splice(+b.dataset.r,1);a.render();return}
  if(k==='r-reset'){if(!confirm('¿Volver a las automatizaciones de fábrica?'))return;RD=structuredClone(DEF_REGLAS);a.render();a.toast('Restablecidas: toca «Guardar automatizaciones» para confirmar');return}
- if(k==='r-save'){rsync();const c=$('#tcats').value.split('\n').map(s=>s.trim()).filter(Boolean);if(await a.write('config/tareas',{reglas:rdraft(),categorias:c,autoLev:$('#tauto').checked},true)){RD=null;a.toast('Automatizaciones guardadas')}return}
+ if(k==='r-save'){rsync();const c=$('#tcats').value.split('\n').map(s=>s.trim()).filter(Boolean);if(await a.write('config/tareas',{reglas:rdraft(),categorias:c,autoLev:$('#tauto').checked,practica:$('#tpract').checked},true)){RD=null;a.toast('Automatizaciones guardadas')}return}
  if(k==='r-apply'){rsync();if(JSON.stringify(rdraft())!==JSON.stringify(reglas())){a.toast('Primero guarda los cambios de las automatizaciones');return}b.disabled=true;await applyEvent(b.dataset.ev);b.disabled=false;return}
  // importar
  if(k==='imp-prev'||k==='imp-ok'){const L=parseList(a.val('timp'),a.val('timc')),el=$('#timpv');T.imp=a.val('timp');

@@ -1,0 +1,143 @@
+# Guía de implementación de la plataforma POEV en una planta
+
+Esta guía explica cómo instalar la plataforma en una planta nueva (o en otra empresa del grupo) y dejarla funcionando con el mismo estándar: mismo flujo de levantamiento de procesos, mismo control documental y mismas reglas de seguridad. Está pensada para que la pueda seguir una persona de procesos o de calidad con apoyo puntual de TI.
+
+---
+
+## 1. Cómo funciona (resumen)
+
+```
+Navegador / tablet (PWA)  ──HTTPS──▶  Vercel (sitio + funciones /api)  ──▶  Neon Postgres
+   copia local sin conexión              reglas de permisos, firma            documentos, fotos,
+   sincronización incremental            electrónica, auditoría               usuarios, auditoría
+```
+
+- **Una instalación = una planta.** Cada planta tiene su propio proyecto en Vercel y su propia base de datos en Neon. Así los datos, usuarios y auditorías de cada planta quedan separados y cada una puede crecer a su ritmo.
+- **El estándar se comparte con la configuración.** Tipos de documento, secciones, tablas, campos, plantillas, guía de redacción y metas se exportan desde la planta modelo como un archivo `.json` y se importan en la planta nueva (ver paso 5).
+- El código es el mismo para todas las plantas (este repositorio). Las mejoras se publican en `main` y llegan a cada planta en su próximo despliegue.
+
+## 2. Qué se necesita
+
+| Servicio | Para qué | Plan |
+|---|---|---|
+| GitHub | Guardar el código (este repositorio o una copia) | Gratis |
+| Vercel | Publicar la app y las funciones del servidor | Hobby sirve para una planta; Pro si lo exige la política de la empresa |
+| Neon | Base de datos Postgres | Free sirve para empezar; activar retención de historial para restauraciones |
+
+## 3. Crear la base de datos (Neon)
+
+1. Crear un proyecto nuevo en Neon (región más cercana: `sa-east-1` São Paulo o la que use la empresa).
+2. En **SQL Editor** ejecutar:
+
+```sql
+create table docs(
+  col text not null,
+  id text not null,
+  data jsonb,
+  updated_at timestamptz default now(),
+  primary key (col, id)
+);
+create table blobs(id text primary key, mime text, data bytea);
+create table users(
+  id serial primary key,
+  name text unique not null,
+  pw text not null,
+  role text not null default 'editor'
+);
+```
+
+Las tablas `audit` (registro de auditoría) y `auth_fail` (bloqueo de intentos fallidos), y las columnas `users.sv` y `users.last_login`, las crea la propia app la primera vez que se usa. Si el usuario de la base no tuviera permiso para crearlas, la app sigue funcionando, pero sin esas funciones: conviene revisarlo en el paso 8.
+
+3. Copiar la **cadena de conexión** (Connection string) del rol propietario.
+
+## 4. Publicar la app (Vercel)
+
+1. *Add New → Project* y elegir el repositorio. Framework: **Other**. Build command: vacío. Output directory: `public`.
+2. En *Settings → Environment Variables* agregar, marcadas como **Sensitive**:
+   - `DATABASE_URL` = la cadena de conexión de Neon.
+   - `AUTH_SECRET` = un texto aleatorio largo y único por planta. Por ejemplo, generarlo con:
+
+```bash
+openssl rand -base64 48
+```
+
+3. Desplegar. Cada cambio en `main` se publica solo.
+4. (Opcional) Asignar un dominio de la empresa, por ejemplo `poev-planta.empresa.cl`.
+
+> Nunca escribir `DATABASE_URL` ni `AUTH_SECRET` en el código, en un correo ni en un chat. Si se filtran, cambiarlos en Vercel/Neon: cambiar `AUTH_SECRET` cierra todas las sesiones.
+
+## 5. Primer ingreso y configuración estándar
+
+1. Abrir la dirección de la app: la primera vez pide crear el **administrador** (usar una cuenta nominativa, no genérica).
+2. **Más → Empresa y formato**: razón social, planta, logo, firmantes por defecto y nota al pie de las copias impresas.
+3. **Importar el estándar**: en la planta modelo, *Más → Configuración → Respaldo → Descargar configuración (.json)*. En la planta nueva, *Configuración → Respaldo → Importar configuración*. Así quedan iguales los tipos de documento, secciones, tablas, campos, plantillas, guía, niveles e inducción.
+4. Ajustar lo propio de la planta: etapas del proceso (*Procesos*), productos (*Más → Tipos de queso*, o el nombre que use la planta), personas y turnos (*Capacitación*).
+5. **Configuración → General**: frecuencia de **revisión periódica** de documentos aprobados (por defecto 12 meses) y días de aviso (por defecto 60).
+
+## 6. Usuarios y permisos
+
+Se crean en el botón del usuario (arriba a la derecha) → *Usuarios* (solo el administrador).
+
+| Rol | Para quién | Qué puede hacer |
+|---|---|---|
+| **Administrador** | Jefatura de calidad o procesos (1 o 2 personas) | Todo: usuarios, configuración, empresa, borrar documentos controlados |
+| **Aprobador** | Jefes de planta, de turno o de calidad que firman documentos | Editar y además **aprobar** o **dejar obsoleto** con firma electrónica; ver la auditoría completa |
+| **Editor** | Practicantes, analistas de procesos, supervisores que redactan | Crear y editar borradores, enviar a revisión, crear versiones, tareas, personas y procesos |
+| **Solo lectura** | Operadores, tablets de estación | Consultar documentos, fichas y el modo capacitación |
+
+Buenas prácticas:
+- Una cuenta por persona (la firma electrónica y la auditoría identifican a la persona por su usuario).
+- La persona que redacta un documento idealmente no es la misma que lo aprueba.
+- Cuando alguien deja la empresa o cambia de cargo: cambiar su permiso o borrarlo. Rige de inmediato en todos sus equipos.
+- Para las tablets de planta, crear un usuario de *Solo lectura* por estación o por área.
+
+## 7. Control documental (cómo se cumple el estándar)
+
+| Requisito típico (ISO 9001 7.5, FSSC 22000, BRC) | Cómo lo resuelve la plataforma |
+|---|---|
+| Documentos identificados y con versión | Código por tipo y etapa (p. ej. `POEV-REC-001`), versión `vN`, estado visible en cada pantalla y en cada hoja impresa |
+| Revisión y aprobación antes de usar | Ciclo *Borrador → En revisión → Aprobado*; marca de agua BORRADOR mientras no se apruebe; solo aprobadores pueden aprobar (lo controla el servidor) |
+| Evidencia de aprobación | Firma electrónica: usuario, rol y hora del servidor, más nombre y cargo impresos en la tabla de firmas |
+| Control de cambios | Tabla de modificaciones por versión, versiones anteriores archivadas como solo lectura y registro de auditoría por documento |
+| Documentos obsoletos | Estado *Obsoleto* con firma de quién lo retiró; quedan como referencia, no para uso |
+| Lista maestra | *Documentos → Lista maestra*: exportable a Excel y PDF |
+| Revisión periódica | Fecha de próxima revisión calculada sola; avisos en Inicio; tarea de revisión en un clic |
+| Copias impresas | Pie «Copia impresa no controlada…» configurable; el QR de la ficha lleva a la versión vigente |
+| Trazabilidad de cambios | *Más → Registro de auditoría*: quién, cuándo, qué registro y qué campos; ingresos y cambios de usuarios |
+| Competencia del personal | Matriz de capacitación por documento y versión, evaluaciones con nota mínima y tareas automáticas al publicar una versión nueva |
+
+## 8. Lista de verificación de puesta en marcha
+
+- [ ] Base Neon creada con las tres tablas y retención de historial activada.
+- [ ] Proyecto Vercel con `DATABASE_URL` y `AUTH_SECRET` (sensibles) y despliegue en verde.
+- [ ] Administrador creado; Empresa y formato completos (logo y firmantes).
+- [ ] Configuración estándar importada desde la planta modelo.
+- [ ] Usuarios creados con su rol (al menos un aprobador distinto del redactor).
+- [ ] Prueba de flujo: crear un documento de prueba, enviarlo a revisión, aprobarlo con el aprobador y verlo en la Lista maestra con firma electrónica.
+- [ ] *Más → Registro de auditoría* muestra los pasos anteriores (confirma que la tabla `audit` se creó).
+- [ ] Probar 5 claves erróneas seguidas con un usuario de prueba: debe bloquearse 15 minutos.
+- [ ] En una tablet de planta: instalar la app («Agregar a pantalla de inicio»), entrar con usuario de solo lectura, abrir un documento y probar sin Wi-Fi.
+- [ ] Primer respaldo descargado (*Más → Respaldo*) y guardado en la carpeta corporativa.
+
+## 9. Respaldo y recuperación
+
+- **Neon** guarda el historial de la base y permite restaurarla a un momento anterior (*Branches → Restore*). Revisar en el plan contratado cuántos días de historial se conservan.
+- **Respaldo JSON** (*Más → Respaldo*): descargar al menos una vez al mes y guardarlo en la carpeta corporativa. Incluye documentos, versiones, procesos, personas, capacitaciones, tareas y configuración (las fotos quedan en la base).
+- Al **restaurar** un respaldo (solo administrador) se conservan las firmas electrónicas originales del archivo y la acción queda marcada en la auditoría.
+
+## 10. Seguridad (resumen técnico)
+
+- Sesión en cookie `HttpOnly`, `Secure`, `SameSite=Strict`, firmada con HMAC-SHA256; se renueva al usarla y caduca a los 30 días sin entrar. El rol se lee de la base en cada pedido (caché de 15 s), por lo que quitar un permiso rige de inmediato; cambiar la clave cierra las demás sesiones.
+- Claves con `scrypt` y sal aleatoria; mínimo 8 caracteres; cambiar la propia clave exige la actual.
+- Bloqueo de 15 minutos tras 5 intentos fallidos por usuario y equipo, o 50 por red.
+- Permisos aplicados en el servidor (`api/db.js`): lista cerrada de colecciones, tamaño máximo por documento, reglas de aprobación, configuración solo para administradores, borrado de documentos controlados solo para administradores.
+- Cabeceras de seguridad en `vercel.json`: Content-Security-Policy estricta para scripts, HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`.
+- Los errores del servidor no muestran detalles internos al navegador: entregan un código de referencia que se busca en los registros de Vercel.
+- La copia local para uso sin conexión se borra al cerrar sesión. En equipos compartidos, cerrar sesión al terminar.
+
+## 11. Mantenimiento del código
+
+- Todo el código está en `public/` (app, sin compilación) y `api/` (servidor). No hay paso de build.
+- Para agregar una colección de datos nueva hay que sumarla en tres lugares: `COLS` en `api/db.js`, `TOP` en `public/shim.js` y `COLS` en `public/app.js`.
+- Al publicar archivos nuevos del front, subir la versión de caché en `public/sw.js` (`poev-vN`).
+- Cambios de reglas de permisos: solo en `api/db.js` (la app solo muestra u oculta botones; la regla real está en el servidor).

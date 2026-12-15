@@ -32,6 +32,8 @@ const HELP={
  empresa:['Formato de la empresa','El logo, la razón social y los firmantes que pongas aquí salen en todos los documentos y fichas, impresos y en Word.'],
  diagramas:['Diagramas de flujo automáticos','Se dibujan solos con los datos de la plataforma: el mapa general, uno por queso, uno por etapa levantada, uno por documento y los flujos de gestión. Descarga cada uno en SVG/PNG o el paquete completo para imprimir o guardar como PDF.'],
  sipoc:['Tabla SIPOC','Proveedores, entradas, proceso, salidas y clientes de cada etapa. Se arma sola con lo que completes en cada ficha de proceso.'],
+ maestra:['Lista maestra de documentos','Es el registro oficial que pide una auditoría: cada documento con su versión vigente, estado, quién lo aprobó (firma electrónica) y cuándo toca su revisión periódica. Toca un indicador para filtrar. Descarga a Excel o imprime en PDF. Si una revisión está vencida o por vencer, crea la tarea con un clic.'],
+ auditoria:['Registro de auditoría','El servidor anota cada cambio: quién, cuándo, qué registro y qué campos. También los ingresos, intentos fallidos y cambios de usuarios. Nadie puede editarlo ni borrarlo desde la app. Filtra por usuario, fecha o tipo de registro y descárgalo para una auditoría.'],
  ajustes:['Configura la plataforma a tu medida','Aquí cambias todo lo que antes era fijo: tipos de documento, secciones de los manuales, columnas de cada tabla, campos de quesos/personas/fuentes, niveles, inducción, guía y metas. El logo y los firmantes están en «Empresa y formato». Los cambios se guardan para todos los usuarios.']
 };
 const helpKey=r=>r.startsWith('poev-')?'poev':r.startsWith('persona-')?'persona':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r.startsWith('tarea-')?'tarea':r;

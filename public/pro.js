@@ -154,7 +154,7 @@ function shell(title,inner,note){
  return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>${FCSS}${PCSS}</style></head><body><div class="bar"><button onclick="print()">🖨 Imprimir o guardar como PDF</button><span>${esc(note||'En el cuadro de impresión elige «Guardar como PDF». Activa «Gráficos de fondo» para conservar los colores.')}</span></div>${inner}</body></html>`;
 }
 async function deliver(w,name,html){
- if(w&&!w.closed){w.document.open();w.document.write(html);w.document.close();w.focus();return}
+ if(w&&!w.closed){w.document.open();w.document.write(html);w.document.close();w.document.querySelectorAll('button[onclick]').forEach(b=>{b.removeAttribute('onclick');b.addEventListener('click',()=>w.print())});w.focus();return}
  const a=A();if(a.dl)await a.dl.save({filename:name,data:html});a.toast('Descargado: ábrelo y usa «Imprimir o guardar como PDF»');
 }
 async function toData(id){try{const b=await (await fetch(A().img(id))).blob();return await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)})}catch(e){return ''}}
@@ -359,15 +359,15 @@ async function dupOk(code){
 /* ================= empresa y formato ================= */
 let LOGO=null;
 function vEmpresa(){
- const a=A(),E=a.EMP(),ro=a.canW?'':'disabled',lg=LOGO!=null?LOGO:E.logo;
+ const a=A(),E=a.EMP(),ro=a.isAdmin?'':'disabled',lg=LOGO!=null?LOGO:E.logo;
  const f=(k,l,ph)=>`<label for="e_${k}">${esc(l)}</label><input id="e_${k}" value="${esc(E[k])}" placeholder="${esc(ph||'')}" ${ro}>`;
  const pair=(n,c,l,ph)=>`<fieldset><legend>${esc(l)}</legend><div class="row" style="flex-wrap:nowrap"><div style="flex:1">${f(n,'Nombre',ph)}</div><div style="flex:1">${f(c,'Cargo')}</div></div></fieldset>`;
  return `<p class="sm"><a href="#mas">← Más</a></p><h1>Empresa y formato</h1><p class="mut">Estos datos salen en el encabezado de todos los documentos, en las fichas de estación y en el Word. Los firmantes se proponen solos en cada documento nuevo.</p>
  <div class="emp"><div><fieldset><legend>Identidad</legend>${f('nombre','Razón social o nombre de la empresa')}${f('planta','Planta o área','Producción de quesos')}
- <label>Logo</label><div class="lgbox">${lg?`<img src="${a.img(lg)}" alt="Logo actual">`:'<span class="nl">SIN LOGO</span>'}</div>${a.canW&&a.assets?`<div class="row" style="margin-top:8px"><button class="sm" data-pa="logo">${lg?'Cambiar logo':'Subir logo'}</button>${lg?'<button class="x sm" data-pa="logo-del">Quitar</button>':''}</div><p class="sm mut">PNG o JPG con fondo blanco o transparente. Se ajusta solo.</p>`:''}
+ <label>Logo</label><div class="lgbox">${lg?`<img src="${a.img(lg)}" alt="Logo actual">`:'<span class="nl">SIN LOGO</span>'}</div>${a.isAdmin&&a.assets?`<div class="row" style="margin-top:8px"><button class="sm" data-pa="logo">${lg?'Cambiar logo':'Subir logo'}</button>${lg?'<button class="x sm" data-pa="logo-del">Quitar</button>':''}</div><p class="sm mut">PNG o JPG con fondo blanco o transparente. Se ajusta solo.</p>`:''}
  ${f('pie','Nota al pie de cada página','Copia impresa no controlada…')}</fieldset></div>
  <div>${pair('elabN','elabC','Elabora (por defecto)','Vacío = la persona que crea el documento')}${pair('revN','revC','Revisa (calidad / supervisión)')}${pair('aprobN','aprobC','Aprueba (personal autorizado)')}</div></div>
- ${a.canW?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">Solo los editores pueden cambiar estos datos.</p>'}
+ ${a.isAdmin?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">🔒 Solo el administrador puede cambiar estos datos.</p>'}
  <section><h2>Vista previa del encabezado</h2><div class="sheet" style="padding:12px;border-radius:8px">${docHead({codigo:'POEV-COA-001',titulo:'Adición de fermento y cuajo en tina',tipo:'POEV',version:1,estado:'Aprobado',actualizado:a.today(),firmas:{aprobo:{f:a.today()}}},srcLive)}</div></section>`;
 }
 async function pickLogo(){const a=A(),i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const file=i.files[0];if(!file)return;
@@ -399,7 +399,7 @@ window.XAFTER=function(r,m){
  if(r==='inicio'||r===''){
   const E=a.S().config.empresa,how=m.querySelector('.how');
   const qa=`<div class="qa">${a.canW?'<a href="#nuevo-proceso" class="qa1"><b>⧉</b><span><strong>Ingresar nuevo proceso</strong>Crea de una vez todos sus documentos estándar</span></a><a href="#subir"><b>⇪</b><span><strong>Subir material</strong>Fotos, manuales y notas de planta</span></a>':''}<a href="#manuales"><b>▶</b><span><strong>Capacitar</strong>Abre un documento y toca «Modo capacitación»</span></a><a href="#puesta"><b>▤</b><span><strong>Ver avance</strong>Hoja de ruta de cada proceso nuevo</span></a></div>`;
-  const cfg=!E&&a.canW?`<div class="rec"><b>Personaliza el formato:</b> sube el logo y los firmantes de la empresa para que todos los documentos y fichas salgan con su identidad. <a href="#empresa">Configurar ahora →</a></div>`:'';
+  const cfg=!E&&a.isAdmin?`<div class="rec"><b>Personaliza el formato:</b> sube el logo y los firmantes de la empresa para que todos los documentos y fichas salgan con su identidad. <a href="#empresa">Configurar ahora →</a></div>`:'';
   if(how)how.insertAdjacentHTML('afterend',cfg+qa);else m.insertAdjacentHTML('afterbegin',cfg+qa);
  }
  if(r==='manuales'&&a.dl){const h1=m.querySelector('h1');if(h1&&h1.parentElement)h1.parentElement.insertAdjacentHTML('beforeend','<button data-pa="lote" title="Imprime la ficha de estación de cada documento de la lista">🖨 Fichas de la lista</button>')}
