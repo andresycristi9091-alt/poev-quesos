@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#f2b705"><link rel="icon" href="/icons/icon-192.png"><link rel="apple-touch-icon" href="/icons/icon-192.png"><script src="/shim.js"></script><title>Manuales POEV quesería</title>
+<meta name="description" content="Plataforma de manuales POEV de la planta de quesos: sube fotos y documentos, arma borradores y capacita al personal.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true});try{const f=localStorage.getItem('poev.fs'),t=localStorage.getItem('poev.th');if(f)document.documentElement.style.setProperty('--fs',f);if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<header class="top" role="banner"><div class="in">
+<a class="logo" href="#inicio" aria-label="Manuales POEV, ir al inicio"><i aria-hidden="true">Q</i><span>Manuales POEV</span></a>
+<nav class="tabs" id="tabs" aria-label="Secciones principales"></nav>
+<div id="acc" role="group" aria-label="Ajustes de lectura"></div>
+<div id="usr"></div>
+</div></header>
+<div id="banner" role="status"></div>
+<div id="sr" class="sr" aria-live="polite"></div>
+<main id="main" tabindex="-1"><p class="mut">Cargando manuales…</p></main>
+<nav class="bot" id="bot" aria-label="Secciones principales"></nav>
+<div id="modal"></div>
+<div id="modal2"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="/extra.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
