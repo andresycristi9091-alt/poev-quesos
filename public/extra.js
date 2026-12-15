@@ -20,17 +20,21 @@ const HELP={
  fuentes:['De dónde sale cada dato','Cada archivo que subes queda aquí con un código (F-001…). Los manuales citan ese código para que siempre se sepa de dónde viene un dato. Agrega o corrige fuentes desde «Subir y armar».'],
  guia:['Cómo escribir un POEV','Las reglas para que todos los documentos se vean y se lean igual: un paso, una foto, una acción, con el verbo primero.'],
  respaldo:['Tus datos son tuyos','Descarga todo en un archivo para guardarlo. Si eres administrador también puedes restaurar un respaldo.'],
- poev:['Cómo leer este documento','Las pestañas cambian entre el paso a paso (para operar), la ficha rápida (para imprimir en la estación), el documento completo con todas sus secciones, el diagrama de flujo automático, la evaluación y el historial de versiones. El panel amarillo dice exactamente qué falta para poder aprobarlo.'],
+ poev:['Cómo usar este documento','«Modo capacitación» enseña la operación paso a paso en pantalla completa, ideal para la tablet en la estación. «Ficha de estación» imprime una hoja A4 con fotos y un código QR; «Documento PDF» y «Word» sacan el documento controlado completo. Las pestañas muestran el paso a paso, la ficha, el diagrama de flujo automático, el documento completo, la evaluación y las versiones. El panel amarillo dice qué falta para aprobarlo.'],
  persona:['Ficha de capacitación','Muestra el plan de entrenamiento día a día, los niveles alcanzados por documento y el checklist de inducción. Marca el checklist a medida que se cumple.'],
  tareas:['Tus tareas de práctica, ordenadas','Anota todo lo que tienes que hacer o pega tu lista completa con «Importar lista». La pestaña «Sugeridas» propone tareas solas según lo que falta en la plataforma, y las automatizaciones crean tareas cuando pasa algo (nueva etapa, documento aprobado, persona nueva…). Todo se puede cambiar.'],
  tarea:['Detalle de la tarea','Cambia cualquier dato, marca las subtareas y deja notas. Si la tarea está ligada a una etapa, documento o persona, el enlace te lleva directo.'],
- procesos:['Levantamiento de procesos','Cada etapa es un proceso que vas levantando: entradas, salidas, actividades, decisiones y responsables. Crea, ordena, renombra o borra etapas libremente. Cuando todas estén «Levantado» o «Validado», se generan los diagramas de flujo finales de cómo funciona todo.'],
+ procesos:['Levantamiento de procesos','Cada etapa es un proceso que vas levantando: entradas, salidas, actividades, decisiones y responsables. Crea, ordena, renombra o borra etapas libremente. Cuando todas estén «Levantado» o «Validado», se generan los diagramas de flujo finales de cómo funciona todo. Para poner en marcha un proceso nuevo con todos sus documentos, usa «Puesta en marcha».'],
  proceso:['Ficha del proceso','Completa lo que observes en terreno. Las actividades se dibujan solas como diagrama de flujo (las decisiones se convierten en rombos con Sí/No). Nada es fijo: edita cualquier campo cuando cambie el proceso.'],
+ puesta:['Cómo entra un proceso nuevo a la planta','Toca «Ingresar nuevo proceso»: en 3 pasos defines el proceso y la app crea todos sus documentos estándar con la misma estructura. Después, la hoja de ruta de cada proceso dice qué falta y cuál es la siguiente acción.'],
+ puesta1:['Hoja de ruta del proceso','Cada barra muestra cuánto falta para que el proceso quede estandarizado, aprobado y con personal capacitado. En la tabla, toca la siguiente acción de cada documento para ir directo a resolverla.'],
+ 'nuevo-proceso':['Asistente de ingreso','Completa los 3 pasos. Nada se aprueba solo: todos los documentos nacen como borrador v0 con los firmantes de la empresa.'],
+ empresa:['Formato de la empresa','El logo, la razón social y los firmantes que pongas aquí salen en todos los documentos y fichas, impresos y en Word.'],
  diagramas:['Diagramas de flujo automáticos','Se dibujan solos con los datos de la plataforma: el mapa general, uno por queso, uno por etapa levantada, uno por documento y los flujos de gestión. Descarga cada uno en SVG/PNG o el paquete completo para imprimir o guardar como PDF.'],
  sipoc:['Tabla SIPOC','Proveedores, entradas, proceso, salidas y clientes de cada etapa. Se arma sola con lo que completes en cada ficha de proceso.'],
- ajustes:['Configura la plataforma a tu medida','Aquí cambias todo lo que antes era fijo: nombres, tipos de documento, secciones de los manuales, columnas de cada tabla, campos de quesos/personas/fuentes, niveles, inducción, guía y automatizaciones. Los cambios se guardan para todos los usuarios.']
+ ajustes:['Configura la plataforma a tu medida','Aquí cambias todo lo que antes era fijo: tipos de documento, secciones de los manuales, columnas de cada tabla, campos de quesos/personas/fuentes, niveles, inducción, guía y metas. El logo y los firmantes están en «Empresa y formato». Los cambios se guardan para todos los usuarios.']
 };
-const helpKey=r=>r.startsWith('poev-')?'poev':r.startsWith('persona-')?'persona':r.startsWith('proceso-')?'proceso':r.startsWith('tarea-')?'tarea':r;
+const helpKey=r=>r.startsWith('poev-')?'poev':r.startsWith('persona-')?'persona':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r.startsWith('tarea-')?'tarea':r;
 const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){return true}};
 function XAFTER(r,m){
  const k=helpKey(r),H=HELP[k];let pre='';
@@ -263,7 +267,7 @@ function buildDraft(g,srcs,texts){
  const faltan=a.PC&&['objetivo','alcance','descripcion','previas','advertencias','detencion','limpieza','referencias'].filter(id=>!doc.sec[id]);
  if(faltan&&faltan.length)pend.push(`Sin información en las fuentes para: ${faltan.join(', ')}.`);
  doc.pendientes=pend.map((x,i)=>(i+1)+'. '+x).join('\n');
- doc.cambios=[{v:0,fecha:a.today(),desc:'Borrador armado automáticamente (sin IA) desde '+(ord.map(f=>f.id).join(', ')||'ninguna fuente'),resp:a.G().elab}];
+ doc.cambios=[{v:0,fecha:a.today(),desc:'Borrador armado automáticamente (sin IA) desde '+(ord.map(f=>f.id).join(', ')||'ninguna fuente'),resp:A().yo()}];
  return {doc,stats:{pasos:pasos.length,params:params.length,secs:Object.keys(doc.sec).length,pend:pend.length}};
 }
 async function loadTexts(){

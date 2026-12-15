@@ -14,10 +14,18 @@ Publicación automática: cada cambio en la rama main se despliega solo en Verce
 En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Postgres).
 
 ## Estructura
-- `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA), ayudas y accesibilidad; `procesos.js` = levantamiento de procesos y SIPOC; `flujos.js` = motor de diagramas de flujo; `tareas.js` = tareas, práctica, automatizaciones e informe; `ajustes.js` = configuración; `shim.js` = inicio de sesión y conexión a la base de datos.
+- `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA), ayudas y accesibilidad; `pro.js` = documento PDF y ficha de estación profesionales, modo capacitación, puesta en marcha de procesos nuevos (asistente de ingreso y hoja de ruta), datos de la empresa y duplicar documentos; `procesos.js` = levantamiento de procesos por etapa y SIPOC; `flujos.js` = motor de diagramas de flujo; `tareas.js` = tareas, práctica, automatizaciones e informe; `ajustes.js` = configuración; `shim.js` = inicio de sesión y conexión a la base de datos.
 - `api/` — funciones de servidor de Vercel: `auth.js` (usuarios y roles admin/editor/lector, claves con scrypt), `db.js` (datos), `blob.js` (fotos y archivos, máx. 4 MB), `_lib.js` (utilidades).
 - `vercel.json`, `package.json` — configuración.
 - `datos-iniciales/seed.json` — datos cargados al inicio (13 etapas, 7 quesos, 10 documentos vacíos, checklist).
+
+## Funciones principales
+- **Procesos → Ingresar nuevo proceso**: asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica), con etapa nueva si hace falta. Cada proceso tiene una hoja de ruta: fotos, contenido, validación, aprobación y personal capacitado.
+- **Modo capacitación** (`#entrenar-CODIGO`): un paso por pantalla, para tablet o celular, con repaso de preguntas al final. El QR de la ficha de estación abre esta vista.
+- **Ficha de estación**: una hoja A4 horizontal con fotos, ★ críticos, ⚠ seguridad/EPP y ✋ puntos clave. Se imprime una sola o todas las de la lista (Documentos → «Fichas de la lista»).
+- **Documento PDF / Word**: documento controlado con portada, tabla de firmas, encabezado con logo, código y versión en cada página, número de página y marca de agua BORRADOR mientras no esté aprobado.
+- **Más → Empresa y formato**: logo, razón social, nota al pie y firmantes por defecto (`config/empresa`). El responsable de cada cambio es el usuario que inició sesión.
+- **Editor**: índice de secciones con su estado, avance, autoguardado en el equipo y aviso al salir sin guardar. «Duplicar como base» crea un documento nuevo a partir de otro.
 
 ## Variables de entorno (en Vercel, tipo «sensible»; NO van en el código)
 - `DATABASE_URL` — cadena de conexión de Neon.

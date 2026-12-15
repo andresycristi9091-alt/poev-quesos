@@ -67,7 +67,7 @@ window.claude={async use(n){
   if(n==='db')return db;
   if(n==='assets')return ME.role==='lector'?null:assets;
   if(n==='downloads')return dl;
-  if(n==='user')return{can:async()=>ME.role!=='lector',canEdit:async()=>ME.role==='admin'};
+  if(n==='user')return{can:async()=>ME.role!=='lector',canEdit:async()=>ME.role==='admin',me:()=>({...ME})};
   return null;
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
