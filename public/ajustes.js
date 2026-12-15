@@ -1,4 +1,4 @@
-/* Configuración: todo lo que antes era fijo se edita aquí (nombres, tipos, secciones, tablas, campos, plantillas, capacitación, guía) */
+/* Configuración: todo lo que antes era fijo se edita aquí (nombres, tipos, secciones, tablas, campos, plantillas, guía) */
 (function(){
 const A=()=>window.APP;
 const S=()=>A().S();
@@ -6,10 +6,10 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const slug=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,' ').trim().split(' ').map((w,i)=>i?w.charAt(0).toUpperCase()+w.slice(1).toLowerCase():w.toLowerCase()).join('').slice(0,30);
 const getP=(o,p)=>String(p).split('.').reduce((x,k)=>x==null?x:x[k],o);
 const setP=(o,p,v)=>{const k=String(p).split('.');let x=o;for(let i=0;i<k.length-1;i++)x=x[k[i]];x[k.at(-1)]=v};
-const TABS=[['general','General'],['tipos','Tipos de documento'],['estructura','Secciones'],['tablas','Tablas y columnas'],['campos','Campos de fichas'],['plantillas','Plantillas'],['capacitacion','Capacitación'],['guia','Guía de redacción'],['respaldo','Respaldo y restablecer']];
+const TABS=[['general','General'],['tipos','Tipos de documento'],['estructura','Secciones'],['tablas','Tablas y columnas'],['campos','Campos de fichas'],['plantillas','Plantillas'],['guia','Guía de redacción'],['respaldo','Respaldo y restablecer']];
 const FT=[['','Texto corto'],['ta','Texto largo'],['num','Número'],['date','Fecha'],['chk','Sí / No'],['opt','Lista de opciones'],['sel','Origen (Autorizado / Observado)'],['src','Fuente (F-001…)']];
-const GEN=[['lema','Frase grande del inicio'],['sub','Subtítulo del inicio'],['inicioFlujo','Entrada del mapa de procesos'],['finFlujo','Salida del mapa de procesos'],['meta','Meta: personas nivel 3 por documento y turno','num'],['maxPasos','Máximo de pasos por documento','num'],['maxPalabras','Máximo de palabras por acción','num'],['notaMin','Nota mínima para aprobar evaluación (%)','num'],['fichaPasos','Pasos en la ficha rápida','num'],['revisionMeses','Revisión periódica de documentos aprobados (cada cuántos meses)','num'],['avisoRevision','Avisar la revisión con cuántos días de anticipación','num']];
-const CAMPOS_K=[['queso','Ficha de producto'],['etapa','Ficha de etapa (proceso)'],['persona','Ficha de persona'],['fuente','Ficha de fuente'],['tarea','Ficha de tarea']];
+const GEN=[['lema','Frase grande del inicio'],['sub','Subtítulo del inicio'],['inicioFlujo','Entrada del mapa de procesos'],['finFlujo','Salida del mapa de procesos'],['maxPasos','Máximo de pasos por documento','num'],['maxPalabras','Máximo de palabras por acción','num'],['fichaPasos','Pasos en la ficha rápida','num'],['revisionMeses','Revisión periódica de documentos aprobados (cada cuántos meses)','num'],['avisoRevision','Avisar la revisión con cuántos días de anticipación','num']];
+const CAMPOS_K=[['queso','Ficha de producto'],['etapa','Ficha de etapa (proceso)'],['fuente','Ficha de fuente']];
 const NEW={tipos:()=>({id:'',nombre:''}),secs:()=>({id:'',t:'Nueva sección',tabla:'',ayuda:''}),cols:()=>({k:'',l:'',t:'',w:2,o:'',e:''}),responsables:()=>({rol:'',resp:''}),epp:()=>({item:'',obl:false}),inducciones:()=>({id:'',nombre:''}),secciones:()=>({t:'',items:''}),ejemplos:()=>({no:'',si:''}),conflictos:()=>({s:'',q:''}),vocab:()=>({t:'',no:'',d:''})};
 const C={tab:'general',key:'',d:null,dirty:false};
 
@@ -21,9 +21,8 @@ function load(){
   case'tipos':return{tipos:a.tiposL().map(([id,nombre])=>({id,nombre})),old:a.tiposL().map(x=>x[0])};
   case'estructura':{const k=C.key||'default';C.key=k;return{secs:structuredClone(a.secciones(k==='default'?'\u0000':k)).map(s=>({...s,_old:1}))}}
   case'tablas':{const T=a.tablas(),k=T[C.key]?C.key:Object.keys(T)[0];C.key=k;const t=T[k];return{n:t.n,cols:structuredClone(t.cols).map(x=>({...x,_old:1}))}}
-  case'campos':{const k=C.key&&CAMPOS_K.some(x=>x[0]===C.key)?C.key:'queso';C.key=k;const cols=k==='queso'?a.qf():k==='fuente'?a.ffields():k==='persona'?a.pfields():(Array.isArray((c.campos||{})[k])?c.campos[k]:[]);return{cols:structuredClone(cols).map(x=>({...x,_old:1}))}}
+  case'campos':{const k=C.key&&CAMPOS_K.some(x=>x[0]===C.key)?C.key:'queso';C.key=k;const cols=k==='queso'?a.qf():k==='fuente'?a.ffields():(Array.isArray((c.campos||{})[k])?c.campos[k]:[]);return{cols:structuredClone(cols).map(x=>({...x,_old:1}))}}
   case'plantillas':return structuredClone(a.plant());
-  case'capacitacion':return{niveles:[...a.niv()],inducciones:a.ind().map(([id,nombre])=>({id,nombre})),secciones:((c.induccion||{}).secciones||[]).map(s=>({t:s.t,items:(s.items||[]).join('\n')}))};
   case'guia':{const x=a.guia();return{reglas:x.reglas.join('\n'),flujo:x.flujo.join('\n'),ejemplos:structuredClone(x.ejemplos),conflictos:structuredClone(x.conflictos),vocab:structuredClone(x.vocab)}}
  }return{};
 }
@@ -46,7 +45,7 @@ function colFields(kind){const a=A();return(r)=>[{k:'l',l:'Nombre visible'},r._o
 /* ---------- vistas por tab ---------- */
 function tGeneral(){return`<div class="rec"><b>Empresa, logo y firmantes</b> (los nombres que salen en portadas, encabezados, Word, fichas y diagramas) se cambian en <a href="#empresa">Más → Empresa y formato</a>. Quien elabora es el usuario que inició sesión.</div><p class="mut">Textos del inicio, entrada y salida del mapa de procesos y metas. Si dejas un campo vacío se usa el valor de fábrica.</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 14px">${GEN.map(([k,l,t])=>cell('g.'+k,D().g[k],{k,l,t:t||''})).join('')}</div>${save()}
- <section><h2>Otros lugares donde se configura</h2><ul><li><a href="#empresa">Empresa y formato</a>: logo, razón social, firmantes y nota al pie.</li><li><a href="#procesos">Procesos</a>: etapas, su orden, flujo (qué etapa sigue), SIPOC y actividades de cada una.</li><li><a href="#quesos">Productos</a>: variedades, sus parámetros y qué etapas recorre cada una.</li><li><a href="#tareas" data-tcfg="auto">Tareas → Automatización</a>: qué tareas se crean solas y cuándo.</li><li><a href="#tareas" data-tcfg="practica">Tareas → Mi práctica</a>: fechas, horas, objetivos y plan semanal.</li><li><a href="#guia">Guía</a> · <a href="#diagramas">Diagramas</a> · <a href="#respaldo">Respaldo de datos</a></li></ul></section>`}
+ <section><h2>Otros lugares donde se configura</h2><ul><li><a href="#empresa">Empresa y formato</a>: logo, razón social, firmantes y nota al pie.</li><li><a href="#procesos">Procesos</a>: etapas, su orden, flujo (qué etapa sigue), SIPOC y actividades de cada una.</li><li><a href="#quesos">Productos</a>: variedades, sus parámetros y qué etapas recorre cada una.</li><li><a href="#guia">Guía</a> · <a href="#diagramas">Diagramas</a> · <a href="#respaldo">Respaldo de datos</a></li></ul></section>`}
 function tTipos(){const used={};A().poevs().forEach(p=>used[p.tipo||'POEV']=(used[p.tipo||'POEV']||0)+1);
  return`<p class="mut">Los tipos forman el código de cada documento (TIPO-ETAPA-001) y cada tipo puede tener su propia lista de secciones. La sigla de un tipo que ya tiene documentos no se cambia aquí: cambia el código del documento desde su editor.</p>
  ${rows('tipos',r=>[r.id&&(D().old||[]).includes(r.id)&&used[r.id]?{k:'id',l:`Sigla (${used[r.id]} doc.)`,t:'ro'}:{k:'id',l:'Sigla (mayúsculas, sin espacios)',ph:'POEV'},{k:'nombre',l:'Nombre completo'}],'Agregar tipo')}${save()}`}
@@ -67,21 +66,17 @@ function tCampos(){const a=A(),k=C.key;
  <div class="subtabs" style="margin:10px 0">${CAMPOS_K.map(([id,l])=>`<button class="${k===id?'on':''}" data-ck2="${id}">${esc(l)}</button>`).join('')}</div>
  ${rows('cols',colFields(k),'Agregar campo')}${save()}${a.isAdmin&&(S().config.campos||{})[k]?`<p><button class="x" data-cs="reset">Volver a los campos de fábrica</button></p>`:''}`}
 function tPlant(){return`<p class="mut">Con estas filas parte cada documento nuevo. Después se pueden cambiar dentro de cada documento.</p><h3>Responsabilidades</h3>${rows('responsables',[{k:'rol',l:'Rol'},{k:'resp',l:'Responsabilidad',t:'ta'}],'Agregar rol')}<h3 style="margin-top:16px">Elementos de protección personal</h3>${rows('epp',[{k:'item',l:'EPP / medida'},{k:'obl',l:'Obligatorio',t:'chk'}],'Agregar EPP')}${save()}`}
-function tCap(){const d=D();return`<p class="mut">Nombres de los niveles de la matriz (el nivel 3 es «opera solo» y es el que cuenta para la meta), inducciones obligatorias y checklist del día 1.</p>
- <h3>Niveles (0 a 4)</h3><div class="et">${d.niveles.map((n,i)=>`<div class="r">${cell('niveles.'+i,n,{l:'Nivel '+i})}</div>`).join('')}</div>
- <h3 style="margin-top:16px">Inducciones obligatorias</h3><p class="sm mut">La primera es requisito para quedar habilitado. Cambiar el código de una inducción que ya tiene registros hace que esos registros no se vean.</p>${rows('inducciones',[{k:'id',l:'Código',ph:'IND-SEG'},{k:'nombre',l:'Nombre'}],'Agregar inducción')}
- <h3 style="margin-top:16px">Checklist de inducción del día 1</h3>${rows('secciones',[{k:'t',l:'Bloque'},{k:'items',l:'Ítems (uno por línea)',t:'ta'}],'Agregar bloque')}${save()}`}
 function tGuia(){return`<p class="mut">Lo que muestra la pantalla «Guía». Si dejas una lista vacía se usa la de fábrica.</p>${cell('reglas',D().reglas,{l:'Reglas de redacción (una por línea)',t:'ta'})}${cell('flujo',D().flujo,{l:'Método de levantamiento (un paso por línea)',t:'ta'})}
  <h3 style="margin-top:16px">Ejemplos (no / sí)</h3>${rows('ejemplos',[{k:'no',l:'Así no',t:'ta'},{k:'si',l:'Así sí',t:'ta'}],'Agregar ejemplo')}
  <h3 style="margin-top:16px">Qué hacer si…</h3>${rows('conflictos',[{k:'s',l:'Situación'},{k:'q',l:'Qué hacer',t:'ta'}],'Agregar caso')}
  <h3 style="margin-top:16px">Vocabulario de planta</h3>${rows('vocab',[{k:'t',l:'Término'},{k:'no',l:'No decir'},{k:'d',l:'Definición',t:'ta'}],'Agregar término')}${save()}`}
-const CFGDOCS=[['general','Nombres y metas'],['listas','Tipos, niveles e inducciones'],['estructura','Secciones'],['campos','Tablas y campos'],['plantillas','Plantillas'],['guia','Guía'],['induccion','Checklist de inducción'],['tareas','Automatizaciones y categorías de tareas'],['practica','Datos y plan de la práctica'],['empresa','Empresa, logo y firmantes'],['diagramas','Registro de diagramas finales']];
-function tResp(){const a=A(),c=S().config;return`<p class="mut">Guarda toda la configuración en un archivo para copiarla a otra planta o recuperarla. Los datos (documentos, etapas, tareas…) se respaldan en <a href="#respaldo">Respaldo</a>.</p>
+const CFGDOCS=[['general','Nombres y metas'],['listas','Tipos de documento'],['estructura','Secciones'],['campos','Tablas y campos'],['plantillas','Plantillas'],['guia','Guía'],['empresa','Empresa, logo y firmantes'],['diagramas','Registro de diagramas finales']];
+function tResp(){const a=A(),c=S().config;return`<p class="mut">Guarda toda la configuración en un archivo para copiarla a otra planta o recuperarla. Los datos (documentos, etapas, productos…) se respaldan en <a href="#respaldo">Respaldo</a>.</p>
  <div class="row"><button class="p" data-cs="export">Descargar configuración (.json)</button>${a.isAdmin?'<label class="ck" style="margin:0"><span class="sm">Importar configuración:</span> <input type="file" id="cfimp" accept=".json,application/json" style="min-height:0;width:auto"></label>':''}</div>
- ${a.isAdmin?`<h3 style="margin-top:20px">Restablecer a fábrica</h3><p class="sm mut">Marca lo que quieres volver a los valores de fábrica. No borra documentos, etapas ni tareas.</p><div class="et">${CFGDOCS.map(([k,l])=>`<label class="ck"><input type="checkbox" data-rs="${k}" ${c[k]?'':'disabled'}> ${esc(l)} ${c[k]?'<span class="chip">modificado</span>':'<span class="sm mut">(de fábrica)</span>'}</label>`).join('')}</div><p><button class="x" data-cs="factory">Restablecer lo marcado</button></p>`:''}`}
+ ${a.isAdmin?`<h3 style="margin-top:20px">Restablecer a fábrica</h3><p class="sm mut">Marca lo que quieres volver a los valores de fábrica. No borra documentos ni etapas.</p><div class="et">${CFGDOCS.map(([k,l])=>`<label class="ck"><input type="checkbox" data-rs="${k}" ${c[k]?'':'disabled'}> ${esc(l)} ${c[k]?'<span class="chip">modificado</span>':'<span class="sm mut">(de fábrica)</span>'}</label>`).join('')}</div><p><button class="x" data-cs="factory">Restablecer lo marcado</button></p>`:''}`}
 function vAjustes(){
  if(!C.dirty)C.d=null;
- const b={general:tGeneral,tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant,capacitacion:tCap,guia:tGuia,respaldo:tResp}[C.tab]||tGeneral;
+ const b={general:tGeneral,tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant,guia:tGuia,respaldo:tResp}[C.tab]||tGeneral;
  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1><p class="lead">Nada es fijo: ajusta la plataforma a medida que vas levantando los procesos.</p>${A().isAdmin?'':'<p class="rec" role="note">🔒 Solo el <b>administrador</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
  <div class="subtabs" role="tablist">${TABS.map(([k,l])=>`<button class="${C.tab===k?'on':''}" data-ct="${k}" role="tab" aria-selected="${C.tab===k}">${l}</button>`).join('')}</div><div id="cfgb">${b()}</div>`;
 }
@@ -105,9 +100,6 @@ async function doSave(){
    if(C.tab==='tablas'){if(!cols.length){a.toast('La tabla necesita al menos una columna');return}const t={...((c.campos||{}).tablas||{})};t[C.key]={n:String(d.n||'').trim()||C.key,cols};if(await wcfg('campos',{tablas:t},true))ok();return}
    if(await wcfg('campos',{[C.key]:cols},true))ok();return}
   case'plantillas':{if(await wcfg('plantillas',{responsables:d.responsables.filter(r=>r.rol||r.resp),epp:d.epp.filter(r=>r.item).map(r=>({item:r.item,obl:!!r.obl}))}))ok();return}
-  case'capacitacion':{const inds=d.inducciones.map(x=>({id:String(x.id||'').trim().toUpperCase(),nombre:String(x.nombre||'').trim()})).filter(x=>x.id);
-   const r1=await wcfg('listas',{niveles:d.niveles.map((n,i)=>String(n||'').trim()||a.DEF.niveles[i]),inducciones:inds},true);
-   const r2=r1&&await wcfg('induccion',{secciones:d.secciones.filter(s=>s.t||s.items).map(s=>({t:String(s.t||'').trim(),items:String(s.items||'').split('\n').map(x=>x.trim()).filter(Boolean)}))});if(r2)ok();return}
   case'guia':{const L=s=>String(s||'').split('\n').map(x=>x.trim()).filter(Boolean);const f=(arr,ks)=>arr.filter(r=>ks.some(k=>String(r[k]||'').trim()));
    if(await wcfg('guia',{reglas:L(d.reglas),flujo:L(d.flujo),ejemplos:f(d.ejemplos,['no','si']),conflictos:f(d.conflictos,['s','q']),vocab:f(d.vocab,['t','d'])}))ok();return}
  }
