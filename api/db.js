@@ -1,12 +1,14 @@
 const L = require('./_lib');
+const { estructura, faltantes } = require('../public/secciones');
 /* Documentos tipo Firestore: ruta "col/id" o "poev/CODIGO/versiones/vN".
    Reglas de control documental (se aplican aquí, en el servidor; la app solo las refleja):
    - lector: solo lee.
-   - editor: crea y edita borradores, tareas, personas, etc.
+   - editor: crea y edita borradores.
    - aprobador: además aprueba o deja obsoletos documentos (firma electrónica con su usuario y hora del servidor).
    - admin: todo, incluida la configuración del sistema y borrar documentos ya controlados.
    Cada escritura queda en la tabla audit (quién, cuándo, qué cambió). */
-const COLS = ['etapas', 'quesos', 'poev', 'personas', 'capac', 'fuentes', 'config', 'tareas', 'bitacora', 'textos'];
+const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
+const COLS = ['etapas', 'quesos', 'poev', 'fuentes', 'config', 'textos', ...HISTORICAS];
 const CONFIG_ADMIN = ['general', 'empresa', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia'];
 const MAX = 1.5e6; // tamaño máximo de un documento (bytes de JSON)
 const SEG = /^[^\u0000-\u001f/]{1,120}$/;
@@ -20,7 +22,6 @@ function parse(path) {
   return null;
 }
 const okCol = c => COLS.includes(c) || /^poev\/[^\u0000-\u001f/]{1,120}\/versiones$/.test(c);
-const ms = 'floor(extract(epoch from updated_at)*1000)::bigint';
 const label = d => d && (d.titulo || d.nombre) ? String(d.titulo || d.nombre).slice(0, 120) : undefined;
 function changed(a, b) {
   a = a || {}; b = b || {}; const out = [];
@@ -28,15 +29,9 @@ function changed(a, b) {
   return out.slice(0, 30);
 }
 
-async function get(req, res, u) {
-  const cols = String(req.query.cols || req.query.col || '').split(',').filter(Boolean);
+async function get(req, res) {
+  const cols = String(req.query.cols || '').split(',').filter(Boolean);
   if (!cols.length || cols.length > 20 || !cols.every(okCol)) return res.status(400).json({ error: 'Colección no válida' });
-  if (req.query.fmt !== '2') { // formato antiguo: { col: { id: data } }
-    const out = {}; for (const c of cols) out[c] = {};
-    const r = await L.sql`select col, id, data from docs where col = any(${cols})`;
-    for (const x of r) out[x.col][x.id] = x.data;
-    return res.json(out);
-  }
   // Formato incremental: solo lo que cambió desde "since" (ms del servidor), más los borrados
   const since = Number(req.query.since) || 0;
   const [{ t }] = await L.sql`select floor(extract(epoch from clock_timestamp())*1000)::bigint t`;
@@ -105,7 +100,7 @@ module.exports = async (req, res) => {
   try {
     await L.ensure();
     const u = await L.me(req); if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
-    if (req.method === 'GET') return await get(req, res, u);
+    if (req.method === 'GET') return await get(req, res);
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
     if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
     const b = await L.body(req);
@@ -122,6 +117,8 @@ module.exports = async (req, res) => {
     /* --- permisos --- */
     if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.isAdmin(u)) return res.status(403).json({ error: 'Solo el administrador puede cambiar la configuración del sistema' });
     const restore = !!b.restore && L.isAdmin(u); // restaurar respaldo o mover un documento: conserva todo tal como viene
+    if (HISTORICAS.includes(col) && !(restore && op === 'set'))
+      return res.status(403).json({ error: 'Solo se pueden recuperar registros históricos desde un respaldo' });
     // El archivo de versiones lo escribe solo el servidor (al aprobar y al abrir una versión nueva): nadie más puede alterarlo
     if (P.top === 'versiones' && !L.isAdmin(u)) return res.status(403).json({ error: 'Las versiones archivadas no se pueden modificar: el servidor las guarda al aprobar' });
     let neu = op === 'delete' ? null : op === 'update' ? { ...(old || {}), ...data } : data;
@@ -138,6 +135,11 @@ module.exports = async (req, res) => {
           const libres = ['etapa', 'quesos', 'pq', 'proceso', 'actualizado', ...(L.canApprove(u) ? ['revisionMeses', 'fechaAprob'] : [])];
           const otros = changed(old, neu).filter(k => !libres.includes(k));
           if (otros.length) return res.status(403).json({ error: 'Este documento está ' + (was === 'Aprobado' ? 'aprobado' : 'obsoleto') + ': para cambiarlo crea una nueva versión', aprobado: true, campos: otros });
+        }
+        if (est === 'Aprobado' && was !== est) {
+          const [cfg] = await L.sql`select data from docs where col='config' and id='estructura'`;
+          const pendientes = faltantes(neu, estructura(cfg?.data || {}, neu.tipo || 'POEV'));
+          if (pendientes.length) return res.status(400).json({ error: 'Secciones obligatorias vacías: ' + pendientes.join(', ') });
         }
         const r = firma(u, old, neu, was, est);
         neu = { ...neu, ...r.fix };

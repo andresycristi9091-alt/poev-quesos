@@ -49,12 +49,7 @@ async function me(req) {
   const t = cookie(req, 'poev'), p = verify(t); if (!p) return null;
   const c = cache.get(t); if (c && c.t > Date.now()) return c.u;
   await ensure();
-  let r;
-  try { r = await sql`select name, role, sv, cambiar from users where name=${p.n}` }
-  catch (e) { // base sin las columnas nuevas
-    try { r = (await sql`select name, role, sv from users where name=${p.n}`).map(x => ({ ...x, cambiar: false })) }
-    catch (e2) { r = (await sql`select name, role from users where name=${p.n}`).map(x => ({ ...x, sv: 0, cambiar: false })) }
-  }
+  const r = await sql`select name, role, sv, cambiar from users where name=${p.n}`;
   const u = r.length && (r[0].sv || 0) === (p.v || 0) ? { n: r[0].name, r: ROLES.includes(r[0].role) ? r[0].role : 'lector', exp: p.exp, sv: r[0].sv || 0, rm: p.rm !== 0, cambiar: !!r[0].cambiar } : null;
   if (cache.size > 500) cache.clear();
   cache.set(t, { u, t: Date.now() + 15000 });

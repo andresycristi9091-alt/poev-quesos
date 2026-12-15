@@ -2,7 +2,7 @@
 (function(){
 const A=()=>window.APP;
 const $=s=>document.querySelector(s);
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=window.escapeHTML;
 const ROLES=[['paso','Foto de un paso'],['equipo','Foto de equipo o lugar'],['diagrama','Diagrama de flujo'],['manual','Manual o instructivo existente'],['nota','Nota o entrevista']];
 const rolName=r=>(ROLES.find(x=>x[0]===r)||['',r||'Archivo'])[1];
 const ORIGS=['Observado en planta','Autorizado'];
@@ -15,11 +15,11 @@ const HELP={
  subir:['Sube todo lo que tengas y arma el manual','Paso 1: arrastra o elige fotos, PDF, Word o notas (varios a la vez) y marca a qué etapa y producto pertenece cada uno. Paso 2: elige una etapa y toca «Armar borrador». La app ordena lo que subiste en las secciones del manual y deja marcado lo que falta como [PENDIENTE DE VALIDACIÓN]. No inventa datos.'],
  manuales:['Todos los documentos','Cada tarjeta es un manual o procedimiento. Busca por código o palabra, o filtra por etapa, producto, tipo y estado. El estado dice si ya puede usarse: Borrador y En revisión no están vigentes; solo Aprobado lo está.'],
  quesos:['Parámetros por tipo de producto','Una columna por producto y una fila por parámetro. Lo que está en rojo como [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado. Toca el nombre de un producto para completarlo.'],
- mas:['Otras herramientas','Fuentes de información, guía para escribir manuales y respaldo de todos los datos.'],
+ mas:['Otras herramientas','Consulta documentos y fuentes, configura la planta o descarga un respaldo.'],
  fuentes:['De dónde sale cada dato','Cada archivo que subes queda aquí con un código (F-001…). Los manuales citan ese código para que siempre se sepa de dónde viene un dato. Agrega o corrige fuentes desde «Subir y armar».'],
  guia:['Cómo escribir un POEV','Las reglas para que todos los documentos se vean y se lean igual: un paso, una foto, una acción, con el verbo primero.'],
  respaldo:['Tus datos son tuyos','El respaldo completo (ZIP) trae todos los datos más las fotos, diagramas, logo y archivos de fuentes: con él se recupera la planta entera. Hazlo al menos una vez al mes y guárdalo fuera del computador. Si eres administrador también puedes restaurarlo aquí.'],
- poev:['Cómo usar este documento','«Modo capacitación» enseña la operación paso a paso en pantalla completa, ideal para la tablet en la estación. «Ficha de estación» imprime una hoja A4 con fotos y un código QR; «Documento PDF» y «Word» sacan el documento controlado completo. Las pestañas muestran el paso a paso, la ficha, el diagrama de flujo automático, el documento completo, la evaluación y las versiones. El panel amarillo dice qué falta para aprobarlo.'],
+ poev:['Cómo usar este documento','En el menú ⋯, «Modo capacitación» enseña la operación paso a paso en pantalla completa, ideal para la tablet en la estación. «Ficha de estación» imprime una hoja A4 con fotos y un código QR; «Documento PDF» y «Word» sacan el documento controlado completo. Las pestañas muestran el paso a paso, la ficha, el diagrama de flujo automático, el documento completo, la evaluación y las versiones. En el panel de aprobación puedes marcar varias secciones vacías como «No aplica».'],
  procesos:['Levantamiento de procesos','Cada etapa es un proceso que vas levantando: entradas, salidas, actividades, decisiones y responsables. Crea, ordena, renombra o borra etapas libremente. Cuando todas estén «Levantado» o «Validado», se generan los diagramas de flujo finales de cómo funciona todo. Para poner en marcha un proceso nuevo con todos sus documentos, usa «Puesta en marcha».'],
  proceso:['Ficha del proceso','Completa lo que observes en terreno. Las actividades se dibujan solas como diagrama de flujo (las decisiones se convierten en rombos con Sí/No). Nada es fijo: edita cualquier campo cuando cambie el proceso.'],
  puesta:['Cómo entra un proceso nuevo a la planta','Toca «Ingresar nuevo proceso»: en 3 pasos defines el proceso y la app crea todos sus documentos estándar con la misma estructura. Después, la hoja de ruta de cada proceso dice qué falta y cuál es la siguiente acción.'],
@@ -31,7 +31,7 @@ const HELP={
  sipoc:['Tabla SIPOC','Proveedores, entradas, proceso, salidas y clientes de cada etapa. Se arma sola con lo que completes en cada ficha de proceso.'],
  maestra:['Lista maestra de documentos','Es el registro oficial que pide una auditoría: cada documento con su versión vigente, estado, quién lo aprobó (firma electrónica) y cuándo toca su revisión periódica. Toca un indicador para filtrar. Descarga a Excel o imprime en PDF.'],
  auditoria:['Registro de auditoría','El servidor anota cada cambio: quién, cuándo, qué registro y qué campos. También los ingresos, intentos fallidos y cambios de usuarios. Nadie puede editarlo ni borrarlo desde la app. Filtra por usuario, fecha o tipo de registro y descárgalo para una auditoría.'],
- ajustes:['Configura la plataforma a tu medida','Aquí cambias todo lo que antes era fijo: tipos de documento, secciones de los manuales, columnas de cada tabla, campos de productos y fuentes, plantillas y guía. El logo y los firmantes están en «Empresa y formato». Los cambios se guardan para todos los usuarios.']
+ ajustes:['Configura la plataforma a tu medida','Aquí cambias todo lo que antes era fijo: tipos de documento, secciones de los manuales, columnas de cada tabla, campos de productos y fuentes, plantillas y secciones opcionales por tipo. El logo y los firmantes están en «Empresa y formato». Los cambios se guardan para todos los usuarios.']
 };
 const helpKey=r=>r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;
 const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){return true}};
@@ -263,8 +263,8 @@ function buildDraft(g,srcs,texts){
  if(noText.length)pend.push(`No se pudo leer el texto de ${noText.join(', ')} (¿PDF escaneado o formato no compatible?). Revisar el archivo a mano y copiar lo necesario.`);
  const obs=ord.filter(f=>origOf(f)!=='Autorizado').map(f=>f.id);
  if(obs.length)pend.push(`Fuentes marcadas como «Observado en planta» (${obs.join(', ')}): validar con jefatura para dejarlas «Autorizado» antes de aprobar.`);
- const faltan=a.PC&&['objetivo','alcance','descripcion','previas','advertencias','detencion','limpieza','referencias'].filter(id=>!doc.sec[id]);
- if(faltan&&faltan.length)pend.push(`Sin información en las fuentes para: ${faltan.join(', ')}.`);
+ const faltan=window.Secciones.faltantes(doc,a.secciones(a.tipoDe(doc)).filter(s=>!s.tabla));
+ if(faltan.length)pend.push(`Sin información en las fuentes para: ${faltan.join(', ')}.`);
  doc.pendientes=pend.map((x,i)=>(i+1)+'. '+x).join('\n');
  doc.cambios=[{v:0,fecha:a.today(),desc:'Borrador armado automáticamente (sin IA) desde '+(ord.map(f=>f.id).join(', ')||'ninguna fuente'),resp:A().yo()}];
  return {doc,stats:{pasos:pasos.length,params:params.length,secs:Object.keys(doc.sec).length,pend:pend.length}};

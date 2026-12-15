@@ -1,7 +1,7 @@
 /* Búsqueda global: documentos, procesos, productos y fuentes.
    Se abre con el botón de la barra superior, con la tecla «/» o con Ctrl/⌘ + K. */
 (()=>{
-const A=()=>window.APP,$=s=>document.querySelector(s),esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),enc=encodeURIComponent;
+const A=()=>window.APP,$=s=>document.querySelector(s),esc=window.escapeHTML,enc=encodeURIComponent;
 /* normaliza: minúsculas y sin tildes, para que «valvula» encuentre «Válvula» */
 const nz=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const SKIP=new Set(['foto','diagrama','blob','logo','firmas','cambios','aprobacion','retiro','envioRevision','niveles','nivV','induccion','sub','mime','creada','orden']);

@@ -8,7 +8,7 @@ const ROLES={admin:'Administrador',aprobador:'Aprobador',editor:'Editor',lector:
 const ROLDESC={admin:'Todo, incluida la configuración y los usuarios',aprobador:'Edita y además aprueba o retira documentos',editor:'Crea y edita borradores, procesos y fuentes',lector:'Solo consulta (operadores en planta)'};
 const J=async(url,opt)=>{let r;try{r=await fetch(url,{credentials:'same-origin',...opt})}catch(x){const e=new Error('Sin conexión con el servidor');e.offline=true;throw e}let d=null;try{d=await r.json()}catch(e){}if(!r.ok){const e=new Error((d&&d.error)||('Error '+r.status));e.status=r.status;if(d&&d.conflict)e.conflict=d.conflict;throw e}return d};
 const post=(url,b)=>J(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
-const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=window.escapeHTML=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let ME=null,OFF=false,BRAND=null;
 
 /* ---------- copia local (IndexedDB) para consultar sin conexión ---------- */
@@ -230,7 +230,7 @@ function usuariosAdmin(m,msg){
 }
 
 /* ---------- base de datos con sincronización incremental ---------- */
-const TOP=['etapas','quesos','poev','personas','capac','fuentes','config','tareas','bitacora'];
+const TOP=window.coleccionesActivas=Object.freeze(['etapas','quesos','poev','fuentes','config']);
 const subs=new Map(),CACHE={},VER={};let timer=null,kick=null,T=0,lastFull=0,busy=null,saveT=null,sig={};
 TOP.forEach(c=>{CACHE[c]={};VER[c]={}});
 const emit=(c,force)=>{const j=JSON.stringify(CACHE[c]);if(force||sig[c]!==j){sig[c]=j;(subs.get(c)||[]).forEach(f=>f.ok(CACHE[c]))}};
@@ -239,7 +239,7 @@ async function sync(force){
   if(busy)return busy;
   busy=(async()=>{
     const full=force==='full'||!T||Date.now()-lastFull>30*60e3;
-    const d=await J('/api/db?fmt=2&cols='+TOP.join(',')+(full?'':'&since='+T));
+    const d=await J('/api/db?cols='+TOP.join(',')+(full?'':'&since='+T));
     const touched=new Set();
     for(const c of TOP){
       const ch=(d.d||{})[c]||{},vs=(d.v||{})[c]||{},dl=(d.del||{})[c]||[];
@@ -273,7 +273,7 @@ function local(path,op,data){
 }
 const db={
   collection(p){return{
-    async get(){const d=await J('/api/db?col='+encodeURIComponent(p));return snap(d[p]||{})},
+    async get(){const {d}=await J('/api/db?cols='+encodeURIComponent(p));return snap(d[p])},
     onSnapshot(ok,err){const a=subs.get(p)||[];const f={ok:(o,fc)=>ok(snap(o,fc)),err};a.push(f);subs.set(p,a);
       if(OFF)f.ok(CACHE[p]||{});else{if(T&&CACHE[p])f.ok(CACHE[p],true);clearTimeout(kick);kick=setTimeout(()=>poll(true),0)}
       if(!timer){timer=setInterval(()=>poll(false),6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll(false)});addEventListener('online',()=>poll(false))}

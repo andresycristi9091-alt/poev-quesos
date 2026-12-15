@@ -6,7 +6,7 @@
 - **Cuenta y acceso**: botón para **ver u ocultar la contraseña** en todos los campos, aviso de Bloq Mayús, medidor de seguridad y confirmación al crear o cambiar una clave. **Datos de inicio de sesión**: «Recordar mi usuario en este equipo» (lista de cuentas guardadas para tocar y entrar; solo nombres, nunca contraseñas) y ofrecimiento de guardar la contraseña en el gestor del navegador (Chrome, Edge, Safari, Firefox). «Mantener la sesión iniciada» (30 días) o sesión que se cierra al cerrar el navegador, para equipos compartidos. En «Mi cuenta»: ingreso anterior, cerrar la sesión en los demás equipos y, para el administrador, crear usuarios y dar claves nuevas con un generador de contraseñas seguras.
 - **Procesos** (`#procesos`): cada etapa se levanta con su ficha (SIPOC, actividades, decisiones, responsables, equipos, riesgos). Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo, orden y «siguiente etapa» editables; se pueden crear, renombrar (actualiza documentos, productos y fuentes) y borrar.
 - **Diagramas** (`#diagramas`): se dibujan solos (SVG, sin internet): mapa general, uno por producto, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC. Descarga en SVG/PNG y «paquete» HTML para imprimir o guardar como PDF. Cuando **todas** las etapas quedan Levantado/Validado se avisa y el paquete sale como versión FINAL.
-- **Configuración** (`#ajustes`): nada es fijo. Nombres y metas, tipos de documento, secciones de cada tipo, columnas de cada tabla (y tablas nuevas), campos de las fichas de producto/etapa/fuente, plantillas y guía de redacción; exportar/importar/restablecer.
+- **Configuración** (`#ajustes`): nada es fijo. Nombres y metas, tipos de documento, secciones de cada tipo, columnas de cada tabla (y tablas nuevas), campos de las fichas de producto/etapa/fuente, plantillas y formato de la empresa. La guía se edita desde Más → Guía. La configuración se exporta, importa o restablece en Más → Respaldo → Configuración de la planta.
 - Manuales con editor completo (código, tipo y etapa editables), versiones, Word, ficha rápida, evaluación (preguntas y observación práctica), fuentes y respaldo.
 - **Control documental** (`#maestra`): lista maestra con versión vigente, estado, aprobador, firma electrónica y **revisión periódica** (cada N meses, con aviso previo). Exporta a Excel (CSV) e imprime en PDF.
 - **Aprobación con firma electrónica**: solo los roles *aprobador* y *administrador* pueden aprobar o dejar obsoleto un documento; el servidor registra el usuario y la hora y archiva la versión aprobada. Un editor no puede saltarse esta regla ni llamando a la API directamente.
@@ -31,7 +31,7 @@ Publicación automática: cada cambio en la rama main se despliega solo en Verce
 En producción: https://www.kairoth.online (Vercel + base de datos Neon Postgres). `kairoth.online` redirige a `www`; la dirección antigua `poev-quesos.vercel.app` ya no existe.
 
 ## Marca
-Estética Aether: marino `#0E1A3A`, dorado `#E0B050`, crema `#F5F3EC` y tipografía Inter (alojada en `public/vendor/fonts/`). Los logos de Kairoth (`public/marca/`) se usan **solo en la interfaz**: barra superior, pantalla de ingreso, panel «Mi cuenta», ícono de la app y de la pestaña. Los archivos oficiales (documento PDF/Word, fichas de estación, diagramas descargados y respaldos) no llevan el logo de Kairoth; usan el logo y los datos de la empresa (Más → Empresa y formato), que en la barra superior aparecen junto a la marca.
+Estética Aether: marino `#0E1A3A`, dorado `#E0B050`, crema `#F5F3EC` y tipografía Inter (alojada en `public/vendor/fonts/`). Los logos de Kairoth (`public/marca/`) se usan **solo en la interfaz**: barra superior, pantalla de ingreso, panel «Mi cuenta», ícono de la app y de la pestaña. Los archivos oficiales (documento PDF/Word, fichas de estación, diagramas descargados y respaldos) no llevan el logo de Kairoth; usan el logo y los datos de la empresa (Más → Configuración → Empresa y formato), que en la barra superior aparecen junto a la marca.
 
 Nota técnica: por compatibilidad se mantienen los nombres internos `poev` (cookie de sesión, copia local y ajustes guardados en cada equipo), así nadie pierde su sesión ni sus ajustes al actualizar.
 
@@ -50,9 +50,9 @@ La app se limita a las funciones de la práctica de Procesos (Producción): cono
 - **Modo capacitación** (`#entrenar-CODIGO`): un paso por pantalla, para tablet o celular, con repaso de preguntas al final. El QR de la ficha de estación abre esta vista.
 - **Ficha de estación**: una hoja A4 horizontal con fotos, ★ críticos, ⚠ seguridad/EPP y ✋ puntos clave. Se imprime una sola o todas las de la lista (Documentos → «Fichas de la lista»).
 - **Documento PDF / Word**: documento controlado con portada, tabla de firmas, encabezado con logo, código y versión en cada página, número de página y marca de agua BORRADOR mientras no esté aprobado.
-- **Más → Empresa y formato**: logo, razón social, nota al pie y firmantes por defecto (`config/empresa`). El responsable de cada cambio es el usuario que inició sesión.
+- **Más → Configuración → Empresa y formato**: logo, razón social, nota al pie y firmantes por defecto (`config/empresa`). El responsable de cada cambio es el usuario que inició sesión.
 - **Editor**: índice de secciones con su estado, avance, autoguardado en el equipo y aviso al salir sin guardar. «Duplicar como base» crea un documento nuevo a partir de otro.
-- **Borrar datos** (Más → Borrar datos, o el botón «Borrar» en cada documento y proceso): procesos (solo el proceso o también sus documentos), documentos con sus versiones archivadas, etapas, productos y fuentes. Pide escribir el código o la palabra BORRAR y queda en la auditoría. Un editor solo borra borradores que nunca se aprobaron; lo aprobado o revisado lo borra el administrador.
+- **Borrar datos** (Más → Borrar datos, o ⋯ → Borrar documento en cada documento): procesos (solo el proceso o también sus documentos), documentos con sus versiones archivadas, etapas, productos y fuentes. Pide escribir el código o la palabra BORRAR y queda en la auditoría. Un editor solo borra borradores que nunca se aprobaron; lo aprobado o revisado lo borra el administrador.
 
 ## Variables de entorno (en Vercel, tipo «sensible»; NO van en el código)
 - `DATABASE_URL` — cadena de conexión de Neon.
@@ -73,7 +73,11 @@ La app se limita a las funciones de la práctica de Procesos (Producción): cono
 Nota: el despliegue actual se hizo sin Git (archivos partidos con un `build.js` que los reconstruye); esa carpeta de trabajo no se guarda aquí porque este código ya está completo y sin ese truco. No incluye `api/import.js` (herramienta de importación única, no desplegada).
 
 ## Dónde se guarda la configuración
-Colección `config` (un documento por grupo): `general`, `listas` (tipos, niveles, inducciones), `estructura` (secciones por tipo), `campos` (tablas y campos de fichas), `plantillas`, `induccion`, `guia`, `tareas` (automatizaciones y categorías), `practica` (datos y plan de la práctica), `diagramas`. Si un grupo no existe se usan los valores de fábrica del código. Colecciones de datos nuevas: `tareas` y `bitacora` (horas).
+La colección `config` contiene un documento por grupo. En **Configuración → Secciones**, elige un tipo o el valor por defecto. Las secciones editables conservan su exigencia anterior hasta que marques «Opcional» y guardes. Las automáticas nunca bloquean la aprobación. Las técnicas con contenido mantienen sus controles de fuente y origen.
+
+En el panel de aprobación, **Marcar como No aplica** permite seleccionar varias secciones vacías. Guardar durante una revisión devuelve el documento a borrador. El menú **⋯** reúne acciones secundarias, descargas y modo capacitación.
+
+La sincronización diaria incluye etapas, productos, documentos, fuentes y configuración. Los respaldos JSON y ZIP incluyen además `personas`, `capac`, `tareas` y `bitacora`. Estos registros históricos conservan el código original aunque se renombre o elimine el documento.
 
 ## Respaldo de datos
 Más → Respaldo: **respaldo completo (ZIP)** con todos los datos y archivos, o solo datos (JSON). El administrador restaura cualquiera de los dos desde la misma pantalla. El código no incluye los datos reales: esos viven en Neon. Los archivos que ningún registro usa no entran en el respaldo; el administrador los revisa y libera en Más → Estado del sistema.

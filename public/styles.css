@@ -237,7 +237,7 @@ ul.epp{list-style:none;padding:0;margin:0;font-size:1.1rem;font-weight:700;line-
 .emp{display:grid;gap:0 18px;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr))}
 .lgbox{height:96px;border:1.5px dashed var(--line);border-radius:12px;display:grid;place-items:center;background:#fff;padding:8px}.lgbox img{max-height:80px;max-width:100%}
 .nl{display:inline-block;border:1.5px dashed #a9b3bb;color:#8a96a0;font-size:.75rem;padding:8px 12px;border-radius:6px}
-.acts2{margin:-4px 0 12px;padding:10px 12px;border:1px dashed var(--line);border-radius:14px}.acts2 button{min-height:40px;font-size:.92rem}
+
 
 /* procesos, diagramas, tareas y configuración */
 .bar.lt{background:var(--soft);margin:10px 0}.bar.sm2{height:9px;width:120px;display:inline-flex;vertical-align:middle;margin:0 6px 0 0}
@@ -410,3 +410,12 @@ main:focus-visible{outline:none}
 .cmpl ins,.cmpk ins{color:light-dark(#14532d,#bfe8cc);background:light-dark(#d3efdc,#174028);text-decoration:underline;font-weight:700;border-radius:3px;padding:0 2px}
 .cmpl .eq{color:var(--mut)}.cmpl .gap{color:var(--mut);font-style:italic;font-size:.85rem}
 .big2{font-size:1.35rem;font-weight:800;margin:4px 0}
+
+/* Acciones del documento */
+.doc-actions{margin:16px 0;position:relative}
+.doc-more{margin-left:auto}
+.doc-more summary{display:grid;place-items:center;list-style:none;border:1px solid var(--line);border-radius:12px;background:var(--surf);width:46px;height:44px;cursor:pointer;font-size:1.5rem}
+.doc-more summary::-webkit-details-marker{display:none}
+.doc-more[open] summary{background:var(--soft)}
+.doc-more>div{position:absolute;right:0;top:calc(100% + 4px);z-index:10;display:grid;gap:4px;padding:8px;max-width:100%;width:260px;max-height:55vh;overflow:auto;background:var(--surf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
+.doc-more button{text-align:left;min-height:44px}

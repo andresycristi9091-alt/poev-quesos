@@ -1,16 +1,16 @@
-/* Configuración: todo lo que antes era fijo se edita aquí (nombres, tipos, secciones, tablas, campos, plantillas, guía) */
+/* Configuración, edición de la guía y respaldo de los ajustes. */
 (function(){
 const A=()=>window.APP;
 const S=()=>A().S();
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const esc=window.escapeHTML;
 const slug=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,' ').trim().split(' ').map((w,i)=>i?w.charAt(0).toUpperCase()+w.slice(1).toLowerCase():w.toLowerCase()).join('').slice(0,30);
 const getP=(o,p)=>String(p).split('.').reduce((x,k)=>x==null?x:x[k],o);
 const setP=(o,p,v)=>{const k=String(p).split('.');let x=o;for(let i=0;i<k.length-1;i++)x=x[k[i]];x[k.at(-1)]=v};
-const TABS=[['general','General'],['tipos','Tipos de documento'],['estructura','Secciones'],['tablas','Tablas y columnas'],['campos','Campos de fichas'],['plantillas','Plantillas'],['guia','Guía de redacción'],['respaldo','Respaldo y restablecer']];
+const TABS=[['general','General'],['empresa','Empresa y formato'],['tipos','Tipos de documento'],['estructura','Secciones'],['tablas','Tablas y columnas'],['campos','Campos de fichas'],['plantillas','Plantillas']];
 const FT=[['','Texto corto'],['ta','Texto largo'],['num','Número'],['date','Fecha'],['chk','Sí / No'],['opt','Lista de opciones'],['sel','Origen (Autorizado / Observado)'],['src','Fuente (F-001…)']];
 const GEN=[['lema','Frase grande del inicio'],['sub','Subtítulo del inicio'],['inicioFlujo','Entrada del mapa de procesos'],['finFlujo','Salida del mapa de procesos'],['maxPasos','Máximo de pasos por documento','num'],['maxPalabras','Máximo de palabras por acción','num'],['fichaPasos','Pasos en la ficha rápida','num'],['revisionMeses','Revisión periódica de documentos aprobados (cada cuántos meses)','num'],['avisoRevision','Avisar la revisión con cuántos días de anticipación','num']];
 const CAMPOS_K=[['queso','Ficha de producto'],['etapa','Ficha de etapa (proceso)'],['fuente','Ficha de fuente']];
-const NEW={tipos:()=>({id:'',nombre:''}),secs:()=>({id:'',t:'Nueva sección',tabla:'',ayuda:''}),cols:()=>({k:'',l:'',t:'',w:2,o:'',e:''}),responsables:()=>({rol:'',resp:''}),epp:()=>({item:'',obl:false}),inducciones:()=>({id:'',nombre:''}),secciones:()=>({t:'',items:''}),ejemplos:()=>({no:'',si:''}),conflictos:()=>({s:'',q:''}),vocab:()=>({t:'',no:'',d:''})};
+const NEW={tipos:()=>({id:'',nombre:''}),secs:()=>({id:'',t:'Nueva sección',tabla:'',ayuda:''}),cols:()=>({k:'',l:'',t:'',w:2,o:'',e:''}),responsables:()=>({rol:'',resp:''}),epp:()=>({item:'',obl:false}),secciones:()=>({t:'',items:''}),ejemplos:()=>({no:'',si:''}),conflictos:()=>({s:'',q:''}),vocab:()=>({t:'',no:'',d:''})};
 const C={tab:'general',key:'',d:null,dirty:false};
 
 /* ---------- borrador del tab ---------- */
@@ -43,18 +43,17 @@ const save=(l='Guardar cambios')=>A().isAdmin?`<div class="row savebar"><button 
 function colFields(kind){const a=A();return(r)=>[{k:'l',l:'Nombre visible'},r._old?{k:'k',l:'Clave interna',t:'ro'}:{k:'k',l:'Clave interna (opcional)',ph:'se genera sola'},{k:'t',l:'Tipo de dato',t:'sel',o:FT},{k:'o',l:'Opciones (si es lista): A|B|C',ph:'Sí|No'},...(kind==='tabla'?[{k:'w',l:'Ancho relativo (1–10)',t:'num'}]:[]),...(kind==='queso'?[{k:'e',l:'Etapa donde se usa (para el diagrama)',t:'sel',o:[['','(ninguna)'],...a.etapas().map(e=>[e.id,e.id+' · '+e.nombre])]}]:[])]}
 
 /* ---------- vistas por tab ---------- */
-function tGeneral(){return`<div class="rec"><b>Empresa, logo y firmantes</b> (los nombres que salen en portadas, encabezados, Word, fichas y diagramas) se cambian en <a href="#empresa">Más → Empresa y formato</a>. Quien elabora es el usuario que inició sesión.</div><p class="mut">Textos del inicio, entrada y salida del mapa de procesos y metas. Si dejas un campo vacío se usa el valor de fábrica.</p>
- <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 14px">${GEN.map(([k,l,t])=>cell('g.'+k,D().g[k],{k,l,t:t||''})).join('')}</div>${save()}
- <section><h2>Otros lugares donde se configura</h2><ul><li><a href="#empresa">Empresa y formato</a>: logo, razón social, firmantes y nota al pie.</li><li><a href="#procesos">Procesos</a>: etapas, su orden, flujo (qué etapa sigue), SIPOC y actividades de cada una.</li><li><a href="#quesos">Productos</a>: variedades, sus parámetros y qué etapas recorre cada una.</li><li><a href="#guia">Guía</a> · <a href="#diagramas">Diagramas</a> · <a href="#respaldo">Respaldo de datos</a></li></ul></section>`}
+function tGeneral(){return`<p class="mut">Textos del inicio, entrada y salida del mapa de procesos y metas. Si dejas un campo vacío se usa el valor de fábrica.</p>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 14px">${GEN.map(([k,l,t])=>cell('g.'+k,D().g[k],{k,l,t:t||''})).join('')}</div>${save()}`}
 function tTipos(){const used={};A().poevs().forEach(p=>used[p.tipo||'POEV']=(used[p.tipo||'POEV']||0)+1);
  return`<p class="mut">Los tipos forman el código de cada documento (TIPO-ETAPA-001) y cada tipo puede tener su propia lista de secciones. La sigla de un tipo que ya tiene documentos no se cambia aquí: cambia el código del documento desde su editor.</p>
  ${rows('tipos',r=>[r.id&&(D().old||[]).includes(r.id)&&used[r.id]?{k:'id',l:`Sigla (${used[r.id]} doc.)`,t:'ro'}:{k:'id',l:'Sigla (mayúsculas, sin espacios)',ph:'POEV'},{k:'nombre',l:'Nombre completo'}],'Agregar tipo')}${save()}`}
 function tablaOpts(){const a=A();return[['','Texto libre'],['portada','Portada (automática)'],['codigo','Código (automático)'],['version','Versión y fecha (automático)'],['cambios','Control de modificaciones'],['pasos','Pasos con fotos'],['anexos','Anexos fotográficos'],['diagrama','Diagrama de flujo (automático)'],['aprobacion','Firmas de elaboración y aprobación'],...Object.entries(a.tablas()).filter(([k])=>k!=='cambios').map(([k,t])=>[k,'Tabla: '+t.n])]}
 function tEstructura(){const a=A(),e=S().config.estructura||{},k=C.key,own=k==='default'?!!e.default:!!e[k];
- return`<p class="mut">Define qué secciones tiene cada documento, en qué orden y de qué tipo es cada una (texto, tabla, pasos con fotos, diagrama automático…). Lo escrito en una sección se conserva aunque la muevas; si la quitas, sus datos quedan guardados pero no se muestran.</p>
+ return`<p class="mut">Las secciones son obligatorias salvo que marques «Opcional». Las automáticas nunca bloquean la aprobación. Define qué secciones tiene cada documento, en qué orden y de qué tipo es cada una (texto, tabla, pasos con fotos, diagrama automático…). Lo escrito en una sección se conserva aunque la muevas; si la quitas, sus datos quedan guardados pero no se muestran.</p>
  <div class="row" style="flex-wrap:nowrap;align-items:end"><div style="flex:1"><label for="cfk">Estructura de</label><select id="cfk" data-ck="1"><option value="default" ${k==='default'?'selected':''}>Todos los tipos (por defecto)</option>${a.tiposL().map(([id,n])=>`<option value="${esc(id)}" ${k===id?'selected':''}>${esc(n)}${e[id]?' · propia':''}</option>`).join('')}</select></div>${a.isAdmin&&k!=='default'?`<button data-cs="copy">Copiar la estructura por defecto</button>`:''}</div>
  <p class="sm">${own?'Este tipo tiene estructura propia.':k==='default'?'Usando la estructura de fábrica (24 secciones).':'Este tipo usa la estructura por defecto: al guardar, tendrá una propia.'}</p>
- ${rows('secs',r=>[{k:'t',l:'Título (con número si quieres)'},{k:'tabla',l:'Contenido',t:'sel',o:tablaOpts()},{k:'ayuda',l:'Ayuda para quien redacta',t:'ta'},{k:'tecnica',l:'Técnica: exige fuente y origen',t:'chk'},{k:'sinTexto',l:'Sin cuadro de texto',t:'chk'}],'Agregar sección')}
+ ${rows('secs',r=>[{k:'t',l:'Título (con número si quieres)'},{k:'tabla',l:'Contenido',t:'sel',o:tablaOpts()},{k:'ayuda',l:'Ayuda para quien redacta',t:'ta'},...(window.Secciones.AUTO.includes(r.tabla)?[]:[{k:'opcional',l:'Opcional',t:'chk'}]),{k:'tecnica',l:'Técnica: exige fuente y origen',t:'chk'},{k:'sinTexto',l:'Sin cuadro de texto',t:'chk'}],'Agregar sección')}
  ${save()}${a.isAdmin&&own?`<p><button class="x" data-cs="reset">${k==='default'?'Volver a las secciones de fábrica':'Quitar estructura propia (usar la por defecto)'}</button></p>`:''}`}
 function tTablas(){const a=A(),T=a.tablas(),c=(S().config.campos||{}).tablas||{},k=C.key,isDef=k in a.DEF.tablas;
  return`<p class="mut">Columnas de las tablas de los documentos (parámetros, puntos de control, fallas, EPP…). Puedes renombrar, agregar, quitar y reordenar columnas o crear tablas nuevas y ponerlas como sección en «Secciones». Una tabla con columna de tipo «Origen» entra en el control de calidad del documento.</p>
@@ -71,19 +70,26 @@ function tGuia(){return`<p class="mut">Lo que muestra la pantalla «Guía». Si 
  <h3 style="margin-top:16px">Qué hacer si…</h3>${rows('conflictos',[{k:'s',l:'Situación'},{k:'q',l:'Qué hacer',t:'ta'}],'Agregar caso')}
  <h3 style="margin-top:16px">Vocabulario de planta</h3>${rows('vocab',[{k:'t',l:'Término'},{k:'no',l:'No decir'},{k:'d',l:'Definición',t:'ta'}],'Agregar término')}${save()}`}
 const CFGDOCS=[['general','Nombres y metas'],['listas','Tipos de documento'],['estructura','Secciones'],['campos','Tablas y campos'],['plantillas','Plantillas'],['guia','Guía'],['empresa','Empresa, logo y firmantes'],['diagramas','Registro de diagramas finales']];
-function tResp(){const a=A(),c=S().config;return`<p class="mut">Guarda toda la configuración en un archivo para copiarla a otra planta o recuperarla. Los datos (documentos, etapas, productos…) se respaldan en <a href="#respaldo">Respaldo</a>.</p>
+function tResp(){const a=A(),c=S().config;return`<p class="mut">Guarda toda la configuración en un archivo para copiarla a otra planta o recuperarla.</p>
  <div class="row"><button class="p" data-cs="export">Descargar configuración (.json)</button>${a.isAdmin?'<label class="ck" style="margin:0"><span class="sm">Importar configuración:</span> <input type="file" id="cfimp" accept=".json,application/json" style="min-height:0;width:auto"></label>':''}</div>
  ${a.isAdmin?`<h3 style="margin-top:20px">Restablecer a fábrica</h3><p class="sm mut">Marca lo que quieres volver a los valores de fábrica. No borra documentos ni etapas.</p><div class="et">${CFGDOCS.map(([k,l])=>`<label class="ck"><input type="checkbox" data-rs="${k}" ${c[k]?'':'disabled'}> ${esc(l)} ${c[k]?'<span class="chip">modificado</span>':'<span class="sm mut">(de fábrica)</span>'}</label>`).join('')}</div><p><button class="x" data-cs="factory">Restablecer lo marcado</button></p>`:''}`}
-function vAjustes(){
+function editarGuia(){
+ if(!A().isAdmin)return '<a href="#guia">Volver a la guía</a>';
+ if(C.tab!=='guia'){C.tab='guia';C.d=null;C.dirty=false}
  if(!C.dirty)C.d=null;
- const b={general:tGeneral,tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant,guia:tGuia,respaldo:tResp}[C.tab]||tGeneral;
+ return `<p><a href="#guia">← Guía</a></p><h1>Editar la guía</h1><div id="cfgb">${tGuia()}</div>`;
+}
+function vAjustes(){
+ if(C.tab==='guia'){C.tab='general';C.dirty=false}
+ if(!C.dirty)C.d=null;
+ const b={general:tGeneral,empresa:()=>window.XV.empresa(true),tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant}[C.tab]||tGeneral;
  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1><p class="lead">Nada es fijo: ajusta la plataforma a medida que vas levantando los procesos.</p>${A().isAdmin?'':'<p class="rec" role="note">🔒 Solo el <b>administrador</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
  <div class="subtabs" role="tablist">${TABS.map(([k,l])=>`<button class="${C.tab===k?'on':''}" data-ct="${k}" role="tab" aria-selected="${C.tab===k}">${l}</button>`).join('')}</div><div id="cfgb">${b()}</div>`;
 }
 
 /* ---------- guardar ---------- */
 async function wcfg(id,data,merge){if(!await A().write('config/'+id,data,merge))return false;const c=S().config;c[id]=merge?{...(c[id]||{}),...data}:data;return true}
-const ok=m=>{A().toast(m||'Configuración guardada');C.d=null;A().render()};
+const ok=m=>{C.dirty=false;A().toast(m||'Configuración guardada');C.d=null;A().render()};
 async function doSave(){
  const a=A(),d=D(),c=S().config;
  const clean=arr=>arr.map(({_old,...r})=>r);
@@ -93,7 +99,7 @@ async function doSave(){
    if(new Set(L.map(x=>x.id)).size!==L.length){a.toast('Hay siglas repetidas');return}if(!L.length){a.toast('Debe quedar al menos un tipo');return}
    const lost=[...new Set(a.poevs().map(p=>p.tipo||'POEV'))].filter(t=>!L.some(x=>x.id===t));if(lost.length&&!confirm('Hay documentos del tipo '+lost.join(', ')+' que quitaste. Seguirán existiendo pero el tipo no aparecerá en las listas. ¿Continuar?'))return;
    if(await wcfg('listas',{tipos:L.map(x=>({...x,nombre:x.nombre||x.id}))},true))ok();return}
-  case'estructura':{const ids=new Set();const secs=clean(d.secs).map(s=>{let id=String(s.id||'').trim()||slug(s.t)||('s'+a.rid());while(ids.has(id))id+='_2';ids.add(id);const o={id,t:String(s.t||'').trim()||id};if(s.tabla)o.tabla=s.tabla;if(String(s.ayuda||'').trim())o.ayuda=String(s.ayuda).trim();if(s.tecnica)o.tecnica=1;if(s.sinTexto)o.sinTexto=1;return o});
+  case'estructura':{const ids=new Set();const secs=clean(d.secs).map(s=>{let id=String(s.id||'').trim()||slug(s.t)||('s'+a.rid());while(ids.has(id))id+='_2';ids.add(id);const o={id,t:String(s.t||'').trim()||id};if(s.tabla)o.tabla=s.tabla;if(String(s.ayuda||'').trim())o.ayuda=String(s.ayuda).trim();if(s.opcional&&!window.Secciones.AUTO.includes(s.tabla))o.opcional=1;if(s.tecnica)o.tecnica=1;if(s.sinTexto)o.sinTexto=1;return o});
    if(!secs.length){a.toast('Debe quedar al menos una sección');return}
    const e={...(c.estructura||{})};e[C.key]=secs;if(await wcfg('estructura',e))ok();return}
   case'tablas':case'campos':{const ks=new Set(),bad=[];const cols=clean(d.cols).filter(x=>String(x.l||'').trim()).map(x=>{let k=String(x.k||'').trim()||slug(x.l)||('c'+a.rid());if(ks.has(k)){bad.push(x.l);k+='2'}ks.add(k);const o={k,l:String(x.l).trim(),t:x.t||'',w:Math.min(10,Math.max(1,+x.w||2)),o:String(x.o||'').trim(),e:x.e||''};return o});
@@ -113,7 +119,6 @@ async function doReset(){
 
 /* ---------- eventos ---------- */
 document.addEventListener('click',async ev=>{
- const cf=ev.target.closest('[data-cfg]');if(cf){const [t,k]=cf.dataset.cfg.split('-');C.tab=t;C.key=k||'';C.d=null}
  const b=ev.target.closest('[data-ct],[data-ca],[data-cs],[data-ck2]');if(!b||!document.getElementById('cfgb'))return;const a=A();
  if(b.dataset.ct){if(C.dirty&&!confirm('Tienes cambios sin guardar en esta pestaña. ¿Salir sin guardar?'))return;C.tab=b.dataset.ct;C.key='';C.d=null;a.render();return}
  if(b.dataset.ck2){if(C.dirty&&!confirm('¿Cambiar sin guardar?'))return;C.key=b.dataset.ck2;C.d=null;a.render();return}
@@ -134,10 +139,10 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('change',async ev=>{const t=ev.target;
  if(t.id==='cfk'&&t.dataset.ck){if(C.dirty&&!confirm('¿Cambiar sin guardar?')){t.value=C.key;return}C.key=t.value;C.d=null;A().render();return}
  if(t.id==='cfimp'&&t.files&&t.files[0]){const a=A();try{const j=JSON.parse(await t.files[0].text()),cfg=j.config||j;if(typeof cfg!=='object'||Array.isArray(cfg))throw new Error('Archivo no válido');const ks=Object.keys(cfg).filter(k=>cfg[k]&&typeof cfg[k]==='object');if(!confirm('Se reemplazarán '+ks.length+' grupos de configuración ('+ks.join(', ')+'). ¿Continuar?'))return;let n=0;for(const k of ks)if(await wcfg(k,cfg[k]))n++;ok(n+' grupos importados')}catch(e){a.toast('No se pudo importar: '+e.message)}t.value='';return}
- if(t.dataset.cv)sync(t);
+ if(t.dataset.cv){sync(t);if(C.tab==='estructura'&&t.dataset.cv.endsWith('.tabla'))A().render()}
 });
 function sync(t){if(!C.d)return;const p=t.dataset.cv;setP(C.d,p,t.type==='checkbox'?t.checked:t.value);if(!C.dirty){C.dirty=true;const s=document.querySelector('[data-cs=undo]');if(s&&!s.nextElementSibling)s.insertAdjacentHTML('afterend','<span class="pc sm">Hay cambios sin guardar</span>')}}
 document.addEventListener('input',ev=>{if(ev.target.dataset&&ev.target.dataset.cv)sync(ev.target)});
-window.XV=Object.assign(window.XV||{},{ajustes:vAjustes});
-window.CFG={open:(tab,key)=>{C.tab=tab;C.key=key||'';C.d=null;location.hash='ajustes'}};
+window.XV=Object.assign(window.XV||{},{ajustes:vAjustes,'editar-guia':editarGuia});
+window.CFG={respaldo:()=>`<details class="card" id="cfgb"><summary>Configuración de la planta</summary>${tResp()}</details>`};
 })();

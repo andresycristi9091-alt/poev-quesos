@@ -68,8 +68,7 @@ module.exports = async (req, res) => {
       const [x] = await L.sql`select pw from users where name = ${u.n}`;
       if (!L.checkPw(String(b.actual || '').slice(0, 200), x.pw)) return res.status(400).json({ error: 'La contraseña actual no es correcta' });
       if (L.checkPw(pw, x.pw)) return res.status(400).json({ error: 'La contraseña nueva debe ser distinta de la actual' });
-      let y; try { [y] = await L.sql`update users set pw = ${L.hashPw(pw)}, sv = sv + 1, cambiar = false where name = ${u.n} returning sv` }
-      catch (e) { [y] = await L.sql`update users set pw = ${L.hashPw(pw)}, sv = sv + 1 where name = ${u.n} returning sv` }
+      const [y] = await L.sql`update users set pw = ${L.hashPw(pw)}, sv = sv + 1, cambiar = false where name = ${u.n} returning sv`;
       L.forget(); L.setSession(res, { name: u.n, sv: y.sv }, u.rm);
       await L.audit(req, u, 'clave_cambiada', 'users', u.n);
       return res.json({ ok: true });
@@ -88,18 +87,16 @@ module.exports = async (req, res) => {
       return res.json({ ok: true });
     }
     if (u.r !== 'admin') return res.status(403).json({ error: 'Solo el administrador' });
-    if (a === 'list') { // (base sin la columna «cambiar»: se lista igual)
-      try { return res.json({ users: await L.sql`select name, role, last_login, cambiar from users order by id` }) }
-      catch (e) { return res.json({ users: await L.sql`select name, role, last_login from users order by id` }) }
+    if (a === 'list') {
+      return res.json({ users: await L.sql`select name, role, last_login, cambiar from users order by id` });
     }
     const role = L.ROLES.includes(b.role) ? b.role : null, target = String(b.name || '').trim();
     if (a === 'create') {
       const pw = String(b.password || ''), cambiar = b.cambiar !== false;
       if (!okName(target)) return res.status(400).json({ error: 'El nombre de usuario debe tener de 2 a 40 caracteres' });
       const dbl = L.claveDebil(pw, target); if (dbl) return res.status(400).json({ error: dbl });
-      const h = L.hashPw(pw); let r;
-      try { r = await L.sql`insert into users(name, pw, role, cambiar) select ${target}, ${h}, ${role || 'editor'}, ${cambiar} where not exists (select 1 from users where lower(name) = lower(${target})) returning name` }
-      catch (e) { r = await L.sql`insert into users(name, pw, role) select ${target}, ${h}, ${role || 'editor'} where not exists (select 1 from users where lower(name) = lower(${target})) returning name` }
+      const h = L.hashPw(pw);
+      const r = await L.sql`insert into users(name, pw, role, cambiar) select ${target}, ${h}, ${role || 'editor'}, ${cambiar} where not exists (select 1 from users where lower(name) = lower(${target})) returning name`;
       if (!r.length) return res.status(400).json({ error: 'Ese usuario ya existe' });
       await L.audit(req, u, 'usuario_creado', 'users', target, { rol: role || 'editor', cambiar });
       return res.json({ ok: true });
@@ -122,9 +119,8 @@ module.exports = async (req, res) => {
     if (a === 'reset') {
       const pw = String(b.password || ''), cambiar = b.cambiar !== false;
       const dbl = L.claveDebil(pw, target); if (dbl) return res.status(400).json({ error: dbl });
-      const h = L.hashPw(pw); let r;
-      try { r = await L.sql`update users set pw = ${h}, sv = sv + 1, cambiar = ${cambiar} where name = ${target} returning name` }
-      catch (e) { r = await L.sql`update users set pw = ${h}, sv = sv + 1 where name = ${target} returning name` }
+      const h = L.hashPw(pw);
+      const r = await L.sql`update users set pw = ${h}, sv = sv + 1, cambiar = ${cambiar} where name = ${target} returning name`;
       if (!r.length) return res.status(404).json({ error: 'No existe ese usuario' });
       L.forget();
       await L.sql`delete from auth_fail where k like ${'u:' + target.toLowerCase().replace(/[%_\\]/g, '\\$&') + '|%'}`;

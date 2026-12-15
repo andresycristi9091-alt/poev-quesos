@@ -69,9 +69,9 @@ openssl rand -base64 48
 ## 5. Primer ingreso y configuración estándar
 
 1. Abrir la dirección de la app: la primera vez pide crear el **administrador** (usar una cuenta nominativa, no genérica).
-2. **Más → Empresa y formato**: razón social, planta, logo, firmantes por defecto y nota al pie de las copias impresas.
-3. **Importar el estándar**: en la planta modelo, *Más → Configuración → Respaldo → Descargar configuración (.json)*. En la planta nueva, *Configuración → Respaldo → Importar configuración*. Así quedan iguales los tipos de documento, secciones, tablas, campos, plantillas, guía, niveles e inducción.
-4. Ajustar lo propio de la planta: etapas del proceso (*Procesos*), productos (*Más → Tipos de producto*), personas y turnos (*Capacitación*).
+2. **Más → Configuración → Empresa y formato**: razón social, planta, logo, firmantes por defecto y nota al pie de las copias impresas.
+3. **Importar el estándar**: en la planta modelo, *Más → Respaldo → Configuración de la planta → Descargar configuración (.json)*. En la planta nueva, *Más → Respaldo → Configuración de la planta → Importar configuración*. Así quedan iguales los tipos de documento, secciones, tablas, campos, plantillas, guía, niveles e inducción.
+4. Ajustar lo propio de la planta: etapas del proceso (*Procesos*), productos (*Procesos → Tipos de producto*) y secciones opcionales por tipo (*Más → Configuración → Secciones*).
 5. **Configuración → General**: frecuencia de **revisión periódica** de documentos aprobados (por defecto 12 meses) y días de aviso (por defecto 60).
 
 ## 6. Usuarios y permisos
@@ -82,7 +82,7 @@ Se crean en el botón del usuario (arriba a la derecha) → *Usuarios* (solo el 
 |---|---|---|
 | **Administrador** | Jefatura de calidad o procesos (1 o 2 personas) | Todo: usuarios, configuración, empresa, borrar documentos controlados |
 | **Aprobador** | Jefes de planta, de turno o de calidad que firman documentos | Editar y además **aprobar** o **dejar obsoleto** con firma electrónica; ver la auditoría completa |
-| **Editor** | Practicantes, analistas de procesos, supervisores que redactan | Crear y editar borradores, enviar a revisión, crear versiones, tareas, personas y procesos |
+| **Editor** | Practicantes, analistas de procesos, supervisores que redactan | Crear y editar borradores, enviar a revisión, crear versiones y procesos |
 | **Solo lectura** | Operadores, tablets de estación | Consultar documentos, fichas y el modo capacitación |
 
 Buenas prácticas:
@@ -125,7 +125,7 @@ Buenas prácticas:
 ## 9. Respaldo y recuperación
 
 - **Neon** guarda el historial de la base y permite restaurarla a un momento anterior (*Branches → Restore*). Revisar en el plan contratado cuántos días de historial se conservan.
-- **Respaldo completo ZIP** (*Más → Respaldo → Descargar respaldo completo*): al menos una vez al mes, guardado fuera del computador (carpeta corporativa). Trae `respaldo.json` (documentos, versiones archivadas, procesos, personas, capacitaciones, tareas, fuentes y configuración, leídos directo del servidor), la carpeta `archivos/` con todas las fotos, diagramas, logo y archivos de fuentes, y `LEAME.txt`. Si pasan más de 30 días sin respaldo, Inicio se lo recuerda al administrador.
+- **Respaldo completo ZIP** (*Más → Respaldo → Descargar respaldo completo*): al menos una vez al mes, guardado fuera del computador (carpeta corporativa). Trae `respaldo.json` (documentos, versiones archivadas, procesos, historial de personas, capacitaciones, tareas y bitácora, fuentes y configuración, leídos directo del servidor), la carpeta `archivos/` con todas las fotos, diagramas, logo y archivos de fuentes, y `LEAME.txt`. Si pasan más de 30 días sin respaldo, Inicio se lo recuerda al administrador.
 - **Respaldo solo datos (JSON)**: liviano, para revisiones rápidas; las fotos quedan como referencia.
 - Al **restaurar** (solo administrador, acepta ZIP o JSON) primero se suben los archivos con su id original (si ya existen no se tocan) y luego los registros. Se conservan las firmas electrónicas originales y todo queda marcado en la auditoría como «restaurado desde respaldo». No se borra lo que no esté en el respaldo.
 - **Archivos sin uso** (*Más → Estado del sistema*, administrador): fotos reemplazadas o de documentos borrados siguen ocupando espacio hasta que se liberan. Como ningún registro los usa, **no van en el respaldo**: revisar la vista previa antes de liberar. Solo se liberan los de más de 30 días, y el servidor conserva cualquiera que haya vuelto a usarse. La misma pantalla muestra el tamaño de la base para compararlo con el límite del plan de Neon.
@@ -145,7 +145,7 @@ Buenas prácticas:
 ## 11. Mantenimiento del código
 
 - Todo el código está en `public/` (app, sin compilación) y `api/` (servidor). No hay paso de build.
-- Para agregar una colección de datos nueva hay que sumarla en tres lugares: `COLS` en `api/db.js`, `TOP` en `public/shim.js` y `COLS` en `public/app.js`.
+- Para agregar una colección de datos nueva hay que incluirla en `COLS` de `api/db.js`. Para sincronizarla, agregarla también en `TOP` de `public/shim.js`. Para incluirla solo en respaldos, agregarla a `RESPALDO` de `public/app.js`.
 - Al publicar archivos nuevos del front, subir la versión de caché en `public/sw.js` (`kairoth-vN`). Las tablets que tengan la app abierta verán «Hay una versión nueva · Actualizar».
 - Librerías de terceros en `public/vendor/` con la versión en el nombre (`jszip-3.10.1.min.js`, `pdf-3.11.174.min.js`, `qrcode-1.4.4.js`) porque se cachean un año: para actualizar una, agregar el archivo con el nuevo número y cambiar la referencia (`index.html`, `extra.js` o `pro.js`), sin reemplazar el archivo antiguo con el mismo nombre.
 - Cambios de reglas de permisos: solo en `api/db.js` (la app solo muestra u oculta botones; la regla real está en el servidor).
