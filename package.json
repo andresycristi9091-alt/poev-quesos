@@ -1,1 +1,16 @@
-{"name": "kairoth", "version": "1.0.0", "private": true, "dependencies": {"@neondatabase/serverless": "^0.10.4"}, "description": "Kairoth · Estandarización y eficiencia operativa. Un proyecto de Aether."}
+{
+  "name": "kairoth",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Kairoth · Estandarización y eficiencia operativa. Un proyecto de Aether.",
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "orden": "node scripts/orden.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^0.10.4"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3"
+  }
+}

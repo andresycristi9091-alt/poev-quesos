@@ -114,9 +114,9 @@ function vSistema(){const a=A();
  const d=ST.d,su=d.sinUso,k=(t,v,x)=>`<div class="card"><div class="sm mut">${t}</div><div class="big2">${v}</div>${x?`<div class="sm mut">${x}</div>`:''}</div>`;
  const fila=x=>[/^image\//.test(x.mime)?`<img src="${a.img(x.id)}" alt="" loading="lazy" style="width:72px;height:54px;object-fit:cover;border-radius:6px">`:'📄',esc(x.mime),tam(x.bytes),fch(x.creado),x.borrable?'<span class="chip">sin uso</span>':`<span class="chip warnc">reciente: se conserva</span>`];
  return top+`${ST.err?`<p class="pc" role="alert">${esc(ST.err)}</p>`:''}
- <p class="mut">Espacio que ocupa Kairoth en la base de datos. Revisa el límite de almacenamiento de tu plan en Neon; si te acercas, libera los archivos sin uso o borra lo que ya no sirva.</p>
+ <p class="mut">Espacio que ocupa tu empresa en Kairoth (la plataforma la comparten varias empresas: cada una ve solo lo suyo). Si crece mucho, libera los archivos sin uso o borra lo que ya no sirva.</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px">
-  ${k('Base de datos (total)',tam(d.db))}${k('Fotos y archivos',tam(d.archivos.bytes),d.archivos.n+' archivo(s)')}${k('Documentos',d.docs.poev,'+ '+d.docs.versiones+' versión(es) archivada(s) · '+tam(d.tablas.docs))}${k('Registro de auditoría',d.audit.n+' evento(s)','desde '+fch(d.audit.desde)+' · '+tam(d.tablas.audit))}
+  ${k('Espacio de tu empresa',tam(d.db))}${d.accesos?k('Accesos',d.accesos.usados+' de '+d.accesos.max,'máximo 3 por empresa'):''}${k('Fotos y archivos',tam(d.archivos.bytes),d.archivos.n+' archivo(s)')}${k('Documentos',d.docs.poev,'+ '+d.docs.versiones+' versión(es) archivada(s) · '+tam(d.tablas.docs))}${k('Registro de auditoría',d.audit.n+' evento(s)','desde '+fch(d.audit.desde)+' · '+tam(d.tablas.audit))}
  </div>
  <section class="card" style="margin:16px 0"><h2 style="margin-top:0">Archivos sin uso <span class="chip">${su.n}</span></h2>
   <p class="sm">Fotos y archivos que ya no aparecen en ningún documento, versión archivada, fuente ni configuración: por ejemplo, fotos reemplazadas o de documentos borrados. Solo se liberan los que llevan <b>más de ${d.gracia} días</b> subidos; uno más nuevo puede estar en un cambio que aún no se sincroniza o en un borrador sin guardar.</p>

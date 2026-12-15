@@ -1,4 +1,5 @@
 const L = require('./_lib');
+const SS = require('./_supersuite');
 const { estructura, faltantes } = require('../public/secciones');
 /* Documentos tipo Firestore: ruta "col/id" o "poev/CODIGO/versiones/vN".
    Reglas de control documental (se aplican aquí, en el servidor; la app solo las refleja):
@@ -6,7 +7,8 @@ const { estructura, faltantes } = require('../public/secciones');
    - editor: crea y edita borradores.
    - aprobador: además aprueba o deja obsoletos documentos (firma electrónica con su usuario y hora del servidor).
    - admin: todo, incluida la configuración del sistema y borrar documentos ya controlados.
-   Cada escritura queda en la tabla audit (quién, cuándo, qué cambió). */
+   Cada escritura queda en la tabla audit (quién, cuándo, qué cambió).
+   Multiempresa: TODA consulta lleva `emp = u.e` (la empresa del usuario de la sesión); nunca se lee ni escribe otra empresa. */
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
 const COLS = ['etapas', 'quesos', 'poev', 'fuentes', 'config', 'textos', ...HISTORICAS];
 const CONFIG_ADMIN = ['general', 'empresa', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia'];
@@ -29,7 +31,7 @@ function changed(a, b) {
   return out.slice(0, 30);
 }
 
-async function get(req, res) {
+async function get(req, res, u) {
   const cols = String(req.query.cols || '').split(',').filter(Boolean);
   if (!cols.length || cols.length > 20 || !cols.every(okCol)) return res.status(400).json({ error: 'Colección no válida' });
   // Formato incremental: solo lo que cambió desde "since" (ms del servidor), más los borrados
@@ -37,11 +39,11 @@ async function get(req, res) {
   const [{ t }] = await L.sql`select floor(extract(epoch from clock_timestamp())*1000)::bigint t`;
   const d = {}, v = {}, del = {}; for (const c of cols) { d[c] = {}; v[c] = {}; }
   const rows = since
-    ? await L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where col = any(${cols}) and updated_at > to_timestamp(${(since - OVERLAP) / 1000})`
-    : await L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where col = any(${cols})`;
+    ? await L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols}) and updated_at > to_timestamp(${(since - OVERLAP) / 1000})`
+    : await L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols})`;
   for (const x of rows) { d[x.col][x.id] = x.data; v[x.col][x.id] = Number(x.v) || 0; }
   if (since) {
-    const dr = await L.sql`select distinct col, did from audit where op = 'delete' and col = any(${cols}) and at > to_timestamp(${(since - OVERLAP) / 1000})`;
+    const dr = await L.sql`select distinct col, did from audit where emp = ${u.e} and op = 'delete' and col = any(${cols}) and at > to_timestamp(${(since - OVERLAP) / 1000})`;
     for (const x of dr) if (!(x.did in d[x.col])) (del[x.col] = del[x.col] || []).push(x.did);
   }
   res.json({ t: Number(t), full: !since, d, v, del });
@@ -100,7 +102,7 @@ module.exports = async (req, res) => {
   try {
     await L.ensure();
     const u = await L.me(req); if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
-    if (req.method === 'GET') return await get(req, res);
+    if (req.method === 'GET') { SS.presencia(u.e, u.id); return await get(req, res, u); }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
     if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
     const b = await L.body(req);
@@ -111,7 +113,7 @@ module.exports = async (req, res) => {
     if (op !== 'delete' && (!data || typeof data !== 'object' || Array.isArray(data))) return res.status(400).json({ error: 'Datos inválidos' });
     if (data && JSON.stringify(data).length > MAX) return res.status(413).json({ error: 'El documento es demasiado grande (máx. 1,5 MB). Usa fotos en vez de texto pegado muy largo.' });
 
-    const cur = (await L.sql`select data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where col = ${col} and id = ${id}`)[0];
+    const cur = (await L.sql`select data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = ${col} and id = ${id}`)[0];
     const old = cur ? cur.data || {} : null;
 
     /* --- permisos --- */
@@ -137,7 +139,7 @@ module.exports = async (req, res) => {
           if (otros.length) return res.status(403).json({ error: 'Este documento está ' + (was === 'Aprobado' ? 'aprobado' : 'obsoleto') + ': para cambiarlo crea una nueva versión', aprobado: true, campos: otros });
         }
         if (est === 'Aprobado' && was !== est) {
-          const [cfg] = await L.sql`select data from docs where col='config' and id='estructura'`;
+          const [cfg] = await L.sql`select data from docs where emp = ${u.e} and col = 'config' and id = 'estructura'`;
           const pendientes = faltantes(neu, estructura(cfg?.data || {}, neu.tipo || 'POEV'));
           if (pendientes.length) return res.status(400).json({ error: 'Secciones obligatorias vacías: ' + pendientes.join(', ') });
         }
@@ -152,18 +154,18 @@ module.exports = async (req, res) => {
     /* --- edición simultánea: si otro usuario guardó después de que abriste el documento --- */
     const base = Number(b.base);
     if (b.base != null && cur && Number(cur.v) > base && !b.force) {
-      const w = (await L.sql`select usr, at from audit where col = ${col} and did = ${id} and op <> 'delete' order by id desc limit 1`)[0];
+      const w = (await L.sql`select usr, at from audit where emp = ${u.e} and col = ${col} and did = ${id} and op <> 'delete' order by id desc limit 1`)[0];
       return res.status(409).json({ error: 'Otra persona guardó cambios en este documento mientras lo editabas', conflict: { usr: w ? w.usr : '', at: w ? w.at : null } });
     }
 
-    if (previo) await L.sql`insert into docs(col, id, data, updated_at) values(${'poev/' + id + '/versiones'}, ${'v' + previo.version}, ${JSON.stringify(previo)}::jsonb, now()) on conflict(col, id) do nothing`;
+    if (previo) await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + previo.version}, ${JSON.stringify(previo)}::jsonb, now()) on conflict(emp, col, id) do nothing`;
     let v = null;
-    if (op === 'set') v = (await L.sql`insert into docs(col, id, data, updated_at) values(${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
-    else if (op === 'update') v = (await L.sql`insert into docs(col, id, data, updated_at) values(${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(col, id) do update set data = docs.data || excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
-    else await L.sql`delete from docs where col = ${col} and id = ${id}`;
-    if (snap) await L.sql`insert into docs(col, id, data, updated_at) values(${'poev/' + id + '/versiones'}, ${'v' + snap.version}, ${JSON.stringify(snap)}::jsonb, now()) on conflict(col, id) do update set data = excluded.data, updated_at = now()`;
+    if (op === 'set') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
+    else if (op === 'update') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = docs.data || excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
+    else await L.sql`delete from docs where emp = ${u.e} and col = ${col} and id = ${id}`;
+    if (snap) await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + snap.version}, ${JSON.stringify(snap)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now()`;
     // la versión aprobada anterior deja de regir (reemplazada por la nueva) o todo se retira (obsoleto)
-    if (retirar) await L.sql`update docs set data = data || ${JSON.stringify(retirar.marca)}::jsonb, updated_at = now() where col = ${'poev/' + id + '/versiones'} and data->>'estado' = 'Aprobado' and id <> ${retirar.salvo || ''}`;
+    if (retirar) await L.sql`update docs set data = data || ${JSON.stringify(retirar.marca)}::jsonb, updated_at = now() where emp = ${u.e} and col = ${'poev/' + id + '/versiones'} and data->>'estado' = 'Aprobado' and id <> ${retirar.salvo || ''}`;
 
     const info = { restore: restore || undefined, campos: op === 'delete' ? undefined : changed(old, neu), nuevo: !old || undefined, estado: (neu || old || {}).estado, version: (neu || old || {}).version, titulo: label(neu || old) };
     if (old && neu && (old.estado || '') !== (neu.estado || '')) info.de = old.estado || 'Borrador';

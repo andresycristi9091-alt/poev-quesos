@@ -2,7 +2,8 @@ const L = require('./_lib');
 /* Registro de auditoría.
    - ?doc=col/id : historial de un registro (cualquier usuario con sesión; sin IP).
    - sin doc     : registro completo con filtros (administrador y aprobador; la IP solo la ve el administrador).
-   - POST {error} : la app informa un error del navegador (máx. 20 por usuario y hora). */
+   - POST {error} : la app informa un error del navegador (máx. 20 por usuario y hora).
+   Multiempresa: cada consulta se limita a la empresa del usuario de la sesión (emp = u.e). */
 module.exports = async (req, res) => {
   L.nocache(res);
   try {
@@ -13,7 +14,7 @@ module.exports = async (req, res) => {
       const b = await L.body(req), e = b && b.error;
       if (!e || typeof e !== 'object') return res.status(400).json({ error: 'Falta el error' });
       const cut = (v, n) => String(v == null ? '' : v).slice(0, n);
-      const n = await L.sql`select count(*)::int n from audit where op = 'error_cliente' and usr = ${u.n} and at > now() - interval '1 hour'`;
+      const n = await L.sql`select count(*)::int n from audit where emp = ${u.e} and op = 'error_cliente' and usr = ${u.n} and at > now() - interval '1 hour'`;
       if (n[0].n >= 20) return res.status(202).json({ ok: true, omitido: true });
       await L.audit(req, u, 'error_cliente', 'app', cut(e.ruta, 80) || null, { msg: cut(e.msg, 300), src: cut(e.src, 200), stack: cut(e.stack, 1200), ua: cut(req.headers['user-agent'], 160), ver: cut(e.ver, 20) });
       return res.json({ ok: true });
@@ -22,14 +23,15 @@ module.exports = async (req, res) => {
     const q = req.query, lim = Math.min(Math.max(parseInt(q.limit) || 100, 1), 500), before = parseInt(q.before) || null;
     if (q.doc) {
       const s = String(q.doc), i = s.lastIndexOf('/'); if (i < 1) return res.status(400).json({ error: 'Ruta inválida' });
-      const rows = await L.sql`select id, at, usr, rol, op, col, did, info from audit where col = ${s.slice(0, i)} and did = ${s.slice(i + 1)} order by id desc limit ${lim}`;
+      const rows = await L.sql`select id, at, usr, rol, op, col, did, info from audit where emp = ${u.e} and col = ${s.slice(0, i)} and did = ${s.slice(i + 1)} order by id desc limit ${lim}`;
       return res.json({ rows });
     }
     if (!L.canApprove(u)) return res.status(403).json({ error: 'Solo el administrador o un aprobador puede ver el registro completo' });
     const col = q.col ? String(q.col) : null, usr = q.usr ? String(q.usr) : null, op = q.op ? String(q.op) : null;
     const desde = q.desde ? String(q.desde) : null, hasta = q.hasta ? String(q.hasta) : null, txt = q.q ? '%' + String(q.q).toLowerCase() + '%' : null;
     const rows = await L.sql`select id, at, usr, rol, op, col, did, info, ip from audit
-      where (${before}::bigint is null or id < ${before}::bigint)
+      where emp = ${u.e}
+        and (${before}::bigint is null or id < ${before}::bigint)
         and (${col}::text is null or col = ${col}::text or col like ${(col || '') + '/%'})
         and (${usr}::text is null or usr = ${usr}::text)
         and (${op}::text is null or op = ${op}::text)
@@ -38,7 +40,7 @@ module.exports = async (req, res) => {
         and (${txt}::text is null or lower(coalesce(did, '') || ' ' || coalesce(usr, '') || ' ' || coalesce(info::text, '')) like ${txt}::text)
       order by id desc limit ${lim}`;
     if (!L.isAdmin(u)) rows.forEach(r => delete r.ip);
-    const users = await L.sql`select distinct usr from audit where usr is not null order by usr limit 200`;
+    const users = await L.sql`select distinct usr from audit where emp = ${u.e} and usr is not null order by usr limit 200`;
     res.json({ rows, users: users.map(x => x.usr), more: rows.length === lim });
   } catch (e) { L.fail(res, e); }
 };

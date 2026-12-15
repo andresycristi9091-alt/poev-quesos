@@ -299,7 +299,7 @@ function vProcesos(){
  return `<p class="sm"><a href="#procesos">← Procesos</a></p><div class="row" style="justify-content:space-between"><h1>Puesta en marcha de procesos nuevos</h1>${a.canW?'<a class="btn p" href="#nuevo-proceso">+ Ingresar nuevo proceso</a>':''}</div>
  <ol class="road" aria-label="Cómo entra un proceso nuevo a la planta"><li><b>Definir</b><span>Nombre, etapa, productos y documentos estándar</span></li><li><b>Levantar</b><span>Fotos, manuales y datos con su fuente</span></li><li><b>Validar y aprobar</b><span>Con el operador y la jefatura</span></li><li><b>Capacitar</b><span>Modo capacitación, ficha y evaluación</span></li></ol>
  <section><h2>Procesos ingresados</h2>${cards?`<div class="grid">${cards}</div>`:`<div class="empty">Todavía no se ingresa ningún proceso con el asistente.${a.canW?'<br><br><a class="btn p" href="#nuevo-proceso">Ingresar el primero</a>':''}</div>`}</section>
- <section><h2>Estandarización por etapa</h2><p class="mut sm">Avance promedio de los documentos de cada etapa del flujo leche → producto.</p>${a.tbl(['Etapa','Documentos','Avance','Aprobados'],et)}</section>`;
+ <section><h2>Estandarización por etapa</h2><p class="mut sm">Avance promedio de los documentos de cada etapa del flujo del proceso.</p>${a.tbl(['Etapa','Documentos','Avance','Aprobados'],et)}</section>`;
 }
 function vProceso(id){
  const a=A(),pr=procs()[id];if(!pr)return `<p>No se encontró el proceso. <a href="#puesta">Volver</a></p>`;
@@ -331,7 +331,7 @@ function vNuevo(){
  let b='';
  if(W.step===1)b=`<div class="card"><label for="wn">¿Cómo se llama el proceso que entra a la planta? *</label><input id="wn" data-w="nombre" value="${esc(W.nombre)}" placeholder="Ej.: Línea de producto fresco, Nueva prensa neumática, Nueva envasadora">
  <label for="wd">Descripción breve</label><input id="wd" data-w="desc" value="${esc(W.desc)}" placeholder="Qué cambia: nuevo equipo, nueva variedad, nueva línea…">
- <label>Etapa del flujo leche → producto *</label><div class="seg"><label class="ck"><input type="radio" name="wet" data-w="nueva" value="0" ${W.nueva?'':'checked'}> Una etapa existente</label><label class="ck"><input type="radio" name="wet" data-w="nueva" value="1" ${W.nueva?'checked':''}> Crear una etapa nueva</label></div>
+ <label>Etapa del flujo del proceso *</label><div class="seg"><label class="ck"><input type="radio" name="wet" data-w="nueva" value="0" ${W.nueva?'':'checked'}> Una etapa existente</label><label class="ck"><input type="radio" name="wet" data-w="nueva" value="1" ${W.nueva?'checked':''}> Crear una etapa nueva</label></div>
  ${W.nueva?`<div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label for="wi">Código (2 a 4 letras)</label><input id="wi" data-w="etId" maxlength="4" value="${esc(W.etId)}" style="text-transform:uppercase" placeholder="AHU"></div><div style="flex:3"><label for="wen">Nombre de la etapa</label><input id="wen" data-w="etNom" value="${esc(W.etNom)}" placeholder="Ahumado"></div></div>`:`<select data-w="etapa" aria-label="Etapa"><option value="">Elegir etapa…</option>${a.etapas().map(e=>`<option value="${esc(e.id)}" ${W.etapa===e.id?'selected':''}>${esc(e.id+' · '+e.nombre)}</option>`).join('')}</select>`}
  <label>Productos a los que aplica</label><div class="row">${[...a.quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-wq="${esc(q.id)}" ${W.quesos.includes(q.id)?'checked':''}> ${esc(q.nombre)}</label>`).join('')}</div>
  <label class="ck"><input type="checkbox" data-w="nl" ${W.nl?'checked':''}> Es parte de la nueva línea (prioridad en capacitación)</label></div>`;
@@ -393,7 +393,7 @@ function vEmpresa(enAjustes=false){
  ${f('pie','Nota al pie de cada página','Copia impresa no controlada…')}</fieldset></div>
  <div>${pair('elabN','elabC','Elabora (por defecto)','Vacío = la persona que crea el documento')}${pair('revN','revC','Revisa (calidad / supervisión)')}${pair('aprobN','aprobC','Aprueba (personal autorizado)')}</div></div>
  ${a.isAdmin?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">🔒 Solo el administrador puede cambiar estos datos.</p>'}
- <section><h2>Vista previa del encabezado</h2><div class="sheet" style="padding:12px;border-radius:8px">${docHead({codigo:'POEV-COA-001',titulo:'Adición de fermento y cuajo en tina',tipo:'POEV',version:1,estado:'Aprobado',actualizado:a.today(),firmas:{aprobo:{f:a.today()}}},srcLive)}</div></section>`;
+ <section><h2>Vista previa del encabezado</h2><div class="sheet" style="padding:12px;border-radius:8px">${docHead({codigo:'POEV-PRO-001',titulo:'Carga de materia prima en la mezcladora',tipo:'POEV',version:1,estado:'Aprobado',actualizado:a.today(),firmas:{aprobo:{f:a.today()}}},srcLive)}</div></section>`;
 }
 async function pickLogo(){const a=A(),i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const file=i.files[0];if(!file)return;
  try{const bmp=await createImageBitmap(file),k=Math.min(1,600/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);

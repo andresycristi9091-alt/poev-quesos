@@ -1,6 +1,8 @@
-# Guía de implementación de Kairoth (plataforma POEV) en una planta
+# Guía de implementación de Kairoth (plataforma POEV)
 
-Esta guía explica cómo instalar la plataforma en una planta nueva (o en otra empresa del grupo) y dejarla funcionando con el mismo estándar: mismo flujo de levantamiento de procesos, mismo control documental y mismas reglas de seguridad. Está pensada para que la pueda seguir una persona de procesos o de calidad con apoyo puntual de TI.
+Esta guía explica cómo dejar funcionando Kairoth para una empresa nueva (en la instalación compartida o en una propia) con el mismo estándar: mismo flujo de levantamiento de procesos, mismo control documental y mismas reglas de seguridad. Está pensada para que la pueda seguir una persona de procesos o de calidad con apoyo puntual de TI.
+
+**Caso habitual:** la instalación ya existe (www.kairoth.online) y solo hay que dar de alta una empresa desde la Supersuite. En ese caso basta con los pasos 5 a 8; los pasos 3 y 4 son para montar una instalación nueva.
 
 ---
 
@@ -8,54 +10,45 @@ Esta guía explica cómo instalar la plataforma en una planta nueva (o en otra e
 
 ```
 Navegador / tablet (PWA)  ──HTTPS──▶  Vercel (sitio + funciones /api)  ──▶  Neon Postgres
-   copia local sin conexión              reglas de permisos, firma            documentos, fotos,
-   sincronización incremental            electrónica, auditoría               usuarios, auditoría
+   copia local sin conexión              reglas de permisos, firma            empresas, documentos,
+   sincronización incremental            electrónica, auditoría,              fotos, usuarios,
+                                         aislamiento por empresa              auditoría
+                                                  ▲
+                         Supersuite de Aether ────┘ órdenes firmadas: crear empresa, tope de
+                                                    accesos, suspender, reactivar, restablecer
 ```
 
-- **Una instalación = una planta.** Cada planta tiene su propio proyecto en Vercel y su propia base de datos en Neon. Así los datos, usuarios y auditorías de cada planta quedan separados y cada una puede crecer a su ritmo.
-- **El estándar se comparte con la configuración.** Tipos de documento, secciones, tablas, campos, plantillas, guía de redacción y metas se exportan desde la planta modelo como un archivo `.json` y se importan en la planta nueva (ver paso 5).
-- El código es el mismo para todas las plantas (este repositorio). Las mejoras se publican en `main` y llegan a cada planta en su próximo despliegue.
+- **Una instalación, varias empresas.** Cada empresa tiene sus propios documentos, procesos, fotos, configuración, respaldo y auditoría; el servidor filtra cada consulta por la empresa de la sesión, así que ninguna ve lo de otra. Cada empresa tiene **como máximo 3 accesos** (usuarios).
+- **La Supersuite es el habilitante.** Kairoth no tiene superusuarios: las empresas y su primer acceso se crean, suspenden y reactivan con órdenes firmadas de la Supersuite de Aether (contrato completo en [`SUPERSUITE.md`](SUPERSUITE.md)). Dentro de cada empresa, su administrador crea a sus usuarios.
+- **El estándar se comparte con la configuración.** Tipos de documento, secciones, tablas, campos, plantillas, guía de redacción y metas se exportan desde una empresa modelo como un archivo `.json` y se importan en la nueva (ver paso 5). Una empresa nueva parte con valores genéricos.
+- Si la política de una empresa exige su propia base de datos, se puede montar una instalación aparte con el mismo código (pasos 3 y 4); funciona igual, con sus propias empresas.
 
 ## 2. Qué se necesita
 
 | Servicio | Para qué | Plan |
 |---|---|---|
 | GitHub | Guardar el código (este repositorio o una copia) | Gratis |
-| Vercel | Publicar la app y las funciones del servidor | Hobby sirve para una planta; Pro si lo exige la política de la empresa |
+| Vercel | Publicar la app y las funciones del servidor | Hobby sirve para empezar; Pro si lo exige la política de la empresa |
 | Neon | Base de datos Postgres | Free sirve para empezar; activar retención de historial para restauraciones |
 
 ## 3. Crear la base de datos (Neon)
 
 1. Crear un proyecto nuevo en Neon (región más cercana: `sa-east-1` São Paulo o la que use la empresa).
-2. En **SQL Editor** ejecutar:
-
-```sql
-create table docs(
-  col text not null,
-  id text not null,
-  data jsonb,
-  updated_at timestamptz default now(),
-  primary key (col, id)
-);
-create table blobs(id text primary key, mime text, data bytea);
-create table users(
-  id serial primary key,
-  name text unique not null,
-  pw text not null,
-  role text not null default 'editor'
-);
-```
-
-Las tablas `audit` (registro de auditoría) y `auth_fail` (bloqueo de intentos fallidos), y las columnas `users.sv`, `users.last_login`, `users.prev_login`, `users.cambiar` (debe cambiar su clave al entrar) y `blobs.creado` (fecha de subida de cada archivo), las crea la propia app la primera vez que se usa. Si el usuario de la base no tuviera permiso para crearlas, la app sigue funcionando, pero sin esas funciones: conviene revisarlo en el paso 8.
-
+2. No hace falta ejecutar SQL: la app crea todas sus tablas (`empresas`, `docs`, `blobs`, `users`, `audit`, `auth_fail`, `kairoth_meta`) la primera vez que se usa. Por eso la cadena de conexión debe ser la del **rol propietario** de la base.
 3. Copiar la **cadena de conexión** (Connection string) del rol propietario.
+
+> En una base que ya tenía datos de la versión anterior (sin empresas), la primera llamada a la API **de producción** los pasa todos a la empresa `principal`, una sola vez y en una transacción (las vistas previas de otras ramas no migran: comparten la base con producción). Antes de publicar esa versión, conviene crear una rama de respaldo en Neon (*Branches → Create branch*); después de migrar no se puede volver a la versión anterior sin restaurar también la base. Detalle en [`SUPERSUITE.md`](SUPERSUITE.md), sección 4.
 
 ## 4. Publicar la app (Vercel)
 
 1. *Add New → Project* y elegir el repositorio. Framework: **Other**. Build command: vacío. Output directory: `public`.
 2. En *Settings → Environment Variables* agregar, marcadas como **Sensitive**:
    - `DATABASE_URL` = la cadena de conexión de Neon.
-   - `AUTH_SECRET` = un texto aleatorio largo y único por planta. Por ejemplo, generarlo con:
+   - `AUTH_SECRET` = un texto aleatorio largo y único por instalación.
+   - `SUPERSUITE_WEBHOOK_SECRET` = otro texto aleatorio largo; el mismo valor se registra en la Supersuite.
+   - Opcionales: `SUPERSUITE_URL` y `SUPERSUITE_KEY` (telemetría hacia la Supersuite) y `KAIROTH_URL` (dirección pública para los enlaces de activación).
+
+   Cada secreto se puede generar con:
 
 ```bash
 openssl rand -base64 48
@@ -64,32 +57,37 @@ openssl rand -base64 48
 3. Desplegar. Cada cambio en `main` se publica solo.
 4. (Opcional) Asignar un dominio de la empresa, por ejemplo `poev-planta.empresa.cl`.
 
-> Nunca escribir `DATABASE_URL` ni `AUTH_SECRET` en el código, en un correo ni en un chat. Si se filtran, cambiarlos en Vercel/Neon: cambiar `AUTH_SECRET` cierra todas las sesiones.
+> Nunca escribir `DATABASE_URL`, `AUTH_SECRET` ni `SUPERSUITE_WEBHOOK_SECRET` en el código, en un correo ni en un chat. Si se filtran, cambiarlos en Vercel/Neon (y el de la Supersuite también allá): cambiar `AUTH_SECRET` cierra todas las sesiones.
 
-## 5. Primer ingreso y configuración estándar
+5. En la Supersuite, registrar Kairoth con la URL de órdenes `https://<dominio>/api/supersuite/ordenes` y el secreto. Probar con la orden `ping`.
 
-1. Abrir la dirección de la app: la primera vez pide crear el **administrador** (usar una cuenta nominativa, no genérica).
-2. **Más → Configuración → Empresa y formato**: razón social, planta, logo, firmantes por defecto y nota al pie de las copias impresas.
-3. **Importar el estándar**: en la planta modelo, *Más → Respaldo → Configuración de la planta → Descargar configuración (.json)*. En la planta nueva, *Más → Respaldo → Configuración de la planta → Importar configuración*. Así quedan iguales los tipos de documento, secciones, tablas, campos, plantillas, guía, niveles e inducción.
-4. Ajustar lo propio de la planta: etapas del proceso (*Procesos*), productos (*Procesos → Tipos de producto*) y secciones opcionales por tipo (*Más → Configuración → Secciones*).
-5. **Configuración → General**: frecuencia de **revisión periódica** de documentos aprobados (por defecto 12 meses) y días de aviso (por defecto 60).
+## 5. Alta de la empresa, primer ingreso y configuración estándar
+
+1. **Desde la Supersuite**, mandar la orden `empresa.crear` con la razón social y el usuario del administrador (una cuenta nominativa: `nombre.apellido` o el correo, no genérica). La respuesta trae el id de la empresa y un **enlace de activación** de un solo uso que vence en 7 días. Sin los botones de la Supersuite, se puede mandar la misma orden con `npm run orden` (ver [`SUPERSUITE.md`](SUPERSUITE.md), sección 5).
+2. Entregar el enlace a la persona: al abrirlo ve el nombre de su empresa y su usuario, crea su contraseña y entra. Si el enlace venció o se perdió, la orden `usuario.restablecer` entrega uno nuevo.
+3. **Más → Configuración → Empresa y formato**: razón social, planta o área, logo, firmantes por defecto y nota al pie de las copias impresas.
+4. **Importar el estándar**: en la empresa modelo, *Más → Respaldo → Configuración de la planta → Descargar configuración (.json)*. En la empresa nueva, *Más → Respaldo → Configuración de la planta → Importar configuración*. Así quedan iguales los tipos de documento, secciones, tablas, campos, plantillas, guía, niveles e inducción.
+5. Ajustar lo propio de la empresa: etapas del proceso (*Procesos*), productos (*Procesos → Tipos de producto*) y secciones opcionales por tipo (*Más → Configuración → Secciones*).
+6. **Configuración → General**: frecuencia de **revisión periódica** de documentos aprobados (por defecto 12 meses) y días de aviso (por defecto 60).
 
 ## 6. Usuarios y permisos
 
-Se crean en el botón del usuario (arriba a la derecha) → *Usuarios* (solo el administrador). Al crear un usuario (o restablecerle la clave) queda marcado «Que la cambie al entrar por primera vez»: la persona debe crear su propia contraseña antes de poder modificar nada, así la firma electrónica solo la conoce ella.
+Se crean en el botón del usuario (arriba a la derecha) → *Usuarios* (solo el administrador). **Cada empresa tiene como máximo 3 accesos**, contando al administrador: la pantalla muestra «2 de 3 accesos» y, al completarlos, deja de ofrecer agregar; borrar un usuario libera su acceso. El tope lo puede bajar (nunca subir de 3) la Supersuite con `limites.ajustar`. Los nombres de usuario son únicos en toda la plataforma: si uno ya existe en otra empresa, hay que elegir otro. Al crear un usuario (o restablecerle la clave) queda marcado «Que la cambie al entrar por primera vez»: la persona debe crear su propia contraseña antes de poder modificar nada, así la firma electrónica solo la conoce ella.
 
 | Rol | Para quién | Qué puede hacer |
 |---|---|---|
-| **Administrador** | Jefatura de calidad o procesos (1 o 2 personas) | Todo: usuarios, configuración, empresa, borrar documentos controlados |
+| **Administrador** | Jefatura de calidad o procesos, o quien lleva el trabajo (1 persona) | Todo dentro de su empresa: usuarios, configuración, empresa, borrar documentos controlados |
 | **Aprobador** | Jefes de planta, de turno o de calidad que firman documentos | Editar y además **aprobar** o **dejar obsoleto** con firma electrónica; ver la auditoría completa |
 | **Editor** | Practicantes, analistas de procesos, supervisores que redactan | Crear y editar borradores, enviar a revisión, crear versiones y procesos |
 | **Solo lectura** | Operadores, tablets de estación | Consultar documentos, fichas y el modo capacitación |
+
+Con 3 accesos, una distribución típica es: 1 administrador, 1 aprobador y 1 editor o solo lectura.
 
 Buenas prácticas:
 - Una cuenta por persona (la firma electrónica y la auditoría identifican a la persona por su usuario).
 - La persona que redacta un documento idealmente no es la misma que lo aprueba.
 - Cuando alguien deja la empresa o cambia de cargo: cambiar su permiso o borrarlo. Rige de inmediato en todos sus equipos.
-- Para las tablets de planta, crear un usuario de *Solo lectura* por estación o por área.
+- Para las tablets de planta, un usuario de *Solo lectura* compartido por el área (con 3 accesos no alcanza uno por estación).
 - Contraseñas: de 8 a 128 caracteres, sin el nombre de usuario y sin claves comunes (12345678, aaaaaaaa, password…). Lo más fácil de recordar es una frase corta: tres palabras y un número.
 - Si se pierde una tablet o alguien entró en un equipo ajeno: *Mi cuenta* → «Cerrar sesión en los demás equipos».
 
@@ -111,11 +109,10 @@ Buenas prácticas:
 
 ## 8. Lista de verificación de puesta en marcha
 
-- [ ] Base Neon creada con las tres tablas y retención de historial activada.
-- [ ] Proyecto Vercel con `DATABASE_URL` y `AUTH_SECRET` (sensibles) y despliegue en verde.
-- [ ] Administrador creado; Empresa y formato completos (logo y firmantes).
-- [ ] Configuración estándar importada desde la planta modelo.
-- [ ] Usuarios creados con su rol (al menos un aprobador distinto del redactor).
+- [ ] (Instalación nueva) Base Neon con retención de historial activada; proyecto Vercel con `DATABASE_URL`, `AUTH_SECRET` y `SUPERSUITE_WEBHOOK_SECRET` (sensibles) y despliegue en verde; la orden `ping` responde OK.
+- [ ] Empresa creada con `empresa.crear`; el administrador activó su cuenta con el enlace; Empresa y formato completos (logo y firmantes).
+- [ ] Configuración estándar importada desde la empresa modelo.
+- [ ] Usuarios creados con su rol, sin pasar de 3 (al menos un aprobador distinto del redactor).
 - [ ] Prueba de flujo: crear un documento de prueba, enviarlo a revisión, aprobarlo con el aprobador y verlo en la Lista maestra con firma electrónica.
 - [ ] *Más → Registro de auditoría* muestra los pasos anteriores (confirma que la tabla `audit` se creó).
 - [ ] Probar 5 claves erróneas seguidas con un usuario de prueba: debe bloquearse 15 minutos.
@@ -129,9 +126,15 @@ Buenas prácticas:
 - **Respaldo solo datos (JSON)**: liviano, para revisiones rápidas; las fotos quedan como referencia.
 - Al **restaurar** (solo administrador, acepta ZIP o JSON) primero se suben los archivos con su id original (si ya existen no se tocan) y luego los registros. Se conservan las firmas electrónicas originales y todo queda marcado en la auditoría como «restaurado desde respaldo». No se borra lo que no esté en el respaldo.
 - **Archivos sin uso** (*Más → Estado del sistema*, administrador): fotos reemplazadas o de documentos borrados siguen ocupando espacio hasta que se liberan. Como ningún registro los usa, **no van en el respaldo**: revisar la vista previa antes de liberar. Solo se liberan los de más de 30 días, y el servidor conserva cualquiera que haya vuelto a usarse. La misma pantalla muestra el tamaño de la base para compararlo con el límite del plan de Neon.
-- Prueba de recuperación recomendada una vez al año: crear una base Neon vacía, desplegar una copia de la app apuntando a ella, restaurar el último ZIP y verificar documentos y fotos.
+- El respaldo y la restauración son **por empresa**: el administrador descarga y restaura solo los datos de la suya.
+- Prueba de recuperación recomendada una vez al año: crear una base Neon vacía, desplegar una copia de la app apuntando a ella, crear la empresa con `empresa.crear`, restaurar el último ZIP y verificar documentos y fotos.
 
 ## 10. Seguridad (resumen técnico)
+
+- **Aislamiento por empresa:** la sesión identifica al usuario y su empresa y su estado se leen de la base en cada pedido (caché de 15 s); toda consulta de documentos, fotos, auditoría y usuarios lleva el filtro de esa empresa. Un administrador solo ve y administra usuarios de su empresa. Una empresa suspendida pierde el acceso en segundos.
+- **Tope de accesos:** el servidor crea un usuario solo si la empresa está bajo su tope (máximo 3), dentro de una transacción con la fila de la empresa bloqueada, así dos altas simultáneas no lo pasan.
+- **Órdenes de la Supersuite:** firmadas con HMAC-SHA256 y `SUPERSUITE_WEBHOOK_SECRET`, con 5 minutos de vigencia; sin el secreto, la ruta no acepta nada. Una orden reentregada (mismo id) no se vuelve a aplicar.
+- **Una pestaña, una sesión:** cada pedido lleva la empresa y el usuario con que se abrió la pestaña; si la cookie del navegador cambió de cuenta en otra pestaña, el servidor no lee ni guarda nada con ella. El respaldo local del editor solo se ofrece a la misma persona que lo dejó. Los enlaces de activación son de un solo uso, vencen en 7 días y en la base solo se guarda su SHA-256.
 
 - Sesión en cookie `HttpOnly`, `Secure`, `SameSite=Strict`, firmada con HMAC-SHA256; se renueva al usarla y caduca a los 30 días sin entrar. El rol se lee de la base en cada pedido (caché de 15 s), por lo que quitar un permiso rige de inmediato; cambiar la clave cierra las demás sesiones.
 - Claves con `scrypt` y sal aleatoria; de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes; cambiar la propia clave exige la actual y no acepta repetirla. Los usuarios creados o restablecidos por el administrador deben cambiarla al entrar (hasta entonces el servidor los trata como solo lectura). «Cerrar sesión en los demás equipos» invalida las demás sesiones del usuario.
@@ -149,3 +152,7 @@ Buenas prácticas:
 - Al publicar archivos nuevos del front, subir la versión de caché en `public/sw.js` (`kairoth-vN`). Las tablets que tengan la app abierta verán «Hay una versión nueva · Actualizar».
 - Librerías de terceros en `public/vendor/` con la versión en el nombre (`jszip-3.10.1.min.js`, `pdf-3.11.174.min.js`, `qrcode-1.4.4.js`) porque se cachean un año: para actualizar una, agregar el archivo con el nuevo número y cambiar la referencia (`index.html`, `extra.js` o `pro.js`), sin reemplazar el archivo antiguo con el mismo nombre.
 - Cambios de reglas de permisos: solo en `api/db.js` (la app solo muestra u oculta botones; la regla real está en el servidor).
+- **Regla multiempresa:** toda consulta nueva a `docs`, `blobs`, `users` o `audit` lleva `emp = ${u.e}` (la empresa de la sesión), y todo insert guarda `emp`. Las pruebas de `test/multiempresa.test.js` fallan si una ruta deja ver datos de otra empresa.
+- **Pestañas y caché:** `public/shim.js` agrega a todo pedido a `/api` la cabecera `X-Kairoth-Sesion` (empresa:usuario con que se abrió la pestaña); si en otra pestaña se entró con otra cuenta, el servidor responde 401 y la pestaña se recarga con la cuenta actual, sin leer ni guardar en la otra empresa. Las fotos se piden como `/_blob/<empresa>/<id>` (con `window.blobUrl(id)`), así la caché del navegador nunca mezcla archivos de dos empresas; no armar esas URL a mano.
+- Una capacidad de plataforma nueva (algo que hoy haría un superusuario) es una orden nueva en `api/supersuite/ordenes.js` con su prueba, nunca una pantalla.
+- Antes de publicar: `npm test` (Postgres en memoria, no toca Neon).
