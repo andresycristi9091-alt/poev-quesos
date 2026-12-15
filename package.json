@@ -1,1 +1,1 @@
-{"name": "kairoth", "version": "1.0.0", "private": true, "dependencies": {"@neondatabase/serverless": "^0.10.4"}, "description": "Kairoth · Estandarización y eficiencia operativa. Un proyecto de Aether."}
+{"name": "kairoth", "version": "1.0.0", "private": true, "dependencies": {"@anthropic-ai/sdk": "^1.21.0", "@neondatabase/serverless": "^0.10.4"}, "description": "Kairoth · Estandarización y eficiencia operativa. Un proyecto de Aether."}

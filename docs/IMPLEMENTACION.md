@@ -55,7 +55,10 @@ Las tablas `audit` (registro de auditoría) y `auth_fail` (bloqueo de intentos f
 1. *Add New → Project* y elegir el repositorio. Framework: **Other**. Build command: vacío. Output directory: `public`.
 2. En *Settings → Environment Variables* agregar, marcadas como **Sensitive**:
    - `DATABASE_URL` = la cadena de conexión de Neon.
-   - `AUTH_SECRET` = un texto aleatorio largo y único por planta. Por ejemplo, generarlo con:
+   - `AUTH_SECRET` = un texto aleatorio largo y único por planta (para generarlo, ver el comando de abajo).
+   - (Opcional) `ANTHROPIC_API_KEY` = la clave de Anthropic, solo si se quiere usar la IA (ver 4.1).
+
+   Para generar `AUTH_SECRET`:
 
 ```bash
 openssl rand -base64 48
@@ -64,7 +67,24 @@ openssl rand -base64 48
 3. Desplegar. Cada cambio en `main` se publica solo.
 4. (Opcional) Asignar un dominio de la empresa, por ejemplo `poev-planta.empresa.cl`.
 
-> Nunca escribir `DATABASE_URL` ni `AUTH_SECRET` en el código, en un correo ni en un chat. Si se filtran, cambiarlos en Vercel/Neon: cambiar `AUTH_SECRET` cierra todas las sesiones.
+> Nunca escribir `DATABASE_URL`, `AUTH_SECRET` ni `ANTHROPIC_API_KEY` en el código, en un correo ni en un chat. Si se filtran, cambiarlos en Vercel/Neon: cambiar `AUTH_SECRET` cierra todas las sesiones.
+
+### 4.1 Activar la IA (opcional)
+
+La IA redacta borradores completos desde *Subir y armar* y responde el chat de ayuda (botón 💬 Asistente). Usa Claude, de Anthropic, y se llama solo desde el servidor (`api/ia.js`): la clave nunca llega al navegador.
+
+1. Crear una cuenta en la consola de Anthropic (https://console.anthropic.com), cargar saldo o un medio de pago y, en *API Keys*, crear una clave para la planta.
+2. En Vercel, *Settings → Environment Variables*, agregar `ANTHROPIC_API_KEY` = la clave, marcada como **Sensitive**, y volver a desplegar.
+3. (Opcional) `IA_MODELO` para usar otro modelo de Claude. Por defecto `claude-opus-5-5`.
+
+Para desactivarla basta con borrar la variable y volver a desplegar: los botones de IA desaparecen y el resto sigue igual.
+
+Qué conviene saber:
+- **Qué se envía**: al generar un documento, el texto leído de las fuentes de esa etapa, sus fotos (máx. 24) y los PDF escaneados sin texto (máx. 2), más la estructura y la guía de redacción configuradas. En el chat, la pregunta, la conversación y un resumen de la pantalla abierta (y del documento, si hay uno abierto). Revisar con la jefatura que la política de la empresa permita enviar ese material a un proveedor externo.
+- **Control**: cada documento generado y cada pregunta queda en el registro de auditoría («Uso de la IA») con usuario, modelo y tokens, sin el contenido. Máximo 20 documentos y 80 preguntas por usuario y hora. Los lectores pueden usar el chat, pero solo editores, aprobadores y administradores generan documentos.
+- **Costo aproximado** (precio de la API, se paga en la consola de Anthropic): del orden de US$0,25 a US$0,50 por documento según cuánto material tenga, y alrededor de US$0,01 a US$0,02 por pregunta del chat. En la consola se puede fijar un límite de gasto mensual.
+- **Si el modelo rechaza una solicitud** (sus filtros de seguridad a veces se equivocan con material técnico), el servidor de Anthropic la reintenta sola con otro modelo de Claude.
+- **Calidad**: el borrador nace como Borrador v0 con su lista de pendientes y la marca «redactado con IA» en el control de modificaciones. Se revisa contra las fuentes y se valida en terreno igual que cualquier borrador; nada se aprueba solo.
 
 ## 5. Primer ingreso y configuración estándar
 
@@ -136,12 +156,14 @@ Buenas prácticas:
 - Cabeceras de seguridad en `vercel.json`: Content-Security-Policy que solo permite el propio dominio (sin CDN ni fuentes externas: librerías y tipografía están en `public/vendor/`), HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` y `Cross-Origin-Resource-Policy`.
 - Los errores de JavaScript en los equipos de los usuarios se informan al servidor (máx. 20 por usuario y hora) y se ven en *Auditoría → Qué: Errores de la app*.
 - Los errores del servidor no muestran detalles internos al navegador: entregan un código de referencia que se busca en los registros de Vercel.
+- IA (si está activada): la clave de Anthropic solo existe en el servidor; el navegador habla únicamente con `/api/ia`, por lo que la CSP sigue sin permitir dominios externos. El servidor solo envía fuentes que existen en la base (no rutas ni direcciones que mande el navegador), exige sesión y permiso de edición para generar documentos, limita el uso por usuario y hora y registra cada uso en la auditoría sin el contenido. Las instrucciones le indican al modelo que ignore cualquier orden escrita dentro del material subido. El texto que devuelve el chat se muestra escapado y solo admite enlaces internos de la app (`#…`).
 - La copia local para uso sin conexión se borra al cerrar sesión. En equipos compartidos, cerrar sesión al terminar.
 
 ## 11. Mantenimiento del código
 
 - Todo el código está en `public/` (app, sin compilación) y `api/` (servidor). No hay paso de build.
 - Para agregar una colección de datos nueva hay que sumarla en tres lugares: `COLS` en `api/db.js`, `TOP` en `public/shim.js` y `COLS` en `public/app.js`.
-- Al publicar archivos nuevos del front, subir la versión de caché en `public/sw.js` (`poev-vN`). Las tablets que tengan la app abierta verán «Hay una versión nueva · Actualizar».
+- Instrucciones de la IA: el texto que guía la redacción de borradores (`SYS_DOC`) y el mapa de la app que usa el chat (`SYS_CHAT`) están en `api/ia.js`. Si se agrega o cambia una pantalla, actualizar `SYS_CHAT` para que el asistente la conozca.
+- Al publicar archivos nuevos del front, subir la versión de caché en `public/sw.js` (`kairoth-vN`; hoy `kairoth-v2`). Las tablets que tengan la app abierta verán «Hay una versión nueva · Actualizar».
 - Librerías de terceros en `public/vendor/` con la versión en el nombre (`jszip-3.10.1.min.js`, `pdf-3.11.174.min.js`, `qrcode-1.4.4.js`) porque se cachean un año: para actualizar una, agregar el archivo con el nuevo número y cambiar la referencia (`index.html`, `extra.js` o `pro.js`), sin reemplazar el archivo antiguo con el mismo nombre.
 - Cambios de reglas de permisos: solo en `api/db.js` (la app solo muestra u oculta botones; la regla real está en el servidor).
