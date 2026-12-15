@@ -422,21 +422,34 @@ function png(svg,scale=2){return new Promise((ok,no)=>{const m=/viewBox="0 0 ([\
 async function save(name,data){const a=A();if(!a.dl){a.toast('Las descargas no están disponibles');return}try{await a.dl.save({filename:name,data})}catch(e){if(!e||e.code!=='declined')a.toast('No se pudo descargar: '+(e&&e.message||e))}}
 function stats(){const es=etapasAll(),done=es.filter(e=>['Levantado','Validado'].includes(levE(e)));return{total:es.length,done:done.length,falta:es.filter(e=>!['Levantado','Validado'].includes(levE(e))),final:es.length>0&&done.length===es.length}}
 function allDiagrams(){
- const a=A(),out=[{grupo:'Mapa general',items:[{t:'Mapa general del proceso productivo',svg:mapaSVG()}]}];
- out.push({grupo:'Flujo por tipo de producto',items:a.quesos().filter(q=>q.seProduce!=='No').map(q=>({t:q.nombre||q.id,svg:quesoSVG(q.id)}))});
- out.push({grupo:'Diagrama de cada etapa (levantamiento)',items:etapasAll().filter(e=>(e.actividades||[]).some(x=>x.desc)).map(e=>({t:e.id+' · '+(e.nombre||''),svg:etapaSVG(e)}))});
- out.push({grupo:'Diagrama de cada documento',items:a.activos().filter(p=>(p.pasos||[]).length).map(p=>({t:p.codigo+' · '+p.titulo,svg:docSVG(p)}))});
- out.push({grupo:'Flujos de gestión (cómo funciona la plataforma)',items:gestion().map(f=>({t:f.t,svg:f.svg}))});
+ const a=A(),out=[{grupo:'Mapa general',items:[{t:'Mapa general del proceso productivo',svg:mapaSVG(),m:mapaModel,f:'Mapa_general'}]}];
+ out.push({grupo:'Flujo por tipo de producto',items:a.quesos().filter(q=>q.seProduce!=='No').map(q=>({t:q.nombre||q.id,svg:quesoSVG(q.id),m:()=>quesoModel(q.id),f:'Flujo_'+q.id}))});
+ out.push({grupo:'Diagrama de cada etapa (levantamiento)',items:etapasAll().filter(e=>(e.actividades||[]).some(x=>x.desc)).map(e=>({t:e.id+' · '+(e.nombre||''),svg:etapaSVG(e),m:()=>etapaModel(e),f:'Etapa_'+e.id}))});
+ out.push({grupo:'Diagrama de cada documento',items:a.activos().filter(p=>(p.pasos||[]).length).map(p=>({t:p.codigo+' · '+p.titulo,svg:docSVG(p),m:()=>docModel(p),f:p.codigo+'_flujo'}))});
+ out.push({grupo:'Flujos de gestión (cómo funciona la plataforma)',items:gestion().map(f=>({t:f.t,svg:f.svg,m:f.m,f:'Gestion_'+f.id}))});
  return out;
 }
+/* nombre de archivo que abre igual en Windows, Mac y dentro del ZIP */
+const archivo=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^\w.-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80)||'diagrama';
 async function paquete(){
- const a=A(),g=a.G(),st=stats(),D=allDiagrams(),css=window.CSSTXT||'';
+ const a=A(),g=a.G(),st=stats(),D=allDiagrams(),css=window.CSSTXT||'',zip=window.JSZip?new window.JSZip():null;
+ // el BPMN de cada diagrama, numerado igual que en el HTML; si uno falla, el resto del paquete sale igual
+ let k=0,malos=0;
+ D.forEach(gr=>gr.items.forEach(it=>{k++;if(!zip)return;
+  try{it.bpmn='BPMN/'+String(k).padStart(2,'0')+'_'+archivo(it.f)+'.bpmn';zip.file(it.bpmn,bpmn(it.m()))}
+  catch(x){it.bpmn=null;malos++;window.reportErr&&reportErr(x.message,'paquete BPMN: '+it.t,x.stack)}}));
  const est=st.final?`<p style="border:3px solid #157347;color:#157347;padding:8px;font-weight:800;text-align:center">VERSIÓN FINAL · todas las etapas (${st.total}) están levantadas o validadas</p>`:`<p style="border:3px solid #d62839;color:#d62839;padding:8px;font-weight:800;text-align:center">BORRADOR · faltan ${st.total-st.done} de ${st.total} etapas por levantar: ${esc(st.falta.map(e=>e.id).join(', '))}</p>`;
  let n=0;const idx=D.map(gr=>gr.items.length?`<li>${esc(gr.grupo)} (${gr.items.length})</li>`:'').join('');
- const body=D.map(gr=>gr.items.length?`<h2 class="pb">${esc(gr.grupo)}</h2>`+gr.items.map(it=>`<h3>${++n}. ${esc(it.t)}</h3><div class="flowbox">${it.svg}</div>`).join(''):'').join('');
+ const body=D.map(gr=>gr.items.length?`<h2 class="pb">${esc(gr.grupo)}</h2>`+gr.items.map(it=>`<h3>${++n}. ${esc(it.t)}</h3><div class="flowbox">${it.svg}</div>${it.bpmn?`<p class="sm noprint">Para editarlo en Bizagi: <a href="${esc(it.bpmn)}">${esc(it.bpmn)}</a></p>`:''}`).join(''):'').join('');
  const html=`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Diagramas de flujo · ${esc(g.empresa)}</title><style>${css}\nbody{padding:20px;color:#111;background:#fff;max-width:1100px;margin:auto}:root{color-scheme:light}.flowbox{border:1px solid #ddd;border-radius:12px;overflow:auto;margin:8px 0 20px}.flowbox svg{max-width:100%;height:auto;display:block;margin:auto}@page{margin:10mm}@media print{.pb{page-break-before:always}.noprint{display:none}.flowbox{border:0;page-break-inside:avoid}}</style></head><body><p class="noprint"><button class="p" onclick="print()">Imprimir o guardar como PDF</button></p>
- <h1>Diagramas de flujo del proceso</h1><p><b>${esc(g.empresa)}</b> · ${esc(g.area)} · generado el ${a.fmtD(a.today())} por la plataforma de manuales POEV</p>${est}<h2>Contenido</h2><ol>${idx}<li>Tabla SIPOC de todas las etapas</li></ol>${body}<h2 class="pb">Tabla SIPOC</h2>${sipocHTML()}</body></html>`;
- await save('Diagramas_de_flujo_'+(st.final?'FINAL_':'BORRADOR_')+a.today()+'.html',html);
+ <h1>Diagramas de flujo del proceso</h1><p><b>${esc(g.empresa)}</b> · ${esc(g.area)} · generado el ${a.fmtD(a.today())} por la plataforma de manuales POEV</p>${est}<h2>Contenido</h2><ol>${idx}<li>Tabla SIPOC de todas las etapas</li></ol>${zip?'<p class="noprint">Cada diagrama viene además como archivo BPMN 2.0 en la carpeta <b>BPMN</b> de este paquete, para abrirlo y editarlo en Bizagi Modeler (Exportar/Importar → Importar → BPMN), Camunda o bpmn.io.</p>':''}${body}<h2 class="pb">Tabla SIPOC</h2>${sipocHTML()}</body></html>`;
+ const nom='Diagramas_de_flujo_'+(st.final?'FINAL_':'BORRADOR_')+a.today();
+ if(!zip){await save(nom+'.html',html);a.toast('Paquete descargado solo en HTML: no se pudo cargar el compresor ZIP para agregar los BPMN');return}
+ zip.file(nom+'.html',html);
+ zip.file('LEAME.txt',`Diagramas de flujo · ${g.empresa||''}\r\nGenerado el ${a.fmtD(a.today())} · ${st.final?'VERSIÓN FINAL':'BORRADOR'}\r\n\r\n${nom}.html: todos los diagramas y la tabla SIPOC. Ábrelo en el navegador para verlo, imprimirlo o guardarlo como PDF.\r\n\r\nCarpeta BPMN: un archivo BPMN 2.0 por diagrama, numerado igual que en el HTML (${k-malos} archivos).\r\nPara editarlos en Bizagi Modeler: pestaña Exportar/Importar > Importar > BPMN, y elige el archivo (uno a la vez).\r\nTambién se abren en Camunda Modeler, Signavio o bpmn.io.\r\n`);
+ const blob=await zip.generateAsync({type:'blob',mimeType:'application/zip',compression:'DEFLATE'});
+ await save(nom+'.zip',blob);
+ if(malos)a.toast(`Paquete descargado; ${malos} diagrama${malos>1?'s':''} no se pudo exportar a BPMN`);
 }
 
 /* ---------- pantalla Diagramas ---------- */
@@ -445,7 +458,7 @@ function card(t,svg,name,extra,mf){const k='fx'+(++SEQ);return`<div class="card"
 function vDiagramas(){
  const a=A(),st=stats(),tabs=[['general','Mapa general'],['queso','Por producto'],['etapa','Por etapa'],['doc','Por documento'],['gestion','Gestión'],['sipoc','SIPOC']];
  const pct=st.total?Math.round(st.done/st.total*100):0;
- const head=`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="row" style="justify-content:space-between"><h1>Diagramas de flujo</h1><button class="p" data-fx="pack">${st.final?'Descargar paquete FINAL':'Descargar paquete (borrador)'}</button></div>
+ const head=`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="row" style="justify-content:space-between"><h1>Diagramas de flujo</h1><button class="p" data-fx="pack" title="ZIP con todos los diagramas para imprimir (HTML) y el BPMN de cada uno para Bizagi">${st.final?'Descargar paquete FINAL':'Descargar paquete (borrador)'}</button></div>
  <div class="card ${st.final?'okc':''}" style="margin:10px 0"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Todos los procesos están levantados: los diagramas finales están listos.':`Levantamiento: ${st.done} de ${st.total} etapas listas (${pct} %)`}</b><a href="#procesos">Ver procesos</a></div><div class="bar lt" style="margin-top:8px"><span style="width:${pct}%;background:var(--ok)"></span></div>${st.final?'':`<p class="sm mut" style="margin:8px 0 0">Faltan: ${st.falta.map(e=>`<a href="#proceso-${encodeURIComponent(e.id)}">${esc(e.id)}</a>`).join(', ')}. Cuando todas estén en «Levantado» o «Validado», el paquete sale como versión final. Los diagramas se actualizan solos con cada cambio.</p>`}</div>
  <div class="subtabs">${tabs.map(([k,l])=>`<button class="${V.tab===k?'on':''}" data-fx="tab" data-t="${k}">${l}</button>`).join('')}</div>`;
  let b='';

@@ -9,11 +9,12 @@ const vm = require('node:vm');
 function cargar(datos = {}) {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const APP = {
-    S: () => ({ quesos: {} }), etapas: () => datos.etapas || [], activos: () => [], quesos: () => [], qf: () => [],
+    S: () => ({ quesos: {} }), etapas: () => datos.etapas || [], activos: () => datos.docs || [], quesos: () => [], qf: () => [],
+    dl: datos.dl, toast: datos.toast || (() => {}),
     G: () => ({ inicioFlujo: 'Recepción', finFlujo: 'Producto listo', empresa: 'Planta', area: 'Producción' }),
     fieldShow: (f, v) => v, PC: '[POR COMPLETAR]', CT: '[CONTRADICCIÓN]', fmtD: d => d, today: () => '2026-12-15'
   };
-  const ctx = { window: { APP, escapeHTML: esc }, document: { addEventListener() {} } };
+  const ctx = { window: { APP, escapeHTML: esc, JSZip: datos.JSZip }, document: { addEventListener() {} } };
   vm.createContext(ctx);
   vm.runInContext('var window=this.window,document=this.document;' + fs.readFileSync(path.join(__dirname, '../public/flujos.js'), 'utf8'), ctx);
   return ctx.window.FLOW;
@@ -96,4 +97,39 @@ test('un inicio al que vuelve el flujo se convierte en tarea con su propio event
   const xml = revisar(F.bpmn(lev.m()));
   assert.ok(elementos(xml, 'bpmn:task').some(t => t.name === 'Elegir una etapa a levantar'));
   assert.deepEqual(elementos(xml, 'bpmn:startEvent').map(e => e.name), ['Inicio']);
+});
+
+test('el paquete de diagramas es un ZIP con el HTML para imprimir y un BPMN por diagrama', async () => {
+  const JSZip = require('../public/vendor/jszip-3.10.1.min.js');
+  const guardados = [], avisos = [];
+  const etapa = { id: 'REC', nombre: 'Recepción', lev: 'Validado', actividades: [{ desc: 'Tomar muestra' }, { desc: '¿Apta?', tipo: 'dec', no: 'Rechazar' }] };
+  const docs = [{ codigo: 'POEV-COR-001', titulo: 'Corte', etapa: 'REC', pasos: [{ accion: 'Cortar', sim: '★' }] }, { codigo: 'POEV-SIN', titulo: 'Sin pasos', pasos: [] }];
+  const F = cargar({ etapas: [etapa], docs, JSZip, dl: { save: async x => guardados.push(x) }, toast: m => avisos.push(m) });
+  await F.paquete();
+  assert.equal(guardados.length, 1);
+  assert.equal(guardados[0].filename, 'Diagramas_de_flujo_FINAL_2026-12-15.zip');
+  const zip = await JSZip.loadAsync(await guardados[0].data.arrayBuffer());
+  const nombres = Object.keys(zip.files).filter(n => !zip.files[n].dir).sort();
+  // mapa general, la etapa con actividades, el documento con pasos y los 3 flujos de gestión
+  assert.deepEqual(nombres, [
+    'BPMN/01_Mapa_general.bpmn', 'BPMN/02_Etapa_REC.bpmn', 'BPMN/03_POEV-COR-001_flujo.bpmn',
+    'BPMN/04_Gestion_ciclo.bpmn', 'BPMN/05_Gestion_lev.bpmn', 'BPMN/06_Gestion_fuente.bpmn',
+    'Diagramas_de_flujo_FINAL_2026-12-15.html', 'LEAME.txt'
+  ]);
+  for (const n of nombres.filter(n => n.endsWith('.bpmn'))) revisar(await zip.file(n).async('string'));
+  const html = await zip.file('Diagramas_de_flujo_FINAL_2026-12-15.html').async('string');
+  assert.match(html, /<h3>3\. POEV-COR-001 · Corte<\/h3>/);
+  assert.match(html, /<a href="BPMN\/03_POEV-COR-001_flujo\.bpmn">/);
+  assert.match(await zip.file('LEAME.txt').async('string'), /Importar > BPMN/);
+  assert.deepEqual(avisos, []);
+});
+
+test('sin compresor ZIP el paquete sale igual, solo en HTML, y lo avisa', async () => {
+  const guardados = [], avisos = [];
+  const F = cargar({ dl: { save: async x => guardados.push(x) }, toast: m => avisos.push(m) });
+  await F.paquete();
+  assert.equal(guardados.length, 1);
+  assert.match(guardados[0].filename, /\.html$/);
+  assert.doesNotMatch(guardados[0].data, /BPMN\//);
+  assert.match(avisos[0], /solo en HTML/);
 });
