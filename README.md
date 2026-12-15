@@ -26,7 +26,7 @@ Guía para replicar la plataforma en otra planta o empresa: [`docs/IMPLEMENTACIO
 
 Publicación automática: cada cambio en la rama main se despliega solo en Vercel.
 
-En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Postgres).
+En producción: https://www.kairoth.online (Vercel + base de datos Neon Postgres). `kairoth.online` redirige a `www`; la dirección antigua `poev-quesos.vercel.app` ya no existe.
 
 ## Marca
 Estética Aether: marino `#0E1A3A`, dorado `#E0B050`, crema `#F5F3EC` y tipografía Inter (alojada en `public/vendor/fonts/`). Los logos de Kairoth (`public/marca/`) se usan **solo en la interfaz**: barra superior, pantalla de ingreso, panel «Mi cuenta», ícono de la app y de la pestaña. Los archivos oficiales (documento PDF/Word, fichas de estación, diagramas descargados y respaldos) no llevan el logo de Kairoth; usan el logo y los datos de la empresa (Más → Empresa y formato), que en la barra superior aparecen junto a la marca.
