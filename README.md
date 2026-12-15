@@ -2,6 +2,8 @@
 
 App web (PWA) para subir material de planta, armar borradores de manuales POEV con las 24 secciones y gestionar capacitación. Solo producción de quesos.
 
+Publicación automática: cada cambio en la rama main se despliega solo en Vercel.
+
 En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Postgres).
 
 ## Estructura
