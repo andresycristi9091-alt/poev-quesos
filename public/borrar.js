@@ -1,4 +1,4 @@
-/* Borrar datos: documentos (con sus versiones), procesos nuevos, productos, personas y fuentes.
+/* Borrar datos: documentos (con sus versiones), procesos nuevos, etapas, productos y fuentes.
    Todo pide confirmación; los documentos y procesos piden escribir el código o la palabra BORRAR.
    El servidor vuelve a revisar los permisos y deja cada borrado en la auditoría. */
 (function(){
@@ -17,7 +17,7 @@ async function docForm(code){
   cap=Object.values(S.capac).filter(r=>r.poev===code).length,pr=p.proceso&&procs()[p.proceso];
  let nv='…';
  a.modal('¿Borrar el documento '+code+'?',`<p><b>${esc(code)}</b> · ${esc(p.titulo||'')}<br><span class="${a.stCls(est)}">${esc(est)}</span>${+p.version>0?' · v'+esc(p.version):''}${pr?' · proceso «'+esc(pr.nombre)+'»':''}</p>
- <div class="rec"><b>Se borra para siempre</b>: el documento, sus fotos dentro del documento y <span id="bxnv">${nv}</span> versión(es) archivada(s).${per?` Se quita de ${per} persona(s) que lo tienen como estación o con nivel.`:''} Queda registrado en la auditoría quién lo borró.</div>
+ <div class="rec"><b>Se borra para siempre</b>: el documento, sus fotos dentro del documento y <span id="bxnv">${nv}</span> versión(es) archivada(s). Queda registrado en la auditoría quién lo borró.</div>
  ${est==='Aprobado'||est==='En revisión'?`<p class="sm">Si solo ya no se usa, es mejor <b>dejarlo obsoleto</b>: sale de las listas pero se conserva su historia.${a.canAprob&&location.hash.toLowerCase()==='#poev-'+code.toLowerCase()&&est!=='Obsoleto'?` <button class="sm" data-act="flujo" data-to="Obsoleto">Dejar obsoleto en vez de borrar</button>`:''}</p>`:''}
  ${cap?`<label class="ck"><input type="checkbox" id="bxcap"> Borrar también sus ${cap} registro(s) de capacitación (si no, se conservan como evidencia)</label>`:''}
  ${confirmIn(code,'bxc')}${respaldo()}
@@ -66,14 +66,6 @@ async function procOk(id){
 function prodForm(id){const a=A(),q=a.S().quesos[id];if(!q)return;const n=a.poevs().filter(p=>(p.quesos||[]).includes(id)).length;
  a.modal('¿Borrar el producto '+(q.nombre||id)+'?',`<p>Se borra el tipo de producto <b>${esc(id)}</b> y sus parámetros.${n?` Aparece en <b>${n}</b> documento(s): esos documentos no se borran, pero dejarán de mostrar su nombre.`:''}</p>${respaldo()}<p class="row"><button class="del" data-bx="prod-ok" data-id="${esc(id)}">Sí, borrar</button><button data-act="cerrar" data-m="#modal">Cancelar</button></p>`)}
 async function prodOk(id){const a=A();if(await a.del('quesos/'+id)){a.closeModal();a.toast('Producto borrado');a.render()}}
-function persForm(id){const a=A(),x=a.S().personas[id];if(!x)return;const cap=Object.values(a.S().capac).filter(r=>r.persona===id).length;
- a.modal('¿Borrar a '+(x.nombre||id)+' para siempre?',`<p>Para que deje de aparecer basta con <b>darla de baja</b>: se conserva su historial.${x.activo===false?' (Ya está dada de baja.)':''} Borrar para siempre elimina su ficha y niveles.</p>
- ${cap?`<label class="ck"><input type="checkbox" id="bxcap"> Borrar también sus ${cap} registro(s) de capacitación (si no, se conservan como evidencia)</label>`:''}
- ${confirmIn('BORRAR','bxc')}<p class="row"><button class="del" data-bx="pers-ok" data-id="${esc(id)}" disabled>Borrar para siempre</button>${x.activo===false?'':`<button data-bx="pers-baja" data-id="${esc(id)}">Solo dar de baja</button>`}<button data-act="cerrar" data-m="#modal">Cancelar</button></p>`)}
-async function persOk(id){const a=A();const conCap=!!(document.getElementById('bxcap')||{}).checked;
- if(!await a.del('personas/'+id))return;
- if(conCap)for(const [cid,r] of Object.entries(a.S().capac))if(r.persona===id)await a.del('capac/'+cid);
- a.closeModal();a.toast('Persona borrada');if(location.hash==='#persona-'+id)location.hash='capacitacion';else a.render()}
 function fuenteForm(id){const a=A(),f=a.S().fuentes[id];if(!f)return;
  a.modal('¿Borrar la fuente '+id+'?',`<p>Se borra el registro <b>${esc(id)}</b>${f.titulo?' · '+esc(f.titulo):''} y su texto extraído. Los documentos que la citan no cambian, pero la cita quedará sin destino.</p><p class="row"><button class="del" data-bx="fuente-ok" data-id="${esc(id)}">Sí, borrar</button><button data-act="cerrar" data-m="#modal">Cancelar</button></p>`)}
 async function fuenteOk(id){const a=A();if(await a.del('fuentes/'+id)){await a.del('textos/'+id);a.closeModal();a.toast('Fuente borrada');a.render()}}
@@ -90,19 +82,16 @@ function vBorrar(){
  const pr=rows(Object.entries(P).map(([id,x])=>[x.nombre+' '+x.etapa,[`<a href="#puesta-${encodeURIComponent(id)}"><b>${esc(x.nombre)}</b></a>`,`${esc(x.etapa)} · ${a.poevs().filter(p=>p.proceso===id).length} doc.`],bt('proc',id)]));
  const et=rows(a.etapas().map(e=>[e.id+' '+e.nombre,[`<a href="#proceso-${encodeURIComponent(e.id)}"><b>${esc(e.id)}</b></a> · ${esc(e.nombre)}`,`${a.poevs().filter(p=>p.etapa===e.id).length} doc.`],`<button class="x sm" data-pa="borrar" data-id="${esc(e.id)}">Borrar</button>`]));
  const qs=rows(Object.entries(S.quesos).map(([id,q])=>[id+' '+(q.nombre||''),[`<b>${esc(id)}</b> · ${esc(q.nombre||'')}`,''],bt('prod',id)]));
- const ps=rows(Object.entries(S.personas).sort((x,y)=>(x[1].nombre||'').localeCompare(y[1].nombre||'')).map(([id,x])=>[(x.nombre||'')+' '+(x.cargo||''),[`<a href="#persona-${esc(id)}"><b>${esc(x.nombre||id)}</b></a> · ${esc(x.cargo||'')}`,x.activo===false?'<span class="mut">Dada de baja</span>':'Activa'],(x.activo===false?`<button class="sm" data-bx="pers-alta" data-id="${esc(id)}">Reactivar</button> `:'')+bt('pers',id)]));
  const fs=rows(Object.entries(S.fuentes).sort((x,y)=>x[0].localeCompare(y[0])).map(([id,f])=>[id+' '+(f.titulo||''),[`<b>${esc(id)}</b> · ${esc(f.titulo||'')}`,esc(f.estado||'')],bt('fuente',id)]));
  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Borrar datos</h1>
- <p class="mut">Aquí borras lo que ya no sirve: procesos, documentos, etapas, productos, personas y fuentes. Cada borrado pide confirmación y queda en la auditoría con tu usuario.${ad?'':' Como editor puedes borrar documentos en borrador que nunca se aprobaron; lo demás lo borra el administrador.'}</p>
+ <p class="mut">Aquí borras lo que ya no sirve: procesos, documentos, etapas, productos y fuentes. Cada borrado pide confirmación y queda en la auditoría con tu usuario.${ad?'':' Como editor puedes borrar documentos en borrador que nunca se aprobaron; lo demás lo borra el administrador.'}</p>
  ${a.dl?'<p><button data-act="backupzip">Descargar respaldo completo antes de borrar</button></p>':''}
  <input type="search" id="bxq" placeholder="Buscar por código o nombre…" aria-label="Buscar qué borrar">
  ${sec('Procesos nuevos','Los ingresados con el asistente de puesta en marcha. Puedes borrar solo el proceso o también sus documentos.',pr,Object.keys(P).length)}
  ${sec('Documentos','Borrar es para siempre (incluye sus versiones archivadas). Si un documento aprobado ya no se usa, mejor déjalo obsoleto.',docs,D.length)}
  ${sec('Etapas','Al borrar una etapa eliges a qué etapa mover sus documentos.',et,a.etapas().length)}
  ${sec('Productos','',qs,Object.keys(S.quesos).length)}
- ${sec('Personas','Incluye las dadas de baja, que puedes reactivar o borrar para siempre.',ps,Object.keys(S.personas).length)}
- ${sec('Fuentes','',fs,Object.keys(S.fuentes).length)}
- <p class="sm mut">Las tareas y los registros de bitácora se borran desde su propia pantalla en <a href="#tareas">Tareas</a>.</p>`}
+ ${sec('Fuentes','',fs,Object.keys(S.fuentes).length)}`}
 
 document.addEventListener('input',e=>{
  const t=e.target;
@@ -113,11 +102,9 @@ document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset&&e.
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-bx]');if(!b)return;const k=b.dataset.bx,id=b.dataset.id,a=A();
  const M={doc:()=>docForm(id),'doc-ok':()=>docOk(id),proc:()=>procForm(id),'proc-ok':()=>procOk(id),prod:()=>prodForm(id),'prod-ok':()=>prodOk(id),
-  pers:()=>persForm(id),'pers-ok':()=>persOk(id),'pers-baja':async()=>{if(await a.write('personas/'+id,{activo:false},true)){a.closeModal();a.toast('Dada de baja');a.render()}},
-  'pers-alta':async()=>{if(await a.write('personas/'+id,{activo:true},true)){a.toast('Persona reactivada');a.render()}},
   fuente:()=>fuenteForm(id),'fuente-ok':()=>fuenteOk(id)};
  if(M[k]){e.preventDefault();M[k]()}
 });
 window.XV=Object.assign(window.XV||{},{borrar:vBorrar});
-window.BORRAR={puedeDoc,docForm,procForm,prodForm,persForm,fuenteForm};
+window.BORRAR={puedeDoc,docForm,procForm,prodForm,fuenteForm};
 })();

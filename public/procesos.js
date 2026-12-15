@@ -11,21 +11,20 @@ const isApoyo=e=>window.FLOW?FLOW.esApoyo(e):e.tipo==='apoyo';
 const lines=t=>String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 const efields=()=>{const c=(A().S().config.campos||{}).etapa;return Array.isArray(c)?c:[]};
 const enc=encodeURIComponent;
-const openTasks=id=>Object.values(A().S().tareas||{}).filter(t=>t.etapa===id&&t.estado!=='Hecha').length;
 
 /* ---------- lista de procesos ---------- */
 function vProcesos(){
  const a=A(),E=a.etapas(),st=window.FLOW?FLOW.stats():{done:0,total:E.length,final:false},pct=st.total?Math.round(st.done/st.total*100):0,act=a.activos();
  const cnt={};LEVS.forEach(l=>cnt[l]=E.filter(e=>levE(e)===l).length);
- const row=(e,i,arr)=>{const ds=act.filter(p=>p.etapa===e.id),ap=ds.filter(p=>p.estado==='Aprobado').length,na=(e.actividades||[]).filter(x=>x.desc).length,ot=openTasks(e.id);
-  return`<tr><td style="white-space:nowrap">${a.canW?`<button class="sm" data-pa="up" data-id="${esc(e.id)}" ${i?'':'disabled'} aria-label="Subir ${esc(e.id)}">↑</button><button class="sm" data-pa="down" data-id="${esc(e.id)}" ${i<arr.length-1?'':'disabled'} aria-label="Bajar ${esc(e.id)}">↓</button>`:esc(e.orden)}</td><td><a href="#proceso-${enc(e.id)}"><b>${esc(e.id)}</b> · ${esc(e.nombre||'')}</a>${e.descripcion?`<div class="sm mut">${esc(e.descripcion)}</div>`:''}</td><td>${a.canW?`<select data-pl="${esc(e.id)}" aria-label="Estado del levantamiento de ${esc(e.id)}" style="min-width:170px">${LEVS.map(l=>`<option ${levE(e)===l?'selected':''}>${l}</option>`).join('')}</select>`:levChip(levE(e))}</td><td>${na||'<span class="mut">–</span>'}</td><td>${ds.length?`${ds.length} · ${ap} aprob.`:'<span class="mut">–</span>'}</td><td>${esc(e.resp||'')}</td><td>${ot?`<a href="#tareas" data-tf-etapa="${esc(e.id)}">${ot} abiertas</a>`:'<span class="mut">–</span>'}</td></tr>`};
- const tb=(list,t)=>list.length?`<h2 style="margin-top:22px">${t}</h2><div class="scroll"><table class="stack"><thead><tr><th>Orden</th><th>Etapa</th><th>Levantamiento</th><th>Actividades</th><th>Documentos</th><th>Responsable</th><th>Tareas</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`:'';
+ const row=(e,i,arr)=>{const ds=act.filter(p=>p.etapa===e.id),ap=ds.filter(p=>p.estado==='Aprobado').length,na=(e.actividades||[]).filter(x=>x.desc).length;
+  return`<tr><td style="white-space:nowrap">${a.canW?`<button class="sm" data-pa="up" data-id="${esc(e.id)}" ${i?'':'disabled'} aria-label="Subir ${esc(e.id)}">↑</button><button class="sm" data-pa="down" data-id="${esc(e.id)}" ${i<arr.length-1?'':'disabled'} aria-label="Bajar ${esc(e.id)}">↓</button>`:esc(e.orden)}</td><td><a href="#proceso-${enc(e.id)}"><b>${esc(e.id)}</b> · ${esc(e.nombre||'')}</a>${e.descripcion?`<div class="sm mut">${esc(e.descripcion)}</div>`:''}</td><td>${a.canW?`<select data-pl="${esc(e.id)}" aria-label="Estado del levantamiento de ${esc(e.id)}" style="min-width:170px">${LEVS.map(l=>`<option ${levE(e)===l?'selected':''}>${l}</option>`).join('')}</select>`:levChip(levE(e))}</td><td>${na||'<span class="mut">–</span>'}</td><td>${ds.length?`${ds.length} · ${ap} aprob.`:'<span class="mut">–</span>'}</td><td>${esc(e.resp||'')}</td></tr>`};
+ const tb=(list,t)=>list.length?`<h2 style="margin-top:22px">${t}</h2><div class="scroll"><table class="stack"><thead><tr><th>Orden</th><th>Etapa</th><th>Levantamiento</th><th>Actividades</th><th>Documentos</th><th>Responsable</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`:'';
  return`<div class="row" style="justify-content:space-between"><h1>Procesos</h1><div class="row">${a.canW?'<button class="p" data-pa="nueva">+ Nueva etapa</button>':''}<a href="#diagramas"><button>Diagramas de flujo</button></a><a href="#sipoc"><button>SIPOC</button></a><a href="#quesos"><button>Productos</button></a></div></div>
  <div class="card ${st.final?'okc':''}" style="margin:12px 0"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Levantamiento terminado: todas las etapas están levantadas o validadas':`Levantamiento: ${st.done} de ${st.total} etapas listas (${pct} %)`}</b>${st.final?'<button class="p sm" data-fx="pack">Descargar paquete final de diagramas</button>':''}</div>
  <div class="bar lt" style="margin-top:10px">${LEVS.map(l=>`<span style="width:${st.total?cnt[l]/st.total*100:0}%;background:${LEVC[l]}" title="${l}: ${cnt[l]}"></span>`).join('')}</div>
  <div class="row sm" style="margin-top:8px;gap:14px">${LEVS.map(l=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${LEVC[l]}"></span> ${l} ${cnt[l]}</span>`).join('')}</div>
- ${a.canW&&window.TASKS?`<p class="sm" style="margin:10px 0 0"><button class="sm" data-pa="tasks-all">Crear tareas de levantamiento para las etapas que no tienen</button> <span class="mut">Usa la plantilla de Tareas → Automatización.</span></p>`:''}</div>
- ${window.XV&&XV.puesta?(()=>{const P=(a.S().config.procesos||{}).items||{},n=Object.keys(P).length;return`<div class="card" style="margin:12px 0"><div class="row" style="justify-content:space-between"><div><b>Puesta en marcha de procesos nuevos</b><p class="sm mut" style="margin:4px 0 0">Para una línea, equipo o variedad nueva: crea de una vez todos sus documentos estándar y sigue su hoja de ruta hasta tener personal capacitado.${n?` ${n} proceso${n>1?'s':''} ingresado${n>1?'s':''}.`:''}</p></div><div class="row"><a href="#puesta"><button>Ver hojas de ruta</button></a>${a.canW?'<a href="#nuevo-proceso"><button class="p">+ Ingresar nuevo proceso</button></a>':''}</div></div></div>`})():''}
+</div>
+ ${window.XV&&XV.puesta?(()=>{const P=(a.S().config.procesos||{}).items||{},n=Object.keys(P).length;return`<div class="card" style="margin:12px 0"><div class="row" style="justify-content:space-between"><div><b>Puesta en marcha de procesos nuevos</b><p class="sm mut" style="margin:4px 0 0">Para una línea, equipo o variedad nueva: crea de una vez todos sus documentos estándar y sigue su hoja de ruta hasta tenerlos aprobados y listos para capacitar.${n?` ${n} proceso${n>1?'s':''} ingresado${n>1?'s':''}.`:''}</p></div><div class="row"><a href="#puesta"><button>Ver hojas de ruta</button></a>${a.canW?'<a href="#nuevo-proceso"><button class="p">+ Ingresar nuevo proceso</button></a>':''}</div></div></div>`})():''}
  ${E.length?tb(E.filter(e=>!isApoyo(e)),'Etapas principales (flujo del producto)')+tb(E.filter(isApoyo),'Procesos de apoyo (transversales)'):'<div class="empty">No hay etapas. Crea la primera con «+ Nueva etapa».</div>'}`;
 }
 
@@ -36,7 +35,6 @@ function vProceso(id){
  const box=(t,v)=>`<div class="card sp"><b>${t}</b>${lines(v).length?'<ul>'+lines(v).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':`<p class="mut sm">Sin datos. <span class="pc">${esc(a.PC)}</span></p>`}</div>`;
  const all=a.etapas(),sig=Array.isArray(e.sig)?e.sig.map(x=>x+' · '+a.etName(x)).join(', ')||'Fin del flujo':(()=>{const P=all.filter(x=>!isApoyo(x)),i=P.findIndex(x=>x.id===id);return isApoyo(E)?'No aplica (proceso de apoyo)':P[i+1]?P[i+1].id+' · '+P[i+1].nombre+' (automático, por orden)':'Fin del flujo (automático)'})();
  const TT=window.FLOW?FLOW.TACT:[];
- const tk=window.TASKS?TASKS.forEtapa(id):'';
  return`<p class="sm"><a href="#procesos">← Procesos</a></p>
  <div class="row" style="justify-content:space-between"><div><div class="row"><b>${esc(id)}</b>${levChip(levE(E))}<span class="chip">${isApoyo(E)?'Proceso de apoyo':'Etapa principal'} · orden ${esc(e.orden)}</span></div><h1 style="margin-top:6px">${esc(e.nombre||id)}</h1><p class="mut" style="margin:0">${esc(e.descripcion||'')}</p></div>
  <div class="row">${a.canW?`<button class="p" data-pa="editar" data-id="${esc(id)}">Editar todo</button><button data-pa="nuevodoc" data-id="${esc(id)}">+ Documento de esta etapa</button><button class="x" data-pa="borrar" data-id="${esc(id)}">Borrar etapa</button>`:''}</div></div>
@@ -46,7 +44,7 @@ function vProceso(id){
  <section><h2>Actividades (${acts.length})</h2>${acts.length?a.tbl(['N°','Tipo','Actividad','Responsable','Tiempo','★ / ⚠','Si «No»'],acts.map((x,i)=>[String(i+1),esc((TT.find(t=>t[0]===x.tipo)||TT[0]||[])[1]||''),esc(x.desc),esc(x.resp),x.tiempo?esc(x.tiempo)+' min':'',(x.pcc?'★':'')+(x.riesgo?' ⚠':''),x.tipo==='dec'?esc([x.no,x.vuelve?'vuelve a la actividad '+x.vuelve:''].filter(Boolean).join(' · ')):''])):`<div class="empty">Sin actividades todavía. ${a.canW?'Toca «Editar todo» y agrégalas en orden: el diagrama se dibuja solo.':''}</div>`}</section>
  ${acts.length&&window.FLOW?`<section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Diagrama de flujo de la etapa</h2><div class="row"><button class="sm" data-fx="svg" data-src="#flowet" data-name="Etapa_${esc(id)}">SVG</button><button class="sm" data-fx="png" data-src="#flowet" data-name="Etapa_${esc(id)}">PNG</button></div></div><div class="flowbox" id="flowet">${a.safe(FLOW.etapaSVG,E)}</div></section>`:''}
  <section><h2>Documentos de la etapa (${ds.length})</h2>${ds.length?'<div class="grid">'+ds.map(p=>`<a class="card" href="#poev-${esc(p.codigo.toLowerCase())}"><b>${esc(p.codigo)}</b> <span class="chip st-${esc((p.estado||'Borrador').split(' ')[0])}">${esc(p.estado||'Borrador')}</span><div style="font-weight:700;margin-top:4px">${esc(p.titulo)}</div></a>`).join('')+'</div>':'<p class="mut">Sin documentos todavía.</p>'}</section>
- ${tk?`<section><h2>Tareas de esta etapa</h2>${tk}</section>`:''}`;
+`;
 }
 
 /* ---------- formulario completo de la etapa ---------- */
@@ -156,7 +154,6 @@ document.addEventListener('click',async ev=>{
  if(k==='borrar-ok')return delOk(id);
  if(k==='nuevodoc'){location.hash='manuales';setTimeout(()=>{const n=document.querySelector('[data-act=nuevo]');window.__etapaNueva=id;if(n)n.click()},60);return}
  if(k==='sipoc-csv')return sipocCSV();
- if(k==='tasks-all'){if(window.TASKS)TASKS.applyEvent('etapa_nueva');return}
  if(k==='aadd'){sync();ED.actividades.push({tipo:b.dataset.t||'act',desc:''});draw();const r=document.querySelectorAll('#ped [data-pk$=".desc"]');if(r.length)r[r.length-1].focus();return}
  if(k==='adel'){sync();ED.actividades.splice(+b.dataset.i,1);draw();return}
  if(k==='amv'){sync();const i=+b.dataset.i,j=i+(+b.dataset.d);[ED.actividades[i],ED.actividades[j]]=[ED.actividades[j],ED.actividades[i]];draw();return}

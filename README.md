@@ -1,21 +1,18 @@
 # Manuales POEV · plataforma de procesos y control documental (código fuente)
 
-App web (PWA) para levantar los procesos de la planta, subir material, armar borradores de manuales POEV, organizar las tareas de la práctica, generar diagramas de flujo automáticos y gestionar la capacitación.
+App web (PWA) para levantar los procesos de la planta, subir material, armar borradores de manuales POEV, generar diagramas de flujo automáticos y producir el material visual de capacitación (fichas de estación, modo capacitación y evaluación).
 
 ## Qué hace
-- **Procesos** (`#procesos`): cada etapa se levanta con su ficha (SIPOC, actividades, decisiones, responsables, equipos, riesgos). Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo, orden y «siguiente etapa» editables; se pueden crear, renombrar (actualiza documentos, quesos, fuentes y tareas) y borrar.
+- **Procesos** (`#procesos`): cada etapa se levanta con su ficha (SIPOC, actividades, decisiones, responsables, equipos, riesgos). Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo, orden y «siguiente etapa» editables; se pueden crear, renombrar (actualiza documentos, productos y fuentes) y borrar.
 - **Diagramas** (`#diagramas`): se dibujan solos (SVG, sin internet): mapa general, uno por producto, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC. Descarga en SVG/PNG y «paquete» HTML para imprimir o guardar como PDF. Cuando **todas** las etapas quedan Levantado/Validado se avisa y el paquete sale como versión FINAL.
-- **Tareas** (`#tareas`): tablero, lista, subtareas, fechas, prioridades y vínculos a etapa/documento/persona. «Mi práctica» guarda los datos de la práctica (fechas, horas, objetivos con indicadores automáticos, plan semanal cargable en un clic), bitácora de horas e informe de avance descargable. «Sugeridas» propone tareas según lo que falta; «Automatización» crea tareas solas cuando pasa algo (nueva etapa, documento nuevo/en revisión/aprobado, nueva versión, persona nueva, procesos completos) con plantillas editables; «Importar lista» convierte texto pegado en tareas. El avance de las tareas de levantamiento mueve solo el estado de la etapa.
-- **Configuración** (`#ajustes`): nada es fijo. Nombres y metas, tipos de documento, secciones de cada tipo, columnas de cada tabla (y tablas nuevas), campos de las fichas de producto/etapa/persona/fuente/tarea, plantillas, niveles, inducciones, checklist, guía de redacción; exportar/importar/restablecer.
-- Manuales con editor completo (código, tipo y etapa editables), versiones, Word, ficha rápida, evaluación, matriz de capacitación, fuentes y respaldo.
-- **Control documental** (`#maestra`): lista maestra con versión vigente, estado, aprobador, firma electrónica y **revisión periódica** (cada N meses, con aviso previo, tarea de revisión en un clic). Exporta a Excel (CSV) e imprime en PDF.
+- **Configuración** (`#ajustes`): nada es fijo. Nombres y metas, tipos de documento, secciones de cada tipo, columnas de cada tabla (y tablas nuevas), campos de las fichas de producto/etapa/fuente, plantillas y guía de redacción; exportar/importar/restablecer.
+- Manuales con editor completo (código, tipo y etapa editables), versiones, Word, ficha rápida, evaluación (preguntas y observación práctica), fuentes y respaldo.
+- **Control documental** (`#maestra`): lista maestra con versión vigente, estado, aprobador, firma electrónica y **revisión periódica** (cada N meses, con aviso previo). Exporta a Excel (CSV) e imprime en PDF.
 - **Aprobación con firma electrónica**: solo los roles *aprobador* y *administrador* pueden aprobar o dejar obsoleto un documento; el servidor registra el usuario y la hora y archiva la versión aprobada. Un editor no puede saltarse esta regla ni llamando a la API directamente.
 - **Registro de auditoría** (`#auditoria`): el servidor anota cada creación, cambio, aprobación, borrado, subida de archivo, ingreso, intento fallido y cambio de usuarios. Filtros y descarga CSV. Cada documento muestra además su propio historial en «Versiones».
 - **Edición simultánea segura**: si otra persona guardó el documento mientras lo editabas, se avisa quién y cuándo, y se elige entre revisar primero (los cambios quedan en el equipo) o guardar igual.
 - **Sincronización incremental y uso sin conexión**: cada equipo descarga solo lo que cambió (no toda la base cada 6 s) y guarda una copia local; si se corta la red en planta, se puede seguir consultando documentos en modo lectura.
-- **Búsqueda global** (botón 🔍, tecla `/` o Ctrl+K): documentos (código, título y contenido de los pasos), procesos, productos, personas, tareas y fuentes; sin importar tildes ni mayúsculas.
-- **Mis tareas**: Inicio muestra primero las tareas asignadas al usuario conectado; el tablero filtra por responsable.
-- **Capacitación al día con las versiones**: si un documento aprobado cambia de versión, Inicio avisa quiénes fueron capacitados en la versión anterior (↻ en la matriz).
+- **Búsqueda global** (botón 🔍, tecla `/` o Ctrl+K): documentos (código, título y contenido de los pasos), procesos, productos y fuentes; sin importar tildes ni mayúsculas.
 - **Respaldo completo** (ZIP con datos **y** fotos, diagramas, logo y archivos de fuentes) y restauración por el administrador; recordatorio mensual en Inicio.
 - **Sin dependencias externas**: librerías (JSZip, pdf.js, QR) y tipografía alojadas en `public/vendor/`; la app no llama a servidores de terceros y la CSP solo permite el propio dominio.
 - **Mantenimiento**: los errores de la app en los navegadores quedan en la auditoría («Errores de la app»); cuando se publica una versión nueva, las tablets abiertas muestran «Hay una versión nueva · Actualizar».
@@ -27,20 +24,23 @@ Publicación automática: cada cambio en la rama main se despliega solo en Verce
 En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Postgres).
 
 ## Estructura
-- `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA), ayudas y accesibilidad; `pro.js` = documento PDF y ficha de estación profesionales, modo capacitación, puesta en marcha de procesos nuevos (asistente de ingreso y hoja de ruta), datos de la empresa y duplicar documentos; `procesos.js` = levantamiento de procesos por etapa y SIPOC; `flujos.js` = motor de diagramas de flujo; `tareas.js` = tareas, práctica, automatizaciones e informe; `ajustes.js` = configuración; `control.js` = lista maestra, revisión periódica y auditoría; `buscar.js` = búsqueda global; `borrar.js` = borrar datos con confirmación; `vendor/` = librerías y tipografía de terceros con sus licencias; `shim.js` = inicio de sesión, sincronización incremental, copia sin conexión y usuarios.
+- `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA), ayudas y accesibilidad; `pro.js` = documento PDF y ficha de estación profesionales, modo capacitación, puesta en marcha de procesos nuevos (asistente de ingreso y hoja de ruta), datos de la empresa y duplicar documentos; `procesos.js` = levantamiento de procesos por etapa y SIPOC; `flujos.js` = motor de diagramas de flujo; `ajustes.js` = configuración; `control.js` = lista maestra, revisión periódica y auditoría; `buscar.js` = búsqueda global; `borrar.js` = borrar datos con confirmación; `vendor/` = librerías y tipografía de terceros con sus licencias; `shim.js` = inicio de sesión, sincronización incremental, copia sin conexión y usuarios.
 - `api/` — funciones de servidor de Vercel: `auth.js` (usuarios, roles admin/aprobador/editor/lector, claves con scrypt, bloqueo tras intentos fallidos), `db.js` (datos, reglas de permisos y control documental, firma electrónica, sincronización incremental), `audit.js` (consulta del registro de auditoría y registro de errores de la app), `blob.js` (fotos y archivos, máx. 4 MB; restauración con id original solo para el administrador), `_lib.js` (sesión, permisos, auditoría y creación automática de tablas nuevas).
 - `vercel.json` — además de las rutas, las cabeceras de seguridad (CSP, HSTS, anti-clickjacking).
 - `vercel.json`, `package.json` — configuración.
 - `datos-iniciales/seed.json` — datos cargados al inicio (13 etapas, 7 productos, 10 documentos vacíos, checklist).
 
+## Alcance
+La app se limita a las funciones de la práctica de Procesos (Producción): conocer y levantar los procesos en terreno, registrar fuentes y fotos, documentar paso a paso desde la recepción hasta el producto terminado (parámetros, controles críticos, seguridad), redactar los POEV, generar diagramas, validarlos con operadores y jefatura, mantenerlos actualizados, generar material visual de capacitación y documentar nuevas líneas. Se quitaron el gestor de tareas y la gestión de personal (personas, matriz de habilidades, niveles, inducción y registros de capacitación); sus datos anteriores siguen en la base de datos y en los respaldos.
+
 ## Funciones principales
-- **Procesos → Ingresar nuevo proceso**: asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica), con etapa nueva si hace falta. Cada proceso tiene una hoja de ruta: fotos, contenido, validación, aprobación y personal capacitado.
+- **Procesos → Ingresar nuevo proceso**: asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica), con etapa nueva si hace falta. Cada proceso tiene una hoja de ruta: fotos, contenido, validación y aprobación; lo aprobado queda listo para el modo capacitación.
 - **Modo capacitación** (`#entrenar-CODIGO`): un paso por pantalla, para tablet o celular, con repaso de preguntas al final. El QR de la ficha de estación abre esta vista.
 - **Ficha de estación**: una hoja A4 horizontal con fotos, ★ críticos, ⚠ seguridad/EPP y ✋ puntos clave. Se imprime una sola o todas las de la lista (Documentos → «Fichas de la lista»).
 - **Documento PDF / Word**: documento controlado con portada, tabla de firmas, encabezado con logo, código y versión en cada página, número de página y marca de agua BORRADOR mientras no esté aprobado.
 - **Más → Empresa y formato**: logo, razón social, nota al pie y firmantes por defecto (`config/empresa`). El responsable de cada cambio es el usuario que inició sesión.
 - **Editor**: índice de secciones con su estado, avance, autoguardado en el equipo y aviso al salir sin guardar. «Duplicar como base» crea un documento nuevo a partir de otro.
-- **Borrar datos** (Más → Borrar datos, o el botón «Borrar» en cada documento y proceso): procesos (solo el proceso o también sus documentos), documentos con sus versiones archivadas, etapas, productos, personas (también las dadas de baja) y fuentes. Pide escribir el código o la palabra BORRAR y queda en la auditoría. Un editor solo borra borradores que nunca se aprobaron; lo aprobado o revisado lo borra el administrador.
+- **Borrar datos** (Más → Borrar datos, o el botón «Borrar» en cada documento y proceso): procesos (solo el proceso o también sus documentos), documentos con sus versiones archivadas, etapas, productos y fuentes. Pide escribir el código o la palabra BORRAR y queda en la auditoría. Un editor solo borra borradores que nunca se aprobaron; lo aprobado o revisado lo borra el administrador.
 
 ## Variables de entorno (en Vercel, tipo «sensible»; NO van en el código)
 - `DATABASE_URL` — cadena de conexión de Neon.
@@ -70,7 +70,7 @@ Más → Respaldo: **respaldo completo (ZIP)** con todos los datos y archivos, o
 | Acción | Lector | Editor | Aprobador | Administrador |
 |---|:-:|:-:|:-:|:-:|
 | Consultar documentos, fichas, modo capacitación | ✔ | ✔ | ✔ | ✔ |
-| Crear y editar borradores, tareas, personas, procesos | | ✔ | ✔ | ✔ |
+| Crear y editar borradores, procesos y fuentes | | ✔ | ✔ | ✔ |
 | Enviar a revisión / crear nueva versión | | ✔ | ✔ | ✔ |
 | Aprobar o dejar obsoleto (firma electrónica) | | | ✔ | ✔ |
 | Ver registro de auditoría completo | | | ✔ | ✔ |

@@ -5,7 +5,7 @@ new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:no
 try{const f=localStorage.getItem('poev.fs'),t=localStorage.getItem('poev.th');if(f)document.documentElement.style.setProperty('--fs',f);if(t)document.documentElement.dataset.theme=t}catch(e){}
 
 const ROLES={admin:'Administrador',aprobador:'Aprobador',editor:'Editor',lector:'Solo lectura'};
-const ROLDESC={admin:'Todo, incluida la configuración y los usuarios',aprobador:'Edita y además aprueba o retira documentos',editor:'Crea y edita borradores, tareas y registros',lector:'Solo consulta (operadores en planta)'};
+const ROLDESC={admin:'Todo, incluida la configuración y los usuarios',aprobador:'Edita y además aprueba o retira documentos',editor:'Crea y edita borradores, procesos y fuentes',lector:'Solo consulta (operadores en planta)'};
 const J=async(url,opt)=>{let r;try{r=await fetch(url,{credentials:'same-origin',...opt})}catch(x){const e=new Error('Sin conexión con el servidor');e.offline=true;throw e}let d=null;try{d=await r.json()}catch(e){}if(!r.ok){const e=new Error((d&&d.error)||('Error '+r.status));e.status=r.status;if(d&&d.conflict)e.conflict=d.conflict;throw e}return d};
 const post=(url,b)=>J(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
