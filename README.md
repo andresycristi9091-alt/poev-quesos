@@ -15,8 +15,8 @@
 - **Sincronización incremental y uso sin conexión**: cada equipo descarga solo lo que cambió (no toda la base cada 6 s) y guarda una copia local; si se corta la red en planta, se puede seguir consultando documentos en modo lectura.
 - **Búsqueda global** (botón 🔍, tecla `/` o Ctrl+K): documentos (código, título y contenido de los pasos), procesos, productos y fuentes; sin importar tildes ni mayúsculas.
 - **Respaldo completo** (ZIP con datos **y** fotos, diagramas, logo y archivos de fuentes) y restauración por el administrador; recordatorio mensual en Inicio.
-- **Asistente con IA (opcional)**: en *Subir y armar*, «✨ Generar con IA» redacta el documento completo con todo el material de la etapa: lee textos, mira las fotos y los PDF escaneados, ordena los pasos con su foto, completa las tablas (parámetros, controles, fallas…) y anota lo que falta validar. Se le puede escribir información adicional, que queda guardada como fuente (nota). Nunca inventa valores: lo que no consta va como [PENDIENTE DE VALIDACIÓN], cada dato cita su fuente (F-001…) y el documento nace como Borrador v0. El botón 💬 **Asistente** (abajo a la derecha) responde dónde se cambia cada cosa en la app, con enlaces directos a la pantalla, y qué le falta al documento abierto. Usa Claude (Anthropic) desde el servidor; se activa con la variable `ANTHROPIC_API_KEY` y, sin ella, la app funciona igual que antes.
-- **Sin dependencias externas en el navegador**: librerías (JSZip, pdf.js, QR) y tipografía alojadas en `public/vendor/`; el navegador no llama a servidores de terceros y la CSP solo permite el propio dominio. Solo si se activa la IA, el servidor (`api/ia.js`) envía a Anthropic el material de la etapa que se va a redactar o la pregunta del asistente.
+- **Asistente con IA (opcional)**: en *Subir y armar*, «✨ Generar con IA» redacta el documento completo con todo el material de la etapa: lee textos, mira las fotos y los PDF escaneados, ordena los pasos con su foto, completa las tablas (parámetros, controles, fallas…) y anota lo que falta validar. Se le puede escribir información adicional, que queda guardada como fuente (nota). Nunca inventa valores: lo que no consta va como [PENDIENTE DE VALIDACIÓN], cada dato cita su fuente (F-001…) y el documento nace como Borrador v0. El botón 💬 **Asistente** (abajo a la derecha) responde dónde se cambia cada cosa en la app, con enlaces directos a la pantalla, y qué le falta al documento abierto. Usa **Google Gemini con el plan gratuito de su API** (sin costo, con un cupo diario) desde el servidor; si un modelo se queda sin cupo, pasa solo al siguiente. Se activa con la variable `GEMINI_API_KEY` y, sin ella, la app funciona igual que antes.
+- **Sin dependencias externas en el navegador**: librerías (JSZip, pdf.js, QR) y tipografía alojadas en `public/vendor/`; el navegador no llama a servidores de terceros y la CSP solo permite el propio dominio. Solo si se activa la IA, el servidor (`api/ia.js`) envía a Google el material de la etapa que se va a redactar o la pregunta del asistente.
 - **Mantenimiento**: los errores de la app en los navegadores quedan en la auditoría («Errores de la app»); cuando se publica una versión nueva, las tablets abiertas muestran «Hay una versión nueva · Actualizar».
 
 Guía para replicar la plataforma en otra planta o empresa: [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md).
@@ -52,8 +52,8 @@ La app se limita a las funciones de la práctica de Procesos (Producción): cono
 ## Variables de entorno (en Vercel, tipo «sensible»; NO van en el código)
 - `DATABASE_URL` — cadena de conexión de Neon.
 - `AUTH_SECRET` — texto largo aleatorio para firmar las sesiones.
-- `ANTHROPIC_API_KEY` — (opcional) clave de la API de Anthropic para activar la IA. Sin ella no aparecen los botones de IA.
-- `IA_MODELO` — (opcional) modelo de Claude a usar. Por defecto `claude-opus-5-5`.
+- `GEMINI_API_KEY` — (opcional) clave gratuita de Google AI Studio para activar la IA. Sin ella no aparecen los botones de IA. Ver `docs/IMPLEMENTACION.md`, 4.1.
+- `IA_MODELO`, `IA_MODELO_CHAT` — (opcionales) modelos de Gemini a usar para documentos y chat, separados por comas y en orden de preferencia.
 
 ## Base de datos (Neon), tablas
 - `docs(col text, id text, data jsonb, updated_at timestamptz, primary key(col,id))`

@@ -178,7 +178,7 @@ function genPanel(S){
  ${g.etapa?`<div class="sum" aria-live="polite"><span>${ms.length} archivo${ms.length===1?'':'s'} de esta etapa</span><span>${cnt('paso')} foto${cnt('paso')===1?'':'s'} de pasos</span><span>${cnt('manual')+cnt('nota')} documento${cnt('manual')+cnt('nota')===1?'':'s'}/nota${cnt('manual')+cnt('nota')===1?'':'s'}</span><span>${cnt('diagrama')} diagrama${cnt('diagrama')===1?'':'s'}</span></div>`:''}
  ${ia?`<label for="xia" style="margin-top:12px">Información adicional para la IA <span class="sm mut" style="font-weight:500">(opcional)</span></label><textarea id="xia" data-xg="extra" style="min-height:110px" placeholder="Pega o escribe lo que sepas de la operación: lo que explicó el operador, temperaturas, tiempos, el orden de los pasos… Se guarda como una fuente nueva (nota) para que quede el respaldo.">${esc(g.extra)}</textarea>`:''}
  <div class="row">${ia?`<button class="p" data-xa="gen-ia" ${ok?'':'disabled'}>✨ Generar con IA</button><button data-xa="gen" ${ok?'':'disabled'}>Armar sin IA</button>`:`<button class="p" data-xa="gen" ${ok?'':'disabled'}>Armar borrador</button>`}${g.etapa&&!g.titulo.trim()?'<span class="sm mut">Escribe el título para continuar.</span>':''}${!g.etapa?'<span class="sm mut">Elige una etapa para continuar.</span>':''}</div>
- <p class="sm mut" style="margin-bottom:0">Quedará en estado Borrador v0. Después lo revisas en el editor, lo validas con el operador y recién ahí se envía a revisión.${ia?' La IA suele tardar entre 1 y 3 minutos.':''}</p></div>`;
+ <p class="sm mut" style="margin-bottom:0">Quedará en estado Borrador v0. Después lo revisas en el editor, lo validas con el operador y recién ahí se envía a revisión.${ia?' La IA suele tardar entre 1 y 3 minutos.':''}</p>${ia?'<p class="sm mut" style="margin:6px 0 0">🔒 La IA usa el plan gratuito de Google Gemini: Google puede usar y revisar lo que se le envía para mejorar sus productos. No envíes datos personales ni información que la empresa considere confidencial.</p>':''}</div>`;
 }
 
 /* ---------- motor de armado (sin IA) ---------- */
@@ -298,7 +298,7 @@ async function createFrom(ms){
 }
 function modalNote(t,body){A().modal(t,body)}
 
-/* ---------- armado con IA (api/ia.js llama a Claude desde el servidor) ---------- */
+/* ---------- armado con IA (api/ia.js llama a Google Gemini desde el servidor) ---------- */
 const iaOn=()=>!!(window.IA&&IA.on);
 const NOTAB=['portada','codigo','version','pasos','anexos','diagrama','firmas','aprobacion','cambios'];
 const sk=id=>String(id).replace(/^\d+$/,'s$&');

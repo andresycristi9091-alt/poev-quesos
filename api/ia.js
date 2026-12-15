@@ -1,21 +1,26 @@
 const L = require('./_lib');
-const { Anthropic } = require('@anthropic-ai/sdk');
-/* Asistente con IA (Claude, de Anthropic).
-   - GET                    : dice si la IA está activada (hay ANTHROPIC_API_KEY en Vercel).
+/* Asistente con IA (Google Gemini, con el plan gratuito de su API).
+   - GET                    : dice si la IA está activada (hay GEMINI_API_KEY en Vercel).
    - POST {action:'borrador'}: arma el documento completo con las fuentes de la etapa (textos, fotos y PDF escaneados).
    - POST {action:'chat'}   : responde dudas de uso: dónde se cambia cada cosa, qué le falta al documento abierto.
-   La clave vive solo en el servidor: el navegador nunca habla directo con Anthropic (la CSP lo impide).
+   La clave vive solo en el servidor: el navegador nunca habla directo con Google (la CSP lo impide).
    Las respuestas llegan por partes (una línea JSON por evento) para mostrar el avance al instante.
+   El plan gratuito da un cupo por minuto y por día a cada modelo: si un modelo no tiene cupo, está saturado o
+   ya no existe, se prueba el siguiente de la lista (variables IA_MODELO e IA_MODELO_CHAT, separados por comas).
    Cada uso queda en la auditoría (sin el contenido) y hay un máximo por usuario y hora. */
 
-const MODELO = process.env.IA_MODELO || 'claude-opus-5-5';
-const BETAS = ['server-side-fallback-2026-07-01']; // si el modelo rechaza la solicitud, el servidor de Anthropic la reintenta con otro modelo
+const API = 'https://generativelanguage.googleapis.com/v1beta/models/';
+function modelos(v, def) {
+  const r = String(v || '').split(',').map(x => x.trim()).filter(x => /^[\w.\-]{1,80}$/.test(x));
+  return r.length ? r : def.split(',');
+}
+const MODELOS_DOC = modelos(process.env.IA_MODELO, 'gemini-4-hydrogen,gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-flash-latest');
+const MODELOS_CHAT = modelos(process.env.IA_MODELO_CHAT, 'gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-flash-latest');
 const POR_HORA = { ia_borrador: 20, ia_chat: 80 };
 const MAX_TXT = 300000, MAX_IMG = 24, MAX_PDF = 2, MAX_BYTES = 18e6;
-const IMG_OK = /^image\/(jpeg|png|webp|gif)$/;
-let cli = null;
-const activa = () => !!process.env.ANTHROPIC_API_KEY;
-const client = () => cli || (cli = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, maxRetries: 2 }));
+const IMG_OK = /^image\/(jpeg|png|webp|gif|heic|heif)$/;
+const clave = () => String(process.env.GEMINI_API_KEY || '').trim();
+const activa = () => !!clave();
 const s = (v, n) => String(v == null ? '' : v).slice(0, n);
 const lista = (v, n) => Array.isArray(v) ? v.slice(0, n) : [];
 
@@ -27,22 +32,114 @@ function abrir(res) { // respuesta por partes: una línea JSON por evento
   res.setHeader('X-Accel-Buffering', 'no');
   return o => { if (!res.writableEnded) res.write(JSON.stringify(o) + '\n'); };
 }
-function msgError(e) {
-  if (e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError) return 'La clave de la IA no es válida o no tiene permiso. Avisa al administrador (variable ANTHROPIC_API_KEY en Vercel).';
-  if (e instanceof Anthropic.RateLimitError) return 'La IA recibió demasiadas solicitudes. Espera un minuto e intenta de nuevo.';
-  if (e instanceof Anthropic.APIConnectionError) return 'No se pudo conectar con el servicio de IA. Revisa la conexión e intenta de nuevo.';
-  if (e instanceof Anthropic.InternalServerError) return 'El servicio de IA está saturado o con problemas. Intenta en unos minutos.';
-  if (e instanceof Anthropic.NotFoundError) return 'El modelo de IA configurado no existe (variable IA_MODELO). Avisa al administrador.';
-  if (e instanceof Anthropic.BadRequestError) return 'La IA no aceptó la solicitud. Si el material es muy grande, prueba con menos archivos.';
-  if (e instanceof Anthropic.APIError) return 'Error del servicio de IA (' + e.status + '). Intenta de nuevo.';
-  return null;
-}
 async function cupo(u, op) {
   try { const r = await L.sql`select count(*)::int n from audit where usr = ${u.n} and op = ${op} and at > now() - interval '1 hour'`; return r[0].n < POR_HORA[op]; }
   catch (e) { return true; }
 }
-const textoDe = m => (m.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
-const uso = m => { const x = m.usage || {}; return { ent: (x.input_tokens || 0) + (x.cache_read_input_tokens || 0) + (x.cache_creation_input_tokens || 0), sal: x.output_tokens || 0 }; };
+
+/* ---------- conexión con Gemini ---------- */
+class ErrIA extends Error { constructor(tipo, detalle) { super(detalle); this.tipo = tipo; } }
+const PRIO = ['cuota_dia', 'cuota_min', 'saturado', 'red', 'solicitud', 'modelo']; // cuál error mostrar si fallan todos los modelos
+function msgError(e, chat) {
+  switch (e && e.tipo) {
+    case 'clave': return 'La clave de la IA no es válida, venció o no tiene permiso. Avisa al administrador (variable GEMINI_API_KEY en Vercel).';
+    case 'cuota_dia': return 'Se acabó el cupo gratuito de la IA por hoy. Google lo renueva cada día a la medianoche de California (de madrugada en Chile).' + (chat ? '' : ' Mientras tanto puedes usar «Armar sin IA».');
+    case 'cuota_min': return 'La IA gratuita recibió demasiadas solicitudes seguidas. Espera un minuto e intenta de nuevo.';
+    case 'saturado': return 'El servicio de IA de Google está saturado. Intenta en unos minutos.';
+    case 'red': return 'No se pudo conectar con el servicio de IA. Intenta de nuevo.';
+    case 'modelo': return 'Ninguno de los modelos de IA configurados está disponible (variable IA_MODELO). Avisa al administrador.';
+    case 'ubicacion': return 'Google no ofrece su IA gratuita en la región donde está el servidor. Avisa al administrador.';
+    case 'solicitud': return chat ? 'La IA no aceptó la pregunta. Prueba con una más corta o empieza una conversación nueva.' : 'La IA no aceptó la solicitud. Si el material es muy grande, prueba con menos archivos.';
+    case 'tiempo': return chat ? 'La IA tardó demasiado en responder. Intenta de nuevo.' : 'La IA tardó demasiado. Prueba con menos material o divide el documento.';
+  }
+  return null;
+}
+function tipoDe(http, txt) {
+  if (http === 429) return /PerDay|per.day|daily/i.test(txt) ? 'cuota_dia' : 'cuota_min';
+  if (http === 401 || http === 403 || /API_KEY_INVALID|API key not valid|API key expired/i.test(txt)) return 'clave';
+  if (/location is not supported/i.test(txt)) return 'ubicacion';
+  if (http === 404) return 'modelo';
+  if (http >= 500) return 'saturado';
+  return 'solicitud';
+}
+async function leerError(r) {
+  let t = ''; try { t = await r.text(); } catch (e) { }
+  let er = {}; try { const j = JSON.parse(t); er = (Array.isArray(j) ? j[0] : j).error || {}; } catch (e) { }
+  const detalle = `${r.status} ${er.status || ''} ${s(er.message || t, 500)} ${s(JSON.stringify(er.details || ''), 800)}`;
+  return new ErrIA(tipoDe(r.status, detalle), detalle);
+}
+const espera = (ms, signal) => new Promise(ok => { const t = setTimeout(ok, ms); if (signal) signal.addEventListener('abort', () => { clearTimeout(t); ok(); }, { once: true }); });
+/* abre la respuesta en streaming con el primer modelo de la lista que acepte la solicitud */
+async function conectar(lista, cuerpo, signal) {
+  const body = JSON.stringify(cuerpo), fallas = [];
+  for (const m of lista) {
+    for (let intento = 0; intento < 2; intento++) {
+      let r = null, e;
+      try { r = await fetch(API + encodeURIComponent(m) + ':streamGenerateContent?alt=sse', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': clave() }, body, signal }); }
+      catch (x) { if (signal.aborted) throw x; e = new ErrIA('red', String((x && x.message) || x)); }
+      if (r && r.ok) return { r, modelo: m };
+      if (r) e = await leerError(r);
+      console.error('ia', m, e.tipo, e.message);
+      if (e.tipo === 'clave' || e.tipo === 'ubicacion') throw e;
+      fallas.push(e);
+      if (e.tipo === 'saturado' && intento === 0) { await espera(1500, signal); if (signal.aborted) throw new ErrIA('cancelado', 'cancelado'); continue; }
+      break;
+    }
+  }
+  throw fallas.sort((a, b) => PRIO.indexOf(a.tipo) - PRIO.indexOf(b.tipo))[0] || new ErrIA('modelo', 'sin modelos');
+}
+/* lee los eventos SSE (cada "data:" es un trozo de la respuesta) */
+async function* eventos(r) {
+  const dec = new TextDecoder(); let buf = '', data = [];
+  const linea = function* (l) {
+    if (l === '') { if (data.length) { const d = data.join('\n'); data = []; yield JSON.parse(d); } }
+    else if (l.startsWith('data:')) data.push(l.slice(5).replace(/^ /, ''));
+  };
+  for await (const ch of r.body) {
+    buf += dec.decode(ch, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i).replace(/\r$/, ''); buf = buf.slice(i + 1); yield* linea(l); }
+  }
+  buf += dec.decode();
+  if (buf) yield* linea(buf.replace(/\r$/, ''));
+  yield* linea('');
+}
+async function leer(r, signal, alTexto) {
+  const k = { txt: '', fin: '', bloqueo: '', usage: {}, version: '' };
+  for await (const ev of eventos(r)) {
+    if (signal.aborted) throw new ErrIA('cancelado', 'cancelado');
+    if (ev.error) throw new ErrIA(tipoDe(+ev.error.code || 0, `${ev.error.status || ''} ${ev.error.message || ''}`), s(ev.error.message, 500));
+    if (ev.promptFeedback && ev.promptFeedback.blockReason) k.bloqueo = ev.promptFeedback.blockReason;
+    const c = (ev.candidates || [])[0];
+    if (c) {
+      for (const p of (c.content && c.content.parts) || []) if (typeof p.text === 'string' && p.text && !p.thought) { k.txt += p.text; alTexto(p.text, k.txt); }
+      if (c.finishReason) k.fin = c.finishReason;
+    }
+    if (ev.usageMetadata) k.usage = ev.usageMetadata;
+    if (ev.modelVersion) k.version = s(ev.modelVersion, 80);
+  }
+  return k;
+}
+const BLOQ = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'IMAGE_SAFETY', 'IMAGE_PROHIBITED_CONTENT', 'LANGUAGE']);
+const uso = x => ({ ent: +x.promptTokenCount || 0, sal: (+x.candidatesTokenCount || 0) + (+x.thoughtsTokenCount || 0) });
+function json(t) {
+  try { return JSON.parse(t); }
+  catch (e) { const a = t.indexOf('{'), b = t.lastIndexOf('}'); if (a >= 0 && b > a) return JSON.parse(t.slice(a, b + 1)); throw e; }
+}
+function normal(o) { // la respuesta debe traer todas las partes del esquema
+  if (!o || typeof o !== 'object' || Array.isArray(o)) throw new Error('la respuesta no es un objeto');
+  for (const k of ['secciones', 'pasos', 'tablas', 'parametros_por_producto', 'anexos', 'pendientes']) if (!Array.isArray(o[k])) o[k] = [];
+  for (const k of ['diagrama', 'resumen']) if (typeof o[k] !== 'string') o[k] = '';
+  return o;
+}
+/* corta la llamada si el usuario cierra la ventana o si se acerca el límite de tiempo de Vercel */
+function control(res, ms) {
+  const ac = new AbortController(), c = { signal: ac.signal, vencio: false };
+  res.on('close', () => { if (!res.writableEnded) ac.abort(); });
+  const t = setTimeout(() => { c.vencio = true; ac.abort(); }, ms);
+  c.listo = () => clearTimeout(t);
+  return c;
+}
 
 /* ---------- 1. Borrador de documento ---------- */
 const SYS_DOC = `Eres especialista en estandarización de procesos de una planta de alimentos (lácteos) en Chile. Redactas borradores de documentos controlados (POEV y similares) a partir del material que sube el equipo: manuales, instructivos, notas de entrevistas, fotos de pasos, de equipos y diagramas de flujo.
@@ -142,7 +239,7 @@ async function borrador(req, res, u, b) {
   const bl = blobIds.length ? await L.sql`select id, mime, encode(data, 'base64') d from blobs where id = any(${blobIds})` : [];
   const B = Object.fromEntries(bl.map(x => [x.id, x]));
 
-  const content = [{ type: 'text', text: encargo(d) }];
+  const parts = [{ text: encargo(d) }];
   let quedan = MAX_TXT, bytes = 0, nImg = 0, nPdf = 0;
   const vistos = new Set(quiero.map(f => f.id));
   for (const f of fuentes) {
@@ -151,7 +248,7 @@ async function borrador(req, res, u, b) {
       let tt = t;
       if (tt.length > quedan) { avisos.push(`El material era muy largo: de ${f.id} la IA leyó ${Math.max(0, quedan)} de ${t.length} caracteres. Revisar el resto a mano.`); tt = tt.slice(0, Math.max(0, quedan)); }
       quedan -= tt.length;
-      if (tt) content.push({ type: 'text', text: `<fuente ${cabecera(f)}>\n${tt}\n</fuente>` });
+      if (tt) parts.push({ text: `<fuente ${cabecera(f)}>\n${tt}\n</fuente>` });
       continue;
     }
     if (!vistos.has(f.id)) { if (f.data && f.data.blob && !IMG_OK.test(f.data.mime || '') && f.data.mime !== 'application/pdf') avisos.push(`${f.id} no tiene texto legible y la IA no puede abrir ese tipo de archivo: revisarlo a mano.`); continue; }
@@ -159,43 +256,41 @@ async function borrador(req, res, u, b) {
     const n = x.d.length;
     if (bytes + n > MAX_BYTES) { avisos.push(`${f.id} no se envió a la IA porque el material ya era demasiado pesado.`); continue; }
     bytes += n;
-    if (IMG_OK.test(x.mime)) { nImg++; content.push({ type: 'text', text: `<fuente ${cabecera(f)}>` }, { type: 'image', source: { type: 'base64', media_type: x.mime, data: x.d } }, { type: 'text', text: '</fuente>' }); }
-    else { nPdf++; content.push({ type: 'text', text: `<fuente ${cabecera(f)}> (PDF escaneado)` }, { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: x.d }, title: f.id }, { type: 'text', text: '</fuente>' }); }
+    if (IMG_OK.test(x.mime)) { nImg++; parts.push({ text: `<fuente ${cabecera(f)}>` }, { inlineData: { mimeType: x.mime, data: x.d } }, { text: '</fuente>' }); }
+    else { nPdf++; parts.push({ text: `<fuente ${cabecera(f)}> (PDF escaneado)` }, { inlineData: { mimeType: 'application/pdf', data: x.d } }, { text: '</fuente>' }); }
   }
-  content.push({ type: 'text', text: 'Devuelve el borrador completo en el formato pedido.' });
+  parts.push({ text: 'Devuelve el borrador completo en el formato pedido.' });
 
   const out = abrir(res);
   const nTxt = fuentes.filter(f => (textos[f.id] || '').trim()).length;
   out({ e: 'estado', m: `Enviando a la IA ${nTxt} texto${nTxt === 1 ? '' : 's'}, ${nImg} foto${nImg === 1 ? '' : 's'}${nPdf ? ' y ' + nPdf + ' PDF' : ''}…` });
-  const stream = client().beta.messages.stream({
-    model: MODELO, max_tokens: 64000, betas: BETAS, fallbacks: 'default',
-    output_config: { effort: 'medium', format: { type: 'json_schema', schema: ESQUEMA } },
-    system: SYS_DOC, messages: [{ role: 'user', content }]
-  });
-  res.on('close', () => { if (!res.writableEnded) stream.abort(); });
-  let txt = '', last = 0, pens = false;
+  const c = control(res, 280000);
+  let last = 0;
   try {
-    for await (const ev of stream) {
-      if (ev.type === 'content_block_start' && ev.content_block.type === 'thinking' && !pens) { pens = true; out({ e: 'pensando' }); }
-      else if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') {
-        txt += ev.delta.text;
-        const now = Date.now();
-        if (now - last > 350) { last = now; out({ e: 'avance', n: txt.length, en: dondeVa(txt) }); }
-      }
+    const base = { systemInstruction: { parts: [{ text: SYS_DOC }] }, contents: [{ role: 'user', parts }] };
+    let con;
+    try { con = await conectar(MODELOS_DOC, { ...base, generationConfig: { responseMimeType: 'application/json', responseJsonSchema: ESQUEMA, maxOutputTokens: 65536 } }, c.signal); }
+    catch (e) { // si la API no acepta el esquema, se pide JSON simple con el esquema escrito en el mensaje
+      if (e.tipo !== 'solicitud' || !/schema|unknown name|invalid json payload/i.test(e.message)) throw e;
+      parts.push({ text: 'Responde solo con un objeto JSON que cumpla este JSON Schema:\n' + JSON.stringify(ESQUEMA) });
+      con = await conectar(MODELOS_DOC, { ...base, generationConfig: { responseMimeType: 'application/json', maxOutputTokens: 65536 } }, c.signal);
     }
-    const m = await stream.finalMessage();
-    if (m.stop_reason === 'refusal') return out({ e: 'error', m: 'La IA no quiso procesar este material. Revisa que las fuentes sean del proceso y vuelve a intentar, o arma el borrador sin IA.' }), res.end();
-    if (m.stop_reason === 'max_tokens') return out({ e: 'error', m: 'El documento salió demasiado largo. Divide el material en dos documentos (por ejemplo, por operación) y vuelve a intentar.' }), res.end();
-    let doc; try { doc = JSON.parse(textoDe(m)); } catch (e) { console.error('ia json', e.message); return out({ e: 'error', m: 'La respuesta de la IA llegó incompleta. Intenta de nuevo.' }), res.end(); }
-    const k = uso(m);
-    await L.audit(req, u, 'ia_borrador', 'ia', s(d.titulo, 120), { modelo: m.model, fuentes: ids, tokens_entrada: k.ent, tokens_salida: k.sal });
-    out({ e: 'fin', doc, avisos, modelo: m.model, uso: k });
+    const { r, modelo } = con;
+    out({ e: 'pensando' });
+    const k = await leer(r, c.signal, (t, todo) => { const now = Date.now(); if (now - last > 350) { last = now; out({ e: 'avance', n: todo.length, en: dondeVa(todo) }); } });
+    if (k.bloqueo || BLOQ.has(k.fin)) return out({ e: 'error', m: 'El filtro de seguridad de Google bloqueó este material. Revisa que las fuentes sean del proceso y no traigan datos personales, y vuelve a intentar, o arma el borrador sin IA.' }), res.end();
+    if (k.fin === 'RECITATION') return out({ e: 'error', m: 'La IA se detuvo porque estaba copiando textual un documento (Google no lo permite). Intenta de nuevo o arma el borrador sin IA.' }), res.end();
+    if (k.fin === 'MAX_TOKENS') return out({ e: 'error', m: 'El documento salió demasiado largo. Divide el material en dos documentos (por ejemplo, por operación) y vuelve a intentar.' }), res.end();
+    let doc; try { doc = normal(json(k.txt)); } catch (e) { console.error('ia json', k.fin, e.message); return out({ e: 'error', m: 'La respuesta de la IA llegó incompleta. Intenta de nuevo.' }), res.end(); }
+    const mod = k.version || modelo, n = uso(k.usage);
+    await L.audit(req, u, 'ia_borrador', 'ia', s(d.titulo, 120), { modelo: mod, fuentes: ids, tokens_entrada: n.ent, tokens_salida: n.sal });
+    out({ e: 'fin', doc, avisos, modelo: mod, uso: n });
     res.end();
   } catch (e) {
-    if (e instanceof Anthropic.APIUserAbortError) return;
+    if (c.signal.aborted && !c.vencio) return; // el usuario canceló
     console.error('ia borrador', e);
-    out({ e: 'error', m: msgError(e) || 'No se pudo generar el documento. Intenta de nuevo.' }); res.end();
-  }
+    out({ e: 'error', m: msgError(c.vencio ? { tipo: 'tiempo' } : e) || 'No se pudo generar el documento. Intenta de nuevo.' }); res.end();
+  } finally { c.listo(); }
 }
 /* para mostrar en qué parte va la IA mientras escribe */
 function dondeVa(t) {
@@ -261,28 +356,28 @@ async function chat(req, res, u, b) {
   const hist = lista(b.mensajes, 40).slice(-20).filter(m => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string' && m.content.trim()).map(m => ({ role: m.role, content: s(m.content, 6000) }));
   while (hist.length && hist[0].role !== 'user') hist.shift();
   if (!hist.length || hist[hist.length - 1].role !== 'user') return res.status(400).json({ error: 'Falta la pregunta' });
-  const ult = hist[hist.length - 1], ctx = contexto(b.ctx);
-  if (ctx) hist[hist.length - 1] = { role: 'user', content: [{ type: 'text', text: ctx }, { type: 'text', text: ult.content }] };
+  const ctx = contexto(b.ctx), contents = [];
+  for (const m of hist) { // Gemini usa los roles user / model
+    const role = m.role === 'assistant' ? 'model' : 'user', p = contents[contents.length - 1];
+    if (p && p.role === role) p.parts.push({ text: m.content }); else contents.push({ role, parts: [{ text: m.content }] });
+  }
+  if (ctx) contents[contents.length - 1].parts.unshift({ text: ctx });
   const out = abrir(res);
-  const stream = client().beta.messages.stream({
-    model: MODELO, max_tokens: 8000, betas: BETAS, fallbacks: 'default',
-    output_config: { effort: 'low' },
-    cache_control: { type: 'ephemeral' },
-    system: SYS_CHAT, messages: hist
-  });
-  res.on('close', () => { if (!res.writableEnded) stream.abort(); });
+  const c = control(res, 120000);
   try {
-    for await (const ev of stream) if (ev.type === 'content_block_delta' && ev.delta.type === 'text_delta') out({ e: 'texto', t: ev.delta.text });
-    const m = await stream.finalMessage();
-    if (m.stop_reason === 'refusal') out({ e: 'error', m: 'No puedo responder eso. Prueba preguntando de otra forma.' });
-    const k = uso(m);
-    await L.audit(req, u, 'ia_chat', 'ia', null, { modelo: m.model, tokens_entrada: k.ent, tokens_salida: k.sal });
+    const { r, modelo } = await conectar(MODELOS_CHAT, { systemInstruction: { parts: [{ text: SYS_CHAT }] }, contents, generationConfig: { maxOutputTokens: 8192 } }, c.signal);
+    const k = await leer(r, c.signal, t => out({ e: 'texto', t }));
+    if (k.bloqueo || BLOQ.has(k.fin)) out({ e: 'error', m: 'No puedo responder eso. Prueba preguntando de otra forma.' });
+    else if (!k.txt.trim()) out({ e: 'error', m: 'La IA no respondió. Intenta de nuevo.' });
+    else if (k.fin === 'MAX_TOKENS') out({ e: 'texto', t: '\n\n(Respuesta cortada por largo.)' });
+    const n = uso(k.usage);
+    await L.audit(req, u, 'ia_chat', 'ia', null, { modelo: k.version || modelo, tokens_entrada: n.ent, tokens_salida: n.sal });
     out({ e: 'fin' }); res.end();
   } catch (e) {
-    if (e instanceof Anthropic.APIUserAbortError) return;
+    if (c.signal.aborted && !c.vencio) return;
     console.error('ia chat', e);
-    out({ e: 'error', m: msgError(e) || 'No se pudo responder. Intenta de nuevo.' }); res.end();
-  }
+    out({ e: 'error', m: msgError(c.vencio ? { tipo: 'tiempo' } : e, true) || 'No se pudo responder. Intenta de nuevo.' }); res.end();
+  } finally { c.listo(); }
 }
 
 module.exports = async (req, res) => {
@@ -290,9 +385,9 @@ module.exports = async (req, res) => {
   try {
     await L.ensure();
     const u = await L.me(req); if (!u) return res.status(401).json({ error: 'Sesión vencida. Vuelve a iniciar sesión.' });
-    if (req.method === 'GET') return res.json({ on: activa(), modelo: activa() ? MODELO : null });
+    if (req.method === 'GET') return res.json({ on: activa(), modelo: activa() ? MODELOS_DOC[0] : null });
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
-    if (!activa()) return res.status(503).json({ error: 'La IA no está activada. El administrador debe agregar la variable ANTHROPIC_API_KEY en Vercel.' });
+    if (!activa()) return res.status(503).json({ error: 'La IA no está activada. El administrador debe agregar la variable GEMINI_API_KEY en Vercel.' });
     const b = await L.body(req);
     if (b.action === 'borrador') return await borrador(req, res, u, b);
     if (b.action === 'chat') return await chat(req, res, u, b);

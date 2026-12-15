@@ -56,7 +56,7 @@ Las tablas `audit` (registro de auditoría) y `auth_fail` (bloqueo de intentos f
 2. En *Settings → Environment Variables* agregar, marcadas como **Sensitive**:
    - `DATABASE_URL` = la cadena de conexión de Neon.
    - `AUTH_SECRET` = un texto aleatorio largo y único por planta (para generarlo, ver el comando de abajo).
-   - (Opcional) `ANTHROPIC_API_KEY` = la clave de Anthropic, solo si se quiere usar la IA (ver 4.1).
+   - (Opcional) `GEMINI_API_KEY` = la clave de Google Gemini, solo si se quiere usar la IA (gratuita; ver 4.1).
 
    Para generar `AUTH_SECRET`:
 
@@ -67,23 +67,25 @@ openssl rand -base64 48
 3. Desplegar. Cada cambio en `main` se publica solo.
 4. (Opcional) Asignar un dominio de la empresa, por ejemplo `poev-planta.empresa.cl`.
 
-> Nunca escribir `DATABASE_URL`, `AUTH_SECRET` ni `ANTHROPIC_API_KEY` en el código, en un correo ni en un chat. Si se filtran, cambiarlos en Vercel/Neon: cambiar `AUTH_SECRET` cierra todas las sesiones.
+> Nunca escribir `DATABASE_URL`, `AUTH_SECRET` ni `GEMINI_API_KEY` en el código, en un correo ni en un chat. Si se filtran, cambiarlos en Vercel/Neon: cambiar `AUTH_SECRET` cierra todas las sesiones.
 
-### 4.1 Activar la IA (opcional)
+### 4.1 Activar la IA (opcional y gratuita)
 
-La IA redacta borradores completos desde *Subir y armar* y responde el chat de ayuda (botón 💬 Asistente). Usa Claude, de Anthropic, y se llama solo desde el servidor (`api/ia.js`): la clave nunca llega al navegador.
+La IA redacta borradores completos desde *Subir y armar* y responde el chat de ayuda (botón 💬 Asistente). Usa **Google Gemini con el plan gratuito de su API** (no pide tarjeta ni tiene costo) y se llama solo desde el servidor (`api/ia.js`): la clave nunca llega al navegador.
 
-1. Crear una cuenta en la consola de Anthropic (https://console.anthropic.com), cargar saldo o un medio de pago y, en *API Keys*, crear una clave para la planta.
-2. En Vercel, *Settings → Environment Variables*, agregar `ANTHROPIC_API_KEY` = la clave, marcada como **Sensitive**, y volver a desplegar.
-3. (Opcional) `IA_MODELO` para usar otro modelo de Claude. Por defecto `claude-opus-5-5`.
+1. Entrar a Google AI Studio (https://aistudio.google.com) con una cuenta de Google de la empresa, abrir *Get API key* y crear una clave. AI Studio crea para ella un proyecto de Google Cloud.
+2. **No activar la facturación** (*billing*) en ese proyecto: mientras no tenga una cuenta de facturación, el uso es gratis. Si alguien la activa, Google pasa a cobrar por uso.
+3. En Vercel, *Settings → Environment Variables*, agregar `GEMINI_API_KEY` = la clave, marcada como **Sensitive**, y volver a desplegar.
+4. (Opcional) `IA_MODELO` e `IA_MODELO_CHAT`: lista de modelos separados por comas, que se prueban en orden. Por defecto, para los documentos `gemini-4-hydrogen,gemini-3.8-flash,gemini-3.6-flash,gemini-3.5-flash-lite,gemini-flash-latest` y para el chat `gemini-3.5-flash-lite,gemini-3.6-flash,gemini-3.8-flash,gemini-flash-latest` (el chat empieza por el modelo liviano para no gastar el cupo de los documentos).
 
 Para desactivarla basta con borrar la variable y volver a desplegar: los botones de IA desaparecen y el resto sigue igual.
 
 Qué conviene saber:
-- **Qué se envía**: al generar un documento, el texto leído de las fuentes de esa etapa, sus fotos (máx. 24) y los PDF escaneados sin texto (máx. 2), más la estructura y la guía de redacción configuradas. En el chat, la pregunta, la conversación y un resumen de la pantalla abierta (y del documento, si hay uno abierto). Revisar con la jefatura que la política de la empresa permita enviar ese material a un proveedor externo.
-- **Control**: cada documento generado y cada pregunta queda en el registro de auditoría («Uso de la IA») con usuario, modelo y tokens, sin el contenido. Máximo 20 documentos y 80 preguntas por usuario y hora. Los lectores pueden usar el chat, pero solo editores, aprobadores y administradores generan documentos.
-- **Costo aproximado** (precio de la API, se paga en la consola de Anthropic): del orden de US$0,25 a US$0,50 por documento según cuánto material tenga, y alrededor de US$0,01 a US$0,02 por pregunta del chat. En la consola se puede fijar un límite de gasto mensual.
-- **Si el modelo rechaza una solicitud** (sus filtros de seguridad a veces se equivocan con material técnico), el servidor de Anthropic la reintenta sola con otro modelo de Claude.
+- **Cupo gratuito**: Google da a cada modelo un número máximo de solicitudes por minuto y por día, por proyecto (todas las claves del mismo proyecto comparten el cupo). Cada documento generado o pregunta del chat es una solicitud. Google no publica cifras fijas para el plan gratuito y las cambia seguido: el cupo vigente se ve en AI Studio, en la sección de límites de uso (*Rate limit*). Si un modelo se queda sin cupo, está saturado o deja de existir, la app pasa sola al siguiente de la lista; si se agotan todos, avisa que se acabó el cupo del día. El cupo diario se renueva a la medianoche de California (de madrugada en Chile). Mientras tanto se puede usar «Armar sin IA».
+- **Privacidad**: en el plan gratuito, Google puede usar lo que se le envía para mejorar sus productos, y sus términos piden no enviar información sensible, confidencial ni personal. La app lo advierte junto al botón «Generar con IA» y en el chat. Revisar con la jefatura que la política de la empresa permita enviar ese material. Si no lo permite, hay dos caminos: no activar la IA, o activar la facturación del proyecto (plan pagado de Gemini, donde el contenido no se usa para mejorar productos).
+- **Qué se envía**: al generar un documento, el texto leído de las fuentes de esa etapa, sus fotos (máx. 24) y los PDF escaneados sin texto (máx. 2), más la estructura y la guía de redacción configuradas. En el chat, la pregunta, la conversación y un resumen de la pantalla abierta (y del documento, si hay uno abierto).
+- **Control**: cada documento generado y cada pregunta queda en el registro de auditoría («Uso de la IA») con usuario, modelo y tokens, sin el contenido. Además del cupo de Google, la app pone un máximo de 20 documentos y 80 preguntas por usuario y hora. Los lectores pueden usar el chat, pero solo editores, aprobadores y administradores generan documentos.
+- **Filtros de Google**: si el filtro de seguridad de Google bloquea el material, la app lo avisa y se puede reintentar o armar el borrador sin IA.
 - **Calidad**: el borrador nace como Borrador v0 con su lista de pendientes y la marca «redactado con IA» en el control de modificaciones. Se revisa contra las fuentes y se valida en terreno igual que cualquier borrador; nada se aprueba solo.
 
 ## 5. Primer ingreso y configuración estándar
@@ -156,7 +158,7 @@ Buenas prácticas:
 - Cabeceras de seguridad en `vercel.json`: Content-Security-Policy que solo permite el propio dominio (sin CDN ni fuentes externas: librerías y tipografía están en `public/vendor/`), HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` y `Cross-Origin-Resource-Policy`.
 - Los errores de JavaScript en los equipos de los usuarios se informan al servidor (máx. 20 por usuario y hora) y se ven en *Auditoría → Qué: Errores de la app*.
 - Los errores del servidor no muestran detalles internos al navegador: entregan un código de referencia que se busca en los registros de Vercel.
-- IA (si está activada): la clave de Anthropic solo existe en el servidor; el navegador habla únicamente con `/api/ia`, por lo que la CSP sigue sin permitir dominios externos. El servidor solo envía fuentes que existen en la base (no rutas ni direcciones que mande el navegador), exige sesión y permiso de edición para generar documentos, limita el uso por usuario y hora y registra cada uso en la auditoría sin el contenido. Las instrucciones le indican al modelo que ignore cualquier orden escrita dentro del material subido. El texto que devuelve el chat se muestra escapado y solo admite enlaces internos de la app (`#…`).
+- IA (si está activada): la clave de Gemini solo existe en el servidor y viaja en una cabecera, no en la dirección; el navegador habla únicamente con `/api/ia`, por lo que la CSP sigue sin permitir dominios externos. El servidor solo envía fuentes que existen en la base (no rutas ni direcciones que mande el navegador), exige sesión y permiso de edición para generar documentos, limita el uso por usuario y hora y registra cada uso en la auditoría sin el contenido. Las instrucciones le indican al modelo que ignore cualquier orden escrita dentro del material subido. El texto que devuelve el chat se muestra escapado y solo admite enlaces internos de la app (`#…`).
 - La copia local para uso sin conexión se borra al cerrar sesión. En equipos compartidos, cerrar sesión al terminar.
 
 ## 11. Mantenimiento del código
@@ -164,6 +166,6 @@ Buenas prácticas:
 - Todo el código está en `public/` (app, sin compilación) y `api/` (servidor). No hay paso de build.
 - Para agregar una colección de datos nueva hay que sumarla en tres lugares: `COLS` en `api/db.js`, `TOP` en `public/shim.js` y `COLS` en `public/app.js`.
 - Instrucciones de la IA: el texto que guía la redacción de borradores (`SYS_DOC`) y el mapa de la app que usa el chat (`SYS_CHAT`) están en `api/ia.js`. Si se agrega o cambia una pantalla, actualizar `SYS_CHAT` para que el asistente la conozca.
-- Al publicar archivos nuevos del front, subir la versión de caché en `public/sw.js` (`kairoth-vN`; hoy `kairoth-v2`). Las tablets que tengan la app abierta verán «Hay una versión nueva · Actualizar».
+- Al publicar archivos nuevos del front, subir la versión de caché en `public/sw.js` (`kairoth-vN`; hoy `kairoth-v3`). Las tablets que tengan la app abierta verán «Hay una versión nueva · Actualizar».
 - Librerías de terceros en `public/vendor/` con la versión en el nombre (`jszip-3.10.1.min.js`, `pdf-3.11.174.min.js`, `qrcode-1.4.4.js`) porque se cachean un año: para actualizar una, agregar el archivo con el nuevo número y cambiar la referencia (`index.html`, `extra.js` o `pro.js`), sin reemplazar el archivo antiguo con el mismo nombre.
 - Cambios de reglas de permisos: solo en `api/db.js` (la app solo muestra u oculta botones; la regla real está en el servidor).

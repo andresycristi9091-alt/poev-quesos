@@ -1,5 +1,5 @@
 /* Asistente con IA: chat de ayuda para saber dónde se cambia cada cosa y qué le falta al documento abierto.
-   Habla con api/ia.js (el servidor llama a Claude); solo aparece si el administrador activó la IA. */
+   Habla con api/ia.js (el servidor llama a Google Gemini); solo aparece si el administrador activó la IA. */
 (function(){
 const A=()=>window.APP;
 const $=s=>document.querySelector(s);
@@ -26,7 +26,7 @@ function montar(){
   <div class="iah"><div style="flex:1;min-width:0"><b id="iact">✨ Asistente</b><span>Pregúntame dónde se cambia algo o qué le falta a un documento</span></div><button type="button" class="sm" data-ia="nuevo" title="Empezar una conversación nueva">Nueva</button><button type="button" class="sm" data-ia="cerrar" aria-label="Cerrar el asistente">✕</button></div>
   <div class="iam" id="iam" aria-live="polite"></div>
   <form class="iaf" id="iaf"><label for="iaq" class="sr">Tu pregunta</label><textarea id="iaq" rows="2" placeholder="Ej.: ¿Dónde cambio los firmantes?" maxlength="4000"></textarea><button class="p" type="submit" id="ias">Enviar</button></form>
-  <p class="iapie">Responde con IA y puede equivocarse: confirma antes de cambiar algo importante.</p>
+  <p class="iapie">Responde con IA (Google Gemini, plan gratuito) y puede equivocarse: confirma antes de cambiar algo importante. No escribas datos personales ni confidenciales.</p>
  </section>`);
  dibujar();
 }
