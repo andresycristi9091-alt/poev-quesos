@@ -41,7 +41,7 @@ function XAFTER(r,m){
  if(r==='inicio'||r==='')pre+=`<ol class="how" aria-label="Cómo empezar"><li><a href="#procesos">Levanta cada proceso</a><br><span class="sm mut">Entradas, salidas, actividades y decisiones de cada etapa. Todo editable.</span></li><li><a href="#subir">Sube lo que tienes y arma el borrador</a><br><span class="sm mut">Fotos, PDF, Word y notas: la app los ordena en las secciones del manual y marca lo que falta.</span></li><li><a href="#manuales">Completa, valida y aprueba</a><br><span class="sm mut">Con el operador y la jefatura. Solo lo aprobado es vigente.</span></li><li><a href="#diagramas">Obtén los diagramas de flujo</a><br><span class="sm mut">Se dibujan solos; al terminar todos los procesos, descarga el paquete final.</span></li></ol>`;
  if(pre)m.insertAdjacentHTML('afterbegin',pre);
  const T={inicio:'Inicio',subir:'Subir y armar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Guía',respaldo:'Respaldo',procesos:'Procesos',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
- document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):'Manuales'))+' · Manuales POEV';
+ document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):'Manuales'))+' · Kairoth';
 }
 window.XAFTER=XAFTER;
 

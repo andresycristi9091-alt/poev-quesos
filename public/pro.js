@@ -401,9 +401,9 @@ window.XAFTER=function(r,m){
   if(how)how.insertAdjacentHTML('afterend',cfg+qa);else m.insertAdjacentHTML('afterbegin',cfg+qa);
  }
  if(r==='manuales'&&a.dl){const h1=m.querySelector('h1');if(h1&&h1.parentElement)h1.parentElement.insertAdjacentHTML('beforeend','<button data-pa="lote" title="Imprime la ficha de estación de cada documento de la lista">🖨 Fichas de la lista</button>')}
- if(r==='puesta'||r.startsWith('puesta-'))document.title=(r==='puesta'?'Puesta en marcha':'Proceso nuevo')+' · Manuales POEV';
- if(r==='nuevo-proceso')document.title='Nuevo proceso · Manuales POEV';
- if(r==='empresa')document.title='Empresa · Manuales POEV';
+ if(r==='puesta'||r.startsWith('puesta-'))document.title=(r==='puesta'?'Puesta en marcha':'Proceso nuevo')+' · Kairoth';
+ if(r==='nuevo-proceso')document.title='Nuevo proceso · Kairoth';
+ if(r==='empresa')document.title='Empresa · Kairoth';
  fillQR(m);
 };
 window.PRO={docPDF,fichas,ficha,paper,duplicar,fichaSheet,qrSVG};
