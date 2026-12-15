@@ -90,7 +90,7 @@ const fieldVal=(f,pre)=>{const e=document.getElementById(pre+f.k);if(!e)return''
 const fieldShow=(f,v)=>f.t==='chk'?(v?'Sí':'No'):f.t==='date'?fmtD(v):v;
 const PC='[PENDIENTE DE VALIDACIÓN]',CT='[CONTRADICCIÓN]';
 const F={etapa:'',queso:'',estado:'',tipo:'',q:'',nl:false};
-const T={poevTab:'pasos',capTab:'matriz',mxEtapa:'',mxNL:false};
+const T={poevTab:'pasos'};
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fmtD=s=>{if(!s)return'';const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s);return m?m[3]+'-'+m[2]+'-'+m[1]:s};
 const parseD=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s||'');return m?new Date(+m[1],+m[2]-1,+m[3]):null};
@@ -117,9 +117,6 @@ const lv=(per,c)=>+((per.niveles||{})[c]||0);
 /* versión que rige en planta mientras se prepara una nueva (el servidor la anota al abrir la versión nueva) */
 const vigenteDe=p=>p&&p.vigente&&p.vigente.v&&(p.estado||'Borrador')!=='Aprobado'&&p.estado!=='Obsoleto'?p.vigente:null;
 /* capacitado (nivel ≥1) en una versión anterior a la vigente del documento */
-/* versión contra la que se capacita: la que rige en planta (si hay un borrador nuevo en preparación, la vigente) */
-const verCap=p=>{const vg=vigenteDe(p);return vg?+vg.v:+(p&&p.version||0)};
-const desact=(per,c)=>{const p=S.poev[c];return!!p&&lv(per,c)>=1&&+((per.nivV||{})[c]??verCap(p))<verCap(p)};
 const turnos=()=>[...new Set(personas().map(p=>p.turno||'Sin turno'))].sort();
 const nextCode=(et,tp)=>{let m=0;for(const c of Object.keys(S.poev)){const r=new RegExp('^'+tp+'-'+et+'-(\\d+)$').exec(c);if(r)m=Math.max(m,+r[1])}return tp+'-'+et+'-'+String(m+1).padStart(3,'0')};
 const nextF=()=>{let m=0;for(const c of Object.keys(S.fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)m=Math.max(m,+r[1])}return'F-'+String(m+1).padStart(3,'0')};
@@ -141,8 +138,8 @@ function conflicto(e,code,data){return new Promise(res=>{
 async function del(path){try{await db.doc(path).delete();return true}catch(e){toast('No se pudo borrar: '+(e&&e.message||e));return false}}
 
 /* ---------- routing & render ---------- */
-const NAV=[['inicio','Inicio','⌂'],['tareas','Tareas','☑'],['procesos','Procesos','⇄'],['subir','Subir','⇪'],['manuales','Documentos','▤'],['capacitacion','Capacitación','✓'],['mas','Más','⋯']];
-const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('persona-')?'capacitacion':r.startsWith('proceso-')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':r.startsWith('tarea')?'tareas':['fuentes','guia','respaldo','ajustes','empresa','auditoria'].includes(r)?'mas':r==='maestra'?'manuales':r;
+const NAV=[['inicio','Inicio','⌂'],['procesos','Procesos','⇄'],['subir','Subir','⇪'],['manuales','Documentos','▤'],['mas','Más','⋯']];
+const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','respaldo','ajustes','empresa','auditoria','borrar'].includes(r)?'mas':r==='maestra'?'manuales':r;
 const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'sección de '+cur(),e.stack);return''}};
 const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
 let pending=false;
@@ -152,17 +149,15 @@ function cur(){return(location.hash||'#inicio').slice(1)}
 function render(){
   const r=cur();const top=navTop(r);const XV=window.XV||{};
   document.body.classList.toggle('tm',r.startsWith('entrenar-'));
-  const nv=NAV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${t}"><b aria-hidden="true">${i}</b><span aria-hidden="true">${k==='capacitacion'?'Capacitar':t}</span></a>`).join('');
+  const nv=NAV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${t}"><b aria-hidden="true">${i}</b><span aria-hidden="true">${t}</span></a>`).join('');
   $('#bot').innerHTML=nv;$('#tabs').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" class="${k===top?'on':''}">${t}</a>`).join('');
   const m=$('#main');let html='';
   try{
     if(r.startsWith('poev-'))html=vPoev(r.slice(5).toUpperCase());
-    else if(r.startsWith('persona-'))html=vPersona(r.slice(8));
     else if(r.startsWith('entrenar-')&&XV.entrenar)html=XV.entrenar(r.slice(9).toUpperCase());
     else if(r.startsWith('proceso-')&&XV.proceso)html=XV.proceso(decodeURIComponent(r.slice(8)));
     else if(r.startsWith('puesta-')&&XV.puesta1)html=XV.puesta1(decodeURIComponent(r.slice(7)));
-    else if(r.startsWith('tarea-')&&XV.tarea)html=XV.tarea(decodeURIComponent(r.slice(6)));
-    else html=({inicio:vInicio,manuales:vManuales,quesos:vQuesos,capacitacion:vCap,mas:vMas,fuentes:vFuentes,guia:vGuia,respaldo:vRespaldo,...XV}[r]||vInicio)();
+    else html=({inicio:vInicio,manuales:vManuales,quesos:vQuesos,mas:vMas,fuentes:vFuentes,guia:vGuia,respaldo:vRespaldo,...XV}[r]||vInicio)();
   }catch(e){html='<p class="pc">Error al dibujar: '+h(e.message)+'</p>';console.error(e);window.reportErr&&reportErr(e.message,'pantalla '+r,e.stack)}
   m.innerHTML=html;
   if(r==='manuales')listManuales();
@@ -175,17 +170,12 @@ function vInicio(){
   const L=poevs(),A=activos(),cnt={};ESTADOS.forEach(e=>cnt[e]=0);L.forEach(p=>cnt[p.estado||'Borrador']++);
   const vac=A.filter(p=>p.estado==='Borrador'&&vacio(p)).length,bor=cnt['Borrador']-vac;
   const tot=A.length||1,pend=A.reduce((s,p)=>s+pendCount(p),0),pendP=A.filter(p=>pendCount(p)).length;
-  const P=personas(),TU=turnos(),g=G();
-  const nl=A.filter(p=>p.nuevaLinea),base=nl.length?nl:A;
-  let cub=0;base.forEach(p=>{if(TU.length&&TU.every(t=>P.filter(x=>(x.turno||'Sin turno')===t&&lv(x,p.codigo)>=N3).length>=g.meta))cub++});
-  const hab=P.filter(habilitado).length;
+  const g=G(),ps=A.flatMap(p=>p.pasos||[]),conFoto=ps.filter(x=>x.foto).length;
   const segs=[['Aprobado',cnt['Aprobado'],'var(--ok)'],['En revisión',cnt['En revisión'],'var(--val)'],['Borrador',bor,'var(--y)'],['Por levantar',vac,'#9aa7b2']];
   const strip=etapas().map(e=>{const ps=A.filter(p=>p.etapa===e.id);const ap=ps.filter(p=>p.estado==='Aprobado').length;const cls=!ps.length?'none':ap===ps.length?'ok':'';return`<a class="stn" href="#manuales" data-et="${h(e.id)}"><div class="dot ${cls}">${h(e.id)}</div><div class="nm">${h(e.nombre)}</div><div class="ct">${ps.length} doc. · ${ap} aprob.</div></a>`}).join('');
   const todo=[];
   A.filter(p=>p.estado==='En revisión').forEach(p=>todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a> espera aprobación de jefatura</li>`));
   A.filter(p=>p.estado==='Borrador'&&!vacio(p)).forEach(p=>{const q=calidad(p);if(q.pend)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>: ${q.pend} datos <span class="pc">${h(PC)}</span></li>`);const nf=(p.pasos||[]).filter(s=>!s.foto).length;if(nf)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>: faltan fotos en ${nf} pasos</li>`)});
-  A.filter(p=>p.estado==='Aprobado'&&+(p.version||0)>0).forEach(p=>{const n=P.filter(x=>desact(x,p.codigo)).length;if(n)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a> v${h(p.version)}: ${n} persona${n>1?'s':''} capacitada${n>1?'s':''} en una versión anterior; explicarles los cambios y registrar la capacitación</li>`)});
-  P.forEach(x=>{const ev=addBiz(x.fechaIngreso,3);if(ev&&x.estacion&&lv(x,x.estacion)<N3&&ev<=addBiz(today(),2))todo.push(`<li><a href="#persona-${h(x.id)}">${h(x.nombre)}</a>: evaluación de ${h(x.estacion)} prevista el ${fmtD(ev)}</li>`)});
   return`<div class="metro"><div style="max-width:1240px;margin:auto"><div class="hero"><div><h1>${h(g.lema)}</h1><p style="color:#cfd8df;margin:0">Toca una etapa para ver sus documentos. ${h(g.sub)} Todo documento es borrador hasta que la jefatura lo aprueba.</p></div>
   <div><div class="row" style="justify-content:space-between;color:#cfd8df"><span>${A.length} documentos</span><span>${cnt['Aprobado']} aprobados</span></div><div class="bar" style="margin-top:8px">${segs.map(([n,v,c])=>`<span style="width:${v/tot*100}%;background:${c}" title="${n}: ${v}"></span>`).join('')}</div>
   <div class="row sm" style="margin-top:8px;color:#cfd8df;gap:14px">${segs.map(([n,v,c])=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c}"></span> ${n} ${v}</span>`).join('')}</div></div></div>
@@ -193,10 +183,10 @@ function vInicio(){
   <div class="kpis">
    <div class="card"><b>${cnt['Aprobado']}<span class="mut" style="font-size:18px"> / ${A.length}</span></b>documentos aprobados</div>
    <div class="card"><b class="${pend?'pc':''}">${pend}</b>datos ${h(PC)} en ${pendP} documentos</div>
-   <div class="card"><b>${hab}<span class="mut" style="font-size:18px"> / ${P.length}</span></b>personas habilitadas para operar solas</div>
-   <div class="card"><b>${TU.length?cub:'–'}<span class="mut" style="font-size:18px"> / ${base.length}</span></b>documentos ${nl.length?'de la nueva línea ':''}con ${g.meta} personas nivel ≥${N3} en cada turno</div>
+   <div class="card"><b>${cnt['En revisión']}</b>documentos esperando validación de jefatura</div>
+   <div class="card"><b>${conFoto}<span class="mut" style="font-size:18px"> / ${ps.length}</span></b>pasos con foto</div>
   </div>${(window.XHOMES||[]).map(f=>safe(f)).join('')}
-  <section><h2>Qué falta hacer</h2>${todo.length?'<ul>'+todo.slice(0,14).join('')+'</ul>':'<p class="mut">Nada pendiente por ahora. Cuando haya borradores con datos por validar, fotos faltantes, documentos en revisión o evaluaciones próximas, aparecen aquí.</p>'}</section>
+  <section><h2>Qué falta hacer</h2>${todo.length?'<ul>'+todo.slice(0,14).join('')+'</ul>':'<p class="mut">Nada pendiente por ahora. Cuando haya borradores con datos por validar, fotos faltantes, o documentos en revisión, aparecen aquí.</p>'}</section>
   <section class="row">${canW?'<a href="#manuales"><button class="p" data-act="nuevo">+ Nuevo documento</button></a>':''}<a href="#guia"><button>Cómo escribir un POEV</button></a></section>`;
 }
 
@@ -223,9 +213,6 @@ function listManuales(){
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='fq'){F.q=t.value;listManuales()}});
 document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='fe'){F.etapa=t.value;listManuales()}if(t.id==='fqs'){F.queso=t.value;listManuales()}if(t.id==='fst'){F.estado=t.value;listManuales()}if(t.id==='fti'){F.tipo=t.value;listManuales()}if(t.id==='fnl'){F.nl=t.checked;listManuales()}
-  if(t.id==='mxe'){T.mxEtapa=t.value;render()}if(t.id==='mxnl'){T.mxNL=t.checked;render()}
-  if(t.dataset.lv){setLevel(t.dataset.p,t.dataset.lv,+t.value)}
-  if(t.dataset.ind){toggleInd(t.dataset.p,t.dataset.ind,t.checked)}
   if((t.dataset.k==='tipo'||t.dataset.k==='etapa')&&D&&t.closest('#ed')){sync();if(!Dnew){const o=S.poev[D.codigo]||{};D.codigoNuevo=(D.tipo!==(o.tipo||'POEV')||D.etapa!==o.etapa)?nextCode(D.etapa,D.tipo||'POEV'):D.codigo}if(t.dataset.k==='tipo'||!Dnew)drawEditor()}
 });
 
@@ -263,6 +250,7 @@ function vPoev(code){
   const use=['<button class="p" data-act="entrenar">▶ Modo capacitación</button>'];
   if(dl){use.push('<button data-act="fichapr">🖨 Ficha de estación</button>','<button data-act="descargar">Documento PDF</button>');if(window.JSZip)use.push('<button data-act="docx">Word</button>')}
   if(canW)acts.push('<button data-act="duplicar">Duplicar como base</button>');
+  if(window.BORRAR&&BORRAR.puedeDoc(p))acts.push(`<button class="x" data-bx="doc" data-id="${h(code)}">Borrar documento</button>`);
   const PR=window.PRO||{},body=tab==='ficha'?(PR.ficha?PR.ficha(P):fichaHTML(P)):tab==='flujo'?flowTab(P):tab==='completo'?(PR.paper?PR.paper(P):blocksHTML(model(P))):tab==='eval'?evalHTML(P):tab==='hist'?histHTML(P):pasosHTML(P);
   const vg=vigenteDe(p);
   const ban=est==='Aprobado'?'':`<div class="card" style="background:${est==='Obsoleto'?'#777;color:#fff':'var(--y);color:var(--yi)'};margin:12px 0"><b>${est==='Obsoleto'?'OBSOLETO':'BORRADOR v'+h(p.version||0)}</b> · ${est==='Obsoleto'?'no usar, solo referencia':est==='En revisión'?'en revisión: no vigente hasta su aprobación':'no vigente hasta su aprobación'}</div>${vg?`<div class="card vig" role="note"><b>📌 En planta rige la v${h(vg.v)}</b>, aprobada${vg.fecha?' el '+fmtD(vg.fecha):''}${vg.n?' por '+h(vg.n):''}. ${canW?'Lo que ves aquí es la versión nueva en preparación.':'Para operar usa la versión vigente.'} <button class="p sm" data-act="vervig">Ver versión vigente (v${h(vg.v)})</button></div>`:''}`;
@@ -333,11 +321,9 @@ function evalQs(p){
 }
 function evalHTML(p){
   const q=evalQs(p);
-  return`${p.estado!=='Aprobado'?'<p class="warn">Este documento sigue en borrador: la evaluación sirve de práctica y no habilita oficialmente hasta que se apruebe.</p>':''}<p>Aprueba con <b>${G().notaMin} % o más</b> en preguntas <b>y 100 %</b> de los pasos ★ y ⚠ bien hechos. Al aprobar, la persona pasa a <b>nivel 3</b> en la matriz.</p>
-  ${canW?'<p><button class="p" data-act="evaluar">Evaluar a una persona</button> <button data-act="registrar">Registrar capacitación</button></p>':''}
+  return`<p class="mut">Preguntas y observación práctica para verificar que la persona aprendió la operación. Se generan solas desde los parámetros críticos, los pasos ★/⚠, el EPP y los registros del documento; se imprimen junto con el documento.</p>${p.estado!=='Aprobado'?'<p class="warn">Este documento sigue en borrador: úsalo solo como práctica hasta que se apruebe.</p>':''}
   <h3>A. Preguntas (${q.length})</h3>${tbl(['N°','Pregunta','Respuesta esperada'],q.map((x,i)=>[String(i+1),pc(x.q),pc(x.a)]))}
-  <h3>B. Observación práctica</h3>${tbl(['Paso','Acción','★/⚠'],(p.pasos||[]).map((s,i)=>[String(i+1),pc(s.accion),symHTML(s.sim)]))}
-  <h3>Personas en este documento</h3>${tbl(['Persona','Turno','Nivel'],personas().map(x=>[`<a href="#persona-${h(x.id)}">${h(x.nombre)}</a>`,h(x.turno),`${lv(x,p.codigo)} · ${niv()[lv(x,p.codigo)]}`]))}`;
+  <h3>B. Observación práctica</h3>${tbl(['Paso','Acción','★/⚠'],(p.pasos||[]).map((s,i)=>[String(i+1),pc(s.accion),symHTML(s.sim)]))}`;
 }
 function histHTML(p){
   setTimeout(loadVersions,0,p.codigo);
@@ -606,109 +592,8 @@ async function quesoOk(id){const c=val('qc').toUpperCase();if(!/^[A-Z0-9]{2,6}$/
   closeModal();toast('Guardado')}
 
 /* ---------- CAPACITACIÓN ---------- */
-function habilitado(x){const n=N3,i0=(ind()[0]||[])[0];return x.estacion&&lv(x,x.estacion)>=n&&(!i0||lv(x,i0)>=n)?(!x.limpieza||lv(x,x.limpieza)>=n):false}
-function mxCols(){return[...ind().map(([c,n])=>({codigo:c,titulo:n,ind:1})),...activos().filter(p=>(!T.mxEtapa||p.etapa===T.mxEtapa)&&(!T.mxNL||p.nuevaLinea))]}
-function vCap(){
-  const tabs=[['matriz','Matriz'],['personas','Personas'],['registro','Registro'],['induccion','Inducción'],['niveles','Niveles y método']];
-  const t=T.capTab;let b='';
-  if(t==='matriz')b=matrizHTML();else if(t==='personas')b=personasHTML();else if(t==='registro')b=registroHTML();else if(t==='induccion')b=inducHTML();else b=nivelesHTML();
-  return`<div class="row" style="justify-content:space-between"><h1>Capacitación</h1>${canW?'<button class="p" data-act="persona">+ Persona</button>':''}</div>
-  <div class="subtabs">${tabs.map(([k,l])=>`<button class="${k===t?'on':''}" data-act="ctab" data-t="${k}">${l}</button>`).join('')}</div>${b}`;
-}
-function matrizHTML(){
-  const P=personas(),C=mxCols(),TU=turnos();
-  if(!P.length)return'<div class="empty">Aún no hay personas. Agrega al personal de la nueva línea con “+ Persona”.</div>';
-  const cov=(c,t)=>P.filter(x=>(x.turno||'Sin turno')===t&&lv(x,c)>=3).length;
-  return`<div class="row"><select id="mxe" style="width:auto"><option value="">Todas las etapas</option>${etapas().map(e=>`<option value="${h(e.id)}" ${T.mxEtapa===e.id?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}</select><label class="ck" style="margin:0"><input type="checkbox" id="mxnl" ${T.mxNL?'checked':''}> Solo nueva línea</label>${dl?'<button class="sm" data-act="csv">Descargar CSV</button>':''}</div>
-  <p class="sm mut">0 no capacitado · 1 inducción/demostración · 2 práctica supervisada · 3 opera solo · 4 instructor. ↻ = capacitado en una versión anterior del documento: explicar los cambios y volver a registrar el nivel. Meta: ${G().meta} personas con nivel ≥3 por POEV y por turno.</p>
-  <div class="scroll"><table class="mx"><thead><tr><th>Nombre</th><th>Turno</th><th>Estación</th>${C.map(c=>`<th title="${h(c.titulo)}">${c.ind?h(c.codigo):`<a href="#poev-${h(c.codigo.toLowerCase())}">${h(c.codigo.replace('POEV-',''))}</a>`}</th>`).join('')}<th>≥3</th><th>%</th></tr></thead>
-  <tbody>${P.map(x=>{const n=C.filter(c=>lv(x,c.codigo)>=3).length;return`<tr><td><a href="#persona-${h(x.id)}">${h(x.nombre)}</a>${habilitado(x)?' <span class="good" title="Habilitado para operar solo">✔</span>':''}</td><td>${h(x.turno)}</td><td>${h((x.estacion||'').replace('POEV-',''))}</td>${C.map(c=>{const l=lv(x,c.codigo),old=!c.ind&&desact(x,c.codigo);return`<td class="lv${l}">${canW?`<select data-lv="${h(c.codigo)}" data-p="${h(x.id)}" class="lv${l}" aria-label="Nivel ${h(x.nombre)} ${h(c.codigo)}">${[0,1,2,3,4].map(v=>`<option ${v===l?'selected':''}>${v}</option>`).join('')}</select>`:l}${old?'↻':''}</td>`}).join('')}<td><b>${n}</b></td><td>${Math.round(n/(C.length||1)*100)}%</td></tr>`}).join('')}</tbody>
-  <tfoot>${TU.map(t=>`<tr><th colspan="3">Turno ${h(t)}: personas nivel ≥3</th>${C.map(c=>{const v=cov(c.codigo,t);return`<td class="${v<G().meta?'bad':'good'}">${v}</td>`}).join('')}<td></td><td></td></tr>`).join('')}
-  <tr><th colspan="3">Instructores (nivel 4)</th>${C.map(c=>`<td>${P.filter(x=>lv(x,c.codigo)>=4).length}</td>`).join('')}<td></td><td></td></tr></tfoot></table></div>`;
-}
-async function setLevel(pid,code,n){const x=S.personas[pid];if(!x)return;const nv={...(x.niveles||{}),[code]:n},vv={...(x.nivV||{})};if(S.poev[code])vv[code]=verCap(S.poev[code]);
-  if(await write('personas/'+pid,{niveles:nv,nivV:vv},true))toast(`${x.nombre}: nivel ${n} en ${code}`)}
-function personasHTML(){const P=personas();if(!P.length)return'<div class="empty">Sin personas todavía.</div>';
-  const PF=pfields();return tbl(['Nombre','Cargo','Turno','Estación','Ingreso',...PF.map(f=>f.l),'Estado'],P.map(x=>[`<a href="#persona-${h(x.id)}">${h(x.nombre)}</a>`,h(x.cargo),h(x.turno),h(x.estacion),fmtD(x.fechaIngreso),...PF.map(f=>h(fieldShow(f,(x.extra||{})[f.k]))),habilitado(x)?'<span class="good">Habilitado</span>':'En entrenamiento']))}
-function registroHTML(){const R=Object.entries(S.capac).map(([id,r])=>({id,...r})).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
-  if(!R.length)return'<div class="empty">Sin registros. Se crean al evaluar o al registrar una capacitación desde un POEV o una persona.</div>';
-  return tbl(['Fecha','Trabajador','POEV','Versión','Instructor','Tipo','Horas','Nota','★/⚠ OK','Resultado','Nivel',''],R.map(r=>[fmtD(r.fecha),S.personas[r.persona]?`<a href="#persona-${h(r.persona)}">${h(S.personas[r.persona].nombre)}</a>`:'–',h(r.poev),h(r.version),h(r.instructor),h(r.tipo),h(r.horas),r.nota!=null&&r.nota!==''?h(r.nota)+'%':'',h(r.pasosOK),r.resultado==='Aprobado'?'<span class="good">Aprobado</span>':h(r.resultado),h(r.nivel),canW?`<button class="sm" data-act="capac-ed" data-id="${h(r.id)}">Editar</button>`:'']))}
-function capacForm(id){const r=S.capac[id];if(!r)return;const FF=[['fecha','Fecha','date'],['poev','POEV o inducción'],['version','Versión'],['instructor','Instructor / evaluador'],['tipo','Tipo'],['horas','Horas','num'],['nota','Nota (%)','num'],['pasosOK','Pasos ★/⚠ OK (sí/no)'],['resultado','Resultado'],['nivel','Nivel alcanzado','num'],['obs','Observaciones','ta']];
-  modal('Editar registro de capacitación',`<label for="cr_p">Trabajador</label><select id="cr_p">${Object.entries(S.personas).map(([pid,x])=>`<option value="${h(pid)}" ${pid===r.persona?'selected':''}>${h(x.nombre)}</option>`).join('')}</select>${FF.map(([k,l,t])=>fieldInput({k,l,t},r[k],'cr_')).join('')}<p class="sm mut">Corregir el registro no cambia el nivel de la matriz: si hace falta, cámbialo en la matriz.</p><p class="row"><button class="p" data-act="capac-ok" data-id="${h(id)}">Guardar</button><button class="x" data-act="capac-del" data-id="${h(id)}">Borrar registro</button></p>`)}
-async function capacOk(id){const r={...S.capac[id],persona:val('cr_p')};['fecha','poev','version','instructor','tipo','horas','nota','pasosOK','resultado','nivel','obs'].forEach(k=>r[k]=val('cr_'+k));if(await write('capac/'+id,r)){closeModal();toast('Registro corregido')}}
-function indSecs(){return(S.config.induccion||{}).secciones||[]}
-function inducHTML(){const sc=indSecs();return`<p>Checklist del día 1, antes de entrar a la estación. Se marca por persona en su ficha.</p>${sc.map(s=>`<h3>${h(s.t)}</h3><ul>${s.items.map(i=>'<li>'+h(i)+'</li>').join('')}</ul>`).join('')||'<p class="mut">Sin checklist cargado.</p>'}`}
-function nivelesHTML(){return`<h3>Niveles de competencia</h3>${tbl(['Nivel','Significado','Puede operar solo'],niv().map((n,i)=>[String(i),h(n),i>=N3?'Sí':'No']))}
-<h3>Método de enseñanza en la estación</h3><ol><li><b>Preparar:</b> explicar para qué sirve la operación, mostrar la ficha rápida y el EPP.</li><li><b>Mostrar:</b> el instructor hace la operación completa diciendo cada paso, el punto clave y por qué.</li><li><b>Practicar:</b> la persona nueva la hace explicando cada paso; se repite hasta que salga bien 3 veces seguidas.</li><li><b>Verificar:</b> opera con supervisión cercana y luego se aplica la evaluación del POEV.</li></ol>
-<p><b>Criterio de aprobación:</b> ${G().notaMin} % o más en preguntas y 100 % de los pasos ★ y ⚠ bien hechos.</p><p><b>Regla de seguridad:</b> nadie opera solo una estación sin nivel 3 en el POEV de esa estación, en su POEV de limpieza y en la inducción de seguridad.</p>`}
-function vPersona(id){
-  const x=S.personas[id];if(!x)return'<p>Persona no encontrada. <a href="#capacitacion">Volver</a></p>';const X={id,...x};
-  const est=x.estacion,lim=x.limpieza,e2=x.estacion2,d0=x.fechaIngreso;
-  const rows=[['Día 1 (mañana)',fmtD(d0),'Inducción: empresa, seguridad, BPM, recorrido, flujo leche → producto','Nivel 1 en IND-SEG e IND-BPM',lv(X,'IND-SEG')>=1&&lv(X,'IND-BPM')>=1],
-   ['Día 1 (tarde)',fmtD(d0),'Ficha rápida y demostración en '+(est||'la estación'),'Nivel 1 en estación',est&&lv(X,est)>=1],
-   ['Días 2–3',d0?fmtD(addBiz(d0,1))+' a '+fmtD(addBiz(d0,2)):'','Práctica supervisada en la estación y en su limpieza'+(lim?' ('+lim+')':''),'Nivel 2',est&&lv(X,est)>=2&&(!lim||lv(X,lim)>=2)],
-   ['Días 4–5',d0?fmtD(addBiz(d0,3))+' a '+fmtD(addBiz(d0,4)):'','Evaluación del POEV de la estación y de limpieza','Nivel 3: opera solo',est&&lv(X,est)>=3&&(!lim||lv(X,lim)>=3)],
-   ['Semana 2',d0?fmtD(addBiz(d0,5))+' a '+fmtD(addBiz(d0,9)):'','Segunda estación (polivalencia)'+(e2?': '+e2:''),'Nivel 3 en 2 estaciones',e2&&lv(X,e2)>=3],
-   ['Mes 1','','Revisión de la matriz con la jefatura; candidatos a instructor','Nivel 4',est&&lv(X,est)>=4]];
-  const sc=indSecs(),ind=x.induccion||{};let tot=0,done=0;
-  const indH=sc.map((s,si)=>`<h3>${h(s.t)}</h3>${s.items.map((it,ii)=>{const k='s'+si+'i'+ii;tot++;if(ind[k])done++;return`<label class="ck"><input type="checkbox" data-ind="${k}" data-p="${h(id)}" ${ind[k]?'checked':''} ${canW?'':'disabled'}> ${h(it)} ${ind[k]?'<span class="sm mut">'+fmtD(ind[k])+'</span>':''}</label>`}).join('')}`).join('');
-  const R=Object.entries(S.capac).filter(([,r])=>r.persona===id).map(([,r])=>r).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
-  const lvls=Object.entries(x.niveles||{}).filter(([,v])=>v>0);
-  return`<p class="sm"><a href="#capacitacion">← Capacitación</a></p><div class="row" style="justify-content:space-between"><div><h1>${h(x.nombre)}</h1><p class="mut" style="margin:0">${h(x.cargo)} · Turno ${h(x.turno)} · Ingreso ${fmtD(d0)}${x.instructor?' · Instructor: '+h(x.instructor):''}${pfields().map(f=>(x.extra||{})[f.k]!=null&&(x.extra||{})[f.k]!==''?' · '+h(f.l)+': '+h(fieldShow(f,x.extra[f.k])):'').join('')}</p></div><div class="row">${habilitado(X)?'<span class="chip st-Aprobado">Habilitado para operar solo</span>':'<span class="chip st-Borrador">En entrenamiento</span>'}${canW?`<button data-act="persona" data-id="${h(id)}">Editar</button><button data-act="registrar" data-p="${h(id)}">Registrar capacitación</button>`:''}</div></div>
-  <section><h2>Plan de entrenamiento</h2>${est?'':'<p class="warn">Asigna una estación principal para armar el plan.</p>'}${tbl(['Cuándo','Fecha','Qué','Meta','Estado'],rows.map(r=>[r[0],r[1],h(r[2]),r[3],r[4]?'<span class="good">✔ Cumplido</span>':'<span class="mut">Pendiente</span>']))}</section>
-  <section><h2>Niveles actuales</h2>${lvls.length?tbl(['POEV','Nivel'],lvls.map(([c,v])=>[S.poev[c]?`<a href="#poev-${h(c.toLowerCase())}">${h(c)}</a> ${h(S.poev[c].titulo)}`:h(c),v+' · '+niv()[v]])):'<p class="mut">Sin niveles registrados.</p>'}</section>
-  <section><h2>Checklist de inducción (${done}/${tot})</h2>${indH}</section>
-  <section><h2>Historial</h2>${tbl(['Fecha','POEV','Tipo','Resultado','Nivel'],R.map(r=>[fmtD(r.fecha),h(r.poev),h(r.tipo),h(r.resultado),h(r.nivel)]))}</section>`;
-}
-async function toggleInd(pid,k,on){const x=S.personas[pid];const ind={...(x.induccion||{})};if(on)ind[k]=today();else delete ind[k];
-  const upd={induccion:on?ind:{...ind}};
-  const total=indSecs().reduce((s,a)=>s+a.items.length,0);
-  if(on&&Object.keys(ind).length>=total){const nv={...(x.niveles||{})};ind().forEach(([c])=>{if(!(nv[c]>=1))nv[c]=1});upd.niveles=nv;toast('Inducción completa: nivel 1 en '+ind().map(x=>x[0]).join(', '))}
-  if(!on){await write('personas/'+pid,{...x,induccion:ind,...(upd.niveles?{niveles:upd.niveles}:{})});return}
-  await write('personas/'+pid,upd,true)}
-function poevOpts(sel,filter){return`<option value="">–</option>${activos().filter(filter||(()=>true)).map(p=>`<option value="${h(p.codigo)}" ${sel===p.codigo?'selected':''}>${h(p.codigo+' · '+p.titulo)}</option>`).join('')}`}
-function personaForm(id){const x=id?S.personas[id]:{};
-  modal(id?'Editar persona':'Nueva persona',`<label>Nombre</label><input id="pn" value="${h(x.nombre)}"><div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Cargo</label><input id="pc" value="${h(x.cargo)}"></div><div style="flex:1"><label>Turno</label><input id="pt" value="${h(x.turno)}" list="tl"><datalist id="tl">${turnos().map(t=>`<option value="${h(t)}">`).join('')}</datalist></div></div>
-  <label>Estación principal (POEV)</label><select id="pe">${poevOpts(x.estacion)}</select><label>POEV de limpieza de esa estación</label><select id="pl">${poevOpts(x.limpieza,p=>p.etapa==='LIM'||tipoDe(p)==='LYM')}</select><label>Segunda estación (semana 2)</label><select id="p2">${poevOpts(x.estacion2)}</select>
-  <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Fecha de ingreso</label><input id="pf" type="date" value="${h(x.fechaIngreso||today())}"></div><div style="flex:1"><label>Instructor asignado</label><input id="pi" value="${h(x.instructor)}"></div></div>
-  ${pfields().map(f=>fieldInput(f,(x.extra||{})[f.k],'px_')).join('')}<p class="sm mut">¿Necesitas otro dato de la persona (RUT, contrato, teléfono…)? Agrégalo en Más → Configuración → Campos.</p>
-  <p class="row"><button class="p" data-act="persona-ok" data-id="${h(id||'')}">Guardar</button>${id?`<button class="x" data-act="persona-del" data-id="${h(id)}">Dar de baja</button>`:''}</p>`)}
-async function personaOk(id){if(!val('pn')){toast('Falta el nombre');return}const pid=id||'p'+rid();const x=S.personas[pid]||{niveles:{},nivV:{},induccion:{}};
-  const d={...x,nombre:val('pn'),cargo:val('pc'),turno:val('pt'),estacion:val('pe'),limpieza:val('pl'),estacion2:val('p2'),fechaIngreso:val('pf'),instructor:val('pi'),activo:true,extra:{...(x.extra||{}),...Object.fromEntries(pfields().map(f=>[f.k,fieldVal(f,'px_')]))}};
-  if(await write('personas/'+pid,d)){closeModal();if(!id)EVT('persona_nueva',{id:pid,...d});location.hash='persona-'+pid;toast('Guardado')}}
-function registrarForm(pid,code){
-  modal('Registrar capacitación',`<label>Trabajador</label><select id="rp">${personas().map(x=>`<option value="${h(x.id)}" ${x.id===pid?'selected':''}>${h(x.nombre)}</option>`).join('')}</select>
-  <label>POEV o inducción</label><select id="rc">${ind().map(([c,n])=>`<option value="${h(c)}">${h(c)} · ${h(n)}</option>`).join('')}${poevOpts(code).replace('<option value="">–</option>','')}</select>
-  <label>Tipo</label><select id="rt"><option>Inducción</option><option>Demostración</option><option>Práctica</option></select>
-  <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Fecha</label><input id="rf" type="date" value="${today()}"></div><div style="flex:1"><label>Horas</label><input id="rh" type="number" step="0.5" min="0"></div></div>
-  <label>Instructor</label><input id="ri"><label>Nivel alcanzado</label><select id="rn">${niv().slice(0,N3).map((n,i)=>`<option value="${i}" ${i===1?'selected':''}>${i} · ${n}</option>`).join('')}</select><p class="sm mut">El nivel ${N3} solo se obtiene aprobando la evaluación.</p>
-  <label>Observaciones</label><input id="ro"><p><button class="p" data-act="registrar-ok">Guardar</button></p>`);
-  if(code)$('#rc').value=code;
-}
-async function registrarOk(){const pid=val('rp'),c=val('rc'),n=+val('rn');if(!pid){toast('No hay personas');return}
-  const r={fecha:val('rf'),persona:pid,poev:c,version:S.poev[c]?S.poev[c].version||0:'',instructor:val('ri'),tipo:val('rt'),horas:val('rh'),nota:'',pasosOK:'',resultado:'Registrado',nivel:n,obs:val('ro')};
-  if(!await write('capac/c'+rid(),r))return;const x=S.personas[pid];if(lv(x,c)<n)await setLevel(pid,c,n);closeModal();toast('Capacitación registrada')}
-function evaluarForm(code){const p=S.poev[code],q=evalQs(p),ps=p.pasos||[];if(!personas().length){toast('Primero agrega personas en Capacitación');return}
-  modal('Evaluar · '+code,`<div class="row" style="flex-wrap:nowrap"><div style="flex:2"><label>Trabajador</label><select id="ep">${personas().map(x=>`<option value="${h(x.id)}">${h(x.nombre)}</option>`).join('')}</select></div><div style="flex:1"><label>Fecha</label><input id="ef" type="date" value="${today()}"></div></div><label>Evaluador</label><input id="ee">
-  <h3 style="margin-top:16px">A. Preguntas</h3>${q.map((x,i)=>`<div class="card" style="margin:8px 0;padding:10px"><b>${i+1}. ${pc(x.q)}</b><div class="sm mut">Esperado: ${pc(x.a)}</div><label class="ck"><input type="checkbox" data-eq="${i}"> Respondió bien</label></div>`).join('')}
-  <h3>B. Observación práctica</h3>${ps.map((s,i)=>`<label class="ck"><input type="checkbox" data-es="${i}" data-crit="${/[★⚠]/.test(s.sim||'')?1:0}"> ${i+1}. ${h(s.accion)} ${symHTML(s.sim)}</label>`).join('')}
-  <div id="eres" class="card" style="margin-top:12px"></div><label>Observaciones</label><input id="eo"><p><button class="p" data-act="evaluar-ok" data-c="${h(code)}">Guardar resultado</button></p>`);
-  evalCalc();
-}
-function evalCalc(){const q=[...document.querySelectorAll('[data-eq]')],s=[...document.querySelectorAll('[data-es]')];const pct=q.length?Math.round(q.filter(e=>e.checked).length/q.length*100):0;const crit=s.filter(e=>e.dataset.crit==='1'),cOK=crit.every(e=>e.checked);const ap=pct>=G().notaMin&&cOK;
-  const el=$('#eres');if(el)el.innerHTML=`Preguntas: <b>${pct}%</b> · Pasos ★/⚠: <b>${crit.filter(e=>e.checked).length}/${crit.length}</b><br><b class="${ap?'good':'pc'}">${ap?'APROBADO: pasa a nivel 3':'NO APROBADO: repetir práctica supervisada y reevaluar'}</b>`;return{pct,cOK,ap}}
-document.addEventListener('change',e=>{if(e.target.dataset.eq!=null||e.target.dataset.es!=null)evalCalc()});
-async function evaluarOk(code){const r=evalCalc(),pid=val('ep');const rec={fecha:val('ef'),persona:pid,poev:code,version:S.poev[code].version||0,instructor:val('ee'),tipo:'Evaluación',horas:'',nota:r.pct,pasosOK:r.cOK?'sí':'no',resultado:r.ap?'Aprobado':'No aprobado',nivel:r.ap?3:Math.min(2,lv(S.personas[pid],code)||2),obs:val('eo')};
-  if(!await write('capac/c'+rid(),rec))return;const x=S.personas[pid];
-  if(r.ap&&lv(x,code)<3)await setLevel(pid,code,3);else if(r.ap)await write('personas/'+pid,{nivV:{...(x.nivV||{}),[code]:verCap(S.poev[code])}},true);
-  closeModal();toast(r.ap?'Aprobado: nivel 3':'No aprobado: queda registrado')}
-async function csv(){const P=personas(),C=mxCols();const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
-  const lines=[['N°','Nombre','Cargo','Turno','Estación principal','Fecha ingreso',...C.map(c=>c.codigo),'POEV con nivel ≥3','% habilitado'].map(q).join(';'),...P.map((x,i)=>{const n=C.filter(c=>lv(x,c.codigo)>=3).length;return[i+1,x.nombre,x.cargo,x.turno,x.estacion,fmtD(x.fechaIngreso),...C.map(c=>lv(x,c.codigo)),n,Math.round(n/(C.length||1)*100)+'%'].map(q).join(';')})];
-  try{await dl.save({filename:'Matriz_Capacitacion_'+today()+'.csv',data:'﻿'+lines.join('\r\n')})}catch(e){if(e.code!=='declined')toast(e.message)}}
-
-/* ---------- MÁS ---------- */
 function vMas(){const c=(href,t,d)=>`<a class="card" href="#${href}"><h3>${t}</h3><p class="mut">${d}</p></a>`;
-  return`<h1>Más</h1><div class="grid">${c('ajustes','⚙ Configuración','Cambia todo: etapas, tipos de documento, secciones, columnas de tablas, campos, nombres, metas, plantillas y automatizaciones.')}${c('empresa','Empresa y formato','Logo, razón social y firmantes que aparecen en todos los documentos y fichas de estación.')}${c('diagramas','Diagramas de flujo','Se generan solos: mapa general, por producto, por etapa, por documento y de la gestión. Descarga el paquete completo.')}${c('quesos','Tipos de producto','Parámetros por variedad y etapas de su flujo.')}${c('fuentes','Fuentes','Manuales e instructivos existentes (F-001…), con sus vacíos y contradicciones.')}${c('guia','Guía para escribir POEV','Las reglas, símbolos, vocabulario y cómo resolver conflictos (editable).')}${c('maestra','📋 Lista maestra de documentos','Versión vigente, aprobaciones y revisiones periódicas de todos los documentos. Exporta a Excel o PDF.')}${canAprob?c('auditoria','🔎 Registro de auditoría','Quién creó, cambió, aprobó o borró cada cosa, con fecha y hora. Filtra y exporta.'):''}${c('respaldo','Respaldo y exportar','Descargar todo en un archivo o restaurar un respaldo.')}</div>`}
+  return`<h1>Más</h1><div class="grid">${c('ajustes','⚙ Configuración','Cambia todo: etapas, tipos de documento, secciones, columnas de tablas, campos, nombres, metas, plantillas y automatizaciones.')}${c('empresa','Empresa y formato','Logo, razón social y firmantes que aparecen en todos los documentos y fichas de estación.')}${c('diagramas','Diagramas de flujo','Se generan solos: mapa general, por producto, por etapa, por documento y de la gestión. Descarga el paquete completo.')}${c('quesos','Tipos de producto','Parámetros por variedad y etapas de su flujo.')}${c('fuentes','Fuentes','Manuales e instructivos existentes (F-001…), con sus vacíos y contradicciones.')}${c('guia','Guía para escribir POEV','Las reglas, símbolos, vocabulario y cómo resolver conflictos (editable).')}${c('maestra','📋 Lista maestra de documentos','Versión vigente, aprobaciones y revisiones periódicas de todos los documentos. Exporta a Excel o PDF.')}${canAprob?c('auditoria','🔎 Registro de auditoría','Quién creó, cambió, aprobó o borró cada cosa, con fecha y hora. Filtra y exporta.'):''}${c('respaldo','Respaldo y exportar','Descargar todo en un archivo o restaurar un respaldo.')}${canW?c('borrar','🗑 Borrar datos','Borra procesos, documentos, etapas, productos o fuentes que ya no sirven, con confirmación.'):''}</div>`}
 function vFuentes(){const L=Object.entries(S.fuentes).map(([id,f])=>({id,...f})).sort((a,b)=>a.id.localeCompare(b.id)),FF=ffields();
   return`<p class="sm"><a href="#mas">← Más</a></p><div class="row" style="justify-content:space-between"><h1>Fuentes</h1>${canW?'<button class="p" data-act="fuente">+ Fuente</button>':''}</div><p class="mut">Cada manual, instructivo, foto de cartel o nota que llegue se registra aquí antes de extraerlo. Nunca se edita el original. Los campos se cambian en Configuración → Campos.</p>
   ${L.length?tbl(['Código',...FF.map(f=>f.l),'Estado',''],L.map(f=>[h(f.id),...FF.map(c=>c.k==='vacios'?pc(f[c.k]):h(fieldShow(c,f[c.k]))),h(f.estado),canW?`<button class="sm" data-act="fuente" data-id="${h(f.id)}">Editar</button>`:''])):'<div class="empty">Sin fuentes registradas todavía.</div>'}`}
@@ -733,9 +618,9 @@ function vRespaldo(){const R=(S.config||{}).respaldo||{},dias=R.ultimo?Math.floo
   <p class="${dias===null||dias>30?'pc':'mut'}">${R.ultimo?`Último respaldo: ${fmtD(R.fecha)} (hace ${dias} día${dias===1?'':'s'}) · ${R.tipo==='completo'?'completo con archivos':'solo datos'}${R.usr?' · por '+h(R.usr):''}.`:'Todavía no se registra ningún respaldo.'}${dias===null||dias>30?' Se recomienda un respaldo completo al menos una vez al mes, guardado fuera del computador (pendrive o carpeta compartida de la empresa).':''}</p>
   <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px">
    <div class="card"><h2 style="margin-top:0">Respaldo completo (ZIP)</h2><p>Todos los datos <b>más las fotos, diagramas, logo y archivos de fuentes</b>. Es el que sirve para recuperar la planta completa o trasladarla a otro servidor.</p>${dl?'<button class="p" data-act="backupzip">Descargar respaldo completo</button>':''}</div>
-   <div class="card"><h2 style="margin-top:0">Solo datos (JSON)</h2><p>Documentos con sus versiones archivadas, productos, etapas y levantamiento, personas, capacitaciones, fuentes con su texto, tareas y configuración. Liviano; las fotos quedan como referencia.</p>${dl?'<button data-act="backup">Descargar solo datos</button>':''}</div>
+   <div class="card"><h2 style="margin-top:0">Solo datos (JSON)</h2><p>Documentos con sus versiones archivadas, productos, etapas y levantamiento, fuentes con su texto y configuración. Liviano; las fotos quedan como referencia.</p>${dl?'<button data-act="backup">Descargar solo datos</button>':''}</div>
   </div>
-  ${dl?'<p class="row" style="margin-top:14px"><button data-act="csv">Matriz de capacitación (CSV)</button></p>':'<p class="mut">Las descargas no están disponibles en esta vista.</p>'}
+  ${dl?'':'<p class="mut">Las descargas no están disponibles en esta vista.</p>'}
   ${isAdmin?'<h2>Restaurar respaldo</h2><p class="mut">Acepta el ZIP completo o el JSON. Escribe cada registro del archivo sobre lo que haya (y sube los archivos que falten); no borra lo que no esté en el respaldo. Las firmas y fechas de aprobación se conservan tal como estaban.</p><input type="file" id="rest" accept=".json,.zip,application/json,application/zip">':''}`}
 /* respaldo: ids de archivos subidos (fotos de pasos y anexos, diagramas, logo, archivos de fuentes) */
 const BKEYS=new Set(['foto','diagrama','logo','blob']);
@@ -759,7 +644,7 @@ async function backup(full){
       banner('Respaldo: comprimiendo…');
       z.file('respaldo.json',JSON.stringify(o,null,1),{compression:'DEFLATE'});
       z.file('archivos.json',JSON.stringify(meta,null,1));
-      z.file('LEAME.txt',`Respaldo completo de Manuales POEV\r\nEmpresa: ${EMP().nombre||''}\r\nFecha: ${new Date().toLocaleString('es-CL')}\r\nRegistros: respaldo.json · Archivos: ${nf} en la carpeta archivos/ (tipos en archivos.json)\r\n\r\nPara restaurar: Más > Respaldo y exportar > Restaurar respaldo (solo administrador), y elegir este ZIP.\r\n`);
+      z.file('LEAME.txt',`Respaldo completo de Kairoth\r\nEmpresa: ${EMP().nombre||''}\r\nFecha: ${new Date().toLocaleString('es-CL')}\r\nRegistros: respaldo.json · Archivos: ${nf} en la carpeta archivos/ (tipos en archivos.json)\r\n\r\nPara restaurar: Más > Respaldo y exportar > Restaurar respaldo (solo administrador), y elegir este ZIP.\r\n`);
       const blob=await z.generateAsync({type:'blob',mimeType:'application/zip'});
       await dl.save({filename:'Respaldo_POEV_completo_'+today()+'.zip',data:blob});
     }
@@ -794,7 +679,7 @@ document.addEventListener('click',e=>{
    edgo:()=>{const t=document.getElementById(b.dataset.to);if(t){t.scrollIntoView({behavior:'smooth',block:'start'});const f=t.querySelector('input,textarea,select');if(f)setTimeout(()=>f.focus({preventScroll:true}),350)}},
    edrec:()=>{const k=edSaved(Dnew?'':D.codigo);if(k){D=k.D;Ddirty=true;drawEditor();$('#edrec').innerHTML='';toast('Cambios recuperados. Recuerda Guardar.')}},'edrec-no':()=>{edClear();$('#edrec').innerHTML=''},
    entrenar:()=>{location.hash='entrenar-'+code.toLowerCase()},fichapr:()=>window.PRO&&PRO.fichas([code]),duplicar:()=>window.PRO&&PRO.duplicar(code),
-   ptab:()=>{T.poevTab=b.dataset.t;render()},ctab:()=>{T.capTab=b.dataset.t;render()},
+   ptab:()=>{T.poevTab=b.dataset.t;render()},
    rowadd:()=>{sync();D[b.dataset.key].push({});drawEditor()},rowdel:()=>{sync();D[b.dataset.key].splice(+b.dataset.i,1);drawEditor()},
    pqadd:()=>{sync();D.pq.push({param:'',v:{}});drawEditor()},pqdel:()=>{sync();D.pq.splice(+b.dataset.i,1);drawEditor()},
    padd:()=>{sync();D.pasos.push({accion:'',punto:'',sim:'',control:''});drawEditor()},pdel:()=>{sync();D.pasos.splice(+b.dataset.i,1);drawEditor()},
@@ -803,12 +688,12 @@ document.addEventListener('click',e=>{
    'ph-undo':()=>{PH.circles.pop();drawPh()},'ph-ok':savePhoto,
    flujo:()=>flujo(code,b.dataset.to),'flujo-ok':()=>flujoOk(b.dataset.c,b.dataset.to),nuevaver:()=>nuevaVer(code),'nuevaver-ok':()=>nuevaVerOk(b.dataset.c),
    descargar:()=>window.PRO?PRO.docPDF(code):descargar(code),docx:()=>descargarDocx(code),ins:()=>insertMark(b.dataset.m==='c'?CT:PC),verv:()=>{const v=VERS[b.dataset.v];modal(code+' v'+v.version+' ('+v.estado+')',blocksHTML(model({...v,codigo:code})))},vervig:()=>verVigente(code),
-   queso:()=>quesoForm(b.dataset.id),'queso-ok':()=>quesoOk(b.dataset.id),'queso-del':async()=>{if(await del('quesos/'+b.dataset.id)){closeModal();toast('Borrado')}},
-   persona:()=>personaForm(b.dataset.id),'persona-ok':()=>personaOk(b.dataset.id),'persona-del':async()=>{if(await write('personas/'+b.dataset.id,{activo:false},true)){closeModal();location.hash='capacitacion'}},
-   registrar:()=>{if(!personas().length){toast('Primero agrega personas');return}registrarForm(b.dataset.p||'',code)},'registrar-ok':registrarOk,
-   'capac-ed':()=>capacForm(b.dataset.id),'capac-ok':()=>capacOk(b.dataset.id),'capac-del':async()=>{if(confirm('¿Borrar este registro de capacitación?')&&await del('capac/'+b.dataset.id)){closeModal();toast('Registro borrado')}},redraw:()=>{sync();drawEditor()},
-   evaluar:()=>evaluarForm(code),'evaluar-ok':()=>evaluarOk(b.dataset.c),csv,backup:()=>backup(false),backupzip:()=>backup(true),
-   fuente:()=>fuenteForm(b.dataset.id),'fuente-ok':()=>fuenteOk(b.dataset.id),'fuente-del':async()=>{if(await del('fuentes/'+b.dataset.id)){closeModal();toast('Borrado')}}
+   queso:()=>quesoForm(b.dataset.id),'queso-ok':()=>quesoOk(b.dataset.id),'queso-del':()=>window.BORRAR?BORRAR.prodForm(b.dataset.id):confirm('¿Borrar este producto?')&&del('quesos/'+b.dataset.id).then(ok=>{if(ok){closeModal();toast('Borrado')}}),
+   
+   
+   redraw:()=>{sync();drawEditor()},
+   backup:()=>backup(false),backupzip:()=>backup(true),
+   fuente:()=>fuenteForm(b.dataset.id),'fuente-ok':()=>fuenteOk(b.dataset.id),'fuente-del':()=>window.BORRAR?BORRAR.fuenteForm(b.dataset.id):confirm('¿Borrar esta fuente?')&&del('fuentes/'+b.dataset.id).then(ok=>{if(ok){closeModal();toast('Borrado')}})
   };
   if(M[a]){if(D&&['rowadd','rowdel','pqadd','pqdel','padd','pdel','mv','fotodel'].includes(a))Ddirty=true;if(a==='nuevo'&&cur()!=='manuales'){location.hash='manuales'}M[a]()}
 });
@@ -817,7 +702,7 @@ function leaveEditor(){if(!D||!Ddirty)return true;sync();edStore();return confir
 addEventListener('beforeunload',e=>{if(D&&Ddirty){sync();edStore();e.preventDefault();e.returnValue=''}});
 
 /* ---------- boot ---------- */
-window.APP={setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,get NIV(){return niv()},S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,N3,render,G,niv,ind,qf,ffields,pfields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,personas,habilitado,lv,turnos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,niveles:DEF_NIV,ind:DEF_IND,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,get NIV(){return niv()},S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,N3,render,G,niv,ind,qf,ffields,pfields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,personas,lv,turnos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,niveles:DEF_NIV,ind:DEF_IND,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}

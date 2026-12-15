@@ -34,7 +34,7 @@ function vMaestra(){
   const a=A(),g=a.G(),R=rows(),c=resumen(R),L=filtrar(R),tipos=[...new Set(R.map(r=>r.tipo))].sort();
   const sel=(id,v,opts,l)=>`<label class="sr" for="${id}">${l}</label><select id="${id}" data-cm="${id}">${opts.map(([k,t])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
   const kpi=(n,t,f,cls)=>`<button class="kpi ${cls||''}" data-cmf="${esc(f||'')}"><b>${n}</b><span>${t}</span></button>`;
-  const body=L.map(r=>`<tr><td><a href="#poev-${esc(r.code.toLowerCase())}"><b>${esc(r.code)}</b></a></td><td>${esc(r.titulo)}</td><td><abbr title="${esc(r.tipo)}">${esc(r.tc)}</abbr></td><td>${esc(r.etapa)}${r.etN?' · '+esc(r.etN):''}</td><td>v${r.ver}</td><td><span class="${a.stCls(r.est)}">${esc(r.est)}</span>${r.vig!=null&&r.vig!==r.ver?`<br><small class="mut" title="Versión aprobada que rige en planta mientras se prepara la nueva">rige v${r.vig}</small>`:''}</td><td>${r.fa?esc(a.fmtD(r.fa)):''}</td><td>${esc(r.aprobo)}</td><td>${r.usr?'🔏 '+esc(r.usr):''}</td><td>${r.prox?esc(a.fmtD(r.prox)):''}</td><td>${r.rev==='—'?'<span class="mut">—</span>':`<span class="${REV[r.rev]||''}">${esc(r.rev)}</span>${r.dd!=null&&r.rev!=='Vigente'?`<br><small class="mut">${r.dd<0?(-r.dd)+' días atrasada':'en '+r.dd+' días'}</small>`:''}${(r.rev==='Vencida'||r.rev==='Por vencer')&&a.canW?`<br><button class="sm" data-cm-task="${esc(r.code)}">Crear tarea de revisión</button>`:''}`}</td></tr>`).join('');
+  const body=L.map(r=>`<tr><td><a href="#poev-${esc(r.code.toLowerCase())}"><b>${esc(r.code)}</b></a></td><td>${esc(r.titulo)}</td><td><abbr title="${esc(r.tipo)}">${esc(r.tc)}</abbr></td><td>${esc(r.etapa)}${r.etN?' · '+esc(r.etN):''}</td><td>v${r.ver}</td><td><span class="${a.stCls(r.est)}">${esc(r.est)}</span>${r.vig!=null&&r.vig!==r.ver?`<br><small class="mut" title="Versión aprobada que rige en planta mientras se prepara la nueva">rige v${r.vig}</small>`:''}</td><td>${r.fa?esc(a.fmtD(r.fa)):''}</td><td>${esc(r.aprobo)}</td><td>${r.usr?'🔏 '+esc(r.usr):''}</td><td>${r.prox?esc(a.fmtD(r.prox)):''}</td><td>${r.rev==='—'?'<span class="mut">—</span>':`<span class="${REV[r.rev]||''}">${esc(r.rev)}</span>${r.dd!=null&&r.rev!=='Vigente'?`<br><small class="mut">${r.dd<0?(-r.dd)+' días atrasada':'en '+r.dd+' días'}</small>`:''}`}</td></tr>`).join('');
   return`<p class="sm"><a href="#manuales">← Documentos</a></p><div class="row" style="justify-content:space-between"><h1>Lista maestra de documentos</h1><div class="row">${a.dl?'<button data-cm-x="csv">⬇ Excel (CSV)</button><button data-cm-x="print">🖨 Imprimir / PDF</button>':''}</div></div>
   <p class="lead">Registro oficial de los documentos controlados: versión vigente, estado, quién aprobó y cuándo toca revisarlos. Cada documento aprobado se revisa cada <b>${g.revisionMeses} meses</b> (se avisa ${g.avisoRevision} días antes; se cambia en Configuración → General).</p>
   <div class="kpis2">${kpi(c.total,'documentos','')}${kpi(c.Aprobado,'aprobados','est:Aprobado','okk')}${kpi(c['En revisión'],'en revisión','est:En revisión')}${kpi(c.Borrador,'borradores','est:Borrador')}${kpi(c.Obsoleto,'obsoletos','est:Obsoleto')}${kpi(c.Vencida,'revisiones vencidas','rev:Vencida',c.Vencida?'bad':'')}${kpi(c['Por vencer'],'por vencer','rev:Por vencer',c['Por vencer']?'warn':'')}</div>
@@ -54,16 +54,9 @@ function printOut(){
   if(w){w.document.open();w.document.write(html);w.document.close();const b=w.document.getElementById('pr');if(b)b.addEventListener('click',()=>w.print());w.focus()}
   else a.dl.save({filename:'lista-maestra_'+a.today()+'.html',data:html});
 }
-async function tareaRevision(code){
-  const a=A(),r=rows().find(x=>x.code===code);if(!r)return;
-  const id=('rev_'+code+'_'+r.prox).replace(/[^A-Za-z0-9_-]/g,'_').slice(0,100);
-  if(a.S().tareas[id]){location.hash='tarea-'+encodeURIComponent(id);return}
-  const t={titulo:'Revisión periódica de '+code+': '+r.titulo,desc:'Revisión programada del documento aprobado (v'+r.ver+', aprobado el '+a.fmtD(r.fa)+'). Confirmar que sigue vigente; si hay cambios, crear una versión nueva y volver a aprobarla.',cat:'Validación',prio:r.rev==='Vencida'?'Alta':'Media',estado:'Pendiente',resp:'',fecha:r.dd<0?a.today():r.prox,etapa:r.etapa,doc:code,persona:'',sub:[{t:'Revisar el documento en terreno con el operador',ok:false},{t:'Confirmar parámetros, controles críticos y seguridad',ok:false},{t:'Si no hay cambios: registrar la revisión; si hay cambios: crear nueva versión',ok:false}],origen:'auto:revision_periodica',creada:a.today()};
-  if(await a.write('tareas/'+id,t)){a.toast('Tarea de revisión creada');location.hash='tarea-'+encodeURIComponent(id)}
-}
 
 /* ---------- registro de auditoría ---------- */
-const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',error_cliente:'Error en la app',sesiones_cerradas:'Cerró sus otras sesiones'};
+const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',sesiones_cerradas:'Cerró sus sesiones en otros equipos',error_cliente:'Error en la app'};
 const COLN={poev:'Documentos',etapas:'Etapas',quesos:'Productos',personas:'Personas',capac:'Capacitación',fuentes:'Fuentes',config:'Configuración',tareas:'Tareas',bitacora:'Bitácora',textos:'Textos subidos',users:'Usuarios',blobs:'Archivos',app:'App (navegador)'};
 const colN=c=>c?COLN[c]||(/^poev\/.+\/versiones$/.test(c)?'Versiones archivadas':c):'Sesión';
 function detalle(r){const i=r.info||{},p=[];
@@ -121,16 +114,15 @@ document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.c
 document.addEventListener('change',e=>{const t=e.target,k=t.dataset&&t.dataset.cm;if(!k||k==='cmq')return;if(k==='cmest')ST.est=t.value;if(k==='cmrev')ST.rev=t.value;if(k==='cmtipo')ST.tipo=t.value;A().render()});
 document.addEventListener('submit',e=>{if(e.target.id!=='auf')return;e.preventDefault();const fd=new FormData(e.target);for(const k in AU.f)AU.f[k]=String(fd.get(k)||'');cargar(false)});
 document.addEventListener('click',e=>{
-  const b=e.target.closest('[data-cmf],[data-cm-x],[data-cm-task],[data-au]');if(!b)return;
+  const b=e.target.closest('[data-cmf],[data-cm-x],[data-au]');if(!b)return;
   if(b.dataset.cmf!=null){const [k,v]=b.dataset.cmf.split(':');ST.est='';ST.rev='';if(k==='est')ST.est=v;if(k==='rev')ST.rev=v;A().render();return}
   const x=b.dataset.cmX;if(x==='csv')csvOut();else if(x==='print')printOut();else if(x==='clear'){ST.q=ST.est=ST.rev=ST.tipo='';A().render()}
-  if(b.dataset.cmTask)tareaRevision(b.dataset.cmTask);
   if(b.dataset.au==='more')cargar(true);else if(b.dataset.au==='csv')auCsv();
 });
 const prevAfter=window.XAFTER;
 window.XAFTER=function(r,m){if(prevAfter)prevAfter(r,m);
-  const E=A().EMP(),lg=document.querySelector('.logo i'),key=(E.logo||'')+'|'+(E.nombre||'');   // logo o inicial de la empresa en la barra superior
-  if(lg&&lg.dataset.k!==key){lg.dataset.k=key;lg.innerHTML=E.logo?`<img src="${A().img(E.logo)}" alt="">`:esc(String(E.nombre||'P').trim().charAt(0).toUpperCase()||'P');lg.classList.toggle('img',!!E.logo)}
+  const E=A().EMP(),og=document.getElementById('org'),key=(E.logo||'')+'|'+(E.nombre||'');   // empresa (logo y nombre) junto a la marca Kairoth en la barra superior
+  if(og&&og.dataset.k!==key){og.dataset.k=key;og.hidden=!(E.logo||E.nombre);og.title=E.nombre||'';og.innerHTML=(E.logo?`<i class="img"><img src="${A().img(E.logo)}" alt=""></i>`:'')+(E.nombre?`<span>${esc(E.nombre)}</span>`:'')}
   if(r==='manuales'){const h1=m.querySelector('h1');if(h1&&h1.parentElement&&!m.querySelector('[href="#maestra"].btn'))h1.parentElement.insertAdjacentHTML('beforeend','<a class="btn" href="#maestra">📋 Lista maestra</a>')}
   if(r!=='auditoria'&&!AU.loading)AU.loaded=false; // al volver a la pantalla se recarga
 };

@@ -1,4 +1,4 @@
-# Guía de implementación de la plataforma POEV en una planta
+# Guía de implementación de Kairoth (plataforma POEV) en una planta
 
 Esta guía explica cómo instalar la plataforma en una planta nueva (o en otra empresa del grupo) y dejarla funcionando con el mismo estándar: mismo flujo de levantamiento de procesos, mismo control documental y mismas reglas de seguridad. Está pensada para que la pueda seguir una persona de procesos o de calidad con apoyo puntual de TI.
 
@@ -46,7 +46,7 @@ create table users(
 );
 ```
 
-Las tablas `audit` (registro de auditoría) y `auth_fail` (bloqueo de intentos fallidos), y las columnas `users.sv`, `users.last_login` y `users.cambiar` (debe cambiar su clave al entrar), las crea la propia app la primera vez que se usa. Si el usuario de la base no tuviera permiso para crearlas, la app sigue funcionando, pero sin esas funciones: conviene revisarlo en el paso 8.
+Las tablas `audit` (registro de auditoría) y `auth_fail` (bloqueo de intentos fallidos), y las columnas `users.sv`, `users.last_login`, `users.prev_login` y `users.cambiar` (debe cambiar su clave al entrar), las crea la propia app la primera vez que se usa. Si el usuario de la base no tuviera permiso para crearlas, la app sigue funcionando, pero sin esas funciones: conviene revisarlo en el paso 8.
 
 3. Copiar la **cadena de conexión** (Connection string) del rol propietario.
 
@@ -91,7 +91,7 @@ Buenas prácticas:
 - Cuando alguien deja la empresa o cambia de cargo: cambiar su permiso o borrarlo. Rige de inmediato en todos sus equipos.
 - Para las tablets de planta, crear un usuario de *Solo lectura* por estación o por área.
 - Contraseñas: de 8 a 128 caracteres, sin el nombre de usuario y sin claves comunes (12345678, aaaaaaaa, password…). Lo más fácil de recordar es una frase corta: tres palabras y un número.
-- Si se pierde una tablet o alguien entró en un equipo ajeno: menú del usuario → «Cerrar sesión en mis otros equipos».
+- Si se pierde una tablet o alguien entró en un equipo ajeno: *Mi cuenta* → «Cerrar sesión en los demás equipos».
 
 ## 7. Control documental (cómo se cumple el estándar)
 
@@ -133,7 +133,7 @@ Buenas prácticas:
 ## 10. Seguridad (resumen técnico)
 
 - Sesión en cookie `HttpOnly`, `Secure`, `SameSite=Strict`, firmada con HMAC-SHA256; se renueva al usarla y caduca a los 30 días sin entrar. El rol se lee de la base en cada pedido (caché de 15 s), por lo que quitar un permiso rige de inmediato; cambiar la clave cierra las demás sesiones.
-- Claves con `scrypt` y sal aleatoria; de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes; cambiar la propia clave exige la actual y no acepta repetirla. Los usuarios creados o restablecidos por el administrador deben cambiarla al entrar (hasta entonces el servidor los trata como solo lectura). «Cerrar sesión en mis otros equipos» invalida las demás sesiones del usuario.
+- Claves con `scrypt` y sal aleatoria; de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes; cambiar la propia clave exige la actual y no acepta repetirla. Los usuarios creados o restablecidos por el administrador deben cambiarla al entrar (hasta entonces el servidor los trata como solo lectura). «Cerrar sesión en los demás equipos» invalida las demás sesiones del usuario.
 - Bloqueo de 15 minutos tras 5 intentos fallidos por usuario y equipo, o 50 por red.
 - Permisos aplicados en el servidor (`api/db.js`): lista cerrada de colecciones, tamaño máximo por documento, reglas de aprobación, configuración solo para administradores, borrado de documentos controlados solo para administradores. Los campos de control documental (versión, fecha de aprobación, firmas electrónicas, versión vigente, envío a revisión, retiro) los calcula el servidor e ignora lo que mande el navegador; los documentos aprobados u obsoletos y las versiones archivadas no se modifican en el lugar.
 - Cabeceras de seguridad en `vercel.json`: Content-Security-Policy que solo permite el propio dominio (sin CDN ni fuentes externas: librerías y tipografía están en `public/vendor/`), HSTS, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` y `Cross-Origin-Resource-Policy`; además `X-Robots-Tag: noindex`, meta `robots` y `robots.txt` para que la plataforma no aparezca en buscadores.

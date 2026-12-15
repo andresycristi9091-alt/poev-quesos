@@ -135,7 +135,7 @@ module.exports = async (req, res) => {
       if (neu && !restore) {
         // Un documento aprobado u obsoleto no se cambia en el lugar: se abre una versión nueva (la anterior queda archivada)
         if ((was === 'Aprobado' || was === 'Obsoleto') && est === was && !L.isAdmin(u)) {
-          const libres = ['etapa', 'quesos', 'pq', 'actualizado', ...(L.canApprove(u) ? ['revisionMeses', 'fechaAprob'] : [])];
+          const libres = ['etapa', 'quesos', 'pq', 'proceso', 'actualizado', ...(L.canApprove(u) ? ['revisionMeses', 'fechaAprob'] : [])];
           const otros = changed(old, neu).filter(k => !libres.includes(k));
           if (otros.length) return res.status(403).json({ error: 'Este documento está ' + (was === 'Aprobado' ? 'aprobado' : 'obsoleto') + ': para cambiarlo crea una nueva versión', aprobado: true, campos: otros });
         }
