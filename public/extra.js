@@ -12,7 +12,7 @@ const MAXB=4e6;
 /* ---------- ayudas por pantalla ---------- */
 const HELP={
  inicio:['Resumen de todo el trabajo','Aquí ves cuántos documentos hay, cuáles están aprobados y qué falta por hacer. Cada círculo del metro es una etapa del proceso, desde que llega la leche hasta la bodega: tócalo para ver sus documentos.'],
- subir:['Sube todo lo que tengas y arma el manual','Paso 1: arrastra o elige fotos, PDF, Word o notas (varios a la vez) y marca a qué etapa y queso pertenece cada uno. Paso 2: elige una etapa y toca «Armar borrador». La app ordena lo que subiste en las 24 secciones del manual y deja marcado lo que falta como [PENDIENTE DE VALIDACIÓN]. No inventa datos.'],
+ subir:['Sube todo lo que tengas y arma el manual','Paso 1: arrastra o elige fotos, PDF, Word o notas (varios a la vez) y marca a qué etapa y queso pertenece cada uno. Paso 2: elige una etapa y toca «Armar borrador». La app ordena lo que subiste en las secciones del manual y deja marcado lo que falta como [PENDIENTE DE VALIDACIÓN]. No inventa datos.'],
  manuales:['Todos los documentos','Cada tarjeta es un manual o procedimiento. Busca por código o palabra, o filtra por etapa, queso, tipo y estado. El estado dice si ya puede usarse: Borrador y En revisión no están vigentes; solo Aprobado lo está.'],
  quesos:['Parámetros por tipo de queso','Una columna por queso y una fila por parámetro. Lo que está en rojo como [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado. Toca el nombre de un queso para completarlo.'],
  capacitacion:['Quién sabe operar qué','La matriz cruza personas con documentos. El nivel 3 significa «opera solo» y solo se obtiene aprobando la evaluación del documento. La meta es tener 2 personas con nivel 3 por estación y por turno.'],
@@ -20,18 +20,25 @@ const HELP={
  fuentes:['De dónde sale cada dato','Cada archivo que subes queda aquí con un código (F-001…). Los manuales citan ese código para que siempre se sepa de dónde viene un dato. Agrega o corrige fuentes desde «Subir y armar».'],
  guia:['Cómo escribir un POEV','Las reglas para que todos los documentos se vean y se lean igual: un paso, una foto, una acción, con el verbo primero.'],
  respaldo:['Tus datos son tuyos','Descarga todo en un archivo para guardarlo. Si eres administrador también puedes restaurar un respaldo.'],
- poev:['Cómo leer este documento','Las pestañas cambian entre el paso a paso (para operar), la ficha rápida (para imprimir en la estación), el documento completo con las 24 secciones, la evaluación y el historial de versiones. El panel amarillo dice exactamente qué falta para poder aprobarlo.'],
- persona:['Ficha de capacitación','Muestra el plan de entrenamiento día a día, los niveles alcanzados por documento y el checklist de inducción. Marca el checklist a medida que se cumple.']
+ poev:['Cómo leer este documento','Las pestañas cambian entre el paso a paso (para operar), la ficha rápida (para imprimir en la estación), el documento completo con todas sus secciones, el diagrama de flujo automático, la evaluación y el historial de versiones. El panel amarillo dice exactamente qué falta para poder aprobarlo.'],
+ persona:['Ficha de capacitación','Muestra el plan de entrenamiento día a día, los niveles alcanzados por documento y el checklist de inducción. Marca el checklist a medida que se cumple.'],
+ tareas:['Tus tareas de práctica, ordenadas','Anota todo lo que tienes que hacer o pega tu lista completa con «Importar lista». La pestaña «Sugeridas» propone tareas solas según lo que falta en la plataforma, y las automatizaciones crean tareas cuando pasa algo (nueva etapa, documento aprobado, persona nueva…). Todo se puede cambiar.'],
+ tarea:['Detalle de la tarea','Cambia cualquier dato, marca las subtareas y deja notas. Si la tarea está ligada a una etapa, documento o persona, el enlace te lleva directo.'],
+ procesos:['Levantamiento de procesos','Cada etapa es un proceso que vas levantando: entradas, salidas, actividades, decisiones y responsables. Crea, ordena, renombra o borra etapas libremente. Cuando todas estén «Levantado» o «Validado», se generan los diagramas de flujo finales de cómo funciona todo.'],
+ proceso:['Ficha del proceso','Completa lo que observes en terreno. Las actividades se dibujan solas como diagrama de flujo (las decisiones se convierten en rombos con Sí/No). Nada es fijo: edita cualquier campo cuando cambie el proceso.'],
+ diagramas:['Diagramas de flujo automáticos','Se dibujan solos con los datos de la plataforma: el mapa general, uno por queso, uno por etapa levantada, uno por documento y los flujos de gestión. Descarga cada uno en SVG/PNG o el paquete completo para imprimir o guardar como PDF.'],
+ sipoc:['Tabla SIPOC','Proveedores, entradas, proceso, salidas y clientes de cada etapa. Se arma sola con lo que completes en cada ficha de proceso.'],
+ ajustes:['Configura la plataforma a tu medida','Aquí cambias todo lo que antes era fijo: nombres, tipos de documento, secciones de los manuales, columnas de cada tabla, campos de quesos/personas/fuentes, niveles, inducción, guía y automatizaciones. Los cambios se guardan para todos los usuarios.']
 };
-const helpKey=r=>r.startsWith('poev-')?'poev':r.startsWith('persona-')?'persona':r;
+const helpKey=r=>r.startsWith('poev-')?'poev':r.startsWith('persona-')?'persona':r.startsWith('proceso-')?'proceso':r.startsWith('tarea-')?'tarea':r;
 const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){return true}};
 function XAFTER(r,m){
  const k=helpKey(r),H=HELP[k];let pre='';
  if(H){pre=helpOn()?`<aside class="intro" aria-label="Ayuda de esta pantalla"><span class="ic" aria-hidden="true">💡</span><div style="flex:1"><b>${esc(H[0])}</b><p>${esc(H[1])}</p></div><button class="helpbtn" data-xa="help-off">Ocultar ayudas</button></aside>`:`<p style="text-align:right;margin:0"><button class="helpbtn" data-xa="help-on">Mostrar ayudas</button></p>`}
- if(r==='inicio'||r==='')pre+=`<ol class="how" aria-label="Cómo empezar"><li><a href="#subir">Sube lo que tienes</a><br><span class="sm mut">Fotos, PDF, Word y notas. Varios a la vez, desde el celular o el computador.</span></li><li><a href="#subir">Arma el borrador</a><br><span class="sm mut">La app lo ordena en las 24 secciones y marca lo que falta.</span></li><li><a href="#manuales">Completa, valida y aprueba</a><br><span class="sm mut">Con el operador y la jefatura. Solo lo aprobado es vigente.</span></li></ol>`;
+ if(r==='inicio'||r==='')pre+=`<ol class="how" aria-label="Cómo empezar"><li><a href="#procesos">Levanta cada proceso</a><br><span class="sm mut">Entradas, salidas, actividades y decisiones de cada etapa. Todo editable.</span></li><li><a href="#subir">Sube lo que tienes y arma el borrador</a><br><span class="sm mut">Fotos, PDF, Word y notas: la app los ordena en las secciones del manual y marca lo que falta.</span></li><li><a href="#manuales">Completa, valida y aprueba</a><br><span class="sm mut">Con el operador y la jefatura. Solo lo aprobado es vigente.</span></li><li><a href="#diagramas">Obtén los diagramas de flujo</a><br><span class="sm mut">Se dibujan solos; al terminar todos los procesos, descarga el paquete final.</span></li></ol>`;
  if(pre)m.insertAdjacentHTML('afterbegin',pre);
- const T={inicio:'Inicio',subir:'Subir y armar',manuales:'Documentos',quesos:'Quesos',capacitacion:'Capacitación',mas:'Más',fuentes:'Fuentes',guia:'Guía',respaldo:'Respaldo'};
- document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('persona-')?'Persona':'Manuales'))+' · Manuales POEV';
+ const T={inicio:'Inicio',subir:'Subir y armar',manuales:'Documentos',quesos:'Quesos',capacitacion:'Capacitación',mas:'Más',fuentes:'Fuentes',guia:'Guía',respaldo:'Respaldo',tareas:'Tareas',procesos:'Procesos',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
+ document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('persona-')?'Persona':r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):r.startsWith('tarea-')?'Tarea':'Manuales'))+' · Manuales POEV';
 }
 window.XAFTER=XAFTER;
 
@@ -157,7 +164,7 @@ function genPanel(S){
  const g=X.gen,a=A();
  const ms=g.etapa?matching(g):[];
  const cnt=r=>ms.filter(f=>f.rol===r).length;
- return `<div class="gen"><p style="margin-top:0">Elige la etapa y la app arma un <b>borrador</b> con las 24 secciones usando lo que subiste. Lo que no encuentre queda marcado como <span class="pc">[PENDIENTE DE VALIDACIÓN]</span> y nada se aprueba solo.</p>
+ return `<div class="gen"><p style="margin-top:0">Elige la etapa y la app arma un <b>borrador</b> con todas sus secciones usando lo que subiste. Lo que no encuentre queda marcado como <span class="pc">[PENDIENTE DE VALIDACIÓN]</span> y nada se aprueba solo.</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))">
   <label>Etapa *<select data-xg="etapa">${opt(etOpts(),g.etapa,'Elegir etapa…')}</select></label>
   <label>Tipo de documento<select data-xg="tipo">${opt(a.TIPOS,g.tipo)}</select></label>
@@ -256,7 +263,7 @@ function buildDraft(g,srcs,texts){
  const faltan=a.PC&&['objetivo','alcance','descripcion','previas','advertencias','detencion','limpieza','referencias'].filter(id=>!doc.sec[id]);
  if(faltan&&faltan.length)pend.push(`Sin información en las fuentes para: ${faltan.join(', ')}.`);
  doc.pendientes=pend.map((x,i)=>(i+1)+'. '+x).join('\n');
- doc.cambios=[{v:0,fecha:a.today(),desc:'Borrador armado automáticamente (sin IA) desde '+(ord.map(f=>f.id).join(', ')||'ninguna fuente'),resp:'Francisco Ruiz V. (practicante)'}];
+ doc.cambios=[{v:0,fecha:a.today(),desc:'Borrador armado automáticamente (sin IA) desde '+(ord.map(f=>f.id).join(', ')||'ninguna fuente'),resp:a.G().elab}];
  return {doc,stats:{pasos:pasos.length,params:params.length,secs:Object.keys(doc.sec).length,pend:pend.length}};
 }
 async function loadTexts(){
@@ -266,7 +273,7 @@ async function loadTexts(){
 async function generate(){
  const a=A(),g=X.gen;if(!g.etapa||!g.titulo.trim())return;
  const ms=matching(g);
- if(!ms.length){modalNote('No hay material de esta etapa','<p>Todavía no subiste archivos para esta etapa'+(g.quesos.length?' y estos quesos':'')+'. Puedes armar igual un borrador vacío con las 24 secciones, pero todo quedará pendiente.</p><div class="row"><button class="p" data-xa="gen-empty">Armar borrador vacío</button><button data-act="cerrar" data-m="#modal">Volver</button></div>');return}
+ if(!ms.length){modalNote('No hay material de esta etapa','<p>Todavía no subiste archivos para esta etapa'+(g.quesos.length?' y estos quesos':'')+'. Puedes armar igual un borrador vacío con todas las secciones, pero todo quedará pendiente.</p><div class="row"><button class="p" data-xa="gen-empty">Armar borrador vacío</button><button data-act="cerrar" data-m="#modal">Volver</button></div>');return}
  await createFrom(ms);
 }
 async function createFrom(ms){
@@ -278,6 +285,7 @@ async function createFrom(ms){
   doc.actualizado=a.today();
   if(!await a.write('poev/'+code,doc))return;
   a.closeModal();
+  a.EVT('doc_nuevo',{codigo:code,...doc});
   a.toast(`Borrador ${code} listo: ${stats.pasos} pasos, ${stats.params} parámetros por confirmar, ${stats.pend} avisos`);
   X.gen={etapa:g.etapa,tipo:g.tipo,titulo:'',quesos:[],nl:false};
   location.hash='poev-'+code.toLowerCase();
@@ -327,7 +335,7 @@ document.addEventListener('input',e=>{const t=e.target;if(t.dataset.xf==='desc'|
 ['dragenter','dragover'].forEach(n=>document.addEventListener(n,e=>{const z=e.target.closest&&e.target.closest('#dz');if(z){e.preventDefault();z.classList.add('over')}else if(e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files'))e.preventDefault()}));
 document.addEventListener('dragleave',e=>{const z=e.target.closest&&e.target.closest('#dz');if(z&&!z.contains(e.relatedTarget))z.classList.remove('over')});
 document.addEventListener('drop',e=>{const dt=e.dataTransfer;if(!dt||!dt.files||!dt.files.length)return;e.preventDefault();const z=$('#dz');if(z)z.classList.remove('over');if(location.hash!=='#subir'){location.hash='subir'}addFiles([...dt.files])});
-window.XV={subir:vSubir};
+window.XV=Object.assign(window.XV||{},{subir:vSubir});
 
 /* ---------- accesibilidad ---------- */
 function setupAcc(){

@@ -1,0 +1,172 @@
+/* Levantamiento de procesos: etapas editables (crear, ordenar, renombrar, borrar), SIPOC, actividades y diagrama */
+(function(){
+const A=()=>window.APP;
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+const LEVS=['Por levantar','En levantamiento','Levantado','Validado'];
+const LEVC={'Por levantar':'#6b747c','En levantamiento':'#8a6a00','Levantado':'#1f5fbf','Validado':'#157347'};
+const levE=e=>e.lev||'Por levantar';
+const levChip=l=>`<span class="chip" style="background:${LEVC[l]||'#6b747c'};color:#fff">${esc(l)}</span>`;
+const isApoyo=e=>window.FLOW?FLOW.esApoyo(e):e.tipo==='apoyo';
+const lines=t=>String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+const efields=()=>{const c=(A().S().config.campos||{}).etapa;return Array.isArray(c)?c:[]};
+const enc=encodeURIComponent;
+const openTasks=id=>Object.values(A().S().tareas||{}).filter(t=>t.etapa===id&&t.estado!=='Hecha').length;
+
+/* ---------- lista de procesos ---------- */
+function vProcesos(){
+ const a=A(),E=a.etapas(),st=window.FLOW?FLOW.stats():{done:0,total:E.length,final:false},pct=st.total?Math.round(st.done/st.total*100):0,act=a.activos();
+ const cnt={};LEVS.forEach(l=>cnt[l]=E.filter(e=>levE(e)===l).length);
+ const row=(e,i,arr)=>{const ds=act.filter(p=>p.etapa===e.id),ap=ds.filter(p=>p.estado==='Aprobado').length,na=(e.actividades||[]).filter(x=>x.desc).length,ot=openTasks(e.id);
+  return`<tr><td style="white-space:nowrap">${a.canW?`<button class="sm" data-pa="up" data-id="${esc(e.id)}" ${i?'':'disabled'} aria-label="Subir ${esc(e.id)}">↑</button><button class="sm" data-pa="down" data-id="${esc(e.id)}" ${i<arr.length-1?'':'disabled'} aria-label="Bajar ${esc(e.id)}">↓</button>`:esc(e.orden)}</td><td><a href="#proceso-${enc(e.id)}"><b>${esc(e.id)}</b> · ${esc(e.nombre||'')}</a>${e.descripcion?`<div class="sm mut">${esc(e.descripcion)}</div>`:''}</td><td>${a.canW?`<select data-pl="${esc(e.id)}" aria-label="Estado del levantamiento de ${esc(e.id)}" style="min-width:170px">${LEVS.map(l=>`<option ${levE(e)===l?'selected':''}>${l}</option>`).join('')}</select>`:levChip(levE(e))}</td><td>${na||'<span class="mut">–</span>'}</td><td>${ds.length?`${ds.length} · ${ap} aprob.`:'<span class="mut">–</span>'}</td><td>${esc(e.resp||'')}</td><td>${ot?`<a href="#tareas" data-tf-etapa="${esc(e.id)}">${ot} abiertas</a>`:'<span class="mut">–</span>'}</td></tr>`};
+ const tb=(list,t)=>list.length?`<h2 style="margin-top:22px">${t}</h2><div class="scroll"><table class="stack"><thead><tr><th>Orden</th><th>Etapa</th><th>Levantamiento</th><th>Actividades</th><th>Documentos</th><th>Responsable</th><th>Tareas</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div>`:'';
+ return`<div class="row" style="justify-content:space-between"><h1>Procesos</h1><div class="row">${a.canW?'<button class="p" data-pa="nueva">+ Nueva etapa</button>':''}<a href="#diagramas"><button>Diagramas de flujo</button></a><a href="#sipoc"><button>SIPOC</button></a><a href="#quesos"><button>Quesos</button></a></div></div>
+ <div class="card ${st.final?'okc':''}" style="margin:12px 0"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Levantamiento terminado: todas las etapas están levantadas o validadas':`Levantamiento: ${st.done} de ${st.total} etapas listas (${pct} %)`}</b>${st.final?'<button class="p sm" data-fx="pack">Descargar paquete final de diagramas</button>':''}</div>
+ <div class="bar lt" style="margin-top:10px">${LEVS.map(l=>`<span style="width:${st.total?cnt[l]/st.total*100:0}%;background:${LEVC[l]}" title="${l}: ${cnt[l]}"></span>`).join('')}</div>
+ <div class="row sm" style="margin-top:8px;gap:14px">${LEVS.map(l=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${LEVC[l]}"></span> ${l} ${cnt[l]}</span>`).join('')}</div>
+ ${a.canW&&window.TASKS?`<p class="sm" style="margin:10px 0 0"><button class="sm" data-pa="tasks-all">Crear tareas de levantamiento para las etapas que no tienen</button> <span class="mut">Usa la plantilla de Tareas → Automatización.</span></p>`:''}</div>
+ ${E.length?tb(E.filter(e=>!isApoyo(e)),'Etapas principales (flujo del producto)')+tb(E.filter(isApoyo),'Procesos de apoyo (transversales)'):'<div class="empty">No hay etapas. Crea la primera con «+ Nueva etapa».</div>'}`;
+}
+
+/* ---------- ficha de un proceso ---------- */
+function vProceso(id){
+ const a=A(),e=(a.S().etapas||{})[id];if(!e)return`<p>No existe la etapa ${esc(id)}. <a href="#procesos">Volver</a></p>`;
+ const E={id,...e},ds=a.activos().filter(p=>p.etapa===id),acts=(e.actividades||[]).filter(x=>x.desc),Q=a.quesos().filter(q=>(q.etapas||[]).includes(id));
+ const box=(t,v)=>`<div class="card sp"><b>${t}</b>${lines(v).length?'<ul>'+lines(v).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':`<p class="mut sm">Sin datos. <span class="pc">${esc(a.PC)}</span></p>`}</div>`;
+ const all=a.etapas(),sig=Array.isArray(e.sig)?e.sig.map(x=>x+' · '+a.etName(x)).join(', ')||'Fin del flujo':(()=>{const P=all.filter(x=>!isApoyo(x)),i=P.findIndex(x=>x.id===id);return isApoyo(E)?'No aplica (proceso de apoyo)':P[i+1]?P[i+1].id+' · '+P[i+1].nombre+' (automático, por orden)':'Fin del flujo (automático)'})();
+ const TT=window.FLOW?FLOW.TACT:[];
+ const tk=window.TASKS?TASKS.forEtapa(id):'';
+ return`<p class="sm"><a href="#procesos">← Procesos</a></p>
+ <div class="row" style="justify-content:space-between"><div><div class="row"><b>${esc(id)}</b>${levChip(levE(E))}<span class="chip">${isApoyo(E)?'Proceso de apoyo':'Etapa principal'} · orden ${esc(e.orden)}</span></div><h1 style="margin-top:6px">${esc(e.nombre||id)}</h1><p class="mut" style="margin:0">${esc(e.descripcion||'')}</p></div>
+ <div class="row">${a.canW?`<button class="p" data-pa="editar" data-id="${esc(id)}">Editar todo</button><button data-pa="nuevodoc" data-id="${esc(id)}">+ Documento de esta etapa</button><button class="x" data-pa="borrar" data-id="${esc(id)}">Borrar etapa</button>`:''}</div></div>
+ ${a.canW?`<div class="row" style="margin:12px 0"><label for="plv" style="margin:0">Estado del levantamiento</label><select id="plv" data-pl="${esc(id)}" style="width:auto">${LEVS.map(l=>`<option ${levE(E)===l?'selected':''}>${l}</option>`).join('')}</select></div>`:''}
+ <section><h2>Datos del levantamiento</h2>${a.tbl(['Dato','Valor'],[['Responsable del proceso',esc(e.resp)],['Entrevistados / participantes',esc(e.participantes)],['Fecha de levantamiento',a.fmtD(e.fechaLev)],['Siguiente etapa',esc(sig)],['Equipos',esc(lines(e.equipos).join(', '))],['Riesgos y observaciones',esc(e.obs)],['Quesos que pasan por aquí',Q.map(q=>esc(q.nombre)).join(', ')||'<span class="mut">Todos (sin flujo propio definido)</span>'],...efields().map(f=>[esc(f.l),esc(a.fieldShow(f,(e.extra||{})[f.k]))])].filter(r=>r[1]!==undefined))}</section>
+ <section><h2>SIPOC</h2><div class="sipocg">${box('Proveedores',e.proveedores)}${box('Entradas',e.entradas)}<div class="card sp" style="background:var(--steel);color:#fff"><b>Proceso</b><p style="margin:6px 0 0">${esc(e.nombre||id)}</p><p class="sm" style="color:#cfd8df">${acts.length} actividades</p></div>${box('Salidas',e.salidas)}${box('Clientes',e.clientes)}</div></section>
+ <section><h2>Actividades (${acts.length})</h2>${acts.length?a.tbl(['N°','Tipo','Actividad','Responsable','Tiempo','★ / ⚠','Si «No»'],acts.map((x,i)=>[String(i+1),esc((TT.find(t=>t[0]===x.tipo)||TT[0]||[])[1]||''),esc(x.desc),esc(x.resp),x.tiempo?esc(x.tiempo)+' min':'',(x.pcc?'★':'')+(x.riesgo?' ⚠':''),x.tipo==='dec'?esc([x.no,x.vuelve?'vuelve a la actividad '+x.vuelve:''].filter(Boolean).join(' · ')):''])):`<div class="empty">Sin actividades todavía. ${a.canW?'Toca «Editar todo» y agrégalas en orden: el diagrama se dibuja solo.':''}</div>`}</section>
+ ${acts.length&&window.FLOW?`<section><div class="row" style="justify-content:space-between"><h2 style="margin:0">Diagrama de flujo de la etapa</h2><div class="row"><button class="sm" data-fx="svg" data-src="#flowet" data-name="Etapa_${esc(id)}">SVG</button><button class="sm" data-fx="png" data-src="#flowet" data-name="Etapa_${esc(id)}">PNG</button></div></div><div class="flowbox" id="flowet">${a.safe(FLOW.etapaSVG,E)}</div></section>`:''}
+ <section><h2>Documentos de la etapa (${ds.length})</h2>${ds.length?'<div class="grid">'+ds.map(p=>`<a class="card" href="#poev-${esc(p.codigo.toLowerCase())}"><b>${esc(p.codigo)}</b> <span class="chip st-${esc((p.estado||'Borrador').split(' ')[0])}">${esc(p.estado||'Borrador')}</span><div style="font-weight:700;margin-top:4px">${esc(p.titulo)}</div></a>`).join('')+'</div>':'<p class="mut">Sin documentos todavía.</p>'}</section>
+ ${tk?`<section><h2>Tareas de esta etapa</h2>${tk}</section>`:''}`;
+}
+
+/* ---------- formulario completo de la etapa ---------- */
+let ED=null,EDid=null;
+const setp=(o,p,v)=>{const k=p.split('.');let x=o;for(let i=0;i<k.length-1;i++){const n=/^\d+$/.test(k[i])?+k[i]:k[i];if(x[n]==null)x[n]=/^\d+$/.test(k[i+1])?[]:{};x=x[n]}x[/^\d+$/.test(k.at(-1))?+k.at(-1):k.at(-1)]=v};
+function sync(){if(!ED)return;document.querySelectorAll('#ped [data-pk]').forEach(el=>setp(ED,el.dataset.pk,el.type==='checkbox'?el.checked:el.value));
+ const auto=$('#ped [data-psauto]');if(auto){if(auto.checked)delete ED.sig;else ED.sig=[...document.querySelectorAll('#ped [data-psig]')].filter(x=>x.checked).map(x=>x.dataset.psig)}}
+function openForm(id){
+ const a=A(),E=a.S().etapas||{};EDid=id||null;
+ ED=id?structuredClone({...E[id],id}):{id:'',nombre:'',descripcion:'',orden:Math.max(0,...Object.values(E).map(x=>+x.orden||0))+1,tipo:'principal',lev:'Por levantar',actividades:[]};
+ ED.newId=ED.id;if(!Array.isArray(ED.actividades))ED.actividades=[];if(!ED.tipo)ED.tipo=isApoyo({...ED,id:ED.id})?'apoyo':'principal';
+ a.modal(id?'Editar etapa '+id:'Nueva etapa','<div id="ped"></div>','<button class="p" data-pa="guardar">Guardar</button>');draw();
+}
+const pin=(k,v,l,t)=>t==='ta'?`<label>${esc(l)}</label><textarea data-pk="${k}">${esc(v)}</textarea>`:`<label>${esc(l)}</label><input data-pk="${k}" value="${esc(v)}" ${t==='date'?'type="date"':t==='num'?'type="number" step="any"':''}>`;
+function draw(){
+ const a=A(),el=$('#ped');if(!el)return;const all=a.etapas().filter(x=>x.id!==EDid),auto=!Array.isArray(ED.sig),TT=window.FLOW?FLOW.TACT:[['act','Actividad']];
+ el.innerHTML=`<fieldset><legend>Identificación</legend><div class="row" style="flex-wrap:nowrap;align-items:end"><div style="flex:1">${pin('newId',ED.newId,'Código (2 a 6 letras/números)')}</div><div style="flex:3">${pin('nombre',ED.nombre,'Nombre de la etapa')}</div><div style="flex:1">${pin('orden',ED.orden,'Orden','num')}</div></div>
+ ${EDid?'<p class="sm mut">Si cambias el código, se actualizan los documentos, fuentes, quesos, tareas y otras etapas que lo usan (los códigos de documento no cambian).</p>':''}
+ ${pin('descripcion',ED.descripcion,'Descripción','ta')}
+ <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Tipo</label><select data-pk="tipo"><option value="principal" ${ED.tipo!=='apoyo'?'selected':''}>Etapa principal (flujo del producto)</option><option value="apoyo" ${ED.tipo==='apoyo'?'selected':''}>Proceso de apoyo (transversal)</option></select></div><div style="flex:1"><label>Estado del levantamiento</label><select data-pk="lev">${LEVS.map(l=>`<option ${levE(ED)===l?'selected':''}>${l}</option>`).join('')}</select></div></div></fieldset>
+ <fieldset><legend>Levantamiento</legend><div class="row" style="flex-wrap:nowrap"><div style="flex:1">${pin('resp',ED.resp,'Responsable del proceso')}</div><div style="flex:1">${pin('fechaLev',ED.fechaLev,'Fecha de levantamiento','date')}</div></div>${pin('participantes',ED.participantes,'Entrevistados / participantes')}${pin('equipos',ED.equipos,'Equipos (uno por línea)','ta')}${pin('obs',ED.obs,'Riesgos y observaciones','ta')}
+ ${efields().map(f=>{const v=(ED.extra||{})[f.k];return f.t==='chk'?`<label class="ck"><input type="checkbox" data-pk="extra.${f.k}" ${v?'checked':''}> ${esc(f.l)}</label>`:f.t==='opt'?`<label>${esc(f.l)}</label><select data-pk="extra.${f.k}"><option value=""></option>${String(f.o||'').split('|').map(x=>x.trim()).filter(Boolean).map(o=>`<option ${v===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`:pin('extra.'+f.k,v,f.l,f.t)}).join('')}
+ <p class="sm mut">¿Te falta un dato? Agrega campos a las etapas en Más → Configuración → Campos.</p></fieldset>
+ <fieldset><legend>SIPOC (uno por línea)</legend><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px">${pin('proveedores',ED.proveedores,'Proveedores (quién entrega)','ta')}${pin('entradas',ED.entradas,'Entradas (qué llega)','ta')}${pin('salidas',ED.salidas,'Salidas (qué sale)','ta')}${pin('clientes',ED.clientes,'Clientes (quién recibe)','ta')}</div></fieldset>
+ <fieldset><legend>Actividades en orden</legend><p class="sm mut">Una fila por actividad. Las decisiones se escriben como pregunta (¿La acidez está en rango?) y se dibujan como rombo: «Sí» sigue a la próxima actividad; en «Si no» escribe qué se hace y a qué actividad vuelve.</p>
+ <div class="et">${ED.actividades.map((x,i)=>`<div class="r"><div><b>${i+1}.</b> <select data-pk="actividades.${i}.tipo" aria-label="Tipo de actividad ${i+1}">${TT.map(t=>`<option value="${t[0]}" ${(x.tipo||'act')===t[0]?'selected':''}>${esc(t[1])}</option>`).join('')}</select></div>
+  <input data-pk="actividades.${i}.desc" value="${esc(x.desc)}" placeholder="Qué se hace" aria-label="Actividad ${i+1}"><input data-pk="actividades.${i}.resp" value="${esc(x.resp)}" placeholder="Quién" aria-label="Responsable ${i+1}"><input data-pk="actividades.${i}.tiempo" value="${esc(x.tiempo)}" placeholder="Tiempo (min)" inputmode="decimal" aria-label="Tiempo ${i+1}">
+  <label class="ck"><input type="checkbox" data-pk="actividades.${i}.pcc" ${x.pcc?'checked':''}> ★ Punto crítico</label><label class="ck"><input type="checkbox" data-pk="actividades.${i}.riesgo" ${x.riesgo?'checked':''}> ⚠ Riesgo</label>
+  ${(x.tipo==='dec')?`<input data-pk="actividades.${i}.no" value="${esc(x.no)}" placeholder="Si no: qué se hace" aria-label="Si no ${i+1}"><input data-pk="actividades.${i}.vuelve" value="${esc(x.vuelve)}" placeholder="Vuelve a la actividad N°" inputmode="numeric" aria-label="Vuelve a ${i+1}">`:''}
+  <div class="row" style="gap:4px"><button class="sm" data-pa="amv" data-i="${i}" data-d="-1" ${i?'':'disabled'} aria-label="Subir">↑</button><button class="sm" data-pa="amv" data-i="${i}" data-d="1" ${i<ED.actividades.length-1?'':'disabled'} aria-label="Bajar">↓</button><button class="x sm" data-pa="adel" data-i="${i}" aria-label="Borrar actividad ${i+1}">✕</button></div></div>`).join('')}</div>
+ <div class="row" style="margin-top:8px"><button class="sm" data-pa="aadd">+ Actividad</button><button class="sm" data-pa="aadd" data-t="dec">+ Decisión (¿…?)</button><button class="sm" data-pa="aadd" data-t="insp">+ Control</button><button class="sm" data-pa="aadd" data-t="doc">+ Registro</button></div>
+ ${window.FLOW&&ED.actividades.some(x=>x.desc)?`<details style="margin-top:10px"><summary class="sm"><b>Vista previa del diagrama</b></summary><div class="flowbox" style="max-height:400px">${a.safe(FLOW.etapaSVG,ED)}</div><button class="sm" data-pa="prev">Actualizar vista</button></details>`:''}</fieldset>
+ <fieldset><legend>Siguiente etapa en el flujo</legend><label class="ck"><input type="checkbox" data-psauto ${auto?'checked':''}> Automático: la siguiente etapa principal por orden</label>
+ <div class="row" ${auto?'hidden':''} id="psig">${all.map(x=>`<label class="ck"><input type="checkbox" data-psig="${esc(x.id)}" ${(ED.sig||[]).includes(x.id)?'checked':''}> ${esc(x.id+' · '+x.nombre)}</label>`).join('')}</div><p class="sm mut">Desmarca «Automático» para indicar a mano a qué etapa(s) sigue (por ejemplo, si el flujo se divide según el queso). Sin ninguna marcada, es el fin del flujo.</p></fieldset>
+ <p><button class="p" data-pa="guardar">Guardar</button></p>`;
+}
+async function save(){
+ sync();const a=A(),E=a.S().etapas||{},nid=String(ED.newId||'').trim().toUpperCase(),old=EDid;
+ if(!/^[A-Z0-9]{2,6}$/.test(nid)){a.toast('Código de 2 a 6 letras o números');return}
+ if(!String(ED.nombre||'').trim()){a.toast('Falta el nombre');return}
+ if(nid!==old&&E[nid]){a.toast('Ya existe la etapa '+nid);return}
+ const d={...ED};delete d.id;delete d.newId;d.orden=+d.orden||0;d.actividades=(d.actividades||[]).filter(x=>Object.values(x).some(v=>typeof v==='string'&&v.trim()));
+ const wasLev=old?levE(E[old]):'',becomes=['Levantado','Validado'].includes(levE(d))&&!['Levantado','Validado'].includes(wasLev);
+ document.querySelectorAll('[data-pa=guardar]').forEach(b=>b.disabled=true);
+ if(!await a.write('etapas/'+nid,d)){document.querySelectorAll('[data-pa=guardar]').forEach(b=>b.disabled=false);return}
+ if(old&&nid!==old)await renameRefs(old,nid);
+ a.closeModal();ED=null;a.toast('Etapa '+nid+' guardada');
+ if(!old)a.EVT('etapa_nueva',{id:nid,...d});
+ if(old&&levE(d)!==wasLev)a.EVT('etapa_estado',{id:nid,lev:levE(d),was:wasLev});
+ if(becomes)checkFinal(nid,levE(d));
+ location.hash='proceso-'+enc(nid);
+}
+async function renameRefs(old,nid){
+ const a=A(),S=a.S();
+ for(const [c,p] of Object.entries(S.poev))if(p.etapa===old)await a.write('poev/'+c,{etapa:nid},true);
+ for(const [c,f] of Object.entries(S.fuentes))if(f.etapas===old)await a.write('fuentes/'+c,{etapas:nid},true);
+ for(const [c,q] of Object.entries(S.quesos))if((q.etapas||[]).includes(old))await a.write('quesos/'+c,{etapas:q.etapas.map(x=>x===old?nid:x)},true);
+ for(const [c,e] of Object.entries(S.etapas))if(c!==old&&Array.isArray(e.sig)&&e.sig.includes(old))await a.write('etapas/'+c,{sig:e.sig.map(x=>x===old?nid:x)},true);
+ a.EVT('etapa_renombrada',{old,neu:nid});
+ await a.del('etapas/'+old);
+}
+/* al quedar todas las etapas levantadas: se avisa y se generan los diagramas finales */
+function checkFinal(id,nuevo){
+ const a=A(),E=a.etapas(),ok=E.every(e=>e.id===id?['Levantado','Validado'].includes(nuevo):['Levantado','Validado'].includes(levE(e)));
+ if(!ok||!E.length)return;
+ a.EVT('procesos_completos',{total:E.length});
+ a.write('config/diagramas',{final:a.today(),etapas:E.length,por:a.G().elab},true);
+ setTimeout(()=>a.modal('¡Levantamiento terminado!',`<p>Las ${E.length} etapas están «Levantado» o «Validado». Ya están listos los diagramas de flujo finales de cómo funciona todo: el mapa general del proceso, el flujo de cada queso, el diagrama de cada etapa y de cada documento, los flujos de gestión y la tabla SIPOC.</p><div class="row"><button class="p" data-fx="pack">Descargar paquete final</button><a href="#diagramas"><button data-act="cerrar" data-m="#modal">Ver los diagramas</button></a></div>`),400);
+}
+async function setLev(id,l){
+ const a=A(),e=(a.S().etapas||{})[id];if(!e)return;const was=levE(e);
+ const upd={lev:l};if(['Levantado','Validado'].includes(l)&&!e.fechaLev)upd.fechaLev=a.today();
+ if(await a.write('etapas/'+id,upd,true)){a.toast(id+': '+l);a.EVT('etapa_estado',{id,lev:l,was});if(['Levantado','Validado'].includes(l)&&!['Levantado','Validado'].includes(was))checkFinal(id,l)}
+}
+async function move(id,d){
+ const a=A(),E=a.etapas(),grp=E.filter(x=>isApoyo(x)===isApoyo(E.find(y=>y.id===id))),i=grp.findIndex(x=>x.id===id),j=i+d;if(j<0||j>=grp.length)return;
+ // renumera todo para que el orden quede limpio
+ const all=[...E];const ia=all.findIndex(x=>x.id===grp[i].id),ja=all.findIndex(x=>x.id===grp[j].id);[all[ia],all[ja]]=[all[ja],all[ia]];
+ for(const [k,x] of all.entries())if(+x.orden!==k+1)await a.write('etapas/'+x.id,{orden:k+1},true);
+}
+function delForm(id){
+ const a=A(),ds=a.activos().concat(a.poevs().filter(p=>p.estado==='Obsoleto')).filter(p=>p.etapa===id),others=a.etapas().filter(x=>x.id!==id);
+ a.modal('¿Borrar la etapa '+id+'?',`<p>Se borra la etapa y su levantamiento (SIPOC, actividades). ${ds.length?`Tiene <b>${ds.length}</b> documento(s): elige a qué etapa moverlos.`:'No tiene documentos.'}</p>${ds.length?`<label for="pmv">Mover sus documentos a</label><select id="pmv"><option value="">Dejarlos con el código ${esc(id)} (sin etapa)</option>${others.map(x=>`<option value="${esc(x.id)}">${esc(x.id+' · '+x.nombre)}</option>`).join('')}</select>`:''}<p class="row"><button class="d" data-pa="borrar-ok" data-id="${esc(id)}">Sí, borrar</button><button data-act="cerrar" data-m="#modal">No</button></p>`);
+}
+async function delOk(id){
+ const a=A(),to=a.val('pmv');
+ if(to)for(const p of a.poevs().filter(p=>p.etapa===id))await a.write('poev/'+p.codigo,{etapa:to},true);
+ for(const [c,e] of Object.entries(a.S().etapas))if(Array.isArray(e.sig)&&e.sig.includes(id))await a.write('etapas/'+c,{sig:e.sig.filter(x=>x!==id)},true);
+ if(await a.del('etapas/'+id)){a.closeModal();a.toast('Etapa '+id+' borrada');location.hash='procesos'}
+}
+function vSipoc(){const a=A();return`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="row" style="justify-content:space-between"><h1>Tabla SIPOC</h1><button data-pa="sipoc-csv">Descargar CSV</button></div><p class="mut">Se arma sola con lo que completas en la ficha de cada etapa. Toca una etapa en Procesos para editarla.</p>${window.FLOW?FLOW.sipocHTML():''}`}
+async function sipocCSV(){const a=A(),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[['Código','Etapa','Tipo','Levantamiento','Proveedores','Entradas','Actividades','Salidas','Clientes','Responsable'].map(q).join(';'),...a.etapas().map(e=>[e.id,e.nombre,isApoyo(e)?'Apoyo':'Principal',levE(e),lines(e.proveedores).join(' | '),lines(e.entradas).join(' | '),(e.actividades||[]).filter(x=>x.desc).map((x,i)=>(i+1)+'. '+x.desc).join(' | '),lines(e.salidas).join(' | '),lines(e.clientes).join(' | '),e.resp].map(q).join(';'))];
+ try{await a.dl.save({filename:'SIPOC_'+a.today()+'.csv',data:'﻿'+L.join('\r\n')})}catch(e){if(!e||e.code!=='declined')a.toast(e.message)}}
+
+/* inicio: avance del levantamiento */
+function home(){const a=A(),E=a.etapas();if(!E.length)return'';const st=window.FLOW?FLOW.stats():{done:0,total:E.length},pct=st.total?Math.round(st.done/st.total*100):0,next=E.find(e=>levE(e)==='En levantamiento')||E.find(e=>levE(e)==='Por levantar');
+ return`<section class="card" style="margin:18px 0"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Levantamiento de procesos</h2><a href="#procesos">Ver todos</a></div><div class="bar lt" style="margin:10px 0"><span style="width:${pct}%;background:var(--ok)"></span></div><p style="margin:0">${st.done} de ${st.total} etapas levantadas o validadas (${pct} %).${st.final?' <b class="good">¡Listo! <a href="#diagramas">Descarga los diagramas finales</a>.</b>':next?` Siguiente: <a href="#proceso-${enc(next.id)}">${esc(next.id)} · ${esc(next.nombre)}</a> (${esc(levE(next))}).`:''}</p></section>`}
+
+/* ---------- eventos ---------- */
+document.addEventListener('click',async ev=>{
+ const b=ev.target.closest('[data-pa]');if(!b)return;const k=b.dataset.pa,a=A(),id=b.dataset.id;
+ if(k==='nueva')return openForm(null);
+ if(k==='editar')return openForm(id);
+ if(k==='guardar')return save();
+ if(k==='up'||k==='down')return move(id,k==='up'?-1:1);
+ if(k==='borrar')return delForm(id);
+ if(k==='borrar-ok')return delOk(id);
+ if(k==='nuevodoc'){location.hash='manuales';setTimeout(()=>{const n=document.querySelector('[data-act=nuevo]');window.__etapaNueva=id;if(n)n.click()},60);return}
+ if(k==='sipoc-csv')return sipocCSV();
+ if(k==='tasks-all'){if(window.TASKS)TASKS.applyEvent('etapa_nueva');return}
+ if(k==='aadd'){sync();ED.actividades.push({tipo:b.dataset.t||'act',desc:''});draw();const r=document.querySelectorAll('#ped [data-pk$=".desc"]');if(r.length)r[r.length-1].focus();return}
+ if(k==='adel'){sync();ED.actividades.splice(+b.dataset.i,1);draw();return}
+ if(k==='amv'){sync();const i=+b.dataset.i,j=i+(+b.dataset.d);[ED.actividades[i],ED.actividades[j]]=[ED.actividades[j],ED.actividades[i]];draw();return}
+ if(k==='prev'){sync();draw();const d=document.querySelector('#ped details');if(d)d.open=true;return}
+});
+document.addEventListener('change',ev=>{const t=ev.target;
+ if(t.dataset.pl!=null&&!t.closest('#ped')){setLev(t.dataset.pl,t.value);return}
+ if(t.matches&&t.matches('#ped [data-psauto]')){const s=$('#psig');if(s)s.hidden=t.checked;return}
+ if(t.matches&&t.matches('#ped [data-pk$=".tipo"]')){sync();draw();return}
+});
+window.XV=Object.assign(window.XV||{},{procesos:vProcesos,proceso:vProceso,sipoc:vSipoc});
+(window.XHOMES=window.XHOMES||[]).push(home);
+window.PROC={LEVS,levE,openForm,setLev};
+})();

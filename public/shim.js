@@ -37,7 +37,7 @@ function userMenu(){
   };
 }
 
-const TOP=['etapas','quesos','poev','personas','capac','fuentes','config'];
+const TOP=['etapas','quesos','poev','personas','capac','fuentes','config','tareas','bitacora'];
 const subs=new Map();let timer=null,last={};
 async function poll(force){
   if(document.hidden&&!force)return;

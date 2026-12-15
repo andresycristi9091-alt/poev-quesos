@@ -1,12 +1,18 @@
 {
 const $=s=>document.querySelector(s);
 const h=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const COLS=['etapas','quesos','poev','personas','capac','fuentes','config'];
+const COLS=['etapas','quesos','poev','personas','capac','fuentes','config','tareas','bitacora'];
 const S={};COLS.forEach(c=>S[c]={});
 let db=null,assets=null,user=null,dl=null,canW=true,isAdmin=false,loaded={},ready=false;
 const ESTADOS=['Borrador','En revisión','Aprobado','Obsoleto'];
-const TIPOS=[['POEV','POEV · Procedimiento estándar operacional visual'],['POE','POE · Procedimiento operacional estándar'],['MAQ','Manual de operación de maquinaria'],['IT','Instrucción de trabajo'],['FT','Ficha técnica'],['CHK','Checklist / lista de verificación'],['LYM','Limpieza y mantención']];
-const tipoNom=t=>(TIPOS.find(x=>x[0]===t)||[t,t])[1];
+const N3=3; /* nivel 3 = opera solo (los nombres de los niveles se configuran) */
+/* ---------- valores por defecto: todo se puede cambiar en Más → Configuración ---------- */
+const DEF_GENERAL={empresa:'ALSUR SPA',area:'Producción de quesos',elab:'Francisco Ruiz V.',elabCargo:'Practicante de Procesos',aprob:'Johanna Romero',aprobCargo:'Jefe de turno',lema:'Del estanque de leche al queso terminado, cada operación documentada',sub:'Planta de quesos · nueva línea de producción.',meta:2,maxPasos:12,maxPalabras:15,notaMin:80,fichaPasos:6,inicioFlujo:'Leche cruda e insumos',finFlujo:'Queso terminado despachado'};
+const G=()=>{const g={...DEF_GENERAL};for(const [k,v] of Object.entries(S.config.general||{}))if(v!==''&&v!=null)g[k]=v;['meta','maxPasos','maxPalabras','notaMin','fichaPasos'].forEach(k=>g[k]=+g[k]||DEF_GENERAL[k]);return g};
+const DEF_TIPOS=[['POEV','POEV · Procedimiento estándar operacional visual'],['POE','POE · Procedimiento operacional estándar'],['MAQ','Manual de operación de maquinaria'],['IT','Instrucción de trabajo'],['FT','Ficha técnica'],['CHK','Checklist / lista de verificación'],['LYM','Limpieza y mantención']];
+const LST=()=>S.config.listas||{};
+const tiposL=()=>{const t=LST().tipos;return Array.isArray(t)&&t.length?t.map(x=>[x.id,x.nombre||x.id]):DEF_TIPOS};
+const tipoNom=t=>(tiposL().find(x=>x[0]===t)||[t,t])[1];
 const tipoDe=p=>p.tipo||'POEV';
 const ORIG=['Autorizado','Observado en planta'];
 const AUTO=['cambios','firmas','aprobacion','portada','codigo','version','diagrama','anexos'];
@@ -35,18 +41,49 @@ const DEFAULT_SEC=[
 {id:'referencias',t:'22. Referencias técnicas',ayuda:'Manuales del fabricante, fichas técnicas, normas y códigos de fuente (F-001…).'},
 {id:'anexos',t:'23. Anexos fotográficos',tabla:'anexos',sinTexto:1},
 {id:'aprobacion',t:'24. Elaboración, revisión y aprobación',tabla:'aprobacion'}];
-const secciones=t=>{const e=S.config.estructura||{};return e[t]||e.default||DEFAULT_SEC};
+const secciones=t=>{const e=S.config.estructura||{};const s=e[t]||e.default;return Array.isArray(s)&&s.length?s:DEFAULT_SEC};
 const sk=id=>String(id).replace(/^\d+$/,'s$&');
 const sx=(p,id)=>((p.sec||{})[sk(id)])||{};
-const TT={parametros:['param','Parámetro'],equipos:['item','Equipo/insumo'],componentes:['comp','Componente'],controles:['punto','Punto de control'],fallas:['falla','Falla']};
+/* campos: {k: clave, l: etiqueta, t: tipo ('' texto, ta, chk, date, num, sel=origen, src=fuente, opt=lista), w: ancho, o: opciones "A|B", e: etapa} */
+const fl=a=>a.map(([k,l,t,w,o,e])=>({k,l,t:t||'',w:w||2,o:o||'',e:e||''}));
+const DEF_TABLAS={
+  responsables:{n:'Responsabilidades',cols:fl([['rol','Rol','',3],['resp','Responsabilidad','',7]])},
+  epp:{n:'Elementos de protección personal',cols:fl([['item','EPP / medida','',8],['obl','Obligatorio','chk',2]])},
+  errores:{n:'Errores típicos',cols:fl([['error','Error típico'],['cons','Consecuencia'],['evitar','Cómo evitarlo']])},
+  registros:{n:'Registros asociados',cols:fl([['reg','Registro / documento'],['cod','Código'],['donde','Dónde se archiva']])},
+  equipos:{n:'Equipos, herramientas e insumos',cols:fl([['item','Ítem','',3],['tipo','Tipo (equipo / herramienta / insumo / químico)','',2],['espec','Especificación / código','',3],['cant','Cantidad','',1],['origen','Origen','sel',2],['fuente','Fuente','src',2]])},
+  componentes:{n:'Componentes y funciones',cols:fl([['comp','Componente','',3],['func','Función','',4],['origen','Origen','sel',2],['fuente','Fuente','src',2]])},
+  parametros:{n:'Parámetros operacionales',cols:fl([['param','Parámetro','',3],['critico','★ crítico','chk',1],['objetivo','Valor objetivo','',2],['rango','Rango aceptable','',2],['frec','Frecuencia','',2],['quien','Quién mide / registro','',2],['accion','Acción si está fuera de rango','',3],['origen','Origen','sel',2],['fuente','Fuente','src',2]])},
+  controles:{n:'Puntos de control',cols:fl([['punto','Punto de control','',2],['verif','Qué se verifica','',2],['criterio','Criterio / valor','',2],['frec','Frecuencia','',1],['reg','Registro','',2],['accion','Si no cumple','',3],['origen','Origen','sel',2],['fuente','Fuente','src',2]])},
+  fallas:{n:'Fallas y acciones autorizadas',cols:fl([['falla','Falla','',2],['causa','Causa posible','',2],['accion','Acción autorizada','',3],['aviso','A quién avisar','',2],['origen','Origen','sel',2],['fuente','Fuente','src',2]])},
+  cambios:{n:'Control de modificaciones',cols:fl([['v','Versión','num',1],['fecha','Fecha','date',2],['desc','Descripción del cambio','',5],['resp','Responsable','',3]])}};
+const CAMPOS=()=>S.config.campos||{};
+const tablas=()=>{const o={};for(const [k,v] of Object.entries(DEF_TABLAS))o[k]=v;for(const [k,v] of Object.entries(CAMPOS().tablas||{}))if(v&&Array.isArray(v.cols)&&v.cols.length)o[k]={n:v.n||(o[k]||{}).n||k,cols:v.cols};return o};
+const tcols=k=>(tablas()[k]||{}).cols||[];
+const SPECIAL_T=['portada','codigo','version','pasos','anexos','diagrama','firmas','aprobacion'];
 const rowFull=r=>Object.values(r||{}).some(v=>typeof v==='string'&&v.trim());
-const tablaTiene=(p,t)=>t==='diagrama'?!!p.diagrama:Array.isArray(p[t])?p[t].length>0:false;
+const tablaTiene=(p,t)=>t==='diagrama'?!!(p.diagrama||(p.pasos||[]).length):Array.isArray(p[t])?p[t].length>0:false;
 const vacio=p=>!(p.pasos||[]).length&&!(p.parametros||[]).length&&!Object.values(p.sec||{}).some(x=>x&&(x.t||x.na));
 const riesgosText=p=>{const s=secciones(tipoDe(p)).find(s=>/seguridad|riesgo/i.test(s.id+' '+s.t));return s?sx(p,s.id).t||'':''};
 const SYMS=[['★','s1','Punto crítico de calidad / inocuidad (PCC)'],['⚠','s2','Riesgo de seguridad'],['✋','s3','Punto clave de habilidad']];
-const NIV=['No capacitado','Inducción / demostración','Práctica supervisada','Opera solo (evaluación aprobada)','Instructor'];
-const IND=[['IND-SEG','Inducción seguridad'],['IND-BPM','Inducción BPM e higiene']];
-const QF=[['formato','Formato / peso'],['seProduce','¿Se produce?'],['grasa','Leche: % grasa estandarizada'],['pasteurizacion','T° pasteurización / tiempo'],['fermento','Fermento (tipo, dosis)'],['cacl2','CaCl2 (dosis)'],['cuajo','Cuajo (dosis)'],['tCoag','T° coagulación (°C)'],['tiempoCoag','Tiempo coagulación (min)'],['grano','Tamaño grano de corte'],['lavado','Lavado de cuajada (sí/no, %)'],['coccion','T° / tiempo cocción'],['acidez','Acidez/pH al desuerar'],['molde','Molde'],['prensado','Presión / tiempo prensado'],['salmuera','°Bé salmuera / T° / horas'],['maduracion','Maduración: días / T° / HR'],['envase','Envase'],['vidaUtil','Vida útil'],['notas','Notas']];
+const DEF_NIV=['No capacitado','Inducción / demostración','Práctica supervisada','Opera solo (evaluación aprobada)','Instructor'];
+const niv=()=>{const n=LST().niveles;return DEF_NIV.map((d,i)=>(Array.isArray(n)&&n[i])||d)};
+const DEF_IND=[['IND-SEG','Inducción seguridad'],['IND-BPM','Inducción BPM e higiene']];
+const ind=()=>{const t=LST().inducciones;return Array.isArray(t)&&t.length?t.map(x=>[x.id,x.nombre||x.id]):DEF_IND};
+const DEF_QF=fl([['formato','Formato / peso','',2,'','ENV'],['seProduce','¿Se produce?','opt',2,'Por confirmar|Sí|No'],['grasa','Leche: % grasa estandarizada','',2,'','EST'],['pasteurizacion','T° pasteurización / tiempo','',2,'','EST'],['fermento','Fermento (tipo, dosis)','',2,'','COA'],['cacl2','CaCl2 (dosis)','',2,'','COA'],['cuajo','Cuajo (dosis)','',2,'','COA'],['tCoag','T° coagulación (°C)','',2,'','COA'],['tiempoCoag','Tiempo coagulación (min)','',2,'','COA'],['grano','Tamaño grano de corte','',2,'','COR'],['lavado','Lavado de cuajada (sí/no, %)','',2,'','COR'],['coccion','T° / tiempo cocción','',2,'','COR'],['acidez','Acidez/pH al desuerar','',2,'','COR'],['molde','Molde','',2,'','MOL'],['prensado','Presión / tiempo prensado','',2,'','PRE'],['salmuera','°Bé salmuera / T° / horas','',2,'','SAL'],['maduracion','Maduración: días / T° / HR','',2,'','MAD'],['envase','Envase','',2,'','ENV'],['vidaUtil','Vida útil','',2,'','BOD'],['notas','Notas','ta']]);
+const qf=()=>{const c=CAMPOS().queso;return Array.isArray(c)&&c.length?c:DEF_QF};
+const DEF_FF=fl([['titulo','Título del manual / fuente'],['tipo','Tipo (PDF, Word, foto, nota, audio)'],['por','Entregado por'],['fecha','Fecha recepción','date'],['etapas','Etapa(s)'],['quesos','Queso(s)'],['poev','POEV a los que alimenta'],['vacios','Vacíos o contradicciones detectadas','ta'],['archivo','Archivo original']]);
+const ffields=()=>{const c=CAMPOS().fuente;return Array.isArray(c)&&c.length?c:DEF_FF};
+const pfields=()=>{const c=CAMPOS().persona;return Array.isArray(c)?c:[]};
+/* entrada genérica para un campo configurable: id del input = pre+k */
+function fieldInput(f,v,pre){const id=pre+f.k,lab=`<label for="${id}">${h(f.l)}</label>`;
+  if(f.t==='chk')return`<label class="ck"><input type="checkbox" id="${id}" ${v===true||v==='Sí'?'checked':''}> ${h(f.l)}</label>`;
+  if(f.t==='ta')return lab+`<textarea id="${id}">${h(v)}</textarea>`;
+  if(f.t==='opt'){const o=String(f.o||'').split('|').map(x=>x.trim()).filter(Boolean);return lab+`<select id="${id}"><option value=""></option>${o.map(x=>`<option ${v===x?'selected':''}>${h(x)}</option>`).join('')}</select>`}
+  if(f.t==='sel')return lab+`<select id="${id}"><option value="">(sin clasificar)</option>${ORIG.map(x=>`<option ${v===x?'selected':''}>${x}</option>`).join('')}</select>`;
+  return lab+`<input id="${id}" value="${h(v)}" ${f.t==='date'?'type="date"':f.t==='num'?'type="number" step="any"':''} ${f.t==='src'?'list="fl"':''}>`}
+const fieldVal=(f,pre)=>{const e=document.getElementById(pre+f.k);if(!e)return'';return f.t==='chk'?e.checked:e.value.trim()};
+const fieldShow=(f,v)=>f.t==='chk'?(v?'Sí':'No'):f.t==='date'?fmtD(v):v;
 const PC='[PENDIENTE DE VALIDACIÓN]',CT='[CONTRADICCIÓN]';
 const F={etapa:'',queso:'',estado:'',tipo:'',q:'',nl:false};
 const T={poevTab:'pasos',capTab:'matriz',mxEtapa:'',mxNL:false};
@@ -87,19 +124,24 @@ async function write(path,data,merge){
 async function del(path){try{await db.doc(path).delete();return true}catch(e){toast('No se pudo borrar: '+(e&&e.message||e));return false}}
 
 /* ---------- routing & render ---------- */
-const NAV=[['inicio','Inicio','⌂'],['subir','Subir y armar','⇪'],['manuales','Manuales','▤'],['quesos','Quesos','◐'],['capacitacion','Capacitación','✓'],['mas','Más','⋯']];
+const NAV=[['inicio','Inicio','⌂'],['tareas','Tareas','☑'],['procesos','Procesos','⇄'],['subir','Subir','⇪'],['manuales','Manuales','▤'],['capacitacion','Capacitación','✓'],['mas','Más','⋯']];
+const navTop=r=>r.startsWith('poev-')?'manuales':r.startsWith('persona-')?'capacitacion':r.startsWith('proceso-')||['quesos','diagramas','sipoc'].includes(r)?'procesos':r.startsWith('tarea')?'tareas':['fuentes','guia','respaldo','ajustes'].includes(r)?'mas':r;
+const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);return''}};
+const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
 let pending=false;
 function schedule(){const a=document.activeElement;if(a&&$('#main').contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){pending=true;return}render()}
 document.addEventListener('focusout',()=>{if(pending)setTimeout(()=>{if(pending){pending=false;schedule()}},50)});
 function cur(){return(location.hash||'#inicio').slice(1)}
 function render(){
-  const r=cur();const top=r.startsWith('poev-')?'manuales':r.startsWith('persona-')?'capacitacion':['fuentes','guia','respaldo'].includes(r)?'mas':r;const XV=window.XV||{};
-  const nv=NAV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}">${k==='mas'?'':''}<b>${i}</b><span>${t}</span></a>`).join('');
+  const r=cur();const top=navTop(r);const XV=window.XV||{};
+  const nv=NAV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${t}"><b aria-hidden="true">${i}</b><span aria-hidden="true">${k==='capacitacion'?'Capacitar':t}</span></a>`).join('');
   $('#bot').innerHTML=nv;$('#tabs').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" class="${k===top?'on':''}">${t}</a>`).join('');
   const m=$('#main');let html='';
   try{
     if(r.startsWith('poev-'))html=vPoev(r.slice(5).toUpperCase());
     else if(r.startsWith('persona-'))html=vPersona(r.slice(8));
+    else if(r.startsWith('proceso-')&&XV.proceso)html=XV.proceso(decodeURIComponent(r.slice(8)));
+    else if(r.startsWith('tarea-')&&XV.tarea)html=XV.tarea(decodeURIComponent(r.slice(6)));
     else html=({inicio:vInicio,manuales:vManuales,quesos:vQuesos,capacitacion:vCap,mas:vMas,fuentes:vFuentes,guia:vGuia,respaldo:vRespaldo,...XV}[r]||vInicio)();
   }catch(e){html='<p class="pc">Error al dibujar: '+h(e.message)+'</p>';console.error(e)}
   m.innerHTML=html;
@@ -113,17 +155,17 @@ function vInicio(){
   const L=poevs(),A=activos(),cnt={};ESTADOS.forEach(e=>cnt[e]=0);L.forEach(p=>cnt[p.estado||'Borrador']++);
   const vac=A.filter(p=>p.estado==='Borrador'&&vacio(p)).length,bor=cnt['Borrador']-vac;
   const tot=A.length||1,pend=A.reduce((s,p)=>s+pendCount(p),0),pendP=A.filter(p=>pendCount(p)).length;
-  const P=personas(),TU=turnos();
+  const P=personas(),TU=turnos(),g=G();
   const nl=A.filter(p=>p.nuevaLinea),base=nl.length?nl:A;
-  let cub=0;base.forEach(p=>{if(TU.length&&TU.every(t=>P.filter(x=>(x.turno||'Sin turno')===t&&lv(x,p.codigo)>=3).length>=2))cub++});
+  let cub=0;base.forEach(p=>{if(TU.length&&TU.every(t=>P.filter(x=>(x.turno||'Sin turno')===t&&lv(x,p.codigo)>=N3).length>=g.meta))cub++});
   const hab=P.filter(habilitado).length;
   const segs=[['Aprobado',cnt['Aprobado'],'var(--ok)'],['En revisión',cnt['En revisión'],'var(--val)'],['Borrador',bor,'var(--y)'],['Por levantar',vac,'#9aa7b2']];
   const strip=etapas().map(e=>{const ps=A.filter(p=>p.etapa===e.id);const ap=ps.filter(p=>p.estado==='Aprobado').length;const cls=!ps.length?'none':ap===ps.length?'ok':'';return`<a class="stn" href="#manuales" data-et="${h(e.id)}"><div class="dot ${cls}">${h(e.id)}</div><div class="nm">${h(e.nombre)}</div><div class="ct">${ps.length} doc. · ${ap} aprob.</div></a>`}).join('');
   const todo=[];
   A.filter(p=>p.estado==='En revisión').forEach(p=>todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a> espera aprobación de jefatura</li>`));
   A.filter(p=>p.estado==='Borrador'&&!vacio(p)).forEach(p=>{const q=calidad(p);if(q.pend)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>: ${q.pend} datos <span class="pc">${h(PC)}</span></li>`);const nf=(p.pasos||[]).filter(s=>!s.foto).length;if(nf)todo.push(`<li><a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>: faltan fotos en ${nf} pasos</li>`)});
-  P.forEach(x=>{const ev=addBiz(x.fechaIngreso,3);if(ev&&x.estacion&&lv(x,x.estacion)<3&&ev<=addBiz(today(),2))todo.push(`<li><a href="#persona-${h(x.id)}">${h(x.nombre)}</a>: evaluación de ${h(x.estacion)} prevista el ${fmtD(ev)}</li>`)});
-  return`<div class="metro"><div style="max-width:1240px;margin:auto"><div class="hero"><div><h1>Del estanque de leche al queso terminado, cada operación documentada</h1><p style="color:#cfd8df;margin:0">Toca una etapa para ver sus documentos. Planta de quesos · nueva línea de producción. Todo documento es borrador hasta que la jefatura lo aprueba.</p></div>
+  P.forEach(x=>{const ev=addBiz(x.fechaIngreso,3);if(ev&&x.estacion&&lv(x,x.estacion)<N3&&ev<=addBiz(today(),2))todo.push(`<li><a href="#persona-${h(x.id)}">${h(x.nombre)}</a>: evaluación de ${h(x.estacion)} prevista el ${fmtD(ev)}</li>`)});
+  return`<div class="metro"><div style="max-width:1240px;margin:auto"><div class="hero"><div><h1>${h(g.lema)}</h1><p style="color:#cfd8df;margin:0">Toca una etapa para ver sus documentos. ${h(g.sub)} Todo documento es borrador hasta que la jefatura lo aprueba.</p></div>
   <div><div class="row" style="justify-content:space-between;color:#cfd8df"><span>${A.length} documentos</span><span>${cnt['Aprobado']} aprobados</span></div><div class="bar" style="margin-top:8px">${segs.map(([n,v,c])=>`<span style="width:${v/tot*100}%;background:${c}" title="${n}: ${v}"></span>`).join('')}</div>
   <div class="row sm" style="margin-top:8px;color:#cfd8df;gap:14px">${segs.map(([n,v,c])=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c}"></span> ${n} ${v}</span>`).join('')}</div></div></div>
   <div class="ln">${strip||'<p>Sin etapas cargadas.</p>'}</div></div></div>
@@ -131,8 +173,8 @@ function vInicio(){
    <div class="card"><b>${cnt['Aprobado']}<span class="mut" style="font-size:18px"> / ${A.length}</span></b>documentos aprobados</div>
    <div class="card"><b class="${pend?'pc':''}">${pend}</b>datos ${h(PC)} en ${pendP} documentos</div>
    <div class="card"><b>${hab}<span class="mut" style="font-size:18px"> / ${P.length}</span></b>personas habilitadas para operar solas</div>
-   <div class="card"><b>${TU.length?cub:'–'}<span class="mut" style="font-size:18px"> / ${base.length}</span></b>documentos ${nl.length?'de la nueva línea ':''}con 2 personas nivel ≥3 en cada turno</div>
-  </div>
+   <div class="card"><b>${TU.length?cub:'–'}<span class="mut" style="font-size:18px"> / ${base.length}</span></b>documentos ${nl.length?'de la nueva línea ':''}con ${g.meta} personas nivel ≥${N3} en cada turno</div>
+  </div>${(window.XHOMES||[]).map(f=>safe(f)).join('')}
   <section><h2>Qué falta hacer</h2>${todo.length?'<ul>'+todo.slice(0,14).join('')+'</ul>':'<p class="mut">Nada pendiente por ahora. Cuando haya borradores con datos por validar, fotos faltantes, documentos en revisión o evaluaciones próximas, aparecen aquí.</p>'}</section>
   <section class="row">${canW?'<a href="#manuales"><button class="p" data-act="nuevo">+ Nuevo documento</button></a>':''}<a href="#guia"><button>Cómo escribir un POEV</button></a></section>`;
 }
@@ -143,7 +185,7 @@ function vManuales(){
   <div class="filters"><input id="fq" type="search" placeholder="Buscar por código, título o paso" value="${h(F.q)}">
   <select id="fe" aria-label="Etapa"><option value="">Todas las etapas</option>${etapas().map(e=>`<option value="${h(e.id)}" ${F.etapa===e.id?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}</select>
   <select id="fqs" aria-label="Queso"><option value="">Todos los quesos</option>${quesos().map(q=>`<option value="${h(q.id)}" ${F.queso===q.id?'selected':''}>${h(q.nombre)}</option>`).join('')}</select>
-  <select id="fti" aria-label="Tipo"><option value="">Todos los tipos</option>${TIPOS.map(([c,n])=>`<option value="${c}" ${F.tipo===c?'selected':''}>${h(n)}</option>`).join('')}</select>
+  <select id="fti" aria-label="Tipo"><option value="">Todos los tipos</option>${tiposL().map(([c,n])=>`<option value="${c}" ${F.tipo===c?'selected':''}>${h(n)}</option>`).join('')}</select>
   <select id="fst" aria-label="Estado"><option value="">Todos los estados</option>${ESTADOS.map(e=>`<option ${F.estado===e?'selected':''}>${e}</option>`).join('')}</select></div>
   <label class="ck" style="margin:0"><input type="checkbox" id="fnl" ${F.nl?'checked':''}> Solo estaciones de la nueva línea</label>
   <div id="list"></div>`;
@@ -163,14 +205,14 @@ document.addEventListener('change',e=>{const t=e.target;
   if(t.id==='mxe'){T.mxEtapa=t.value;render()}if(t.id==='mxnl'){T.mxNL=t.checked;render()}
   if(t.dataset.lv){setLevel(t.dataset.p,t.dataset.lv,+t.value)}
   if(t.dataset.ind){toggleInd(t.dataset.p,t.dataset.ind,t.checked)}
-  if(t.dataset.k==='tipo'&&D&&Dnew){sync();drawEditor()}
+  if((t.dataset.k==='tipo'||t.dataset.k==='etapa')&&D&&t.closest('#ed')){sync();if(!Dnew){const o=S.poev[D.codigo]||{};D.codigoNuevo=(D.tipo!==(o.tipo||'POEV')||D.etapa!==o.etapa)?nextCode(D.etapa,D.tipo||'POEV'):D.codigo}if(t.dataset.k==='tipo'||!Dnew)drawEditor()}
 });
 
 /* ---------- DOCUMENTO ---------- */
 const SEGBAD=/(puente|anula|desactiva|inhabilita|bypass|saltar|salt[ae]rse|retira[rn]?\s+la\s+guarda).{0,50}(seguridad|guarda|protecci|parada|enclavamiento|sensor|LOTO|bloqueo)/i;
 function calidad(p){
   const sc=secciones(tipoDe(p)),tec=sc.filter(s=>s.tecnica&&sx(p,s.id).t&&!sx(p,s.id).na);
-  const rows=Object.entries(TT).flatMap(([k,[f,l]])=>(p[k]||[]).filter(rowFull).map(r=>({n:l+': '+(r[f]||'sin nombre'),r})));
+  const rows=Object.entries(tablas()).filter(([,t])=>t.cols.some(c=>c.k==='origen')).flatMap(([k,t])=>(p[k]||[]).filter(rowFull).map(r=>({n:(t.cols[0]||{}).l+': '+(r[(t.cols[0]||{}).k]||'sin nombre'),r})));
   const pend=pendCount(p);
   const sinFuente=[...rows.filter(x=>!(x.r.fuente||'').trim()).map(x=>x.n),...tec.filter(s=>!(sx(p,s.id).fuente||'').trim()).map(s=>s.t)];
   const noAut=[...rows.filter(x=>x.r.origen!=='Autorizado').map(x=>x.n),...(p.pasos||[]).map((s,i)=>[s,i]).filter(([s])=>rowFull(s)&&s.origen!=='Autorizado').map(([,i])=>'Paso '+(i+1)),...tec.filter(s=>sx(p,s.id).origen!=='Autorizado').map(s=>s.t)];
@@ -184,7 +226,7 @@ function panelCalidad(P){const q=calidad(P);
 function vPoev(code){
   const p=S.poev[code];if(!p)return`<p>No existe el documento ${h(code)}. <a href="#manuales">Volver</a></p>`;
   const P={...p,codigo:code},pd=pendCount(P),tab=T.poevTab,est=p.estado||'Borrador';
-  const tabs=[['pasos','Paso a paso'],['ficha','Ficha rápida'],['completo','Documento completo'],['eval','Evaluación'],['hist','Versiones']];
+  const tabs=[['pasos','Paso a paso'],['ficha','Ficha rápida'],['flujo','Diagrama de flujo'],['completo','Documento completo'],['eval','Evaluación'],['hist','Versiones']];
   const acts=[];
   if(canW){
     if(est==='Borrador'||est==='En revisión')acts.push('<button class="p" data-act="editar">Editar</button>');
@@ -193,7 +235,7 @@ function vPoev(code){
     if(est==='Aprobado')acts.push('<button class="p" data-act="nuevaver">Nueva versión</button>');
     if(est!=='Obsoleto')acts.push('<button class="x" data-act="flujo" data-to="Obsoleto">Dejar obsoleto</button>');}
   if(dl){if(window.JSZip)acts.push('<button data-act="docx">Descargar Word</button>');acts.push('<button data-act="descargar">Versión para PDF</button>')}
-  const body=tab==='ficha'?fichaHTML(P):tab==='completo'?blocksHTML(model(P)):tab==='eval'?evalHTML(P):tab==='hist'?histHTML(P):pasosHTML(P);
+  const body=tab==='ficha'?fichaHTML(P):tab==='flujo'?flowTab(P):tab==='completo'?blocksHTML(model(P)):tab==='eval'?evalHTML(P):tab==='hist'?histHTML(P):pasosHTML(P);
   const ban=est==='Aprobado'?'':`<div class="card" style="background:${est==='Obsoleto'?'#777;color:#fff':'var(--y);color:var(--yi)'};margin:12px 0"><b>${est==='Obsoleto'?'OBSOLETO':'BORRADOR'}</b> · ${est==='Obsoleto'?'no usar, solo referencia':est==='En revisión'?'en revisión: no vigente hasta su aprobación':'no vigente hasta su aprobación'}</div>`;
   return`<p class="sm"><a href="#manuales">← Documentos</a> · ${h(p.etapa)} ${h(etName(p.etapa))}</p>
   <div class="row"><b>${h(code)}</b><span class="${stCls(est)}">${h(est)} · v${h(p.version||0)}</span><span class="chip">${h(tipoNom(tipoDe(p)))}</span>${p.nuevaLinea?'<span class="chip">Nueva línea</span>':''}</div><h1 style="margin-top:6px">${h(p.titulo)}</h1><p class="mut" style="margin:0">${(p.quesos||[]).map(qName).map(h).join(', ')||'Sin queso asignado'}${p.actualizado?' · actualizado '+fmtD(p.actualizado):''}</p>
@@ -201,9 +243,11 @@ function vPoev(code){
   <div class="row" style="margin:12px 0">${acts.join('')}</div>
   <div class="subtabs">${tabs.map(([k,t])=>`<button class="${k===tab?'on':''}" data-act="ptab" data-t="${k}">${t}</button>`).join('')}</div>${body}`;
 }
+function flowTab(p){if(!window.FLOW)return'<p class="mut">El generador de diagramas no se cargó.</p>';if(!(p.pasos||[]).length)return'<div class="empty">El diagrama de flujo se dibuja solo cuando el documento tiene pasos. Toca Editar para agregarlos.</div>';
+  return`${p.diagrama?'<p class="sm mut">Este documento tiene además una imagen de diagrama subida a mano (se usa en el documento completo). Abajo, el diagrama automático.</p>':''}<p class="sm mut">Generado automáticamente desde los pasos: los ★ se convierten en un punto de decisión («¿Cumple?») con la acción si no cumple; los ⚠ se marcan en rojo.</p><div class="flowbox" id="flowdoc">${safe(FLOW.docSVG,p)}</div><div class="row" style="margin-top:10px"><button class="sm" data-fx="svg" data-src="#flowdoc" data-name="${h(p.codigo)}_flujo">Descargar SVG</button><button class="sm" data-fx="png" data-src="#flowdoc" data-name="${h(p.codigo)}_flujo">Descargar PNG</button></div>`}
 function pasosHTML(p){
   const ps=p.pasos||[];if(!ps.length)return'<div class="empty">Todavía no tiene pasos. Toca Editar para agregarlos con foto.</div>';
-  return`${ps.length>12?'<p class="warn">Tiene más de 12 pasos: según el estándar conviene dividirlo en dos documentos.</p>':''}<div class="steps">${ps.map((s,i)=>`<div class="step"><div class="ph">${s.foto?`<img src="${img(s.foto)}" alt="Paso ${i+1}" loading="lazy">`:'Falta foto'}<span class="n">${i+1}</span></div><div class="tx"><div class="ac">${pc(s.accion)}</div><div>${pc(s.punto)}</div>${s.sim||s.control?`<div class="row" style="margin-top:10px">${symHTML(s.sim)} <span class="sm">${pc(s.control)}</span></div>`:''}<div class="row sm" style="margin-top:8px">${origChip(s.origen)}${s.fuente?`<span class="mut">Fuente: ${h(s.fuente)}</span>`:''}</div></div></div>`).join('')}</div>`;
+  return`${ps.length>G().maxPasos?`<p class="warn">Tiene más de ${G().maxPasos} pasos: según el estándar conviene dividirlo en dos documentos.</p>`:''}<div class="steps">${ps.map((s,i)=>`<div class="step"><div class="ph">${s.foto?`<img src="${img(s.foto)}" alt="Paso ${i+1}" loading="lazy">`:'Falta foto'}<span class="n">${i+1}</span></div><div class="tx"><div class="ac">${pc(s.accion)}</div><div>${pc(s.punto)}</div>${s.sim||s.control?`<div class="row" style="margin-top:10px">${symHTML(s.sim)} <span class="sm">${pc(s.control)}</span></div>`:''}<div class="row sm" style="margin-top:8px">${origChip(s.origen)}${s.fuente?`<span class="mut">Fuente: ${h(s.fuente)}</span>`:''}</div></div></div>`).join('')}</div>`;
 }
 function fichaParts(p){
   const crit=[...(p.parametros||[]).filter(x=>x.critico).map(x=>`${x.param}: ${x.objetivo||''}${x.rango?' ('+x.rango+')':''}`),...(p.pasos||[]).filter(s=>(s.sim||'').includes('★')).map(s=>`${s.accion}: ${s.punto||''}`)];
@@ -214,10 +258,10 @@ function fichaParts(p){
   return{crit,seg,epp,cla,fuera};
 }
 function fichaHTML(p,forPrint){
-  const ps=(p.pasos||[]).slice(0,6),f=fichaParts(p),li=a=>a.length?'<ul>'+a.map(x=>'<li>'+pc(x)+'</li>').join('')+'</ul>':'<p class="mut sm">Sin datos todavía.</p>';
+  const NF=G().fichaPasos,ps=(p.pasos||[]).slice(0,NF),f=fichaParts(p),li=a=>a.length?'<ul>'+a.map(x=>'<li>'+pc(x)+'</li>').join('')+'</ul>':'<p class="mut sm">Sin datos todavía.</p>';
   return`<div class="fr"><div class="hd"><b>FICHA RÁPIDA DE ESTACIÓN · ${h(p.titulo)}</b><span>Queso(s): ${(p.quesos||[]).map(qName).map(h).join(', ')||'–'} · Basada en ${h(p.codigo)} v${h(p.version||0)} · ${h(p.estado==='Aprobado'?'vigente':'BORRADOR')} · ${fmtD(p.actualizado||today())}</span></div>
   <div class="ps">${ps.map((s,i)=>`<div>${s.foto?`<img src="${forPrint&&forPrint[s.foto]?forPrint[s.foto]:img(s.foto)}" alt="">`:'<div class="np">Falta foto</div>'}<p>${i+1}. ${pc(s.accion)} ${symHTML(s.sim)}</p></div>`).join('')||'<p class="mut" style="padding:8px">Sin pasos.</p>'}</div>
-  ${(p.pasos||[]).length>6?'<p class="sm" style="margin:0 12px 8px">Tiene más de 6 pasos: la ficha muestra los 6 primeros. Revisar el documento completo o hacer dos fichas.</p>':''}
+  ${(p.pasos||[]).length>NF?`<p class="sm" style="margin:0 12px 8px">Tiene más de ${NF} pasos: la ficha muestra los ${NF} primeros. Revisar el documento completo o hacer dos fichas.</p>`:''}
   <div class="bx"><div class="b1"><b>★ PUNTOS CRÍTICOS</b>${li(f.crit)}${f.fuera?`<p class="sm"><b>Si está fuera de rango:</b> ${pc(f.fuera.accion)}</p>`:''}</div><div class="b2"><b>⚠ SEGURIDAD</b>${li(f.seg)}<p class="sm"><b>EPP:</b> ${f.epp.map(h).join(' · ')||'–'}</p></div><div class="b3"><b>✋ PUNTOS CLAVE / ERRORES</b>${li(f.cla)}</div></div></div>`;
 }
 function tbl(head,rows){return rows.length?`<div class="scroll"><table class="stack"><thead><tr>${head.map(x=>'<th>'+h(x)+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`:'<p class="mut sm">No aplica / sin datos.</p>'}
@@ -232,21 +276,14 @@ function model(p){
     if(T==='portada'){portada();return}
     const m=[x.origen,x.fuente&&('Fuente: '+x.fuente)].filter(Boolean).join(' · ');if(m)B.push({t:'meta',x:m});
     if(x.na)B.push({t:'p',x:'No aplica'});if(x.t)B.push({t:'p',x:x.t});
-    if(T==='responsables')tb(['Rol','Responsabilidad'],(p.responsables||[]).map(r=>[r.rol,r.resp]),[3,7]);
-    else if(T==='epp')tb(['EPP / medida','Obligatorio'],(p.epp||[]).map(e=>[e.item,e.obl?'✔':'']),[8,2]);
-    else if(T==='equipos')tb(['Ítem','Tipo','Especificación / código','Cantidad','Origen','Fuente'],(p.equipos||[]).map(e=>[e.item,e.tipo,e.espec,e.cant,e.origen,e.fuente]),[3,2,3,1,2,2]);
-    else if(T==='parametros'){tb(['Parámetro','★','Valor objetivo','Rango aceptable','Frecuencia','Quién mide / registro','Acción si está fuera de rango','Origen','Fuente'],(p.parametros||[]).map(r=>[r.param,r.critico?'★':'',r.objetivo,r.rango,r.frec,r.quien,r.accion,r.origen,r.fuente]),[3,1,2,2,2,2,3,2,2]);
-      if(qs.length&&(p.pq||[]).length){B.push({t:'h2',x:'Parámetros según tipo de queso'});tb(['Parámetro',...qs.map(qName)],(p.pq||[]).map(r=>[r.param,...qs.map(q=>(r.v||{})[q])]))}}
-    else if(T==='diagrama'){if(p.diagrama)B.push({t:'img',id:p.diagrama});else B.push({t:'p',x:'Sin diagrama.'})}
+    const TB=tablas();
+    if(T==='parametros'||(TB[T]&&!SPECIAL_T.includes(T)&&T!=='cambios')){const cols=TB[T].cols;tb(cols.map(c=>c.k==='critico'?'★':c.l),(p[T]||[]).map(r=>cols.map(c=>c.t==='chk'?((r||{})[c.k]?(c.k==='critico'?'★':'✔'):''):c.t==='date'?fmtD((r||{})[c.k]):(r||{})[c.k])),cols.map(c=>+c.w||2));
+      if(T==='parametros'&&qs.length&&(p.pq||[]).length){B.push({t:'h2',x:'Parámetros según tipo de queso'});tb(['Parámetro',...qs.map(qName)],(p.pq||[]).map(r=>[r.param,...qs.map(q=>(r.v||{})[q])]))}}
+    else if(T==='diagrama'){if(p.diagrama)B.push({t:'img',id:p.diagrama});else if(window.FLOW&&(p.pasos||[]).length)B.push({t:'svg',x:safe(FLOW.docSVG,p)});else B.push({t:'p',x:'Sin diagrama: se genera solo cuando el documento tenga pasos.'})}
     else if(T==='pasos')tb(['N°','Imagen','Acción','Punto clave','⚠ / Control','Origen','Fuente'],(p.pasos||[]).map((st,i)=>[String(i+1),st.foto?{img:st.foto}:'Falta foto',st.accion,st.punto,(st.sim||'')+' '+(st.control||''),st.origen,st.fuente]),[1,3,3,3,2,2,2]);
-    else if(T==='componentes')tb(['Componente','Función','Origen','Fuente'],(p.componentes||[]).map(r=>[r.comp,r.func,r.origen,r.fuente]),[3,4,2,2]);
-    else if(T==='controles')tb(['Punto de control','Qué se verifica','Criterio','Frecuencia','Registro','Si no cumple','Origen','Fuente'],(p.controles||[]).map(r=>[r.punto,r.verif,r.criterio,r.frec,r.reg,r.accion,r.origen,r.fuente]),[2,2,2,1,2,3,2,2]);
-    else if(T==='fallas')tb(['Falla','Causa posible','Acción autorizada','A quién avisar','Origen','Fuente'],(p.fallas||[]).map(r=>[r.falla,r.causa,r.accion,r.aviso,r.origen,r.fuente]),[2,2,3,2,2,2]);
     else if(T==='anexos'){const auto=(p.pasos||[]).map((st,i)=>st.foto?null:['Foto sugerida · paso '+(i+1),'Mostrar: '+(st.accion||PC),'Sección 13, paso '+(i+1),'[Espacio para fotografía]']).filter(Boolean);const own=(p.anexos||[]).map(a=>[a.titulo,a.desc,a.ubic,a.foto?{img:a.foto}:'[Espacio para fotografía]']);tb(['Título','Descripción','Ubicación','Foto'],[...own,...auto],[3,4,3,3])}
     else if(T==='codigo')tb(['Dato','Valor'],[['Código del documento',p.codigo],['Tipo de documento',tipoNom(tipo)]],[3,7]);
     else if(T==='version')tb(['Dato','Valor'],[['Versión','v'+(p.version||0)],['Fecha de última actualización',fmtD(p.actualizado)],['Estado',p.estado||'Borrador']],[3,7]);
-    else if(T==='errores')tb(['Error típico','Consecuencia','Cómo evitarlo'],(p.errores||[]).map(e=>[e.error,e.cons,e.evitar]));
-    else if(T==='registros')tb(['Registro / documento','Código','Dónde se archiva'],(p.registros||[]).map(e=>[e.reg,e.cod,e.donde]));
     else if(T==='cambios')tb(['Versión','Fecha','Descripción del cambio','Responsable'],(p.cambios||[]).map(c=>['v'+c.v,fmtD(c.fecha),c.desc,c.resp]),[1,2,5,3]);
     else if(T==='firmas'||T==='aprobacion')tb(['','Nombre','Cargo','Fecha'],[['Elaboró','elaboro'],['Validó (operador)','valido'],['Revisó','reviso'],['Aprobó','aprobo']].map(([l,k])=>[l,(F2[k]||{}).n,(F2[k]||{}).c,fmtD((F2[k]||{}).f)]),[3,3,3,2]);
     if(!AUTO.includes(T)&&!x.na&&!x.t&&!tablaTiene(p,T))B.push({t:'p',x:PC});
@@ -257,7 +294,7 @@ function model(p){
   return B;
 }
 const cellHTML=(c,pr)=>c&&c.img?`<img src="${pr&&pr[c.img]?pr[c.img]:img(c.img)}" alt="" style="width:150px;border-radius:6px">`:pc(c);
-function blocksHTML(B,pr){return B.map(b=>b.t==='h'?`<h3>${h(b.x)}</h3>`:b.t==='h2'?`<h4>${h(b.x)}</h4>`:b.t==='meta'?`<p class="sm mut">${h(b.x)}</p>`:b.t==='p'?`<p style="white-space:pre-line">${pc(b.x)}</p>`:b.t==='img'?`<img src="${pr&&pr[b.id]?pr[b.id]:img(b.id)}" alt="Diagrama" style="max-width:100%;border-radius:10px">`:tbl(b.head,b.rows.map(r=>r.map(c=>cellHTML(c,pr))))).join('')}
+function blocksHTML(B,pr){return B.map(b=>b.t==='svg'?`<div class="flowbox">${b.x}</div>`:b.t==='h'?`<h3>${h(b.x)}</h3>`:b.t==='h2'?`<h4>${h(b.x)}</h4>`:b.t==='meta'?`<p class="sm mut">${h(b.x)}</p>`:b.t==='p'?`<p style="white-space:pre-line">${pc(b.x)}</p>`:b.t==='img'?`<img src="${pr&&pr[b.id]?pr[b.id]:img(b.id)}" alt="Diagrama" style="max-width:100%;border-radius:10px">`:tbl(b.head,b.rows.map(r=>r.map(c=>cellHTML(c,pr))))).join('')}
 function evalQs(p){
   const q=[{q:'¿Qué EPP es obligatorio en esta operación?',a:(p.epp||[]).filter(e=>e.obl).map(e=>e.item).join(', ')||'Según la sección de seguridad'}];
   (p.parametros||[]).filter(x=>x.critico).forEach(x=>q.push({q:`¿Cuál es el rango de ${x.param} y qué haces si está fuera de rango?`,a:`${x.objetivo||''} ${x.rango?'('+x.rango+')':''} / ${x.accion||''}`}));
@@ -267,11 +304,11 @@ function evalQs(p){
 }
 function evalHTML(p){
   const q=evalQs(p);
-  return`${p.estado!=='Aprobado'?'<p class="warn">Este documento sigue en borrador: la evaluación sirve de práctica y no habilita oficialmente hasta que se apruebe.</p>':''}<p>Aprueba con <b>80 % o más</b> en preguntas <b>y 100 %</b> de los pasos ★ y ⚠ bien hechos. Al aprobar, la persona pasa a <b>nivel 3</b> en la matriz.</p>
+  return`${p.estado!=='Aprobado'?'<p class="warn">Este documento sigue en borrador: la evaluación sirve de práctica y no habilita oficialmente hasta que se apruebe.</p>':''}<p>Aprueba con <b>${G().notaMin} % o más</b> en preguntas <b>y 100 %</b> de los pasos ★ y ⚠ bien hechos. Al aprobar, la persona pasa a <b>nivel 3</b> en la matriz.</p>
   ${canW?'<p><button class="p" data-act="evaluar">Evaluar a una persona</button> <button data-act="registrar">Registrar capacitación</button></p>':''}
   <h3>A. Preguntas (${q.length})</h3>${tbl(['N°','Pregunta','Respuesta esperada'],q.map((x,i)=>[String(i+1),pc(x.q),pc(x.a)]))}
   <h3>B. Observación práctica</h3>${tbl(['Paso','Acción','★/⚠'],(p.pasos||[]).map((s,i)=>[String(i+1),pc(s.accion),symHTML(s.sim)]))}
-  <h3>Personas en este documento</h3>${tbl(['Persona','Turno','Nivel'],personas().map(x=>[`<a href="#persona-${h(x.id)}">${h(x.nombre)}</a>`,h(x.turno),`${lv(x,p.codigo)} · ${NIV[lv(x,p.codigo)]}`]))}`;
+  <h3>Personas en este documento</h3>${tbl(['Persona','Turno','Nivel'],personas().map(x=>[`<a href="#persona-${h(x.id)}">${h(x.nombre)}</a>`,h(x.turno),`${lv(x,p.codigo)} · ${niv()[lv(x,p.codigo)]}`]))}`;
 }
 function histHTML(p){
   setTimeout(loadVersions,0,p.codigo);
@@ -298,29 +335,25 @@ const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
 
 /* ---------- POEV editor ---------- */
 let D=null,Dnew=false,lastF=null;
-const OPC={responsables:[['rol','Rol'],['resp','Responsabilidad']],epp:[['item','EPP / medida'],['obl','Obligatorio','chk']],errores:[['error','Error típico'],['cons','Consecuencia'],['evitar','Cómo evitarlo']],registros:[['reg','Registro / documento'],['cod','Código'],['donde','Dónde se archiva']]};
-const TBLS={...OPC,
-  equipos:[['item','Ítem'],['tipo','Tipo (equipo / herramienta / insumo / químico)'],['espec','Especificación / código'],['cant','Cantidad'],['origen','Origen','sel'],['fuente','Fuente','src']],
-  componentes:[['comp','Componente'],['func','Función'],['origen','Origen','sel'],['fuente','Fuente','src']],
-  parametros:[['param','Parámetro'],['critico','★ crítico','chk'],['objetivo','Valor objetivo'],['rango','Rango aceptable'],['frec','Frecuencia'],['quien','Quién mide / registro'],['accion','Acción si está fuera de rango'],['origen','Origen','sel'],['fuente','Fuente','src']],
-  controles:[['punto','Punto de control'],['verif','Qué se verifica'],['criterio','Criterio / valor'],['frec','Frecuencia'],['reg','Registro'],['accion','Si no cumple'],['origen','Origen','sel'],['fuente','Fuente','src']],
-  fallas:[['falla','Falla'],['causa','Causa posible'],['accion','Acción autorizada'],['aviso','A quién avisar'],['origen','Origen','sel'],['fuente','Fuente','src']]};
-function blankDoc(et,tipo){return{tipo:tipo||'POEV',titulo:'',etapa:et||'',quesos:[],version:0,estado:'Borrador',nuevaLinea:false,sec:{},responsables:[{rol:'Operador',resp:'Ejecuta el procedimiento y registra'},{rol:'Supervisor / Jefe de turno',resp:'Verifica cumplimiento y aprueba desviaciones'},{rol:'Calidad',resp:'Controla parámetros críticos y libera'}],epp:[{item:'Cofia y mascarilla',obl:true},{item:'Botas de seguridad',obl:true},{item:'Guantes '+PC,obl:false},{item:'Protección auditiva',obl:false},{item:'Bloqueo de energía (LOTO)',obl:false}],equipos:[],componentes:[],parametros:[],pq:[],controles:[],fallas:[],pasos:[],errores:[],registros:[],anexos:[],cambios:[{v:0,fecha:today(),desc:'Creación del documento',resp:'Francisco Ruiz V. (practicante)'}],firmas:{elaboro:{n:'Francisco Ruiz V.',c:'Practicante de Procesos',f:today()},valido:{},reviso:{},aprobo:{n:'Johanna Romero',c:'Jefe de turno'}},pendientes:''}}
+const DEF_PLANT={responsables:[{rol:'Operador',resp:'Ejecuta el procedimiento y registra'},{rol:'Supervisor / Jefe de turno',resp:'Verifica cumplimiento y aprueba desviaciones'},{rol:'Calidad',resp:'Controla parámetros críticos y libera'}],epp:[{item:'Cofia y mascarilla',obl:true},{item:'Botas de seguridad',obl:true},{item:'Guantes '+PC,obl:false},{item:'Protección auditiva',obl:false},{item:'Bloqueo de energía (LOTO)',obl:false}]};
+const plant=()=>{const c=S.config.plantillas||{};return{responsables:Array.isArray(c.responsables)?c.responsables:DEF_PLANT.responsables,epp:Array.isArray(c.epp)?c.epp:DEF_PLANT.epp}};
+function blankDoc(et,tipo){const g=G(),pl=plant(),d={tipo:tipo||'POEV',titulo:'',etapa:et||'',quesos:[],version:0,estado:'Borrador',nuevaLinea:false,sec:{},responsables:structuredClone(pl.responsables),epp:structuredClone(pl.epp),pq:[],pasos:[],anexos:[],cambios:[{v:0,fecha:today(),desc:'Creación del documento',resp:g.elab}],firmas:{elaboro:{n:g.elab,c:g.elabCargo,f:today()},valido:{},reviso:{},aprobo:{n:g.aprob,c:g.aprobCargo}},pendientes:''};Object.keys(tablas()).forEach(k=>{if(!d[k])d[k]=[]});return d}
 function openEditor(code){
-  Dnew=!code;D=code?structuredClone({...S.poev[code],codigo:code}):{...blankDoc(F.etapa||'',F.tipo||'POEV'),codigo:''};
-  ['responsables','epp','equipos','componentes','parametros','pq','controles','fallas','pasos','errores','registros','anexos','cambios'].forEach(k=>D[k]=D[k]||[]);D.firmas=D.firmas||{};D.sec=D.sec||{};
+  Dnew=!code;D=code?structuredClone({...S.poev[code],codigo:code}):{...blankDoc(window.__etapaNueva||F.etapa||'',F.tipo||'POEV'),codigo:''};window.__etapaNueva='';
+  [...Object.keys(tablas()),'pq','pasos','anexos'].forEach(k=>{if(!Array.isArray(D[k]))D[k]=[]});D.firmas=D.firmas||{};D.sec=D.sec||{};
   modal(Dnew?'Nuevo documento':'Editar '+code,'<div id="ed"></div>','<button class="sm" data-act="ins" data-m="p">+ PENDIENTE</button><button class="sm" data-act="ins" data-m="c">+ CONTRADICCIÓN</button><button class="p" data-act="guardar">Guardar</button>');drawEditor();
 }
 function setPath(o,path,v){const k=path.split('.');let x=o;for(let i=0;i<k.length-1;i++){const n=/^\d+$/.test(k[i])?+k[i]:k[i];if(x[n]==null)x[n]=/^\d+$/.test(k[i+1])?[]:{};x=x[n]}x[/^\d+$/.test(k.at(-1))?+k.at(-1):k.at(-1)]=v}
 function sync(){if(!D)return;document.querySelectorAll('#ed [data-k]').forEach(e=>{setPath(D,e.dataset.k,e.type==='checkbox'?e.checked:e.value)});
   const qs=[...document.querySelectorAll('#ed [data-q]')];if(qs.length)D.quesos=qs.filter(e=>e.checked).map(e=>e.dataset.q);
   document.querySelectorAll('#ed [data-sim]').forEach(e=>{const i=+e.dataset.i,s=e.dataset.sim;let cur=D.pasos[i].sim||'';cur=cur.replace(s,'');if(e.checked)cur+=s;D.pasos[i].sim=SYMS.map(x=>x[0]).filter(x=>cur.includes(x)).join('')})}
-function inp(k,v,ph,type){return type==='ta'?`<textarea data-k="${k}" placeholder="${h(ph||'')}" aria-label="${h(ph||'')}">${h(v)}</textarea>`:type==='chk'?`<label class="ck"><input type="checkbox" data-k="${k}" ${v?'checked':''}> ${h(ph)}</label>`:`<input data-k="${k}" value="${h(v)}" placeholder="${h(ph||'')}" aria-label="${h(ph||'')}" ${type==='date'?'type="date"':''} ${type==='src'?'list="fl"':''}>`}
+function inp(k,v,ph,type){return type==='ta'?`<textarea data-k="${k}" placeholder="${h(ph||'')}" aria-label="${h(ph||'')}">${h(v)}</textarea>`:type==='chk'?`<label class="ck"><input type="checkbox" data-k="${k}" ${v?'checked':''}> ${h(ph)}</label>`:`<input data-k="${k}" value="${h(v)}" placeholder="${h(ph||'')}" aria-label="${h(ph||'')}" ${type==='date'?'type="date"':type==='num'?'type="number" step="any"':''} ${type==='src'?'list="fl"':''}>`}
 function selO(k,v,l){return`<select data-k="${k}" aria-label="${h(l)}"><option value="">${h(l)} (sin clasificar)</option>${ORIG.map(o=>`<option ${v===o?'selected':''}>${o}</option>`).join('')}</select>`}
-function tblEd(key){const cols=TBLS[key];return`<div class="et">${(D[key]||[]).map((r,i)=>`<div class="r">${cols.map(([c,l,t])=>t==='chk'?inp(`${key}.${i}.${c}`,r[c],l,'chk'):t==='sel'?selO(`${key}.${i}.${c}`,r[c],l):inp(`${key}.${i}.${c}`,r[c],l,t)).join('')}<button class="x sm" data-act="rowdel" data-key="${key}" data-i="${i}" aria-label="Borrar fila">✕</button></div>`).join('')}</div><button class="sm" data-act="rowadd" data-key="${key}" style="margin-top:8px">+ Agregar fila</button>`}
-function pasosEd(){return`<p class="sm mut">1 paso = 1 foto = 1 acción. Verbo primero, máximo 15 palabras. El detalle va en Punto clave (cómo + por qué). Marca si es práctica observada o procedimiento autorizado.</p>${D.pasos.length>12?'<p class="warn">Más de 12 pasos: divide en dos documentos.</p>':''}
+function cellEd(key,i,c,v){const k=`${key}.${i}.${c.k}`;return c.t==='chk'?inp(k,v,c.l,'chk'):c.t==='sel'?selO(k,v,c.l):c.t==='opt'?`<select data-k="${k}" aria-label="${h(c.l)}"><option value="">${h(c.l)}…</option>${String(c.o||'').split('|').map(x=>x.trim()).filter(Boolean).map(o=>`<option ${v===o?'selected':''}>${h(o)}</option>`).join('')}</select>`:inp(k,v,c.l,c.t)}
+function tblEd(key){const cols=tcols(key);return`<div class="et">${(D[key]||[]).map((r,i)=>`<div class="r">${cols.map(c=>cellEd(key,i,c,(r||{})[c.k])).join('')}<button class="x sm" data-act="rowdel" data-key="${key}" data-i="${i}" aria-label="Borrar fila">✕</button></div>`).join('')}</div><button class="sm" data-act="rowadd" data-key="${key}" style="margin-top:8px">+ Agregar fila</button>`}
+function pasosEd(){return`<p class="sm mut">1 paso = 1 foto = 1 acción. Verbo primero, máximo ${G().maxPalabras} palabras. El detalle va en Punto clave (cómo + por qué). Marca si es práctica observada o procedimiento autorizado.</p>${D.pasos.length>G().maxPasos?`<p class="warn">Más de ${G().maxPasos} pasos: divide en dos documentos.</p>`:''}
   <div style="display:grid;gap:10px">${D.pasos.map((s,i)=>{const w=(s.accion||'').trim().split(/\s+/).filter(Boolean).length;return`<div class="se"><div><div class="th">${s.foto?`<img src="${img(s.foto)}" alt="">`:'Sin foto'}</div><div class="row" style="margin-top:6px;gap:4px">${assets?`<button class="sm" data-act="foto" data-i="${i}">${s.foto?'Cambiar':'📷 Foto'}</button>`:''}${s.foto?`<button class="x sm" data-act="fotodel" data-i="${i}">Quitar</button>`:''}</div></div>
-  <div><b>Paso ${i+1}</b><input data-k="pasos.${i}.accion" value="${h(s.accion)}" placeholder="Verbo + objeto (Abrir, Verificar, Agregar…)" aria-label="Acción" style="margin:4px 0">${w>15?`<div class="warn">${w} palabras: máximo 15</div>`:''}
+  <div><b>Paso ${i+1}</b><input data-k="pasos.${i}.accion" value="${h(s.accion)}" placeholder="Verbo + objeto (Abrir, Verificar, Agregar…)" aria-label="Acción" style="margin:4px 0">${w>G().maxPalabras?`<div class="warn">${w} palabras: máximo ${G().maxPalabras}</div>`:''}
   <textarea data-k="pasos.${i}.punto" placeholder="Punto clave: cómo + por qué" aria-label="Punto clave" style="min-height:60px">${h(s.punto)}</textarea>
   <div class="row" style="gap:2px 12px">${SYMS.map(x=>`<label class="ck"><input type="checkbox" data-sim="${x[0]}" data-i="${i}" ${(s.sim||'').includes(x[0])?'checked':''}> <span class="sym ${x[1]}">${x[0]}</span></label>`).join('')}</div>
   <input data-k="pasos.${i}.control" value="${h(s.control)}" placeholder="Riesgo o control (opcional)" aria-label="Riesgo o control">
@@ -329,29 +362,29 @@ function pasosEd(){return`<p class="sm mut">1 paso = 1 foto = 1 acción. Verbo p
   <button class="d" data-act="padd" style="margin-top:10px">+ Agregar paso</button>`}
 function anexosEd(){return`<p class="sm mut">Los pasos sin foto aparecen solos como fotos sugeridas. Aquí agregas fotos adicionales: título y descripción de lo que debe mostrar.</p><div style="display:grid;gap:10px">${D.anexos.map((a,i)=>`<div class="se"><div><div class="th">${a.foto?`<img src="${img(a.foto)}" alt="">`:'Sin foto'}</div><div class="row" style="margin-top:6px;gap:4px">${assets?`<button class="sm" data-act="foto" data-i="ax${i}">${a.foto?'Cambiar':'📷 Foto'}</button>`:''}${a.foto?`<button class="x sm" data-act="fotodel" data-i="ax${i}">Quitar</button>`:''}</div></div><div>${inp(`anexos.${i}.titulo`,a.titulo,'Título de la foto')}<textarea data-k="anexos.${i}.desc" placeholder="Descripción: qué debe mostrar" aria-label="Descripción" style="min-height:60px;margin-top:4px">${h(a.desc)}</textarea>${inp(`anexos.${i}.ubic`,a.ubic,'Ubicación sugerida (sección / paso)')}<button class="x sm" data-act="rowdel" data-key="anexos" data-i="${i}">Borrar</button></div></div>`).join('')}</div><button class="d" data-act="rowadd" data-key="anexos" style="margin-top:10px">+ Agregar foto</button>`}
 function secEd(s){
-  const x=D.sec[sk(s.id)]||{},k='sec.'+sk(s.id),T=s.tabla,auto=['cambios','firmas','aprobacion','portada','codigo','version'].includes(T);
+  const x=D.sec[sk(s.id)]||{},k='sec.'+sk(s.id),T=s.tabla,auto=['cambios','firmas','aprobacion','portada','codigo','version'].includes(T),TB=tablas();
   let b=s.ayuda?`<p class="sm mut">${h(s.ayuda)}</p>`:'';
   if(['advertencias','detencion'].includes(s.id))b+='<p class="warn">Nunca se propone anular, puentear ni retirar un dispositivo de seguridad.</p>';
   if(!auto){
     if(!s.sinTexto)b+=inp(k+'.t',x.t,'Texto de la sección','ta')+`<div class="row" style="flex-wrap:nowrap;margin-top:6px">${selO(k+'.origen',x.origen,'Origen')}${inp(k+'.fuente',x.fuente,'Fuente (F-001…)','src')}</div>`;
     b+=inp(k+'.na',x.na,'No aplica a este documento','chk');
   }
-  if(TBLS[T]){b+=tblEd(T);
+  if(T==='cambios')b+='<p class="sm mut">Se agrega una fila sola cada vez que cambia el estado o se crea una versión. Aquí puedes corregirlas o agregar otras.</p>'+tblEd('cambios');
+  else if(TB[T]&&!SPECIAL_T.includes(T)){b+=tblEd(T);
     if(T==='parametros'){const qsel=(D.quesos||[]).filter(q=>q!=='TOD');if(qsel.length)b+=`<label>Parámetros que cambian según el tipo de queso</label><div class="et">${D.pq.map((r,i)=>`<div class="r">${inp(`pq.${i}.param`,r.param,'Parámetro')}${qsel.map(q=>inp(`pq.${i}.v.${q}`,(r.v||{})[q],qName(q))).join('')}<button class="x sm" data-act="pqdel" data-i="${i}" aria-label="Borrar fila">✕</button></div>`).join('')}</div><button class="sm" data-act="pqadd" style="margin-top:8px">+ Agregar parámetro por queso</button>`}}
   else if(T==='pasos')b+=pasosEd();
   else if(T==='anexos')b+=anexosEd();
-  else if(T==='diagrama')b+=`<div class="se"><div class="th">${D.diagrama?`<img src="${img(D.diagrama)}" alt="">`:'Sin diagrama'}</div><div class="row">${assets?`<button class="sm" data-act="foto" data-i="diag">${D.diagrama?'Cambiar imagen':'Subir imagen'}</button>`:''}${D.diagrama?'<button class="x sm" data-act="fotodel" data-i="diag">Quitar</button>':''}</div></div>`;
+  else if(T==='diagrama')b+=`<p class="sm mut">${D.diagrama?'Se usa la imagen que subiste. Quítala para volver al diagrama automático.':'Automático: se dibuja solo a partir de los pasos, los puntos críticos ★ y los registros. Si prefieres, sube tu propia imagen.'}</p><div class="se"><div class="th">${D.diagrama?`<img src="${img(D.diagrama)}" alt="">`:'Automático'}</div><div class="row">${assets?`<button class="sm" data-act="foto" data-i="diag">${D.diagrama?'Cambiar imagen':'Subir imagen propia'}</button>`:''}${D.diagrama?'<button class="x sm" data-act="fotodel" data-i="diag">Quitar</button>':`<button class="sm" data-act="redraw">Actualizar vista</button>`}</div></div>${!D.diagrama&&window.FLOW?`<div class="flowbox" style="max-height:420px">${safe(FLOW.docSVG,D)}</div>`:''}`;
   else if(T==='firmas'||T==='aprobacion')b+=[['elaboro','Elaboró'],['valido','Validó (operador)'],['reviso','Revisó'],['aprobo','Aprobó']].map(([q,l])=>`<label>${l}</label><div class="row" style="flex-wrap:nowrap">${inp(`firmas.${q}.n`,(D.firmas[q]||{}).n,'Nombre')}${inp(`firmas.${q}.c`,(D.firmas[q]||{}).c,'Cargo')}${inp(`firmas.${q}.f`,(D.firmas[q]||{}).f,'Fecha','date')}</div>`).join('');
-  else if(T==='cambios')b+='<p class="sm">Se registra solo cada vez que cambia el estado o se crea una versión.</p>';
   else if(auto)b+='<p class="sm mut">Se completa automáticamente con los datos del documento.</p>';
   return`<fieldset><legend>${h(s.t)}</legend>${b}</fieldset>`;
 }
 function drawEditor(){
   const e=$('#ed');if(!e)return;const tipo=D.tipo||'POEV';
   e.innerHTML=`<fieldset><legend>Identificación</legend>
-  <label>Tipo de documento</label><select data-k="tipo" ${Dnew?'':'disabled'}>${TIPOS.map(([c,n])=>`<option value="${c}" ${tipo===c?'selected':''}>${h(n)}</option>`).join('')}</select>
-  <label>Etapa</label><select data-k="etapa" ${Dnew?'':'disabled'}><option value="">Elegir etapa…</option>${etapas().map(x=>`<option value="${h(x.id)}" ${D.etapa===x.id?'selected':''}>${h(x.id+' · '+x.nombre)}</option>`).join('')}</select>
-  ${Dnew?'<p class="sm mut">El código se asigna solo: TIPO-ETAPA-NNN. Todo documento nace como borrador.</p>':`<p class="sm"><b>${h(D.codigo)}</b> · v${h(D.version)} · ${h(D.estado)}</p>`}
+  <label>Tipo de documento</label><select data-k="tipo">${tiposL().map(([c,n])=>`<option value="${h(c)}" ${tipo===c?'selected':''}>${h(n)}</option>`).join('')}${tiposL().some(x=>x[0]===tipo)?'':`<option selected value="${h(tipo)}">${h(tipo)}</option>`}</select>
+  <label>Etapa</label><select data-k="etapa"><option value="">Elegir etapa…</option>${etapas().map(x=>`<option value="${h(x.id)}" ${D.etapa===x.id?'selected':''}>${h(x.id+' · '+x.nombre)}</option>`).join('')}</select>
+  ${Dnew?'<p class="sm mut">El código se asigna solo: TIPO-ETAPA-NNN. Todo documento nace como borrador.</p>':`<label>Código del documento</label><input data-k="codigoNuevo" value="${h(D.codigoNuevo||D.codigo)}" style="text-transform:uppercase"><p class="sm mut">v${h(D.version)} · ${h(D.estado)}. Si cambias el tipo, la etapa o el código, el documento se renombra y se actualizan sus referencias (personas, capacitaciones, tareas y versiones archivadas).</p>`}
   <label>Título (una operación, un equipo o un tema)</label>${inp('titulo',D.titulo,'Ej.: Adición de fermento y cuajo en tina')}
   <label>Tipos de queso</label><div class="row">${[...quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-q="${h(q.id)}" ${(D.quesos||[]).includes(q.id)?'checked':''}> ${h(q.nombre)}</label>`).join('')}</div>
   ${inp('nuevaLinea',D.nuevaLinea,'Estación de la nueva línea (prioridad)','chk')}</fieldset>
@@ -365,11 +398,24 @@ document.addEventListener('focusin',e=>{const t=e.target;if(t.closest&&t.closest
 function insertMark(m){if(!lastF||!document.contains(lastF)){toast('Toca primero el campo donde va');return}const el=lastF,a=el.selectionStart??el.value.length,b=el.selectionEnd??a;el.value=el.value.slice(0,a)+m+el.value.slice(b);el.focus();try{el.setSelectionRange(a+m.length,a+m.length)}catch(e){}}
 async function saveEditor(){
   sync();if(!D.etapa){toast('Elige la etapa');return}if(!D.titulo.trim()){toast('Escribe el título');return}
-  const code=Dnew?nextCode(D.etapa,D.tipo||'POEV'):D.codigo;const data={...D};delete data.codigo;data.actualizado=today();
-  if(!Dnew&&data.estado==='En revisión'){data.estado='Borrador';data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Editado durante la revisión: vuelve a borrador',resp:'Francisco Ruiz V.'}]}
+  const old=D.codigo,code=Dnew?nextCode(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
+  if(!Dnew&&code!==old){if(!/^[A-Z0-9][A-Z0-9._-]*$/.test(code)){toast('Código inválido: usa letras, números y guiones');return}if(S.poev[code]){toast('Ya existe un documento '+code);return}}
+  const data={...D};delete data.codigo;delete data.codigoNuevo;data.actualizado=today();
+  if(!Dnew&&data.estado==='En revisión'){data.estado='Borrador';data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Editado durante la revisión: vuelve a borrador',resp:G().elab}]}
+  if(!Dnew&&code!==old)data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Código cambiado de '+old+' a '+code,resp:G().elab}];
   const b=document.querySelectorAll('[data-act=guardar]');b.forEach(x=>x.disabled=true);
-  if(await write('poev/'+code,data)){toast('Guardado '+code);closeModal();D=null;location.hash='poev-'+code.toLowerCase();render()}else b.forEach(x=>x.disabled=false);
+  const ok=!Dnew&&code!==old?await renameDoc(old,code,data):await write('poev/'+code,data);
+  if(ok){toast('Guardado '+code);closeModal();D=null;if(Dnew)EVT('doc_nuevo',{codigo:code,...data});location.hash='poev-'+code.toLowerCase();render()}else b.forEach(x=>x.disabled=false);
 }
+/* renombrar un documento y llevar sus referencias al código nuevo */
+async function renameDoc(old,neu,data){
+  if(!await write('poev/'+neu,data))return false;
+  try{const v=await db.collection('poev/'+old+'/versiones').get();for(const d of v.docs){await write(`poev/${neu}/versiones/${d.id}`,d.data());await del(`poev/${old}/versiones/${d.id}`)}}catch(e){console.error(e)}
+  const mv=o=>{if(o&&Object.prototype.hasOwnProperty.call(o,old)){const n={...o};n[neu]=n[old];delete n[old];return n}};
+  for(const [pid,x] of Object.entries(S.personas)){const upd={},nv=mv(x.niveles),vv=mv(x.nivV);if(nv)upd.niveles=nv;if(vv)upd.nivV=vv;['estacion','limpieza','estacion2'].forEach(k=>{if(x[k]===old)upd[k]=neu});if(Object.keys(upd).length)await write('personas/'+pid,{...x,...upd})}
+  for(const [id,r] of Object.entries(S.capac))if(r.poev===old)await write('capac/'+id,{...r,poev:neu});
+  EVT('doc_renombrado',{old,neu});
+  await del('poev/'+old);return true}
 
 /* ---------- photo capture + annotate ---------- */
 let PH=null;
@@ -395,8 +441,8 @@ function flujo(code,to){
     const q=calidad({...p,codigo:code});
     if(!q.ok){modal('Todavía no se puede aprobar',`<p>${h(code)} sigue como borrador. Según el estándar, no se aprueba con información crítica pendiente.</p><ul><li><b class="pc">${q.pend}</b> datos ${h(PC)} o ${h(CT)}</li><li><b class="pc">${q.sinFuente.length}</b> datos técnicos sin fuente</li><li><b class="pc">${q.noAut.length}</b> datos observados en planta o sin clasificar</li><li><b class="pc">${q.vacias.length}</b> secciones vacías</li>${q.alertas.length?`<li><b class="pc">Revisar:</b> ${q.alertas.map(h).join(' ')}</li>`:''}</ul><p class="sm">El detalle está en el panel “Qué falta para poder aprobarlo”.</p><p><button data-act="cerrar" data-m="#modal">Entendido</button></p>`);return}
   }
-  const extra=to==='En revisión'?`<label>Validó en terreno (operador)</label><input id="fv" value="${h((f.valido||{}).n)}" placeholder="Nombre del operador"><label>Revisor (supervisor / calidad)</label><input id="fs" value="${h((f.reviso||{}).n)}" placeholder="Nombre del revisor"><label>Fecha de envío</label><input id="ff" type="date" value="${today()}">`:to==='Aprobado'?`<label>Revisó (supervisor / calidad)</label><input id="fs" value="${h((f.reviso||{}).n)}"><label>Aprobó (personal autorizado)</label><input id="fn" value="${h((f.aprobo||{}).n||'Johanna Romero')}"><label>Fecha de aprobación</label><input id="ff" type="date" value="${today()}">`:'';
-  modal(to==='Obsoleto'?'Dejar obsoleto':to==='Borrador'?'Devolver a borrador':'Cambiar a '+to,`<p>${h(code)} · ${h(p.titulo)}</p>${extra}<label>Comentario para el control de modificaciones</label><input id="fc" value="${h(to==='En revisión'?'Enviado a revisión':to==='Aprobado'?'Aprobado por personal autorizado':to==='Obsoleto'?'Retirado de uso':'')}"><label>Responsable</label><input id="fr" value="Francisco Ruiz V."><p><button class="p" data-act="flujo-ok" data-to="${h(to)}" data-c="${h(code)}">Confirmar</button></p>`);
+  const extra=to==='En revisión'?`<label>Validó en terreno (operador)</label><input id="fv" value="${h((f.valido||{}).n)}" placeholder="Nombre del operador"><label>Revisor (supervisor / calidad)</label><input id="fs" value="${h((f.reviso||{}).n)}" placeholder="Nombre del revisor"><label>Fecha de envío</label><input id="ff" type="date" value="${today()}">`:to==='Aprobado'?`<label>Revisó (supervisor / calidad)</label><input id="fs" value="${h((f.reviso||{}).n)}"><label>Aprobó (personal autorizado)</label><input id="fn" value="${h((f.aprobo||{}).n||G().aprob)}"><label>Fecha de aprobación</label><input id="ff" type="date" value="${today()}">`:'';
+  modal(to==='Obsoleto'?'Dejar obsoleto':to==='Borrador'?'Devolver a borrador':'Cambiar a '+to,`<p>${h(code)} · ${h(p.titulo)}</p>${extra}<label>Comentario para el control de modificaciones</label><input id="fc" value="${h(to==='En revisión'?'Enviado a revisión':to==='Aprobado'?'Aprobado por personal autorizado':to==='Obsoleto'?'Retirado de uso':'')}"><label>Responsable</label><input id="fr" value="${h(G().elab)}"><p><button class="p" data-act="flujo-ok" data-to="${h(to)}" data-c="${h(code)}">Confirmar</button></p>`);
 }
 async function flujoOk(code,to){
   const p=structuredClone(S.poev[code]);p.firmas=p.firmas||{};p.cambios=p.cambios||[];
@@ -404,14 +450,14 @@ async function flujoOk(code,to){
   if(to==='Aprobado'){if(!val('fs')||!val('fn')){toast('Faltan revisor y aprobador');return}p.firmas.reviso={...(p.firmas.reviso||{}),n:val('fs'),f:p.firmas.reviso&&p.firmas.reviso.f||val('ff')};p.firmas.aprobo={...(p.firmas.aprobo||{}),n:val('fn'),f:val('ff')};p.fechaAprob=val('ff');if(!(p.version>0))p.version=1}
   p.cambios.push({v:p.version||0,fecha:today(),desc:(val('fc')||to)+' → '+to,resp:val('fr')});p.estado=to;p.actualizado=today();
   if(to==='Aprobado'&&!await write(`poev/${code}/versiones/v${p.version}`,{...p,archivado:today()}))return;
-  if(await write('poev/'+code,p)){closeModal();toast(code+': '+to)}
+  if(await write('poev/'+code,p)){closeModal();toast(code+': '+to);EVT('doc_estado',{codigo:code,estado:to,...p})}
 }
-function nuevaVer(code){modal('Nueva versión de '+code,`<p>La versión actual (v${h(S.poev[code].version)}) queda archivada como obsoleta y se abre un borrador v${(+S.poev[code].version||0)+1}. Hay que revisarla y aprobarla de nuevo, y volver a evaluar a las personas.</p><label>¿Qué cambia?</label><input id="fc"><label>Responsable</label><input id="fr" value="Francisco Ruiz V."><p><button class="p" data-act="nuevaver-ok" data-c="${h(code)}">Crear versión</button></p>`)}
+function nuevaVer(code){modal('Nueva versión de '+code,`<p>La versión actual (v${h(S.poev[code].version)}) queda archivada como obsoleta y se abre un borrador v${(+S.poev[code].version||0)+1}. Hay que revisarla y aprobarla de nuevo, y volver a evaluar a las personas.</p><label>¿Qué cambia?</label><input id="fc"><label>Responsable</label><input id="fr" value="${h(G().elab)}"><p><button class="p" data-act="nuevaver-ok" data-c="${h(code)}">Crear versión</button></p>`)}
 async function nuevaVerOk(code){
   const p=structuredClone(S.poev[code]);if(!val('fc')){toast('Describe el cambio');return}
   if(!await write(`poev/${code}/versiones/v${p.version||0}`,{...p,estado:'Obsoleto',archivado:today()}))return;
   p.version=(+p.version||0)+1;p.estado='Borrador';p.cambios=[...(p.cambios||[]),{v:p.version,fecha:today(),desc:val('fc'),resp:val('fr')}];p.firmas={...(p.firmas||{}),valido:{},reviso:{},aprobo:{...((p.firmas||{}).aprobo||{}),f:''}};p.actualizado=today();delete p.fechaAprob;
-  if(await write('poev/'+code,p)){closeModal();toast('Borrador v'+p.version+' creado')}
+  if(await write('poev/'+code,p)){closeModal();toast('Borrador v'+p.version+' creado');EVT('nueva_version',{codigo:code,...p})}
 }
 
 /* ---------- export ---------- */
@@ -431,9 +477,10 @@ const wrun=(t,o={})=>`<w:r><w:rPr>${o.b?'<w:b/>':''}${o.i?'<w:i/>':''}${o.c?`<w:
 const wruns=(t,o={})=>String(t??'').split(/(\[PENDIENTE DE VALIDACIÓN\]|\[CONTRADICCIÓN\])/).map(seg=>!seg?'':/^\[(PENDIENTE|CONTRADICCI)/.test(seg)?wrun(seg,{...o,b:1,c:'D62839'}):wrun(seg,o)).join('');
 const wpar=(t,o={})=>`<w:p><w:pPr>${o.st?`<w:pStyle w:val="${o.st}"/>`:''}${o.jc?`<w:jc w:val="${o.jc}"/>`:''}</w:pPr>${String(t??'').split('\n').map((l,i)=>(i?'<w:r><w:br/></w:r>':'')+wruns(l,o)).join('')}</w:p>`;
 async function docxBlob(p){
-  const B=model(p),zip=new JSZip(),ids=new Set(),info={};let n=0,did=0;
+  const B=model(p),zip=new JSZip(),ids=new Set(),info={},xb={};let n=0,did=0;
+  for(const [k,b] of B.entries())if(b.t==='svg'&&window.FLOW){try{const bl=await FLOW.png(b.x);if(bl){b.t='img';b.id='svg'+k;xb[b.id]=bl}}catch(e){}}
   B.forEach(b=>{if(b.t==='img')ids.add(b.id);if(b.t==='tbl')b.rows.forEach(r=>r.forEach(c=>{if(c&&c.img)ids.add(c.img)}))});
-  await Promise.all([...ids].map(async id=>{try{const r=await fetch(img(id));if(!r.ok)return;const bl=await r.blob(),url=URL.createObjectURL(bl);const dim=await new Promise(res=>{const im=new Image();im.onload=()=>res([im.naturalWidth,im.naturalHeight]);im.onerror=()=>res(null);im.src=url});URL.revokeObjectURL(url);if(!dim)return;const k=++n,ext=/png/.test(bl.type)?'png':'jpeg';zip.file('word/media/image'+k+'.'+ext,bl);info[id]={rid:'rIdImg'+k,name:'image'+k+'.'+ext,w:dim[0],h:dim[1]}}catch(e){}}));
+  await Promise.all([...ids].map(async id=>{try{let bl=xb[id];if(!bl){const r=await fetch(img(id));if(!r.ok)return;bl=await r.blob()}const url=URL.createObjectURL(bl);const dim=await new Promise(res=>{const im=new Image();im.onload=()=>res([im.naturalWidth,im.naturalHeight]);im.onerror=()=>res(null);im.src=url});URL.revokeObjectURL(url);if(!dim)return;const k=++n,ext=/png/.test(bl.type)?'png':'jpeg';zip.file('word/media/image'+k+'.'+ext,bl);info[id]={rid:'rIdImg'+k,name:'image'+k+'.'+ext,w:dim[0],h:dim[1]}}catch(e){}}));
   const pic=(id,wcm)=>{const i=info[id];if(!i)return null;const cx=Math.round(wcm*360000),cy=Math.round(cx*i.h/i.w);did++;return`<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${did}" name="Foto ${did}"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="${did}" name="${i.name}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${i.rid}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>`};
   const picP=(id,wcm)=>{const r=pic(id,wcm);return r?`<w:p>${r}</w:p>`:wpar('[Espacio para fotografía]',{sz:18,c:'888888'})};
   const cell=(c,w,head)=>c&&c.img?picP(c.img,Math.min(w/567-0.5,6)):wpar(String(c??'')||(head?'':'')||'',{sz:18,b:head,c:head?'FFFFFF':''});
@@ -445,18 +492,18 @@ async function docxBlob(p){
   const body=[];
   /* portada con espacio para logo */
   body.push(`<w:tbl><w:tblPr><w:tblW w:w="4200" w:type="dxa"/><w:tblBorders>${['top','left','bottom','right'].map(s=>`<w:${s} w:val="dashed" w:sz="6" w:space="0" w:color="999999"/>`).join('')}</w:tblBorders></w:tblPr><w:tblGrid><w:gridCol w:w="4200"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="1300" w:hRule="atLeast"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="4200" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${wpar('[Espacio para el logo de la empresa]',{jc:'center',sz:18,c:'888888'})}</w:tc></w:tr></w:tbl>`);
-  body.push(wpar('ALSUR SPA · Producción de quesos',{sz:26,c:'5B6873'}));body.push(wpar(tipoNom(tipoDe(p)),{sz:28,b:1}));body.push(wpar(p.titulo,{st:'Title'}));
+  body.push(wpar(G().empresa+' · '+G().area,{sz:26,c:'5B6873'}));body.push(wpar(tipoNom(tipoDe(p)),{sz:28,b:1}));body.push(wpar(p.titulo,{st:'Title'}));
   body.push(wpar(`Código ${p.codigo} · Versión v${p.version||0} · ${est}`,{sz:26}));body.push(wpar(`Última actualización: ${fmtD(p.actualizado)}`,{sz:22}));
   if(bor)body.push(wpar(est==='Obsoleto'?'OBSOLETO · no usar, solo referencia':'BORRADOR · no vigente hasta su revisión y aprobación por personal autorizado',{b:1,c:'D62839',sz:26}));
   body.push(pb);
   body.push(wpar('Índice',{b:1,sz:32}));
   body.push(`<w:p><w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-1" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>${secTitles.map((t,i)=>(i?'<w:r><w:br/></w:r>':'')+wrun(t)).join('')}<w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>`);
   body.push(wpar('Si el índice no muestra números de página, haz clic derecho sobre él y elige “Actualizar campo”.',{i:1,sz:18,c:'888888'}));body.push(pb);
-  B.forEach(b=>{if(b.t==='h')body.push(wpar(b.x,{st:'Heading1'}));else if(b.t==='h2')body.push(wpar(b.x,{st:'Heading2'}));else if(b.t==='meta')body.push(wpar(b.x,{i:1,c:'5B6873',sz:18}));else if(b.t==='p')body.push(wpar(b.x));else if(b.t==='img')body.push(picP(b.id,15));else body.push(wtbl(b.head,b.rows,b.w))});
+  B.forEach(b=>{if(b.t==='h')body.push(wpar(b.x,{st:'Heading1'}));else if(b.t==='h2')body.push(wpar(b.x,{st:'Heading2'}));else if(b.t==='meta')body.push(wpar(b.x,{i:1,c:'5B6873',sz:18}));else if(b.t==='p')body.push(wpar(b.x));else if(b.t==='img')body.push(picP(b.id,15));else if(b.t==='svg')body.push(wpar('[Diagrama de flujo: ver versión web]'));else body.push(wtbl(b.head,b.rows,b.w))});
   const sect=`<w:sectPr><w:headerReference w:type="default" r:id="rIdH"/><w:footerReference w:type="default" r:id="rIdF"/><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1500" w:right="1000" w:bottom="1100" w:left="1000" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr>`;
   zip.file('word/document.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ${NS}><w:body>${body.join('')}${sect}</w:body></w:document>`);
   const hc=(t,w,o)=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>${wpar(t,o)}</w:tc>`;
-  zip.file('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9900" w:type="dxa"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(s=>`<w:${s} w:val="single" w:sz="4" w:space="0" w:color="999999"/>`).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="1900"/><w:gridCol w:w="5900"/><w:gridCol w:w="2100"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="700" w:hRule="atLeast"/></w:trPr>${hc('[Logo]',1900,{jc:'center',sz:16,c:'888888'})}${hc('ALSUR SPA · '+tipoNom(tipoDe(p))+'\n'+p.titulo,5900,{sz:18,b:1})}${hc(p.codigo+'\nv'+(p.version||0)+' · '+est,2100,{sz:16})}</w:tr></w:tbl>${bor?wpar(est==='Obsoleto'?'OBSOLETO':'BORRADOR · no vigente hasta su revisión y aprobación',{b:1,c:'D62839',sz:16,jc:'center'}):'<w:p/>'}</w:hdr>`);
+  zip.file('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9900" w:type="dxa"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(s=>`<w:${s} w:val="single" w:sz="4" w:space="0" w:color="999999"/>`).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="1900"/><w:gridCol w:w="5900"/><w:gridCol w:w="2100"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="700" w:hRule="atLeast"/></w:trPr>${hc('[Logo]',1900,{jc:'center',sz:16,c:'888888'})}${hc(G().empresa+' · '+tipoNom(tipoDe(p))+'\n'+p.titulo,5900,{sz:18,b:1})}${hc(p.codigo+'\nv'+(p.version||0)+' · '+est,2100,{sz:16})}</w:tr></w:tbl>${bor?wpar(est==='Obsoleto'?'OBSOLETO':'BORRADOR · no vigente hasta su revisión y aprobación',{b:1,c:'D62839',sz:16,jc:'center'}):'<w:p/>'}</w:hdr>`);
   zip.file('word/footer1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${wrun('Página ',{sz:18})}<w:fldSimple w:instr=" PAGE "><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple>${wrun(' de ',{sz:18})}<w:fldSimple w:instr=" NUMPAGES "><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple></w:p>${wpar('Copia impresa no controlada: verificar que la versión sea la vigente.',{jc:'center',sz:14,c:'888888'})}</w:ftr>`);
   zip.file('word/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="21"/><w:lang w:val="es-CL"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="240" w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="48"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="1D2A33"/><w:sz w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="1D2A33"/><w:sz w:val="24"/></w:rPr></w:style></w:styles>`);
   zip.file('word/settings.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:updateFields w:val="true"/></w:settings>`);
@@ -474,24 +521,33 @@ async function descargarDocx(code){
 
 /* ---------- QUESOS ---------- */
 function vQuesos(){
-  const Q=quesos();
-  return`<div class="row" style="justify-content:space-between"><h1>Tipos de queso</h1>${canW?'<button class="p" data-act="queso">+ Agregar queso</button>':''}</div>
-  <p class="mut">Matriz de parámetros por variedad. Lista tentativa del kit: confirmar en la semana 1 qué variedades se elaboran realmente. Lo vacío está <span class="pc">${h(PC)}</span>.</p>
-  <div class="scroll"><table><thead><tr><th>Parámetro</th>${Q.map(q=>`<th>${canW?`<a href="#quesos" data-act="queso" data-id="${h(q.id)}">${h(q.nombre)} ✎</a>`:h(q.nombre)}<div class="sm">${h(q.id)}</div></th>`).join('')}</tr></thead>
-  <tbody>${QF.map(([k,l])=>`<tr><th>${h(l)}</th>${Q.map(q=>`<td>${q[k]?pc(q[k]):'<span class="pc sm">'+h(PC)+'</span>'}</td>`).join('')}</tr>`).join('')}
-  <tr><th>POEV asociados</th>${Q.map(q=>`<td>${activos().filter(p=>(p.quesos||[]).includes(q.id)).map(p=>`<a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>`).join('<br>')||'–'}</td>`).join('')}</tr></tbody></table></div>`;
+  const Q=quesos(),QF=qf();
+  return`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="row" style="justify-content:space-between"><h1>Tipos de queso</h1><div class="row">${canW?'<button class="p" data-act="queso">+ Agregar queso</button>':''}<a href="#ajustes" data-cfg="campos-queso"><button>Cambiar parámetros (filas)</button></a></div></div>
+  <p class="mut">Matriz de parámetros por variedad. Las filas se cambian en Configuración → Campos. Lo vacío está <span class="pc">${h(PC)}</span>. Cada queso puede tener su propio flujo de etapas (se usa en Diagramas).</p>
+  ${Q.length?`<div class="scroll"><table><thead><tr><th>Parámetro</th>${Q.map(q=>`<th>${canW?`<a href="#quesos" data-act="queso" data-id="${h(q.id)}">${h(q.nombre)} ✎</a>`:h(q.nombre)}<div class="sm">${h(q.id)}</div></th>`).join('')}</tr></thead>
+  <tbody>${QF.map(f=>`<tr><th>${h(f.l)}${f.e?`<div class="sm mut">${h(f.e)}</div>`:''}</th>${Q.map(q=>`<td>${q[f.k]!==''&&q[f.k]!=null?pc(fieldShow(f,q[f.k])):'<span class="pc sm">'+h(PC)+'</span>'}</td>`).join('')}</tr>`).join('')}
+  <tr><th>Etapas de su flujo</th>${Q.map(q=>`<td class="sm">${(q.etapas||[]).length?(q.etapas||[]).map(h).join(' → '):'<span class="mut">Todas las principales</span>'}</td>`).join('')}</tr>
+  <tr><th>Documentos asociados</th>${Q.map(q=>`<td>${activos().filter(p=>(p.quesos||[]).includes(q.id)).map(p=>`<a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>`).join('<br>')||'–'}</td>`).join('')}</tr></tbody></table></div>`:'<div class="empty">Sin tipos de queso. Agrega el primero.</div>'}`;
 }
-function quesoForm(id){const q=id?S.quesos[id]:{};
-  modal(id?'Editar '+(q.nombre||id):'Nuevo tipo de queso',`<div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Código (3 letras)</label><input id="qc" value="${h(id||'')}" ${id?'disabled':''} maxlength="3" style="text-transform:uppercase"></div><div style="flex:3"><label>Nombre</label><input id="qn" value="${h(q.nombre)}"></div></div>
-  ${QF.map(([k,l])=>k==='seProduce'?`<label>${l}</label><select id="q_${k}">${['Por confirmar','Sí','No'].map(o=>`<option ${q[k]===o?'selected':''}>${o}</option>`).join('')}</select>`:`<label>${h(l)}</label><input id="q_${k}" value="${h(q[k])}" placeholder="${h(PC)}">`).join('')}
+function quesoForm(id){const q=id?S.quesos[id]:{},et=etapas(),sel=q.etapas||[];
+  modal(id?'Editar '+(q.nombre||id):'Nuevo tipo de queso',`<div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label for="qc">Código (2 a 6 letras/números)</label><input id="qc" value="${h(id||'')}" maxlength="6" style="text-transform:uppercase"></div><div style="flex:3"><label for="qn">Nombre</label><input id="qn" value="${h(q.nombre)}"></div><div style="flex:1"><label for="qo">Orden</label><input id="qo" type="number" value="${h(q.orden||Object.keys(S.quesos).length+1)}"></div></div>
+  ${id?'<p class="sm mut">Si cambias el código, se actualizan los documentos y fuentes que lo usan.</p>':''}
+  ${qf().map(f=>fieldInput(f,q[f.k],'q_')).join('')}
+  <fieldset><legend>Etapas por las que pasa este queso (en orden)</legend><p class="sm mut">Deja todo sin marcar si pasa por todas las etapas principales. Se usa para dibujar su diagrama de flujo.</p><div class="row">${et.map(e=>`<label class="ck"><input type="checkbox" data-qe="${h(e.id)}" ${sel.includes(e.id)?'checked':''}> ${h(e.id+' · '+e.nombre)}</label>`).join('')}</div></fieldset>
   <p class="row"><button class="p" data-act="queso-ok" data-id="${h(id||'')}">Guardar</button>${id?`<button class="x" data-act="queso-del" data-id="${h(id)}">Borrar</button>`:''}</p>`)}
-async function quesoOk(id){const c=(id||val('qc')).toUpperCase();if(!/^[A-Z]{2,4}$/.test(c)){toast('Código de 2 a 4 letras');return}if(!val('qn')){toast('Falta el nombre');return}
-  const d={...(S.quesos[c]||{}),nombre:val('qn'),orden:(S.quesos[c]||{}).orden||Object.keys(S.quesos).length+1};QF.forEach(([k])=>d[k]=val('q_'+k));
-  if(await write('quesos/'+c,d)){closeModal();toast('Guardado')}}
+async function quesoOk(id){const c=val('qc').toUpperCase();if(!/^[A-Z0-9]{2,6}$/.test(c)){toast('Código de 2 a 6 letras o números');return}if(!val('qn')){toast('Falta el nombre');return}
+  if(c!==id&&S.quesos[c]){toast('Ya existe el código '+c);return}
+  const d={...(S.quesos[id||c]||{}),nombre:val('qn'),orden:+val('qo')||Object.keys(S.quesos).length+1};qf().forEach(f=>d[f.k]=fieldVal(f,'q_'));
+  const ord=etapas().map(e=>e.id);d.etapas=[...document.querySelectorAll('[data-qe]')].filter(e=>e.checked).map(e=>e.dataset.qe).sort((a,b)=>ord.indexOf(a)-ord.indexOf(b));
+  if(!await write('quesos/'+c,d))return;
+  if(id&&c!==id){for(const [pc2,p] of Object.entries(S.poev))if((p.quesos||[]).includes(id)){const pq=(p.pq||[]).map(r=>{const v={...(r.v||{})};if(id in v){v[c]=v[id];delete v[id]}return{...r,v}});await write('poev/'+pc2,{quesos:p.quesos.map(x=>x===id?c:x),pq},true)}
+    for(const [fid,f] of Object.entries(S.fuentes))if(f.quesos===id)await write('fuentes/'+fid,{quesos:c},true);
+    await del('quesos/'+id)}
+  closeModal();toast('Guardado')}
 
 /* ---------- CAPACITACIÓN ---------- */
-function habilitado(x){return x.estacion&&lv(x,x.estacion)>=3&&lv(x,'IND-SEG')>=3?(!x.limpieza||lv(x,x.limpieza)>=3):false}
-function mxCols(){return[...IND.map(([c,n])=>({codigo:c,titulo:n,ind:1})),...activos().filter(p=>(!T.mxEtapa||p.etapa===T.mxEtapa)&&(!T.mxNL||p.nuevaLinea))]}
+function habilitado(x){const n=N3,i0=(ind()[0]||[])[0];return x.estacion&&lv(x,x.estacion)>=n&&(!i0||lv(x,i0)>=n)?(!x.limpieza||lv(x,x.limpieza)>=n):false}
+function mxCols(){return[...ind().map(([c,n])=>({codigo:c,titulo:n,ind:1})),...activos().filter(p=>(!T.mxEtapa||p.etapa===T.mxEtapa)&&(!T.mxNL||p.nuevaLinea))]}
 function vCap(){
   const tabs=[['matriz','Matriz'],['personas','Personas'],['registro','Registro'],['induccion','Inducción'],['niveles','Niveles y método']];
   const t=T.capTab;let b='';
@@ -504,24 +560,27 @@ function matrizHTML(){
   if(!P.length)return'<div class="empty">Aún no hay personas. Agrega al personal de la nueva línea con “+ Persona”.</div>';
   const cov=(c,t)=>P.filter(x=>(x.turno||'Sin turno')===t&&lv(x,c)>=3).length;
   return`<div class="row"><select id="mxe" style="width:auto"><option value="">Todas las etapas</option>${etapas().map(e=>`<option value="${h(e.id)}" ${T.mxEtapa===e.id?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}</select><label class="ck" style="margin:0"><input type="checkbox" id="mxnl" ${T.mxNL?'checked':''}> Solo nueva línea</label>${dl?'<button class="sm" data-act="csv">Descargar CSV</button>':''}</div>
-  <p class="sm mut">0 no capacitado · 1 inducción/demostración · 2 práctica supervisada · 3 opera solo · 4 instructor. ↻ = capacitado en una versión anterior del POEV. Meta: 2 personas con nivel ≥3 por POEV y por turno.</p>
+  <p class="sm mut">0 no capacitado · 1 inducción/demostración · 2 práctica supervisada · 3 opera solo · 4 instructor. ↻ = capacitado en una versión anterior del POEV. Meta: ${G().meta} personas con nivel ≥3 por POEV y por turno.</p>
   <div class="scroll"><table class="mx"><thead><tr><th>Nombre</th><th>Turno</th><th>Estación</th>${C.map(c=>`<th title="${h(c.titulo)}">${c.ind?h(c.codigo):`<a href="#poev-${h(c.codigo.toLowerCase())}">${h(c.codigo.replace('POEV-',''))}</a>`}</th>`).join('')}<th>≥3</th><th>%</th></tr></thead>
   <tbody>${P.map(x=>{const n=C.filter(c=>lv(x,c.codigo)>=3).length;return`<tr><td><a href="#persona-${h(x.id)}">${h(x.nombre)}</a>${habilitado(x)?' <span class="good" title="Habilitado para operar solo">✔</span>':''}</td><td>${h(x.turno)}</td><td>${h((x.estacion||'').replace('POEV-',''))}</td>${C.map(c=>{const l=lv(x,c.codigo),old=!c.ind&&l>=3&&S.poev[c.codigo]&&+((x.nivV||{})[c.codigo]??S.poev[c.codigo].version)<+S.poev[c.codigo].version;return`<td class="lv${l}">${canW?`<select data-lv="${h(c.codigo)}" data-p="${h(x.id)}" class="lv${l}" aria-label="Nivel ${h(x.nombre)} ${h(c.codigo)}">${[0,1,2,3,4].map(v=>`<option ${v===l?'selected':''}>${v}</option>`).join('')}</select>`:l}${old?'↻':''}</td>`}).join('')}<td><b>${n}</b></td><td>${Math.round(n/(C.length||1)*100)}%</td></tr>`}).join('')}</tbody>
-  <tfoot>${TU.map(t=>`<tr><th colspan="3">Turno ${h(t)}: personas nivel ≥3</th>${C.map(c=>{const v=cov(c.codigo,t);return`<td class="${v<2?'bad':'good'}">${v}</td>`}).join('')}<td></td><td></td></tr>`).join('')}
+  <tfoot>${TU.map(t=>`<tr><th colspan="3">Turno ${h(t)}: personas nivel ≥3</th>${C.map(c=>{const v=cov(c.codigo,t);return`<td class="${v<G().meta?'bad':'good'}">${v}</td>`}).join('')}<td></td><td></td></tr>`).join('')}
   <tr><th colspan="3">Instructores (nivel 4)</th>${C.map(c=>`<td>${P.filter(x=>lv(x,c.codigo)>=4).length}</td>`).join('')}<td></td><td></td></tr></tfoot></table></div>`;
 }
 async function setLevel(pid,code,n){const x=S.personas[pid];if(!x)return;const nv={...(x.niveles||{}),[code]:n},vv={...(x.nivV||{})};if(S.poev[code])vv[code]=S.poev[code].version||0;
   if(await write('personas/'+pid,{niveles:nv,nivV:vv},true))toast(`${x.nombre}: nivel ${n} en ${code}`)}
 function personasHTML(){const P=personas();if(!P.length)return'<div class="empty">Sin personas todavía.</div>';
-  return tbl(['Nombre','Cargo','Turno','Estación','Ingreso','Estado'],P.map(x=>[`<a href="#persona-${h(x.id)}">${h(x.nombre)}</a>`,h(x.cargo),h(x.turno),h(x.estacion),fmtD(x.fechaIngreso),habilitado(x)?'<span class="good">Habilitado</span>':'En entrenamiento']))}
+  const PF=pfields();return tbl(['Nombre','Cargo','Turno','Estación','Ingreso',...PF.map(f=>f.l),'Estado'],P.map(x=>[`<a href="#persona-${h(x.id)}">${h(x.nombre)}</a>`,h(x.cargo),h(x.turno),h(x.estacion),fmtD(x.fechaIngreso),...PF.map(f=>h(fieldShow(f,(x.extra||{})[f.k]))),habilitado(x)?'<span class="good">Habilitado</span>':'En entrenamiento']))}
 function registroHTML(){const R=Object.entries(S.capac).map(([id,r])=>({id,...r})).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
   if(!R.length)return'<div class="empty">Sin registros. Se crean al evaluar o al registrar una capacitación desde un POEV o una persona.</div>';
-  return tbl(['Fecha','Trabajador','POEV','Versión','Instructor','Tipo','Horas','Nota','★/⚠ OK','Resultado','Nivel'],R.map(r=>[fmtD(r.fecha),S.personas[r.persona]?`<a href="#persona-${h(r.persona)}">${h(S.personas[r.persona].nombre)}</a>`:'–',h(r.poev),h(r.version),h(r.instructor),h(r.tipo),h(r.horas),r.nota!=null&&r.nota!==''?h(r.nota)+'%':'',h(r.pasosOK),r.resultado==='Aprobado'?'<span class="good">Aprobado</span>':h(r.resultado),h(r.nivel)]))}
+  return tbl(['Fecha','Trabajador','POEV','Versión','Instructor','Tipo','Horas','Nota','★/⚠ OK','Resultado','Nivel',''],R.map(r=>[fmtD(r.fecha),S.personas[r.persona]?`<a href="#persona-${h(r.persona)}">${h(S.personas[r.persona].nombre)}</a>`:'–',h(r.poev),h(r.version),h(r.instructor),h(r.tipo),h(r.horas),r.nota!=null&&r.nota!==''?h(r.nota)+'%':'',h(r.pasosOK),r.resultado==='Aprobado'?'<span class="good">Aprobado</span>':h(r.resultado),h(r.nivel),canW?`<button class="sm" data-act="capac-ed" data-id="${h(r.id)}">Editar</button>`:'']))}
+function capacForm(id){const r=S.capac[id];if(!r)return;const FF=[['fecha','Fecha','date'],['poev','POEV o inducción'],['version','Versión'],['instructor','Instructor / evaluador'],['tipo','Tipo'],['horas','Horas','num'],['nota','Nota (%)','num'],['pasosOK','Pasos ★/⚠ OK (sí/no)'],['resultado','Resultado'],['nivel','Nivel alcanzado','num'],['obs','Observaciones','ta']];
+  modal('Editar registro de capacitación',`<label for="cr_p">Trabajador</label><select id="cr_p">${Object.entries(S.personas).map(([pid,x])=>`<option value="${h(pid)}" ${pid===r.persona?'selected':''}>${h(x.nombre)}</option>`).join('')}</select>${FF.map(([k,l,t])=>fieldInput({k,l,t},r[k],'cr_')).join('')}<p class="sm mut">Corregir el registro no cambia el nivel de la matriz: si hace falta, cámbialo en la matriz.</p><p class="row"><button class="p" data-act="capac-ok" data-id="${h(id)}">Guardar</button><button class="x" data-act="capac-del" data-id="${h(id)}">Borrar registro</button></p>`)}
+async function capacOk(id){const r={...S.capac[id],persona:val('cr_p')};['fecha','poev','version','instructor','tipo','horas','nota','pasosOK','resultado','nivel','obs'].forEach(k=>r[k]=val('cr_'+k));if(await write('capac/'+id,r)){closeModal();toast('Registro corregido')}}
 function indSecs(){return(S.config.induccion||{}).secciones||[]}
 function inducHTML(){const sc=indSecs();return`<p>Checklist del día 1, antes de entrar a la estación. Se marca por persona en su ficha.</p>${sc.map(s=>`<h3>${h(s.t)}</h3><ul>${s.items.map(i=>'<li>'+h(i)+'</li>').join('')}</ul>`).join('')||'<p class="mut">Sin checklist cargado.</p>'}`}
-function nivelesHTML(){return`<h3>Niveles de competencia</h3>${tbl(['Nivel','Significado','Puede operar solo'],NIV.map((n,i)=>[String(i),h(n),i>=3?'Sí':'No']))}
+function nivelesHTML(){return`<h3>Niveles de competencia</h3>${tbl(['Nivel','Significado','Puede operar solo'],niv().map((n,i)=>[String(i),h(n),i>=N3?'Sí':'No']))}
 <h3>Método de enseñanza en la estación</h3><ol><li><b>Preparar:</b> explicar para qué sirve la operación, mostrar la ficha rápida y el EPP.</li><li><b>Mostrar:</b> el instructor hace la operación completa diciendo cada paso, el punto clave y por qué.</li><li><b>Practicar:</b> la persona nueva la hace explicando cada paso; se repite hasta que salga bien 3 veces seguidas.</li><li><b>Verificar:</b> opera con supervisión cercana y luego se aplica la evaluación del POEV.</li></ol>
-<p><b>Criterio de aprobación:</b> 80 % o más en preguntas y 100 % de los pasos ★ y ⚠ bien hechos.</p><p><b>Regla de seguridad:</b> nadie opera solo una estación sin nivel 3 en el POEV de esa estación, en su POEV de limpieza y en la inducción de seguridad.</p>`}
+<p><b>Criterio de aprobación:</b> ${G().notaMin} % o más en preguntas y 100 % de los pasos ★ y ⚠ bien hechos.</p><p><b>Regla de seguridad:</b> nadie opera solo una estación sin nivel 3 en el POEV de esa estación, en su POEV de limpieza y en la inducción de seguridad.</p>`}
 function vPersona(id){
   const x=S.personas[id];if(!x)return'<p>Persona no encontrada. <a href="#capacitacion">Volver</a></p>';const X={id,...x};
   const est=x.estacion,lim=x.limpieza,e2=x.estacion2,d0=x.fechaIngreso;
@@ -535,16 +594,16 @@ function vPersona(id){
   const indH=sc.map((s,si)=>`<h3>${h(s.t)}</h3>${s.items.map((it,ii)=>{const k='s'+si+'i'+ii;tot++;if(ind[k])done++;return`<label class="ck"><input type="checkbox" data-ind="${k}" data-p="${h(id)}" ${ind[k]?'checked':''} ${canW?'':'disabled'}> ${h(it)} ${ind[k]?'<span class="sm mut">'+fmtD(ind[k])+'</span>':''}</label>`}).join('')}`).join('');
   const R=Object.entries(S.capac).filter(([,r])=>r.persona===id).map(([,r])=>r).sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||''));
   const lvls=Object.entries(x.niveles||{}).filter(([,v])=>v>0);
-  return`<p class="sm"><a href="#capacitacion">← Capacitación</a></p><div class="row" style="justify-content:space-between"><div><h1>${h(x.nombre)}</h1><p class="mut" style="margin:0">${h(x.cargo)} · Turno ${h(x.turno)} · Ingreso ${fmtD(d0)}${x.instructor?' · Instructor: '+h(x.instructor):''}</p></div><div class="row">${habilitado(X)?'<span class="chip st-Aprobado">Habilitado para operar solo</span>':'<span class="chip st-Borrador">En entrenamiento</span>'}${canW?`<button data-act="persona" data-id="${h(id)}">Editar</button><button data-act="registrar" data-p="${h(id)}">Registrar capacitación</button>`:''}</div></div>
+  return`<p class="sm"><a href="#capacitacion">← Capacitación</a></p><div class="row" style="justify-content:space-between"><div><h1>${h(x.nombre)}</h1><p class="mut" style="margin:0">${h(x.cargo)} · Turno ${h(x.turno)} · Ingreso ${fmtD(d0)}${x.instructor?' · Instructor: '+h(x.instructor):''}${pfields().map(f=>(x.extra||{})[f.k]!=null&&(x.extra||{})[f.k]!==''?' · '+h(f.l)+': '+h(fieldShow(f,x.extra[f.k])):'').join('')}</p></div><div class="row">${habilitado(X)?'<span class="chip st-Aprobado">Habilitado para operar solo</span>':'<span class="chip st-Borrador">En entrenamiento</span>'}${canW?`<button data-act="persona" data-id="${h(id)}">Editar</button><button data-act="registrar" data-p="${h(id)}">Registrar capacitación</button>`:''}</div></div>
   <section><h2>Plan de entrenamiento</h2>${est?'':'<p class="warn">Asigna una estación principal para armar el plan.</p>'}${tbl(['Cuándo','Fecha','Qué','Meta','Estado'],rows.map(r=>[r[0],r[1],h(r[2]),r[3],r[4]?'<span class="good">✔ Cumplido</span>':'<span class="mut">Pendiente</span>']))}</section>
-  <section><h2>Niveles actuales</h2>${lvls.length?tbl(['POEV','Nivel'],lvls.map(([c,v])=>[S.poev[c]?`<a href="#poev-${h(c.toLowerCase())}">${h(c)}</a> ${h(S.poev[c].titulo)}`:h(c),v+' · '+NIV[v]])):'<p class="mut">Sin niveles registrados.</p>'}</section>
+  <section><h2>Niveles actuales</h2>${lvls.length?tbl(['POEV','Nivel'],lvls.map(([c,v])=>[S.poev[c]?`<a href="#poev-${h(c.toLowerCase())}">${h(c)}</a> ${h(S.poev[c].titulo)}`:h(c),v+' · '+niv()[v]])):'<p class="mut">Sin niveles registrados.</p>'}</section>
   <section><h2>Checklist de inducción (${done}/${tot})</h2>${indH}</section>
   <section><h2>Historial</h2>${tbl(['Fecha','POEV','Tipo','Resultado','Nivel'],R.map(r=>[fmtD(r.fecha),h(r.poev),h(r.tipo),h(r.resultado),h(r.nivel)]))}</section>`;
 }
 async function toggleInd(pid,k,on){const x=S.personas[pid];const ind={...(x.induccion||{})};if(on)ind[k]=today();else delete ind[k];
   const upd={induccion:on?ind:{...ind}};
   const total=indSecs().reduce((s,a)=>s+a.items.length,0);
-  if(on&&Object.keys(ind).length>=total){const nv={...(x.niveles||{})};IND.forEach(([c])=>{if(!(nv[c]>=1))nv[c]=1});upd.niveles=nv;toast('Inducción completa: nivel 1 en seguridad y BPM')}
+  if(on&&Object.keys(ind).length>=total){const nv={...(x.niveles||{})};ind().forEach(([c])=>{if(!(nv[c]>=1))nv[c]=1});upd.niveles=nv;toast('Inducción completa: nivel 1 en '+ind().map(x=>x[0]).join(', '))}
   if(!on){await write('personas/'+pid,{...x,induccion:ind,...(upd.niveles?{niveles:upd.niveles}:{})});return}
   await write('personas/'+pid,upd,true)}
 function poevOpts(sel,filter){return`<option value="">–</option>${activos().filter(filter||(()=>true)).map(p=>`<option value="${h(p.codigo)}" ${sel===p.codigo?'selected':''}>${h(p.codigo+' · '+p.titulo)}</option>`).join('')}`}
@@ -552,16 +611,17 @@ function personaForm(id){const x=id?S.personas[id]:{};
   modal(id?'Editar persona':'Nueva persona',`<label>Nombre</label><input id="pn" value="${h(x.nombre)}"><div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Cargo</label><input id="pc" value="${h(x.cargo)}"></div><div style="flex:1"><label>Turno</label><input id="pt" value="${h(x.turno)}" list="tl"><datalist id="tl">${turnos().map(t=>`<option value="${h(t)}">`).join('')}</datalist></div></div>
   <label>Estación principal (POEV)</label><select id="pe">${poevOpts(x.estacion)}</select><label>POEV de limpieza de esa estación</label><select id="pl">${poevOpts(x.limpieza,p=>p.etapa==='LIM')}</select><label>Segunda estación (semana 2)</label><select id="p2">${poevOpts(x.estacion2)}</select>
   <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Fecha de ingreso</label><input id="pf" type="date" value="${h(x.fechaIngreso||today())}"></div><div style="flex:1"><label>Instructor asignado</label><input id="pi" value="${h(x.instructor)}"></div></div>
+  ${pfields().map(f=>fieldInput(f,(x.extra||{})[f.k],'px_')).join('')}<p class="sm mut">¿Necesitas otro dato de la persona (RUT, contrato, teléfono…)? Agrégalo en Más → Configuración → Campos.</p>
   <p class="row"><button class="p" data-act="persona-ok" data-id="${h(id||'')}">Guardar</button>${id?`<button class="x" data-act="persona-del" data-id="${h(id)}">Dar de baja</button>`:''}</p>`)}
 async function personaOk(id){if(!val('pn')){toast('Falta el nombre');return}const pid=id||'p'+rid();const x=S.personas[pid]||{niveles:{},nivV:{},induccion:{}};
-  const d={...x,nombre:val('pn'),cargo:val('pc'),turno:val('pt'),estacion:val('pe'),limpieza:val('pl'),estacion2:val('p2'),fechaIngreso:val('pf'),instructor:val('pi'),activo:true};
-  if(await write('personas/'+pid,d)){closeModal();location.hash='persona-'+pid;toast('Guardado')}}
+  const d={...x,nombre:val('pn'),cargo:val('pc'),turno:val('pt'),estacion:val('pe'),limpieza:val('pl'),estacion2:val('p2'),fechaIngreso:val('pf'),instructor:val('pi'),activo:true,extra:{...(x.extra||{}),...Object.fromEntries(pfields().map(f=>[f.k,fieldVal(f,'px_')]))}};
+  if(await write('personas/'+pid,d)){closeModal();if(!id)EVT('persona_nueva',{id:pid,...d});location.hash='persona-'+pid;toast('Guardado')}}
 function registrarForm(pid,code){
   modal('Registrar capacitación',`<label>Trabajador</label><select id="rp">${personas().map(x=>`<option value="${h(x.id)}" ${x.id===pid?'selected':''}>${h(x.nombre)}</option>`).join('')}</select>
-  <label>POEV o inducción</label><select id="rc">${IND.map(([c,n])=>`<option value="${c}">${c} · ${n}</option>`).join('')}${poevOpts(code).replace('<option value="">–</option>','')}</select>
+  <label>POEV o inducción</label><select id="rc">${ind().map(([c,n])=>`<option value="${h(c)}">${h(c)} · ${h(n)}</option>`).join('')}${poevOpts(code).replace('<option value="">–</option>','')}</select>
   <label>Tipo</label><select id="rt"><option>Inducción</option><option>Demostración</option><option>Práctica</option></select>
   <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Fecha</label><input id="rf" type="date" value="${today()}"></div><div style="flex:1"><label>Horas</label><input id="rh" type="number" step="0.5" min="0"></div></div>
-  <label>Instructor</label><input id="ri"><label>Nivel alcanzado</label><select id="rn">${NIV.slice(0,3).map((n,i)=>`<option value="${i}" ${i===1?'selected':''}>${i} · ${n}</option>`).join('')}</select><p class="sm mut">El nivel 3 solo se obtiene aprobando la evaluación.</p>
+  <label>Instructor</label><input id="ri"><label>Nivel alcanzado</label><select id="rn">${niv().slice(0,N3).map((n,i)=>`<option value="${i}" ${i===1?'selected':''}>${i} · ${n}</option>`).join('')}</select><p class="sm mut">El nivel ${N3} solo se obtiene aprobando la evaluación.</p>
   <label>Observaciones</label><input id="ro"><p><button class="p" data-act="registrar-ok">Guardar</button></p>`);
   if(code)$('#rc').value=code;
 }
@@ -575,7 +635,7 @@ function evaluarForm(code){const p=S.poev[code],q=evalQs(p),ps=p.pasos||[];if(!p
   <div id="eres" class="card" style="margin-top:12px"></div><label>Observaciones</label><input id="eo"><p><button class="p" data-act="evaluar-ok" data-c="${h(code)}">Guardar resultado</button></p>`);
   evalCalc();
 }
-function evalCalc(){const q=[...document.querySelectorAll('[data-eq]')],s=[...document.querySelectorAll('[data-es]')];const pct=q.length?Math.round(q.filter(e=>e.checked).length/q.length*100):0;const crit=s.filter(e=>e.dataset.crit==='1'),cOK=crit.every(e=>e.checked);const ap=pct>=80&&cOK;
+function evalCalc(){const q=[...document.querySelectorAll('[data-eq]')],s=[...document.querySelectorAll('[data-es]')];const pct=q.length?Math.round(q.filter(e=>e.checked).length/q.length*100):0;const crit=s.filter(e=>e.dataset.crit==='1'),cOK=crit.every(e=>e.checked);const ap=pct>=G().notaMin&&cOK;
   const el=$('#eres');if(el)el.innerHTML=`Preguntas: <b>${pct}%</b> · Pasos ★/⚠: <b>${crit.filter(e=>e.checked).length}/${crit.length}</b><br><b class="${ap?'good':'pc'}">${ap?'APROBADO: pasa a nivel 3':'NO APROBADO: repetir práctica supervisada y reevaluar'}</b>`;return{pct,cOK,ap}}
 document.addEventListener('change',e=>{if(e.target.dataset.eq!=null||e.target.dataset.es!=null)evalCalc()});
 async function evaluarOk(code){const r=evalCalc(),pid=val('ep');const rec={fecha:val('ef'),persona:pid,poev:code,version:S.poev[code].version||0,instructor:val('ee'),tipo:'Evaluación',horas:'',nota:r.pct,pasosOK:r.cOK?'sí':'no',resultado:r.ap?'Aprobado':'No aprobado',nivel:r.ap?3:Math.min(2,lv(S.personas[pid],code)||2),obs:val('eo')};
@@ -587,24 +647,34 @@ async function csv(){const P=personas(),C=mxCols();const q=v=>'"'+String(v??'').
   try{await dl.save({filename:'Matriz_Capacitacion_'+today()+'.csv',data:'﻿'+lines.join('\r\n')})}catch(e){if(e.code!=='declined')toast(e.message)}}
 
 /* ---------- MÁS ---------- */
-function vMas(){return`<h1>Más</h1><div class="grid"><a class="card" href="#fuentes"><h3>Fuentes</h3><p class="mut">Manuales e instructivos existentes (F-001…), con sus vacíos y contradicciones.</p></a><a class="card" href="#guia"><h3>Guía para escribir POEV</h3><p class="mut">Las 12 reglas, símbolos, vocabulario y cómo resolver conflictos.</p></a><a class="card" href="#respaldo"><h3>Respaldo y exportar</h3><p class="mut">Descargar todo en un archivo o restaurar un respaldo.</p></a></div>`}
-function vFuentes(){const L=Object.entries(S.fuentes).map(([id,f])=>({id,...f})).sort((a,b)=>a.id.localeCompare(b.id));
-  return`<p class="sm"><a href="#mas">← Más</a></p><div class="row" style="justify-content:space-between"><h1>Fuentes</h1>${canW?'<button class="p" data-act="fuente">+ Fuente</button>':''}</div><p class="mut">Cada manual, instructivo, foto de cartel o nota que llegue se registra aquí antes de extraerlo. Nunca se edita el original.</p>
-  ${L.length?tbl(['Código','Título','Tipo','Entregado por','Fecha','Etapa(s)','Queso(s)','POEV que alimenta','Estado','Vacíos / contradicciones',''],L.map(f=>[h(f.id),h(f.titulo),h(f.tipo),h(f.por),fmtD(f.fecha),h(f.etapas),h(f.quesos),h(f.poev),h(f.estado),pc(f.vacios),canW?`<button class="sm" data-act="fuente" data-id="${h(f.id)}">Editar</button>`:''])):'<div class="empty">Sin fuentes registradas todavía.</div>'}`}
-function fuenteForm(id){const f=id?S.fuentes[id]:{};const ff=[['titulo','Título del manual / fuente'],['tipo','Tipo (PDF, Word, foto, nota, audio)'],['por','Entregado por'],['fecha','Fecha recepción','date'],['etapas','Etapa(s)'],['quesos','Queso(s)'],['poev','POEV a los que alimenta'],['vacios','Vacíos o contradicciones detectadas'],['archivo','Archivo original']];
-  modal(id||'Nueva fuente '+nextF(),ff.map(([k,l,t])=>`<label>${l}</label><input id="f_${k}" ${t?'type="date"':''} value="${h(f[k]||(t?today():''))}">`).join('')+`<label>Estado</label><select id="f_estado">${['vigente','por revisar','obsoleto'].map(o=>`<option ${f.estado===o?'selected':''}>${o}</option>`).join('')}</select><p class="row"><button class="p" data-act="fuente-ok" data-id="${h(id||'')}">Guardar</button>${id?`<button class="x" data-act="fuente-del" data-id="${h(id)}">Borrar</button>`:''}</p>`)}
-async function fuenteOk(id){const c=id||nextF();const d={};['titulo','tipo','por','fecha','etapas','quesos','poev','vacios','archivo','estado'].forEach(k=>d[k]=val('f_'+k));if(!d.titulo){toast('Falta el título');return}if(await write('fuentes/'+c,d)){closeModal();toast('Guardado '+c)}}
-function vGuia(){const R=['Un POEV, una operación: si tiene más de 12 pasos, se divide en dos.','Un paso, una foto, una acción.','Empieza con el verbo en infinitivo: Abrir, Verificar, Agregar, Registrar.','Máximo 15 palabras por acción: el detalle va en Punto clave.','Punto clave = cómo + por qué.','Números siempre con unidad y rango: 32 °C (31–33 °C). Nada de “aproximadamente”.','Marcar con símbolos: ★ PCC, ⚠ seguridad, ✋ habilidad. Máximo 3 por paso.','Lenguaje de planta: las palabras que usan los operadores.','Fotos marcadas con círculo rojo, horizontales, con buena luz, sin caras.','Qué hacer si algo sale mal: a quién avisar y qué registrar.','Mismo orden siempre; si una sección no aplica, “No aplica”.','Código y versión: POEV-ETAPA-NNN; v0 borrador, v1 primera aprobación, v2+ cambios.'];
-  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Cómo escribir un POEV</h1><section><h2>Las 12 reglas</h2><ol>${R.map(r=>'<li>'+h(r)+'</li>').join('')}</ol></section>
-  <section><h2>Así no / así sí</h2>${tbl(['✗ Así no','✓ Así sí'],[['Se procede a realizar la adición del cuajo una vez que la leche haya alcanzado la temperatura adecuada.','Agregar el cuajo cuando la leche esté a la T° indicada (valor y rango). ★'],['Cortar la cuajada cuando esté lista.','Cortar la cuajada cuando el corte con cuchillo salga limpio. ✋'],['Tener cuidado con la prensa.','Mantener las manos fuera de la zona de prensado mientras baje el pistón. ⚠']].map(r=>r.map(h)))}<p class="sm mut">Ejemplos de redacción del estándar del kit; los valores reales de planta van en cada POEV.</p></section>
-  <section><h2>Flujo: de manual existente a POEV aprobado</h2><ol><li>Registrar la fuente (Más → Fuentes) y guardar el original sin tocarlo.</li><li>Extraer pasos, parámetros, ★, ⚠, insumos, registros y errores.</li><li>Asignar cada operación a un POEV (crear el código si falta).</li><li>Marcar vacíos y contradicciones como ${h(PC)}. Nunca inventar valores; lo validado en terreno manda.</li><li>Redactar el borrador v0 con fotos.</li><li>Validar en terreno con el operador y pasar a “En revisión”.</li><li>Aprobación por personal autorizado: “Aprobado”. La ficha rápida y la evaluación se generan solas.</li><li>Cambio posterior: “Nueva versión”; la anterior queda obsoleta y archivada.</li></ol></section>
-  <section><h2>Conflictos entre fuentes</h2>${tbl(['Situación','Qué se hace'],[['Dos manuales dan valores distintos','Anotar el conflicto en Pendientes y confirmar con calidad o jefatura. No se aprueba hasta confirmar.'],['El manual dice una cosa y en terreno se hace otra','Documentar lo real, preguntar por qué; la jefatura decide el estándar.'],['Falta un dato','Dejar '+PC+'. Nunca un valor supuesto.'],['Manual antiguo u obsoleto','Marcar “obsoleto” en Fuentes; solo referencia.'],['Información confidencial','Preguntar a la jefatura; si no puede ir: “según ficha técnica vigente, código ___”.']].map(r=>r.map(h)))}</section>
-  <section><h2>Vocabulario estándar</h2>${tbl(['Término','No usar','Definición'],[['Cuajada','masa, cuajo (para la masa)','Gel que se forma con la leche al coagular, antes de moldear.'],['Cuajo','coagulante','Enzima que se agrega para coagular la leche.'],['Suero','agua del queso','Líquido que se separa de la cuajada.'],['Grano','trozos, cubitos','Partículas de cuajada después del corte.'],['Tina quesera','olla, estanque','Equipo donde se coagula, se corta y se agita.'],['Salmuera','agua con sal','Solución de sal para salar los quesos, se mide en °Bé.']].map(r=>r.map(h)))}</section>`}
-function vRespaldo(){return`<p class="sm"><a href="#mas">← Más</a></p><h1>Respaldo y exportar</h1><p>Descarga todo (POEV, quesos, personas, capacitaciones, fuentes) en un archivo JSON. Las fotos quedan guardadas en la app y el respaldo guarda su referencia.</p>
+function vMas(){const c=(href,t,d)=>`<a class="card" href="#${href}"><h3>${t}</h3><p class="mut">${d}</p></a>`;
+  return`<h1>Más</h1><div class="grid">${c('ajustes','⚙ Configuración','Cambia todo: etapas, tipos de documento, secciones, columnas de tablas, campos, nombres, metas, plantillas y automatizaciones.')}${c('diagramas','Diagramas de flujo','Se generan solos: mapa general, por queso, por etapa, por documento y de la gestión. Descarga el paquete completo.')}${c('quesos','Tipos de queso','Parámetros por variedad y etapas de su flujo.')}${c('fuentes','Fuentes','Manuales e instructivos existentes (F-001…), con sus vacíos y contradicciones.')}${c('guia','Guía para escribir POEV','Las reglas, símbolos, vocabulario y cómo resolver conflictos (editable).')}${c('respaldo','Respaldo y exportar','Descargar todo en un archivo o restaurar un respaldo.')}</div>`}
+function vFuentes(){const L=Object.entries(S.fuentes).map(([id,f])=>({id,...f})).sort((a,b)=>a.id.localeCompare(b.id)),FF=ffields();
+  return`<p class="sm"><a href="#mas">← Más</a></p><div class="row" style="justify-content:space-between"><h1>Fuentes</h1>${canW?'<button class="p" data-act="fuente">+ Fuente</button>':''}</div><p class="mut">Cada manual, instructivo, foto de cartel o nota que llegue se registra aquí antes de extraerlo. Nunca se edita el original. Los campos se cambian en Configuración → Campos.</p>
+  ${L.length?tbl(['Código',...FF.map(f=>f.l),'Estado',''],L.map(f=>[h(f.id),...FF.map(c=>c.k==='vacios'?pc(f[c.k]):h(fieldShow(c,f[c.k]))),h(f.estado),canW?`<button class="sm" data-act="fuente" data-id="${h(f.id)}">Editar</button>`:''])):'<div class="empty">Sin fuentes registradas todavía.</div>'}`}
+function fuenteForm(id){const f=id?S.fuentes[id]:{};
+  modal(id||'Nueva fuente '+nextF(),ffields().map(c=>fieldInput(c,f[c.k]!=null?f[c.k]:(c.t==='date'?today():''),'f_')).join('')+`<label for="f_estado">Estado</label><select id="f_estado">${['vigente','por revisar','obsoleto'].map(o=>`<option ${f.estado===o?'selected':''}>${o}</option>`).join('')}</select><p class="row"><button class="p" data-act="fuente-ok" data-id="${h(id||'')}">Guardar</button>${id?`<button class="x" data-act="fuente-del" data-id="${h(id)}">Borrar</button>`:''}</p>`)}
+async function fuenteOk(id){const c=id||nextF();const d={...(id?S.fuentes[id]:{})};ffields().forEach(f=>d[f.k]=fieldVal(f,'f_'));d.estado=val('f_estado');if(!d.titulo&&ffields().some(f=>f.k==='titulo')){toast('Falta el título');return}if(await write('fuentes/'+c,d)){closeModal();toast('Guardado '+c)}}
+const DEF_GUIA=()=>{const g=G();return{
+  reglas:[`Un POEV, una operación: si tiene más de ${g.maxPasos} pasos, se divide en dos.`,'Un paso, una foto, una acción.','Empieza con el verbo en infinitivo: Abrir, Verificar, Agregar, Registrar.',`Máximo ${g.maxPalabras} palabras por acción: el detalle va en Punto clave.`,'Punto clave = cómo + por qué.','Números siempre con unidad y rango: 32 °C (31–33 °C). Nada de “aproximadamente”.','Marcar con símbolos: ★ PCC, ⚠ seguridad, ✋ habilidad. Máximo 3 por paso.','Lenguaje de planta: las palabras que usan los operadores.','Fotos marcadas con círculo rojo, horizontales, con buena luz, sin caras.','Qué hacer si algo sale mal: a quién avisar y qué registrar.','Mismo orden siempre; si una sección no aplica, “No aplica”.','Código y versión: POEV-ETAPA-NNN; v0 borrador, v1 primera aprobación, v2+ cambios.'],
+  ejemplos:[{no:'Se procede a realizar la adición del cuajo una vez que la leche haya alcanzado la temperatura adecuada.',si:'Agregar el cuajo cuando la leche esté a la T° indicada (valor y rango). ★'},{no:'Cortar la cuajada cuando esté lista.',si:'Cortar la cuajada cuando el corte con cuchillo salga limpio. ✋'},{no:'Tener cuidado con la prensa.',si:'Mantener las manos fuera de la zona de prensado mientras baje el pistón. ⚠'}],
+  flujo:['Registrar la fuente (Más → Fuentes) y guardar el original sin tocarlo.','Extraer pasos, parámetros, ★, ⚠, insumos, registros y errores.','Asignar cada operación a un POEV (crear el código si falta).','Marcar vacíos y contradicciones como '+PC+'. Nunca inventar valores; lo validado en terreno manda.','Redactar el borrador v0 con fotos.','Validar en terreno con el operador y pasar a “En revisión”.','Aprobación por personal autorizado: “Aprobado”. La ficha rápida y la evaluación se generan solas.','Cambio posterior: “Nueva versión”; la anterior queda obsoleta y archivada.'],
+  conflictos:[{s:'Dos manuales dan valores distintos',q:'Anotar el conflicto en Pendientes y confirmar con calidad o jefatura. No se aprueba hasta confirmar.'},{s:'El manual dice una cosa y en terreno se hace otra',q:'Documentar lo real, preguntar por qué; la jefatura decide el estándar.'},{s:'Falta un dato',q:'Dejar '+PC+'. Nunca un valor supuesto.'},{s:'Manual antiguo u obsoleto',q:'Marcar “obsoleto” en Fuentes; solo referencia.'},{s:'Información confidencial',q:'Preguntar a la jefatura; si no puede ir: “según ficha técnica vigente, código ___”.'}],
+  vocab:[{t:'Cuajada',no:'masa, cuajo (para la masa)',d:'Gel que se forma con la leche al coagular, antes de moldear.'},{t:'Cuajo',no:'coagulante',d:'Enzima que se agrega para coagular la leche.'},{t:'Suero',no:'agua del queso',d:'Líquido que se separa de la cuajada.'},{t:'Grano',no:'trozos, cubitos',d:'Partículas de cuajada después del corte.'},{t:'Tina quesera',no:'olla, estanque',d:'Equipo donde se coagula, se corta y se agita.'},{t:'Salmuera',no:'agua con sal',d:'Solución de sal para salar los quesos, se mide en °Bé.'}]}};
+const guia=()=>{const d=DEF_GUIA(),c=S.config.guia||{};for(const k of Object.keys(d))if(Array.isArray(c[k])&&c[k].length)d[k]=c[k];return d};
+function vGuia(){const g=guia();
+  return`<p class="sm"><a href="#mas">← Más</a></p><div class="row" style="justify-content:space-between"><h1>Cómo escribir un POEV</h1>${canW?'<a href="#ajustes" data-cfg="guia"><button>Editar la guía</button></a>':''}</div><section><h2>Las ${g.reglas.length} reglas</h2><ol>${g.reglas.map(r=>'<li>'+h(r)+'</li>').join('')}</ol></section>
+  <section><h2>Así no / así sí</h2>${tbl(['✗ Así no','✓ Así sí'],g.ejemplos.map(r=>[h(r.no),h(r.si)]))}<p class="sm mut">Ejemplos de redacción; los valores reales de planta van en cada POEV.</p></section>
+  <section><h2>Flujo: de manual existente a POEV aprobado</h2><ol>${g.flujo.map(r=>'<li>'+pc(r)+'</li>').join('')}</ol></section>
+  <section><h2>Conflictos entre fuentes</h2>${tbl(['Situación','Qué se hace'],g.conflictos.map(r=>[h(r.s),pc(r.q)]))}</section>
+  <section><h2>Vocabulario estándar</h2>${tbl(['Término','No usar','Definición'],g.vocab.map(r=>[h(r.t),h(r.no),h(r.d)]))}</section>`}
+function vRespaldo(){return`<p class="sm"><a href="#mas">← Más</a></p><h1>Respaldo y exportar</h1><p>Descarga todo (documentos con sus versiones archivadas, quesos, etapas y levantamiento, personas, capacitaciones, fuentes con su texto, tareas y configuración) en un archivo JSON. Las fotos quedan guardadas en la app y el respaldo guarda su referencia.</p>
   ${dl?'<p class="row"><button class="p" data-act="backup">Descargar respaldo</button><button data-act="csv">Matriz de capacitación (CSV)</button></p>':'<p class="mut">Las descargas no están disponibles en esta vista.</p>'}
   ${isAdmin?'<h2>Restaurar respaldo</h2><p class="mut">Escribe cada registro del archivo sobre lo que haya. No borra lo que no esté en el archivo.</p><input type="file" id="rest" accept=".json,application/json">':''}`}
-async function backup(){const o={exportado:today(),...S};try{await dl.save({filename:'Respaldo_POEV_'+today()+'.json',data:JSON.stringify(o,null,1)})}catch(e){if(e.code!=='declined')toast(e.message)}}
-document.addEventListener('change',async e=>{if(e.target.id!=='rest')return;const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());let n=0;for(const c of COLS){for(const [id,d] of Object.entries(o[c]||{})){if(await write(c+'/'+id,d))n++}}toast(n+' registros restaurados')}catch(err){toast('Archivo inválido: '+err.message)}});
+async function backup(){toast('Preparando respaldo…');const o={exportado:today(),...S,versiones:{},textos:{}};
+  try{for(const c of Object.keys(S.poev)){const v=await db.collection('poev/'+c+'/versiones').get();if(!v.empty){o.versiones[c]={};v.docs.forEach(d=>o.versiones[c][d.id]=d.data())}}const t=await db.collection('textos').get();t.docs.forEach(d=>o.textos[d.id]=d.data())}catch(e){console.error(e)}
+  try{await dl.save({filename:'Respaldo_POEV_'+today()+'.json',data:JSON.stringify(o,null,1)})}catch(e){if(e.code!=='declined')toast(e.message)}}
+document.addEventListener('change',async e=>{if(e.target.id!=='rest')return;const f=e.target.files[0];if(!f)return;try{const o=JSON.parse(await f.text());let n=0;for(const c of [...COLS,'textos']){for(const [id,d] of Object.entries(o[c]||{})){if(await write(c+'/'+id,d))n++}}for(const [c,vs] of Object.entries(o.versiones||{}))for(const [id,d] of Object.entries(vs)){if(await write(`poev/${c}/versiones/${id}`,d))n++}toast(n+' registros restaurados')}catch(err){toast('Archivo inválido: '+err.message)}});
 
 /* ---------- clicks ---------- */
 document.addEventListener('click',e=>{
@@ -625,6 +695,7 @@ document.addEventListener('click',e=>{
    queso:()=>quesoForm(b.dataset.id),'queso-ok':()=>quesoOk(b.dataset.id),'queso-del':async()=>{if(await del('quesos/'+b.dataset.id)){closeModal();toast('Borrado')}},
    persona:()=>personaForm(b.dataset.id),'persona-ok':()=>personaOk(b.dataset.id),'persona-del':async()=>{if(await write('personas/'+b.dataset.id,{activo:false},true)){closeModal();location.hash='capacitacion'}},
    registrar:()=>{if(!personas().length){toast('Primero agrega personas');return}registrarForm(b.dataset.p||'',code)},'registrar-ok':registrarOk,
+   'capac-ed':()=>capacForm(b.dataset.id),'capac-ok':()=>capacOk(b.dataset.id),'capac-del':async()=>{if(confirm('¿Borrar este registro de capacitación?')&&await del('capac/'+b.dataset.id)){closeModal();toast('Registro borrado')}},redraw:()=>{sync();drawEditor()},
    evaluar:()=>evaluarForm(code),'evaluar-ok':()=>evaluarOk(b.dataset.c),csv,backup,
    fuente:()=>fuenteForm(b.dataset.id),'fuente-ok':()=>fuenteOk(b.dataset.id),'fuente-del':async()=>{if(await del('fuentes/'+b.dataset.id)){closeModal();toast('Borrado')}}
   };
@@ -633,7 +704,7 @@ document.addEventListener('click',e=>{
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#modal2').innerHTML)closeModal('#modal2');else if($('#modal').innerHTML){closeModal();D=null}}});
 
 /* ---------- boot ---------- */
-window.APP={S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,rid,img,blankDoc,calidad,pendCount,vacio,TIPOS,ORIG,PC,CT,render,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,N3,render,G,niv,ind,qf,ffields,pfields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,personas,habilitado,lv,turnos,model,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,niveles:DEF_NIV,ind:DEF_IND,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}
