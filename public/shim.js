@@ -30,6 +30,22 @@ function loginUI(info){return new Promise(res=>{
   d.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target,bt=f.querySelector('button');bt.disabled=true;try{await post('/api/auth',{action:setup?'setup':'login',name:f.n.value,password:f.p.value});d.remove();res()}catch(x){f.querySelector('.er').textContent=x.message;bt.disabled=false}};
 })}
 
+/* cuenta nueva o clave restablecida por el administrador: hay que cambiarla antes de usar la plataforma */
+function cambioObligatorio(){return new Promise(res=>{
+  const d=document.createElement('div');d.id='lg';
+  d.innerHTML=`<form aria-labelledby="cot"><div class="logo2" aria-hidden="true">🔑</div><h1 id="cot">Crea tu contraseña personal</h1><p class="lead">Hola, <b>${esc(ME.name)}</b>. Tu contraseña la puso el administrador: cámbiala por una que solo tú conozcas para poder seguir.</p>
+  <label for="ca">Contraseña que te entregaron</label><input id="ca" name="a" type="password" autocomplete="current-password" required>
+  <label for="cn">Nueva contraseña</label><input id="cn" name="n" type="password" autocomplete="new-password" minlength="8" required>
+  <label for="cr">Repite la nueva contraseña</label><input id="cr" name="r" type="password" autocomplete="new-password" minlength="8" required>
+  <p class="fine">Mínimo 8 caracteres. Mejor una frase corta fácil de recordar (por ejemplo, tres palabras y un número). No uses tu nombre de usuario ni claves como 12345678.</p>
+  <p class="er" role="alert"></p><button class="p">Guardar y entrar</button> <button type="button" class="x" id="cs">Cerrar sesión</button></form>`;
+  document.body.appendChild(d);setTimeout(()=>d.querySelector('#ca').focus(),30);
+  d.querySelector('#cs').onclick=salir;
+  d.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target,er=f.querySelector('.er'),bt=f.querySelector('button.p');
+    if(f.n.value!==f.r.value){er.textContent='Las dos contraseñas nuevas no coinciden';return}
+    bt.disabled=true;try{await post('/api/auth',{action:'password',actual:f.a.value,password:f.n.value});d.remove();res()}catch(x){er.textContent=x.message;bt.disabled=false}};
+})}
+
 async function salir(){try{await post('/api/auth',{action:'logout'})}catch(e){}await IDB.clear();try{localStorage.removeItem('poev.me')}catch(e){}location.reload()}
 
 function userMenu(){
@@ -38,22 +54,23 @@ function userMenu(){
   box.querySelector('#ub').onclick=()=>{
     if(document.querySelector('.um')){document.querySelector('.um').remove();return}
     const m=document.createElement('div');m.className='um';m.setAttribute('role','dialog');m.setAttribute('aria-label','Mi cuenta');
-    m.innerHTML=`<b>${esc(ME.name)}</b><span class="mut2">Permiso: ${esc(ROLES[ME.role]||ME.role)}${OFF?' · sin conexión':''}</span>${OFF?'':`<details><summary>Cambiar mi contraseña</summary><label for="op">Contraseña actual</label><input id="op" type="password" autocomplete="current-password"><label for="np">Nueva contraseña (mínimo 8)</label><input id="np" type="password" autocomplete="new-password"><button id="cp" class="sm">Cambiar</button><p class="mut2">Al cambiarla se cierra la sesión en los demás equipos.</p></details>`}<div id="us"></div><button id="lo" class="sm">Cerrar sesión</button><button class="x sm" id="cl">Cerrar este panel</button><div class="er" id="me" role="status"></div>`;
+    m.innerHTML=`<b>${esc(ME.name)}</b><span class="mut2">Permiso: ${esc(ROLES[ME.role]||ME.role)}${OFF?' · sin conexión':''}</span>${OFF?'':`<details><summary>Cambiar mi contraseña</summary><label for="op">Contraseña actual</label><input id="op" type="password" autocomplete="current-password"><label for="np">Nueva contraseña (mínimo 8; mejor una frase corta)</label><input id="np" type="password" autocomplete="new-password"><button id="cp" class="sm">Cambiar</button><p class="mut2">Al cambiarla se cierra la sesión en los demás equipos.</p></details>`}<div id="us"></div><button id="lo" class="sm">Cerrar sesión</button>${OFF?'':'<button id="loa" class="sm" title="Si perdiste un equipo o entraste en uno ajeno">Cerrar sesión en mis otros equipos</button>'}<button class="x sm" id="cl">Cerrar este panel</button><div class="er" id="me" role="status"></div>`;
     document.body.appendChild(m);
     const err=t=>m.querySelector('#me').textContent=t||'';
     m.querySelector('#cl').onclick=()=>m.remove();
     m.querySelector('#lo').onclick=salir;
+    const la=m.querySelector('#loa');if(la)la.onclick=async()=>{if(!confirm('Se cerrará tu sesión en todos los demás equipos (este queda abierto). ¿Continuar?'))return;try{await post('/api/auth',{action:'logoutAll'});err('Listo: tu sesión quedó abierta solo en este equipo')}catch(e){err(e.message)}};
     const cp=m.querySelector('#cp');if(cp)cp.onclick=async()=>{try{await post('/api/auth',{action:'password',actual:m.querySelector('#op').value,password:m.querySelector('#np').value});err('Contraseña cambiada');m.querySelector('#np').value='';m.querySelector('#op').value=''}catch(e){err(e.message)}};
     if(ME.role==='admin'&&!OFF){
       const us=m.querySelector('#us');
       const opts=sel=>Object.keys(ROLES).map(r=>`<option value="${r}"${r===sel?' selected':''}>${ROLES[r]}</option>`).join('');
       const fd=s=>s?new Date(s).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'nunca';
       const draw=async()=>{const {users}=await post('/api/auth',{action:'list'});
-        us.innerHTML='<hr><b>Usuarios</b><p class="mut2">'+Object.keys(ROLES).map(r=>`<b>${ROLES[r]}:</b> ${ROLDESC[r]}`).join('<br>')+'</p>'+users.map(x=>`<div class="r"><span>${esc(x.name)}<br><small class="mut2">último ingreso: ${fd(x.last_login)}</small></span>${x.name===ME.name?'<small>(tú)</small>':`<span><select data-a="role" data-n="${esc(x.name)}" aria-label="Permiso de ${esc(x.name)}">${opts(x.role)}</select> <button class="sm" data-a="reset" data-n="${esc(x.name)}">Clave</button> <button class="sm x" data-a="delete" data-n="${esc(x.name)}">Borrar</button></span>`}</div>`).join('')+`<label for="nn">Nuevo usuario</label><input id="nn" autocomplete="off"><label for="npw">Contraseña inicial (mínimo 8)</label><input id="npw" type="password" autocomplete="new-password"><label for="nr">Permiso</label><select id="nr">${opts('editor')}</select><button id="add" class="p sm">Agregar usuario</button><p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`;
-        us.querySelector('#add').onclick=async()=>{try{await post('/api/auth',{action:'create',name:us.querySelector('#nn').value,password:us.querySelector('#npw').value,role:us.querySelector('#nr').value});err('Usuario creado');draw()}catch(e){err(e.message)}};
+        us.innerHTML='<hr><b>Usuarios</b><p class="mut2">'+Object.keys(ROLES).map(r=>`<b>${ROLES[r]}:</b> ${ROLDESC[r]}`).join('<br>')+'</p>'+users.map(x=>`<div class="r"><span>${esc(x.name)}<br><small class="mut2">último ingreso: ${fd(x.last_login)}${x.cambiar?' · debe cambiar su clave':''}</small></span>${x.name===ME.name?'<small>(tú)</small>':`<span><select data-a="role" data-n="${esc(x.name)}" aria-label="Permiso de ${esc(x.name)}">${opts(x.role)}</select> <button class="sm" data-a="reset" data-n="${esc(x.name)}">Clave</button> <button class="sm x" data-a="delete" data-n="${esc(x.name)}">Borrar</button></span>`}</div>`).join('')+`<label for="nn">Nuevo usuario</label><input id="nn" autocomplete="off"><label for="npw">Contraseña inicial (mínimo 8)</label><input id="npw" type="password" autocomplete="new-password"><label for="nr">Permiso</label><select id="nr">${opts('editor')}</select><label class="ck"><input type="checkbox" id="ncb" checked> Que la cambie al entrar por primera vez <small class="mut2">(desmarcar solo para cuentas compartidas de planta)</small></label><button id="add" class="p sm">Agregar usuario</button><p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`;
+        us.querySelector('#add').onclick=async()=>{try{await post('/api/auth',{action:'create',name:us.querySelector('#nn').value,password:us.querySelector('#npw').value,role:us.querySelector('#nr').value,cambiar:us.querySelector('#ncb').checked});err('Usuario creado');draw()}catch(e){err(e.message)}};
         us.querySelector('#aud').onclick=()=>m.remove();
         us.querySelectorAll('select[data-a=role]').forEach(s=>s.onchange=async()=>{try{await post('/api/auth',{action:'role',name:s.dataset.n,role:s.value});err('Permiso de '+s.dataset.n+': '+ROLES[s.value])}catch(e){err(e.message);draw()}});
-        us.querySelectorAll('button[data-a]').forEach(b=>b.onclick=async()=>{const a=b.dataset.a;try{if(a==='delete'){if(!confirm('¿Borrar a '+b.dataset.n+'? Su historial queda en la auditoría.'))return;await post('/api/auth',{action:'delete',name:b.dataset.n})}else if(a==='reset'){const p=prompt('Nueva contraseña para '+b.dataset.n+' (mín. 8). Se cerrará su sesión en todos los equipos.');if(!p)return;await post('/api/auth',{action:'reset',name:b.dataset.n,password:p})}err('');draw()}catch(e){err(e.message)}})};
+        us.querySelectorAll('button[data-a]').forEach(b=>b.onclick=async()=>{const a=b.dataset.a;try{if(a==='delete'){if(!confirm('¿Borrar a '+b.dataset.n+'? Su historial queda en la auditoría.'))return;await post('/api/auth',{action:'delete',name:b.dataset.n})}else if(a==='reset'){const p=prompt('Nueva contraseña para '+b.dataset.n+' (mín. 8). Se cerrará su sesión en todos los equipos.');if(!p)return;const cb=confirm('¿Pedirle a '+b.dataset.n+' que la cambie al entrar?\n\nAceptar = sí (recomendado).\nCancelar = no (solo cuentas compartidas de planta).');await post('/api/auth',{action:'reset',name:b.dataset.n,password:p,cambiar:cb})}err('');draw()}catch(e){err(e.message)}})};
       draw().catch(e=>err(e.message));
     }
   };
@@ -141,7 +158,9 @@ async function arranque(){
   }
   BRAND=info.brand;
   if(!info.user){await IDB.clear();await loginUI(info);info=await J('/api/auth')}
-  ME=info.user;try{localStorage.setItem('poev.me',JSON.stringify(ME))}catch(e){}
+  ME=info.user;
+  if(ME.cambiar){await cambioObligatorio();info=await J('/api/auth');ME=info.user}
+  try{localStorage.setItem('poev.me',JSON.stringify(ME))}catch(e){}
   const c=await IDB.get('cache');
   if(c&&c.user===ME.name&&c.t){T=c.t;lastFull=Date.now()-25*60e3;for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}}else if(c)await IDB.clear();
   userMenu();

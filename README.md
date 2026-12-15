@@ -10,6 +10,8 @@ App web (PWA) para levantar los procesos de la planta, subir material, armar bor
 - Manuales con editor completo (código, tipo y etapa editables), versiones, Word, ficha rápida, evaluación, matriz de capacitación, fuentes y respaldo.
 - **Control documental** (`#maestra`): lista maestra con versión vigente, estado, aprobador, firma electrónica y **revisión periódica** (cada N meses, con aviso previo, tarea de revisión en un clic). Exporta a Excel (CSV) e imprime en PDF.
 - **Aprobación con firma electrónica**: solo los roles *aprobador* y *administrador* pueden aprobar o dejar obsoleto un documento; el servidor registra el usuario y la hora y archiva la versión aprobada. Un editor no puede saltarse esta regla ni llamando a la API directamente.
+- **El servidor es dueño del control documental**: el número de versión, la fecha de aprobación, las firmas electrónicas y el archivo de versiones los pone el servidor; lo que mande el navegador en esos campos se ignora. Un documento aprobado u obsoleto no se modifica en el lugar (solo se puede reubicar de etapa o producto): para cambiarlo se crea una **nueva versión**. Las versiones archivadas no se pueden alterar.
+- **Versión vigente**: mientras se prepara la v2, en planta sigue rigiendo la v1 aprobada. El borrador muestra «📌 En planta rige la v1 · Ver versión vigente», la tarjeta y la lista maestra dicen «rige v1», y la capacitación se compara contra la versión vigente. Al aprobar la v2, la v1 archivada queda obsoleta («reemplazada por v2»); al dejar obsoleto un documento se retiran todas sus versiones.
 - **Registro de auditoría** (`#auditoria`): el servidor anota cada creación, cambio, aprobación, borrado, subida de archivo, ingreso, intento fallido y cambio de usuarios. Filtros y descarga CSV. Cada documento muestra además su propio historial en «Versiones».
 - **Edición simultánea segura**: si otra persona guardó el documento mientras lo editabas, se avisa quién y cuándo, y se elige entre revisar primero (los cambios quedan en el equipo) o guardar igual.
 - **Sincronización incremental y uso sin conexión**: cada equipo descarga solo lo que cambió (no toda la base cada 6 s) y guarda una copia local; si se corta la red en planta, se puede seguir consultando documentos en modo lectura.
@@ -18,6 +20,8 @@ App web (PWA) para levantar los procesos de la planta, subir material, armar bor
 - **Capacitación al día con las versiones**: si un documento aprobado cambia de versión, Inicio avisa quiénes fueron capacitados en la versión anterior (↻ en la matriz).
 - **Respaldo completo** (ZIP con datos **y** fotos, diagramas, logo y archivos de fuentes) y restauración por el administrador; recordatorio mensual en Inicio.
 - **Sin dependencias externas**: librerías (JSZip, pdf.js, QR) y tipografía alojadas en `public/vendor/`; la app no llama a servidores de terceros y la CSP solo permite el propio dominio.
+- **Usuarios y contraseñas**: el usuario creado por el administrador debe crear su propia contraseña al entrar por primera vez (y después de un restablecimiento); hasta entonces no puede modificar nada. Contraseñas de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes (12345678, aaaaaaaa…). «Cerrar sesión en mis otros equipos» sirve si se pierde una tablet o se entró en un equipo ajeno.
+- **Privada para buscadores**: `robots.txt`, cabecera `X-Robots-Tag` y meta `noindex` evitan que Google indexe la plataforma.
 - **Mantenimiento**: los errores de la app en los navegadores quedan en la auditoría («Errores de la app»); cuando se publica una versión nueva, las tablets abiertas muestran «Hay una versión nueva · Actualizar».
 
 Guía para replicar la plataforma en otra planta o empresa: [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md).
@@ -29,8 +33,8 @@ En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Post
 ## Estructura
 - `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA), ayudas y accesibilidad; `pro.js` = documento PDF y ficha de estación profesionales, modo capacitación, puesta en marcha de procesos nuevos (asistente de ingreso y hoja de ruta), datos de la empresa y duplicar documentos; `procesos.js` = levantamiento de procesos por etapa y SIPOC; `flujos.js` = motor de diagramas de flujo; `tareas.js` = tareas, práctica, automatizaciones e informe; `ajustes.js` = configuración; `control.js` = lista maestra, revisión periódica y auditoría; `buscar.js` = búsqueda global; `vendor/` = librerías y tipografía de terceros con sus licencias; `shim.js` = inicio de sesión, sincronización incremental, copia sin conexión y usuarios.
 - `api/` — funciones de servidor de Vercel: `auth.js` (usuarios, roles admin/aprobador/editor/lector, claves con scrypt, bloqueo tras intentos fallidos), `db.js` (datos, reglas de permisos y control documental, firma electrónica, sincronización incremental), `audit.js` (consulta del registro de auditoría y registro de errores de la app), `blob.js` (fotos y archivos, máx. 4 MB; restauración con id original solo para el administrador), `_lib.js` (sesión, permisos, auditoría y creación automática de tablas nuevas).
-- `vercel.json` — además de las rutas, las cabeceras de seguridad (CSP, HSTS, anti-clickjacking).
-- `vercel.json`, `package.json` — configuración.
+- `vercel.json` — además de las rutas, las cabeceras de seguridad (CSP, HSTS, anti-clickjacking, noindex).
+- `package.json` y `package-lock.json` — dependencia del servidor (`@neondatabase/serverless`) con versión fijada.
 - `datos-iniciales/seed.json` — datos cargados al inicio (13 etapas, 7 productos, 10 documentos vacíos, checklist).
 
 ## Funciones principales
@@ -48,7 +52,7 @@ En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Post
 ## Base de datos (Neon), tablas
 - `docs(col text, id text, data jsonb, updated_at timestamptz, primary key(col,id))`
 - `blobs(id text primary key, mime text, data bytea)`
-- `users(id serial, name text unique, pw text, role text)` (+ `sv` y `last_login`, que se agregan solas)
+- `users(id serial, name text unique, pw text, role text)` (+ `sv`, `last_login` y `cambiar`, que se agregan solas)
 - `audit` y `auth_fail`: se crean solas la primera vez que se usa la API (registro de auditoría y bloqueo de intentos fallidos). El SQL completo está en `docs/IMPLEMENTACION.md`.
 
 ## Cómo desplegar de nuevo
@@ -71,9 +75,10 @@ Más → Respaldo: **respaldo completo (ZIP)** con todos los datos y archivos, o
 | Consultar documentos, fichas, modo capacitación | ✔ | ✔ | ✔ | ✔ |
 | Crear y editar borradores, tareas, personas, procesos | | ✔ | ✔ | ✔ |
 | Enviar a revisión / crear nueva versión | | ✔ | ✔ | ✔ |
-| Aprobar o dejar obsoleto (firma electrónica) | | | ✔ | ✔ |
+| Aprobar o dejar obsoleto (firma electrónica), corregir la fecha de aprobación | | | ✔ | ✔ |
+| Modificar en el lugar un documento aprobado u obsoleto, mover o renombrar documentos con versiones | | | | ✔ |
 | Ver registro de auditoría completo | | | ✔ | ✔ |
 | Configuración del sistema, empresa y formato | | | | ✔ |
 | Borrar documentos ya revisados o aprobados, usuarios | | | | ✔ |
 
-Si el administrador cambia el permiso de alguien, lo borra o le restablece la clave, el cambio rige en segundos en todos sus equipos.
+Si el administrador cambia el permiso de alguien, lo borra o le restablece la clave, el cambio rige en segundos en todos sus equipos. Todo usuario debe tener su propia contraseña: un usuario que aún no cambia la clave entregada por el administrador queda como solo lectura en el servidor.

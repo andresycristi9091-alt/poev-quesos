@@ -19,7 +19,9 @@ function ensure() {
       run('auth_fail', () => sql`create table if not exists auth_fail(k text primary key, n int not null default 0, first_at timestamptz not null default now(), until timestamptz)`),
       run('users_sv', () => sql`alter table users add column if not exists sv int not null default 0`),
       run('users_login', () => sql`alter table users add column if not exists last_login timestamptz`),
-      run('docs_updated', () => sql`create index if not exists docs_updated on docs(updated_at)`)
+      run('docs_updated', () => sql`create index if not exists docs_updated on docs(updated_at)`),
+      run('users_cambiar', () => sql`alter table users add column if not exists cambiar boolean not null default false`),
+      run('audit_doc', () => sql`create index if not exists audit_doc on audit(col, did, id)`)
     ]);
   })();
   return ensured;
@@ -45,9 +47,12 @@ async function me(req) {
   const c = cache.get(t); if (c && c.t > Date.now()) return c.u;
   await ensure();
   let r;
-  try { r = await sql`select name, role, sv from users where name=${p.n}` }
-  catch (e) { r = (await sql`select name, role from users where name=${p.n}`).map(x => ({ ...x, sv: 0 })) } // base sin la columna nueva
-  const u = r.length && (r[0].sv || 0) === (p.v || 0) ? { n: r[0].name, r: ROLES.includes(r[0].role) ? r[0].role : 'lector', exp: p.exp, sv: r[0].sv || 0 } : null;
+  try { r = await sql`select name, role, sv, cambiar from users where name=${p.n}` }
+  catch (e) { // base sin las columnas nuevas
+    try { r = (await sql`select name, role, sv from users where name=${p.n}`).map(x => ({ ...x, cambiar: false })) }
+    catch (e2) { r = (await sql`select name, role from users where name=${p.n}`).map(x => ({ ...x, sv: 0, cambiar: false })) }
+  }
+  const u = r.length && (r[0].sv || 0) === (p.v || 0) ? { n: r[0].name, r: ROLES.includes(r[0].role) ? r[0].role : 'lector', exp: p.exp, sv: r[0].sv || 0, cambiar: !!r[0].cambiar } : null;
   if (cache.size > 500) cache.clear();
   cache.set(t, { u, t: Date.now() + 15000 });
   return u;
@@ -60,9 +65,21 @@ function clearSession(res) { res.setHeader('Set-Cookie', 'poev=; Path=/; HttpOnl
 function forget() { cache.clear(); }
 
 /* ---------- permisos ---------- */
-const canWrite = u => !!u && ['admin', 'aprobador', 'editor'].includes(u.r);
+// quien debe cambiar su contraseña (cuenta nueva o clave restablecida) solo puede leer hasta cambiarla
+const canWrite = u => !!u && !u.cambiar && ['admin', 'aprobador', 'editor'].includes(u.r);
 const canApprove = u => !!u && (u.r === 'admin' || u.r === 'aprobador');
 const isAdmin = u => !!u && u.r === 'admin';
+
+/* ---------- contraseñas: largo y claves demasiado comunes ---------- */
+const COMUNES = new Set(['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '123123123', 'password', 'password1', 'contraseña', 'contrasena', 'qwerty123', 'qwertyui', 'abcd1234', 'abc12345', 'iloveyou', 'admin123', 'administrador', 'poev1234', 'queso123', 'quesos123', 'planta123', 'alsur123', 'surlat123', 'cambiar123', 'bienvenido', 'chile123']);
+function claveDebil(pw, name) {
+  pw = String(pw || ''); const l = pw.toLowerCase();
+  if (pw.length < 8) return 'La contraseña debe tener al menos 8 caracteres';
+  if (pw.length > 128) return 'La contraseña es demasiado larga (máx. 128 caracteres)';
+  if (name && l.includes(String(name).toLowerCase())) return 'La contraseña no puede contener el nombre de usuario';
+  if (COMUNES.has(l) || /^(.)\1+$/.test(pw) || '01234567890123456789'.includes(pw) || '98765432109876543210'.includes(pw)) return 'Esa contraseña es demasiado común: usa una frase o mezcla palabras y números';
+  return '';
+}
 
 /* ---------- utilidades ---------- */
 function ip(req) { return String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || '').split(',')[0].trim().slice(0, 64); }
@@ -79,4 +96,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { sql, ensure, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES };
+module.exports = { claveDebil, sql, ensure, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES };

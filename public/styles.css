@@ -121,7 +121,7 @@ canvas.an{width:100%;height:auto;touch-action:none;border-radius:12px;background
 @media(max-width:600px){table{font-size:.85rem}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}}
 /* ayuda, pasos de inicio */
 .intro{display:flex;gap:14px;align-items:flex-start;background:light-dark(#eaf2fb,#14263a);border:1px solid light-dark(#bcd5ee,#27476b);border-radius:16px;padding:14px 16px;margin:0 0 18px}
-.intro b{display:block}.intro p{margin:.2em 0 0;color:var(--ink)}.intro .ic{font-size:1.5rem;line-height:1}
+.intro .it{flex:1;min-width:0}@media (max-width:560px){.intro{flex-wrap:wrap;gap:10px}.intro .it{flex-basis:calc(100% - 3rem)}.intro .helpbtn{margin-left:auto}}.intro b{display:block}.intro p{margin:.2em 0 0;color:var(--ink)}.intro .ic{font-size:1.5rem;line-height:1}
 .helpbtn{background:transparent;border:0;color:var(--blue);text-decoration:underline;min-height:36px;padding:0 4px;font-weight:700}
 .how{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));margin:0 0 20px;padding:0;list-style:none;counter-reset:s}
 .how li{counter-increment:s;background:var(--surf);border:1px solid var(--line);border-radius:16px;padding:16px 16px 16px 64px;position:relative;box-shadow:var(--sh)}
@@ -298,3 +298,6 @@ details.card>summary{cursor:pointer;list-style-position:inside}
 #ub .un{display:inline-block;max-width:14ch;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 @media(max-width:400px){#ub .un{display:none}#ub{padding:0 10px}}
 @media(max-width:420px){.logo .lt{display:none}}
+/* versión vigente mientras se prepara una nueva */
+.card.vig,.vig{background:light-dark(#e9f6ee,#10291a);border:1px solid light-dark(#9fd3b2,#2f6b45);color:var(--ink);margin:12px 0}
+.card.vig button{margin-left:6px}

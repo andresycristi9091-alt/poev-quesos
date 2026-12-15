@@ -24,7 +24,7 @@ const ms = 'floor(extract(epoch from updated_at)*1000)::bigint';
 const label = d => d && (d.titulo || d.nombre) ? String(d.titulo || d.nombre).slice(0, 120) : undefined;
 function changed(a, b) {
   a = a || {}; b = b || {}; const out = [];
-  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[k]) !== JSON.stringify(b[k])) out.push(k);
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (JSON.stringify(a[k] ?? null) !== JSON.stringify(b[k] ?? null)) out.push(k);
   return out.slice(0, 30);
 }
 
@@ -52,6 +52,54 @@ async function get(req, res, u) {
   res.json({ t: Number(t), full: !since, d, v, del });
 }
 
+/* Firma electrónica y control de versiones de un documento (lo decide el servidor, no el navegador):
+   - aprobacion, retiro, envioRevision, vigente y la firma de quien aprobó (usuario y hora) solo los escribe el servidor.
+   - la versión sube sola: v1 al primer aprobado; +1 al abrir una versión nueva de un aprobado u obsoleto.
+   - la fecha de aprobación la fija el servidor (un aprobador puede indicar otra, para registrar una aprobación hecha en papel).
+   - al abrir una versión nueva, la aprobada sigue rigiendo en planta (campo vigente) hasta que se apruebe la nueva. */
+const SIGN = ['aprobacion', 'retiro', 'envioRevision', 'vigente'];
+const hoyCL = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+const FECHA = /^\d{4}-\d{2}-\d{2}$/;
+function firma(u, old, neu, was, est) {
+  const ts = new Date().toISOString(), fix = {}, o = old || {}, r = { fix };
+  for (const k of SIGN) fix[k] = o[k] != null ? o[k] : null;
+  const fir = { ...(neu.firmas || {}) }, ap = { ...(fir.aprobo || {}) }, oap = (o.firmas || {}).aprobo || {};
+  delete ap.usr; delete ap.ts; if (oap.usr) { ap.usr = oap.usr; ap.ts = oap.ts; }
+  let version = old ? +o.version || 0 : 0;
+  let fecha = o.fechaAprob || null;
+  const pedida = L.canApprove(u) && FECHA.test(String(neu.fechaAprob || '')) ? neu.fechaAprob : null;
+  if (pedida && est === 'Aprobado' && was === 'Aprobado') fecha = pedida; // corrección de la fecha por un aprobador
+  if (old && was !== est) {
+    if ((was === 'Aprobado' || was === 'Obsoleto') && (est === 'Borrador' || est === 'En revisión')) {
+      if (was === 'Aprobado') {
+        fix.vigente = o.vigente && o.vigente.v === version ? o.vigente : { v: version, usr: (o.aprobacion || {}).usr || '', ts: (o.aprobacion || {}).ts || '', fecha: o.fechaAprob || ((o.aprobacion || {}).ts || '').slice(0, 10), n: oap.n || '' };
+        r.archivarPrevio = { ...o, version, archivado: hoyCL() }; // por si no quedó archivada (documentos antiguos)
+      } else fix.vigente = null;
+      version += 1; fix.aprobacion = null; fix.retiro = null; fix.envioRevision = null; delete ap.usr; delete ap.ts; fecha = null;
+    }
+    if (est === 'En revisión') fix.envioRevision = { usr: u.n, ts };
+    if (est === 'Borrador' && was === 'En revisión') fix.envioRevision = null; // devuelto a borrador
+    if (est === 'Aprobado') {
+      version = Math.max(version, 1); fecha = pedida || hoyCL();
+      fix.aprobacion = { usr: u.n, rol: u.r, ts }; ap.usr = u.n; ap.ts = ts; fix.retiro = null;
+      fix.vigente = { v: version, usr: u.n, ts, fecha, n: ap.n || '' };
+      r.retirar = { marca: { estado: 'Obsoleto', reemplazada: { por: 'v' + version, usr: u.n, ts } }, salvo: 'v' + version };
+    }
+    if (est === 'Obsoleto') {
+      fix.retiro = { usr: u.n, rol: u.r, ts }; fix.vigente = null;
+      r.retirar = { marca: { estado: 'Obsoleto', retiro: { usr: u.n, ts } } };
+    }
+  } else if (!old) {
+    version = 0; fecha = null;
+    if (est === 'Aprobado') { version = 1; fecha = pedida || hoyCL(); fix.aprobacion = { usr: u.n, rol: u.r, ts }; ap.usr = u.n; ap.ts = ts; fix.vigente = { v: 1, usr: u.n, ts, fecha, n: ap.n || '' }; }
+    if (est === 'En revisión') fix.envioRevision = { usr: u.n, ts };
+    if (est === 'Obsoleto') fix.retiro = { usr: u.n, rol: u.r, ts };
+  }
+  fir.aprobo = ap; fix.firmas = fir; fix.version = version; fix.fechaAprob = fecha;
+  if (est === 'Aprobado' && was !== 'Aprobado') r.snap = { ...neu, ...fix, archivado: hoyCL() };
+  return r;
+}
+
 module.exports = async (req, res) => {
   L.nocache(res);
   try {
@@ -59,7 +107,7 @@ module.exports = async (req, res) => {
     const u = await L.me(req); if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
     if (req.method === 'GET') return await get(req, res, u);
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
-    if (!L.canWrite(u)) return res.status(403).json({ error: 'Tu usuario es solo de lectura' });
+    if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
     const b = await L.body(req);
     const P = parse(b.path); if (!P) return res.status(400).json({ error: 'Ruta inválida' });
     const { col, id } = P, op = b.op;
@@ -73,15 +121,31 @@ module.exports = async (req, res) => {
 
     /* --- permisos --- */
     if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.isAdmin(u)) return res.status(403).json({ error: 'Solo el administrador puede cambiar la configuración del sistema' });
-    const neu = op === 'delete' ? null : op === 'update' ? { ...(old || {}), ...data } : data;
+    const restore = !!b.restore && L.isAdmin(u); // restaurar respaldo o mover un documento: conserva todo tal como viene
+    // El archivo de versiones lo escribe solo el servidor (al aprobar y al abrir una versión nueva): nadie más puede alterarlo
+    if (P.top === 'versiones' && !L.isAdmin(u)) return res.status(403).json({ error: 'Las versiones archivadas no se pueden modificar: el servidor las guarda al aprobar' });
+    let neu = op === 'delete' ? null : op === 'update' ? { ...(old || {}), ...data } : data;
+    let snap = null, retirar = null, previo = null;
     if (col === 'poev') {
       const was = old ? old.estado || 'Borrador' : null, est = neu ? neu.estado || 'Borrador' : null;
       if (neu && est !== was && (est === 'Aprobado' || est === 'Obsoleto') && !L.canApprove(u))
         return res.status(403).json({ error: 'Solo un aprobador o el administrador puede ' + (est === 'Aprobado' ? 'aprobar' : 'dejar obsoleto') + ' un documento' });
       if (op === 'delete' && old && ((was && was !== 'Borrador') || (+old.version || 0) > 0) && !L.isAdmin(u))
         return res.status(403).json({ error: 'Solo el administrador puede borrar un documento que ya fue revisado o aprobado' });
+      if (neu && !restore) {
+        // Un documento aprobado u obsoleto no se cambia en el lugar: se abre una versión nueva (la anterior queda archivada)
+        if ((was === 'Aprobado' || was === 'Obsoleto') && est === was && !L.isAdmin(u)) {
+          const libres = ['etapa', 'quesos', 'pq', 'actualizado', ...(L.canApprove(u) ? ['revisionMeses', 'fechaAprob'] : [])];
+          const otros = changed(old, neu).filter(k => !libres.includes(k));
+          if (otros.length) return res.status(403).json({ error: 'Este documento está ' + (was === 'Aprobado' ? 'aprobado' : 'obsoleto') + ': para cambiarlo crea una nueva versión', aprobado: true, campos: otros });
+        }
+        const r = firma(u, old, neu, was, est);
+        neu = { ...neu, ...r.fix };
+        if (op === 'update') data = { ...data, ...r.fix };
+        else { data = { ...neu }; for (const k of Object.keys(data)) if (data[k] === null) delete data[k]; }
+        snap = r.snap; retirar = r.retirar; previo = r.archivarPrevio;
+      }
     }
-    if (P.top === 'versiones' && neu && neu.estado === 'Aprobado' && !L.canApprove(u)) return res.status(403).json({ error: 'Solo un aprobador puede registrar una versión aprobada' });
 
     /* --- edición simultánea: si otro usuario guardó después de que abriste el documento --- */
     const base = Number(b.base);
@@ -90,28 +154,14 @@ module.exports = async (req, res) => {
       return res.status(409).json({ error: 'Otra persona guardó cambios en este documento mientras lo editabas', conflict: { usr: w ? w.usr : '', at: w ? w.at : null } });
     }
 
-    /* --- firma electrónica de aprobación y retiro (la pone el servidor, no se puede escribir a mano) --- */
-    let snap = null;
-    const restore = !!b.restore && L.isAdmin(u); // restaurar respaldo: conserva las firmas originales del archivo
-    if (col === 'poev' && neu && !restore) {
-      const was = old ? old.estado || 'Borrador' : null, ts = new Date().toISOString();
-      if (neu.estado === 'Aprobado' && was !== 'Aprobado') {
-        if (!(+neu.version > 0)) neu.version = 1;
-        neu.firmas = { ...(neu.firmas || {}) };
-        neu.firmas.aprobo = { ...(neu.firmas.aprobo || {}), usr: u.n, ts };
-        neu.aprobacion = { usr: u.n, rol: u.r, ts };
-        snap = { ...neu, archivado: ts.slice(0, 10) };
-      }
-      if (neu.estado === 'Obsoleto' && was !== 'Obsoleto') neu.retiro = { usr: u.n, rol: u.r, ts };
-      if (neu.estado === 'En revisión' && was !== 'En revisión') neu.envioRevision = { usr: u.n, ts };
-      data = op === 'update' ? { ...data, ...(neu.firmas ? { firmas: neu.firmas } : {}), ...(neu.aprobacion ? { aprobacion: neu.aprobacion, version: neu.version } : {}), ...(neu.retiro ? { retiro: neu.retiro } : {}), ...(neu.envioRevision ? { envioRevision: neu.envioRevision } : {}) } : neu;
-    }
-
+    if (previo) await L.sql`insert into docs(col, id, data, updated_at) values(${'poev/' + id + '/versiones'}, ${'v' + previo.version}, ${JSON.stringify(previo)}::jsonb, now()) on conflict(col, id) do nothing`;
     let v = null;
     if (op === 'set') v = (await L.sql`insert into docs(col, id, data, updated_at) values(${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
     else if (op === 'update') v = (await L.sql`insert into docs(col, id, data, updated_at) values(${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(col, id) do update set data = docs.data || excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
     else await L.sql`delete from docs where col = ${col} and id = ${id}`;
     if (snap) await L.sql`insert into docs(col, id, data, updated_at) values(${'poev/' + id + '/versiones'}, ${'v' + snap.version}, ${JSON.stringify(snap)}::jsonb, now()) on conflict(col, id) do update set data = excluded.data, updated_at = now()`;
+    // la versión aprobada anterior deja de regir (reemplazada por la nueva) o todo se retira (obsoleto)
+    if (retirar) await L.sql`update docs set data = data || ${JSON.stringify(retirar.marca)}::jsonb, updated_at = now() where col = ${'poev/' + id + '/versiones'} and data->>'estado' = 'Aprobado' and id <> ${retirar.salvo || ''}`;
 
     const info = { restore: restore || undefined, campos: op === 'delete' ? undefined : changed(old, neu), nuevo: !old || undefined, estado: (neu || old || {}).estado, version: (neu || old || {}).version, titulo: label(neu || old) };
     if (old && neu && (old.estado || '') !== (neu.estado || '')) info.de = old.estado || 'Borrador';
