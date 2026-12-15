@@ -146,7 +146,7 @@ const levE=e=>e.lev||'Por levantar';
 const lines=t=>Array.isArray(t)?t.filter(Boolean):String(t||'').split(/\r?\n|;/).map(x=>x.trim()).filter(Boolean);
 
 /* diagrama de un documento: desde sus pasos */
-function docSVG(p){
+function docModel(p){
  const a=A(),N=[],E=[],ps=p.pasos||[],add=n=>(N.push(n),n.id),link=(f,t,l,x)=>E.push({from:f,to:t,label:l,...(x||{})});
  const crit=(p.parametros||[]).find(x=>x.critico&&x.accion),fall=(p.fallas||[]).find(x=>x.accion);
  const fuera=clip(crit?crit.accion:fall?fall.accion:'Detener, corregir y avisar al supervisor; registrar la desviación',110);
@@ -162,12 +162,14 @@ function docSVG(p){
  const regs=(p.registros||[]).map(r=>r.reg).filter(Boolean);
  if(regs.length){const id=add({id:'reg',shape:'doc',label:'Registrar en: '+clip(regs.join(', '),90)});link(prev,id,prev.startsWith('d')?'Sí':'');prev=id}
  const fin=add({id:'fin',shape:'term',label:'Fin'});link(prev,fin,prev.startsWith('d')?'Sí':'');
- return render(N,E,{title:`${p.codigo||''} · ${p.titulo||''}`,subtitle:`Diagrama de flujo generado desde los pasos · ${p.estado||'Borrador'} · ${a.fmtD(p.actualizado||a.today())}`,legend:[['term','Inicio / fin'],['proc','Paso de la operación'],['dec','Decisión en punto crítico ★'],['io','Condiciones previas'],['doc','Registro'],['bad','Acción si no cumple']]});
+ return{nodes:N,edges:E,opt:{title:`${p.codigo||''} · ${p.titulo||''}`,subtitle:`Diagrama de flujo generado desde los pasos · ${p.estado||'Borrador'} · ${a.fmtD(p.actualizado||a.today())}`,legend:[['term','Inicio / fin'],['proc','Paso de la operación'],['dec','Decisión en punto crítico ★'],['io','Condiciones previas'],['doc','Registro'],['bad','Acción si no cumple']]}};
 }
+const draw=m=>render(m.nodes,m.edges,m.opt);
+const docSVG=p=>draw(docModel(p));
 
 /* tipos de actividad del levantamiento */
 const TACT=[['act','Actividad','proc'],['dec','Decisión (¿…?)','dec'],['insp','Control / inspección','insp'],['doc','Registro / documento','doc'],['wait','Espera','wait'],['trans','Transporte / traslado','trans'],['store','Almacenamiento','store']];
-function etapaSVG(e){
+function etapaModel(e){
  const N=[],E=[],add=n=>(N.push(n),n.id),link=(f,t,l,x)=>E.push({from:f,to:t,label:l,...(x||{})});
  const acts=(e.actividades||[]).filter(x=>(x.desc||'').trim()),ent=lines(e.entradas),sal=lines(e.salidas);
  let prev=add({id:'ini',shape:'term',label:'Inicio: '+(e.nombre||e.id)});
@@ -189,11 +191,12 @@ function etapaSVG(e){
  pend.forEach(n=>link(n,last,'',{dash:1}));
  if(sal.length){const f=add({id:'fin',shape:'term',label:'Fin'});link(last,f)}
  const docs=A().activos().filter(p=>p.etapa===e.id).map(p=>p.codigo);
- return render(N,E,{title:`${e.id} · ${e.nombre||''}`,subtitle:[`Levantamiento: ${levE(e)}`,e.resp?'Responsable: '+e.resp:'',docs.length?'Documentos: '+docs.join(', '):''].filter(Boolean).join(' · '),legend:[['term','Inicio / fin'],['io','Entradas / salidas'],['proc','Actividad'],['dec','Decisión'],['insp','Control / inspección'],['doc','Registro'],['wait','Espera'],['trans','Transporte'],['store','Almacenamiento']]});
+ return{nodes:N,edges:E,opt:{title:`${e.id} · ${e.nombre||''}`,subtitle:[`Levantamiento: ${levE(e)}`,e.resp?'Responsable: '+e.resp:'',docs.length?'Documentos: '+docs.join(', '):''].filter(Boolean).join(' · '),legend:[['term','Inicio / fin'],['io','Entradas / salidas'],['proc','Actividad'],['dec','Decisión'],['insp','Control / inspección'],['doc','Registro'],['wait','Espera'],['trans','Transporte'],['store','Almacenamiento']]}};
 }
+const etapaSVG=e=>draw(etapaModel(e));
 
 /* mapa general del proceso productivo */
-function mapaSVG(){
+function mapaModel(){
  const a=A(),g=a.G(),P=principales(),Q=apoyo(),N=[],E=[],act=a.activos();
  const nodeOf=e=>{const ds=act.filter(p=>p.etapa===e.id),ap=ds.filter(p=>p.estado==='Aprobado').length;return{id:'e_'+e.id,shape:'stage',band:LEV[levE(e)],label:`${e.id} · ${e.nombre||''}`,sub:`${levE(e)} · ${ds.length} doc. · ${ap} aprob.`,link:'#proceso-'+encodeURIComponent(e.id),bold:1}};
  N.push({id:'ini',shape:'io',label:g.inicioFlujo});
@@ -204,10 +207,13 @@ function mapaSVG(){
   sig.forEach(t=>{E.push({from:'e_'+e.id,to:'e_'+t});inc[t]=1});if(!sig.length)E.push({from:'e_'+e.id,to:'fin'})});
  P.filter(e=>!inc[e.id]).forEach(e=>E.push({from:'ini',to:'e_'+e.id}));
  if(!P.length)E.push({from:'ini',to:'fin'});
- let svg=render(N,E,{title:'Mapa general del proceso productivo',subtitle:`${g.empresa} · ${g.area} · etapas principales en orden; toca una etapa para abrir su ficha`,legend:[['io','Entrada del proceso'],['term','Producto final'],...Object.entries(LEV).map(([k,c])=>['dot','Levantamiento: '+k,c])]});
- if(!Q.length)return svg;
+ return{nodes:N,edges:E,opt:{title:'Mapa general del proceso productivo',subtitle:`${g.empresa} · ${g.area} · etapas principales en orden; toca una etapa para abrir su ficha`,legend:[['io','Entrada del proceso'],['term','Producto final'],...Object.entries(LEV).map(([k,c])=>['dot','Levantamiento: '+k,c])]},apoyo:Q.map(nodeOf)};
+}
+function mapaSVG(){
+ const mo=mapaModel(),svg=draw(mo);
+ if(!mo.apoyo.length)return svg;
  // procesos de apoyo: columna a la derecha
- const m=/viewBox="0 0 (\d+) (\d+)"/.exec(svg),w0=+m[1],h0=+m[2],QN=Q.map(e=>{const n=nodeOf(e);measure(n);return n});
+ const m=/viewBox="0 0 (\d+) (\d+)"/.exec(svg),w0=+m[1],h0=+m[2],QN=mo.apoyo.map(n=>{measure(n);return n});
  const qh=QN.reduce((s,n)=>s+n.h+16,0)+44,x0=w0+10,W3=w0+W+70,H3=Math.max(h0,qh+100);
  let y=104,box=`<rect x="${x0}" y="70" width="${W+40}" height="${qh}" rx="16" fill="#f6f5f1" stroke="#9aa7b2" stroke-dasharray="6 4"/><text x="${x0+16}" y="92" font-size="12" font-weight="700" fill="#505e6b">PROCESOS DE APOYO (TRANSVERSALES)</text>`;
  QN.forEach(n=>{n.cx=x0+20+n.w/2;n.cy=y+n.h/2;y+=n.h+16;n.L=n.L||[];box+=shapeSVG(n)});
@@ -215,7 +221,7 @@ function mapaSVG(){
 }
 
 /* flujo por tipo de producto */
-function quesoSVG(qid){
+function quesoModel(qid){
  const a=A(),g=a.G(),q=S().quesos[qid]||{},all=etapasAll(),sel=(q.etapas||[]).filter(id=>all.some(e=>e.id===id));
  const es=sel.length?sel.map(id=>all.find(e=>e.id===id)):principales();
  const N=[{id:'ini',shape:'io',label:g.inicioFlujo}],E=[];let prev='ini';
@@ -223,22 +229,24 @@ function quesoSVG(qid){
   const docs=a.activos().filter(p=>p.etapa===e.id&&((p.quesos||[]).includes(qid)||(p.quesos||[]).includes('TOD'))).map(p=>p.codigo);
   const id='e_'+e.id;N.push({id,shape:'stage',band:LEV[levE(e)],label:`${e.id} · ${e.nombre||''}`,sub:[...vals,docs.length?'Doc.: '+docs.join(', '):''].filter(Boolean).join(' · ')||'Parámetros '+a.PC,link:'#proceso-'+encodeURIComponent(e.id),bold:1,w:280});E.push({from:prev,to:id});prev=id});
  N.push({id:'fin',shape:'term',label:(q.nombre||qid)+' terminado'});E.push({from:prev,to:'fin'});
- return render(N,E,{title:`Flujo de elaboración · ${q.nombre||qid}`,subtitle:`${sel.length?'Etapas definidas para este producto':'Usa todas las etapas principales (define las suyas en Productos)'} · parámetros desde la matriz de productos`});
+ return{nodes:N,edges:E,opt:{title:`Flujo de elaboración · ${q.nombre||qid}`,subtitle:`${sel.length?'Etapas definidas para este producto':'Usa todas las etapas principales (define las suyas en Productos)'} · parámetros desde la matriz de productos`}};
 }
+const quesoSVG=qid=>draw(quesoModel(qid));
 
 /* flujos de gestión (cómo funciona la plataforma) */
 function gestion(){
  const a=A(),g=a.G();
  const F=[];
- {const N=[{id:'a',shape:'term',label:'Crear o armar el borrador',sub:'Desde «Subir y armar» o «+ Nuevo documento»'},{id:'b',shape:'proc',label:'Borrador v0',sub:'Completar secciones, pasos con foto y fuentes'},{id:'c',shape:'dec',label:'¿Completo? (sin pendientes, con fuentes y «Autorizado»)'},{id:'c2',shape:'proc',side:1,label:'Completar datos, fotos y fuentes',fill:ST.bad.f,stroke:ST.bad.s},{id:'d',shape:'proc',label:'Validar en terreno con el operador'},{id:'e',shape:'proc',label:'Enviar a revisión',sub:'Estado: En revisión (no vigente)'},{id:'f',shape:'dec',label:'¿Lo aprueba la jefatura?'},{id:'f2',shape:'proc',side:1,label:'Devolver a borrador',fill:ST.bad.f,stroke:ST.bad.s},{id:'g',shape:'proc',label:'Aprobado v1+ (vigente)',sub:'Se generan la ficha rápida, la evaluación y el diagrama'},{id:'h',shape:'dec',label:'¿Cambia el proceso?'},{id:'h2',shape:'proc',side:1,label:'Nueva versión',sub:'La anterior queda archivada como obsoleta'},{id:'z',shape:'term',label:'Documento vigente en uso'}];
-  const E=[['a','b'],['b','c'],['c','d','Sí'],['c','c2','No'],['c2','b'],['d','e'],['e','f'],['f','g','Sí'],['f','f2','No'],['f2','b'],['g','h'],['h','h2','Sí'],['h2','b'],['h','z','No']].map(([f,t,l])=>({from:f,to:t,label:l}));
-  F.push({id:'ciclo',t:'Ciclo de vida de un documento',svg:render(N,E,{title:'Ciclo de vida de un documento',subtitle:'Borrador → En revisión → Aprobado → Nueva versión / Obsoleto'})})}
- {const N=[{id:'a',shape:'term',label:'Elegir una etapa a levantar'},{id:'b',shape:'proc',label:'Observar el proceso en terreno'},{id:'c',shape:'proc',label:'Entrevistar a operador y supervisor'},{id:'d',shape:'doc',label:'Registrar fuentes, fotos y notas'},{id:'e',shape:'proc',label:'Completar SIPOC y actividades',sub:'El diagrama de la etapa se dibuja solo'},{id:'f',shape:'dec',label:'¿Lo valida el supervisor?'},{id:'f2',shape:'proc',side:1,label:'Corregir con lo observado',fill:ST.bad.f,stroke:ST.bad.s},{id:'g',shape:'proc',label:'Etapa «Validado»'},{id:'h',shape:'dec',label:'¿Todas las etapas levantadas?'},{id:'z',shape:'term',label:'Paquete final de diagramas',sub:'Mapa general, por producto, por etapa, por documento y SIPOC'}];
-  const E=[['a','b'],['b','c'],['c','d'],['d','e'],['e','f'],['f','g','Sí'],['f','f2','No'],['f2','e'],['g','h'],['h','z','Sí'],['h','a','No']].map(([f,t,l])=>({from:f,to:t,label:l}));
-  F.push({id:'lev',t:'Método de levantamiento de procesos',svg:render(N,E,{title:'Método de levantamiento de procesos',subtitle:'Cómo se levanta cada etapa hasta obtener los diagramas finales'})})}
- {const N=[{id:'a',shape:'io',label:'Fuente recibida',sub:'Manual, foto, nota o entrevista'},{id:'b',shape:'doc',label:'Registrar como fuente F-00X'},{id:'c',shape:'proc',label:'Etiquetar etapa, producto y origen'},{id:'d',shape:'proc',label:'Armar borrador automático',sub:'Ordena en secciones y marca '+a.PC},{id:'e',shape:'dec',label:'¿Dos fuentes se contradicen?'},{id:'e2',shape:'proc',side:1,label:'Marcar '+a.CT+' y confirmar con jefatura',fill:ST.bad.f,stroke:ST.bad.s},{id:'z',shape:'term',label:'Borrador listo para completar'}];
-  const E=[['a','b'],['b','c'],['c','d'],['d','e'],['e','z','No'],['e','e2','Sí'],['e2','z']].map(([f,t,l])=>({from:f,to:t,label:l}));
-  F.push({id:'fuente',t:'De la fuente al borrador',svg:render(N,E,{title:'De la fuente de información al borrador',subtitle:'Nunca se inventan datos: lo que falta queda marcado'})})}
+ F.push({id:'ciclo',t:'Ciclo de vida de un documento',m:()=>({nodes:[{id:'a',shape:'term',label:'Crear o armar el borrador',sub:'Desde «Subir y armar» o «+ Nuevo documento»'},{id:'b',shape:'proc',label:'Borrador v0',sub:'Completar secciones, pasos con foto y fuentes'},{id:'c',shape:'dec',label:'¿Completo? (sin pendientes, con fuentes y «Autorizado»)'},{id:'c2',shape:'proc',side:1,label:'Completar datos, fotos y fuentes',fill:ST.bad.f,stroke:ST.bad.s},{id:'d',shape:'proc',label:'Validar en terreno con el operador'},{id:'e',shape:'proc',label:'Enviar a revisión',sub:'Estado: En revisión (no vigente)'},{id:'f',shape:'dec',label:'¿Lo aprueba la jefatura?'},{id:'f2',shape:'proc',side:1,label:'Devolver a borrador',fill:ST.bad.f,stroke:ST.bad.s},{id:'g',shape:'proc',label:'Aprobado v1+ (vigente)',sub:'Se generan la ficha rápida, la evaluación y el diagrama'},{id:'h',shape:'dec',label:'¿Cambia el proceso?'},{id:'h2',shape:'proc',side:1,label:'Nueva versión',sub:'La anterior queda archivada como obsoleta'},{id:'z',shape:'term',label:'Documento vigente en uso'}],
+  edges:[['a','b'],['b','c'],['c','d','Sí'],['c','c2','No'],['c2','b'],['d','e'],['e','f'],['f','g','Sí'],['f','f2','No'],['f2','b'],['g','h'],['h','h2','Sí'],['h2','b'],['h','z','No']].map(([f,t,l])=>({from:f,to:t,label:l})),
+  opt:{title:'Ciclo de vida de un documento',subtitle:'Borrador → En revisión → Aprobado → Nueva versión / Obsoleto'}})});
+ F.push({id:'lev',t:'Método de levantamiento de procesos',m:()=>({nodes:[{id:'a',shape:'term',label:'Elegir una etapa a levantar'},{id:'b',shape:'proc',label:'Observar el proceso en terreno'},{id:'c',shape:'proc',label:'Entrevistar a operador y supervisor'},{id:'d',shape:'doc',label:'Registrar fuentes, fotos y notas'},{id:'e',shape:'proc',label:'Completar SIPOC y actividades',sub:'El diagrama de la etapa se dibuja solo'},{id:'f',shape:'dec',label:'¿Lo valida el supervisor?'},{id:'f2',shape:'proc',side:1,label:'Corregir con lo observado',fill:ST.bad.f,stroke:ST.bad.s},{id:'g',shape:'proc',label:'Etapa «Validado»'},{id:'h',shape:'dec',label:'¿Todas las etapas levantadas?'},{id:'z',shape:'term',label:'Paquete final de diagramas',sub:'Mapa general, por producto, por etapa, por documento y SIPOC'}],
+  edges:[['a','b'],['b','c'],['c','d'],['d','e'],['e','f'],['f','g','Sí'],['f','f2','No'],['f2','e'],['g','h'],['h','z','Sí'],['h','a','No']].map(([f,t,l])=>({from:f,to:t,label:l})),
+  opt:{title:'Método de levantamiento de procesos',subtitle:'Cómo se levanta cada etapa hasta obtener los diagramas finales'}})});
+ F.push({id:'fuente',t:'De la fuente al borrador',m:()=>({nodes:[{id:'a',shape:'io',label:'Fuente recibida',sub:'Manual, foto, nota o entrevista'},{id:'b',shape:'doc',label:'Registrar como fuente F-00X'},{id:'c',shape:'proc',label:'Etiquetar etapa, producto y origen'},{id:'d',shape:'proc',label:'Armar borrador automático',sub:'Ordena en secciones y marca '+a.PC},{id:'e',shape:'dec',label:'¿Dos fuentes se contradicen?'},{id:'e2',shape:'proc',side:1,label:'Marcar '+a.CT+' y confirmar con jefatura',fill:ST.bad.f,stroke:ST.bad.s},{id:'z',shape:'term',label:'Borrador listo para completar'}],
+  edges:[['a','b'],['b','c'],['c','d'],['d','e'],['e','z','No'],['e','e2','Sí'],['e2','z']].map(([f,t,l])=>({from:f,to:t,label:l})),
+  opt:{title:'De la fuente de información al borrador',subtitle:'Nunca se inventan datos: lo que falta queda marcado'}})});
+ F.forEach(f=>{f.svg=draw(f.m())});
  return F;
 }
 
@@ -247,6 +255,165 @@ function sipocHTML(list){
  const es=list||etapasAll(),c=t=>lines(t).map(x=>esc(x)).join('<br>')||'<span class="pc">'+esc(A().PC)+'</span>';
  return`<div class="scroll"><table class="sipoc"><thead><tr><th>Etapa</th><th>Proveedores (S)</th><th>Entradas (I)</th><th>Proceso (P)</th><th>Salidas (O)</th><th>Clientes (C)</th></tr></thead><tbody>${es.map(e=>`<tr><td><b>${esc(e.id)}</b><br>${esc(e.nombre||'')}<div class="sm" style="color:${LEV[levE(e)]}">${esc(levE(e))}</div></td><td>${c(e.proveedores)}</td><td>${c(e.entradas)}</td><td>${(e.actividades||[]).filter(x=>x.desc).map((x,i)=>esc((i+1)+'. '+x.desc)).join('<br>')||esc(e.descripcion||'')||'<span class="pc">'+esc(A().PC)+'</span>'}</td><td>${c(e.salidas)}</td><td>${c(e.clientes)}</td></tr>`).join('')}</tbody></table></div>`;
 }
+
+/* ---------- exportar a BPMN 2.0 (XML con su dibujo) ----------
+   Para abrir y editar en Bizagi Modeler (Exportar/Importar → Importar → BPMN), Camunda, Signavio o bpmn.io.
+   Sale del mismo modelo que el SVG, pero dibujado como un diagrama BPMN: de izquierda a derecha y en una
+   piscina. Inicio y fin son eventos, cada «¿…?» es una compuerta exclusiva con sus respuestas en las flechas,
+   los pasos son tareas, las etapas subprocesos y la espera un temporizador. Entradas, salidas y condiciones
+   previas no son actividades: pasan a ser anotaciones. El detalle de cada caja (punto clave, ★, ⚠) va en su
+   documentación, que Bizagi muestra como descripción. */
+const BCOL=200,BROW=140,BUNIT=282;
+const xe=s=>String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const one=s=>String(s??'').replace(/\s+/g,' ').trim();
+const KTAG={start:'startEvent',end:'endEvent',timer:'intermediateCatchEvent',gw:'exclusiveGateway',task:'task',sub:'subProcess'};
+const KID={start:'StartEvent',end:'EndEvent',timer:'Event',gw:'Gateway',task:'Activity',sub:'Activity'};
+const TIPO={insp:'Control / inspección',doc:'Registro',wait:'Espera',trans:'Transporte / traslado',store:'Almacenamiento'};
+const isEv=n=>['start','end','timer'].includes(n.k);
+const isBad=n=>n.shape==='bad'||n.fill===ST.bad.f||n.stroke===ST.bad.s;
+
+/* qué es cada caja en BPMN; las entradas/salidas intermedias se vuelven anotaciones */
+function bpmnGraph(m){
+ const nodes=m.nodes.map(n=>({...n})),ids=new Set(nodes.map(n=>n.id)),notes=[];
+ let edges=m.edges.filter(e=>ids.has(e.from)&&ids.has(e.to)).map(e=>({...e}));
+ for(const n of nodes){
+  if(n.shape!=='io')continue;
+  const I=edges.filter(e=>e.to===n.id),O=edges.filter(e=>e.from===n.id);
+  if(!I.length||!O.length)continue;
+  // lo que viene justo después del inicio se anota en el inicio; lo demás, en lo que sigue
+  const p=I[0].from,on=I.length===1&&!edges.some(e=>e.to===p)?p:O[0].to;
+  notes.push({on,text:clip([one(n.label),one(n.sub)].filter(Boolean).join(': '),400)});
+  const nx=[];
+  for(const e of edges){
+   if(e.from===n.id)continue;
+   if(e.to!==n.id){nx.push(e);continue}
+   O.forEach(o=>{if(o.to!==e.from&&!nx.concat(edges).some(x=>x.from===e.from&&x.to===o.to))nx.push({from:e.from,to:o.to,label:e.label||o.label,color:e.color||o.color})});
+  }
+  edges=nx;n.drop=1;
+ }
+ const keep=[];
+ for(const n of nodes){
+  if(n.drop)continue;
+  const i=edges.some(e=>e.to===n.id),o=edges.some(e=>e.from===n.id),sh=n.shape||'proc';
+  n.k=sh==='dec'?'gw':sh==='wait'?'timer':sh==='stage'?'sub':(sh==='term'||sh==='io')?(!i?'start':!o?'end':'task'):'task';
+  // un inicio al que vuelve el flujo es una actividad: en BPMN nada entra a un evento de inicio
+  if((sh==='term'||sh==='io')&&i&&o){const id=n.id+'__ini';keep.push({id,shape:'term',label:'Inicio',k:'start'});edges.unshift({from:id,to:n.id})}
+  keep.push(n);
+ }
+ notes.forEach(t=>{if(!keep.some(n=>n.id===t.on))t.on=(keep[0]||{}).id});
+ return{nodes:keep,edges,notes};
+}
+
+/* columnas = capas del flujo; filas = ramas. La rama «No» queda bajo su compuerta, como en Bizagi */
+function bpmnLayout(G){
+ const nodes=G.nodes;if(!nodes.length)return;
+ const L=layout(nodes,G.edges),by=L.by,base=nodes[0].cx,used=new Set(),key=(c,r)=>c+':'+r;
+ G.edges=L.edges;
+ nodes.forEach(n=>{n.col=n.layer;n.row=Math.round((n.cx-base)/BUNIT)});
+ nodes.forEach(n=>{if(!n.side)return;const f=L.edges.filter(e=>!e.back&&e.to===n.id);if(f.length===1&&by[f[0].from].k==='gw')n.col=by[f[0].from].col});
+ nodes.forEach(n=>{while(used.has(key(n.col,n.row)))n.row++;used.add(key(n.col,n.row))});
+ nodes.forEach(n=>{const len=one(n.label).length,[w,h]=n.k==='gw'?[50,50]:isEv(n)?[36,36]:[len>48?150:130,len>80?100:80];
+  Object.assign(n,{w,h,cx:n.col*BCOL+BCOL/2,cy:n.row*BROW});n.x=n.cx-w/2;n.y=n.cy-h/2;
+  const t=one(n.label);
+  if(t&&(n.k==='gw'||isEv(n))){const l=wrap(t,120,11,4).length*14;n.lb=n.k==='gw'?[n.cx-65,n.y-8-l,130,l]:[n.cx-60,n.y+n.h+6,120,l]}
+ });
+}
+
+/* flechas en ángulo recto que no atraviesan cajas; las vueltas atrás van por debajo */
+function bpmnRoute(G){
+ const nodes=G.nodes;if(!nodes.length)return{top:0};
+ const top=Math.min(...nodes.map(n=>n.lb&&n.k==='gw'?n.lb[1]:n.y)),bot=Math.max(...nodes.map(n=>n.lb&&n.k!=='gw'?n.lb[1]+n.lb[3]:n.y+n.h));
+ let cb=0,ct=0;
+ const R=n=>[n.x+n.w,n.cy],Lf=n=>[n.x,n.cy],T=n=>[n.cx,n.y],B=n=>[n.cx,n.y+n.h];
+ const hit=(pts,u,v)=>pts.some((p,i)=>{if(!i)return false;const q=pts[i-1],lx=Math.min(p[0],q[0]),hx=Math.max(p[0],q[0]),ly=Math.min(p[1],q[1]),hy=Math.max(p[1],q[1]);
+  return nodes.some(n=>n!==u&&n!==v&&hx>n.x-6&&lx<n.x+n.w+6&&hy>n.y-6&&ly<n.y+n.h+6)});
+ const clean=P=>{const o=[];P.forEach(p=>{const q=o[o.length-1];if(q&&q[0]===p[0]&&q[1]===p[1])return;const r=o[o.length-2];if(q&&r&&((r[0]===q[0]&&q[0]===p[0])||(r[1]===q[1]&&q[1]===p[1])))o.pop();o.push(p)});return o};
+ for(const e of G.edges){
+  const u=nodes.find(n=>n.id===e.from),v=nodes.find(n=>n.id===e.to),C=[],chB=()=>bot+30+cb*16,chT=()=>top-30-ct*16;
+  if(v.col>u.col){
+   const mx=v.col*BCOL,mu=(u.col+1)*BCOL;
+   if(Math.abs(u.cy-v.cy)<1)C.push([R(u),Lf(v)]);
+   else if(u.k==='gw')C.push([v.cy>u.cy?B(u):T(u),[u.cx,v.cy],Lf(v)]);
+   C.push([R(u),[mx,u.cy],[mx,v.cy],Lf(v)],[R(u),[mu,u.cy],[mu,v.cy],Lf(v)]);
+   C.push({b:1,p:()=>[B(u),[u.cx,chB()],[mx,chB()],[mx,v.cy],Lf(v)]},{t:1,p:()=>[T(u),[u.cx,chT()],[mx,chT()],[mx,v.cy],Lf(v)]});
+  }else if(Math.abs(u.cx-v.cx)<1){
+   const mu=(u.col+1)*BCOL;
+   C.push([v.cy<u.cy?T(u):B(u),v.cy<u.cy?B(v):T(v)],[R(u),[mu,u.cy],[mu,v.cy],R(v)]);
+  }else{
+   if(v.cx<u.x&&u.cy>v.y+v.h)C.push([Lf(u),[v.cx,u.cy],B(v)]);
+   if(v.cx<u.x&&u.cy<v.y)C.push([Lf(u),[v.cx,u.cy],T(v)]);
+   C.push({b:1,p:()=>[B(u),[u.cx,chB()],[v.cx,chB()],B(v)]},{t:1,p:()=>[T(u),[u.cx,chT()],[v.cx,chT()],T(v)]});
+  }
+  let pick=null,pts=null;
+  for(const c of C){const p=Array.isArray(c)?c:c.p();if(!hit(p,u,v)){pick=c;pts=p;break}}
+  if(!pts){pick=C.find(c=>c.b)||C[C.length-1];pts=Array.isArray(pick)?pick:pick.p()}
+  if(pick.b)cb++;if(pick.t)ct++;
+  e.pts=clean(pts);
+  if(e.label){const [p0,p1]=e.pts,w=Math.max(22,one(e.label).length*7+6),dx=Math.sign(p1[0]-p0[0]),dy=Math.sign(p1[1]-p0[1]);
+   e.lb=dx>0?[p0[0]+6,p0[1]-20,w,14]:dx<0?[p0[0]-6-w,p0[1]-20,w,14]:dy>0?[p0[0]+6,p0[1]+4,w,14]:[p0[0]+6,p0[1]-20,w,14]}
+ }
+ return{top:ct?top-30-(ct-1)*16:top};
+}
+
+function bpmn(m){
+ const G=bpmnGraph(m);bpmnLayout(G);const rt=bpmnRoute(G),nodes=G.nodes,edges=G.edges;
+ const title=one(m.opt&&m.opt.title)||'Diagrama de flujo',subt=one(m.opt&&m.opt.subtitle);
+ // anotaciones sobre el diagrama, unidas a su evento
+ const cnt={};
+ G.notes.forEach(t=>{const n=nodes.find(x=>x.id===t.on);if(!n)return;const k=(cnt[n.id]=(cnt[n.id]||0)+1)-1,w=190,h=14+wrap(t.text,170,12,8).length*15,x=n.cx-w/2+k*(w+20),y=rt.top-24-h;
+  Object.assign(t,{n,b:[x,y,w,h],pts:[[n.cx,n.y],[x+w/2,y+h]]})});
+ const notes=G.notes.filter(t=>t.b);
+ // piscina que encierra todo
+ const P=[];
+ nodes.forEach(n=>{P.push([n.x,n.y],[n.x+n.w,n.y+n.h]);if(n.lb)P.push([n.lb[0],n.lb[1]],[n.lb[0]+n.lb[2],n.lb[1]+n.lb[3]])});
+ edges.forEach(e=>{P.push(...e.pts);if(e.lb)P.push([e.lb[0],e.lb[1]],[e.lb[0]+e.lb[2],e.lb[1]+e.lb[3]])});
+ notes.forEach(t=>P.push([t.b[0],t.b[1]],[t.b[0]+t.b[2],t.b[1]+t.b[3]]));
+ if(!P.length)P.push([0,0],[200,100]);
+ const x0=Math.min(...P.map(p=>p[0]))-70,y0=Math.min(...P.map(p=>p[1]))-30;
+ const pool=[x0,y0,Math.max(...P.map(p=>p[0]))+30-x0,Math.max(...P.map(p=>p[1]))+30-y0];
+ // procesos de apoyo (mapa general): segunda piscina, sin flujo entre ellos
+ const Q=(m.apoyo||[]).map((n,i)=>{const w=130,h=80,cx=x0+70+i*BCOL+BCOL/2;return{...n,k:'sub',w,h,cx,x:cx-w/2,y:y0+pool[3]+40+30}});
+ let pool2=null;
+ if(Q.length){pool2=[x0,y0+pool[3]+40,Math.max(pool[2],70+Q.length*BCOL),140];pool[2]=pool2[2]}
+ const dx=20-x0,dy=20-y0,X=v=>Math.round(v+dx),Y=v=>Math.round(v+dy),Z=v=>Math.round(v);
+ const bounds=b=>`<dc:Bounds x="${X(b[0])}" y="${Y(b[1])}" width="${Z(b[2])}" height="${Z(b[3])}"/>`;
+ const wps=pts=>pts.map(p=>`<di:waypoint x="${X(p[0])}" y="${Y(p[1])}"/>`).join('');
+ let seq=0;nodes.forEach(n=>{n.bid=KID[n.k]+'_'+(++seq)});Q.forEach(n=>{n.bid='Activity_'+(++seq)});
+ edges.forEach((e,i)=>{e.bid='Flow_'+(i+1)});notes.forEach((t,i)=>{t.bid='TextAnnotation_'+(i+1);t.aid='Association_'+(i+1)});
+ const docOf=n=>[TIPO[n.shape]?'Tipo: '+TIPO[n.shape]:'',one(n.sub),n.star?'★ Punto crítico':'',n.danger?'⚠ Riesgo / seguridad':''].filter(Boolean).join('\n');
+ const color=n=>n.k==='start'?['#e7f5ec','#157347']:n.k==='end'?['#ffe8ea','#c4162a']:n.k==='gw'?['#fff6d6','#b38600']:isBad(n)?['#ffe8ea','#c4162a']:n.danger?['#ffffff','#c4162a']:n.star?['#fff6d6','#b38600']:n.k==='sub'&&n.band?['#ffffff',n.band]:null;
+ const cattr=c=>c?` color:background-color="${c[0]}" color:border-color="${c[1]}"`:'';
+ const el=n=>{const d=docOf(n),io=edges.filter(e=>e.to===n.id).map(e=>`<bpmn:incoming>${e.bid}</bpmn:incoming>`).join('')+edges.filter(e=>e.from===n.id).map(e=>`<bpmn:outgoing>${e.bid}</bpmn:outgoing>`).join('');
+  return`    <bpmn:${KTAG[n.k]} id="${n.bid}" name="${xe(one(n.label))}">${d?`<bpmn:documentation>${xe(d)}</bpmn:documentation>`:''}${io}${n.k==='timer'?`<bpmn:timerEventDefinition id="${n.bid}_timer"/>`:''}</bpmn:${KTAG[n.k]}>\n`};
+ const shp=n=>`      <bpmndi:BPMNShape id="${n.bid}_di" bpmnElement="${n.bid}"${n.k==='gw'?' isMarkerVisible="true"':''}${n.k==='sub'?' isExpanded="false"':''}${cattr(color(n))}>${bounds([n.x,n.y,n.w,n.h])}${n.lb?`<bpmndi:BPMNLabel>${bounds(n.lb)}</bpmndi:BPMNLabel>`:''}</bpmndi:BPMNShape>\n`;
+ let proc=`  <bpmn:process id="Process_1" name="${xe(title)}" isExecutable="false">\n${subt?`    <bpmn:documentation>${xe(subt)}</bpmn:documentation>\n`:''}`;
+ proc+=nodes.map(el).join('');
+ proc+=edges.map(e=>`    <bpmn:sequenceFlow id="${e.bid}"${e.label?` name="${xe(one(e.label))}"`:''} sourceRef="${nodes.find(n=>n.id===e.from).bid}" targetRef="${nodes.find(n=>n.id===e.to).bid}"/>\n`).join('');
+ proc+=notes.map(t=>`    <bpmn:textAnnotation id="${t.bid}"><bpmn:text>${xe(t.text)}</bpmn:text></bpmn:textAnnotation>\n    <bpmn:association id="${t.aid}" associationDirection="None" sourceRef="${t.n.bid}" targetRef="${t.bid}"/>\n`).join('');
+ proc+='  </bpmn:process>\n';
+ if(pool2)proc+=`  <bpmn:process id="Process_2" name="Procesos de apoyo (transversales)" isExecutable="false">\n${Q.map(el).join('')}  </bpmn:process>\n`;
+ let di=`      <bpmndi:BPMNShape id="Participant_1_di" bpmnElement="Participant_1" isHorizontal="true">${bounds(pool)}</bpmndi:BPMNShape>\n`;
+ if(pool2)di+=`      <bpmndi:BPMNShape id="Participant_2_di" bpmnElement="Participant_2" isHorizontal="true">${bounds(pool2)}</bpmndi:BPMNShape>\n`;
+ di+=nodes.map(shp).join('')+Q.map(shp).join('');
+ di+=edges.map(e=>`      <bpmndi:BPMNEdge id="${e.bid}_di" bpmnElement="${e.bid}"${e.color?` color:border-color="${e.color}"`:''}>${wps(e.pts)}${e.lb?`<bpmndi:BPMNLabel>${bounds(e.lb)}</bpmndi:BPMNLabel>`:''}</bpmndi:BPMNEdge>\n`).join('');
+ di+=notes.map(t=>`      <bpmndi:BPMNShape id="${t.bid}_di" bpmnElement="${t.bid}">${bounds(t.b)}</bpmndi:BPMNShape>\n      <bpmndi:BPMNEdge id="${t.aid}_di" bpmnElement="${t.aid}">${wps(t.pts)}</bpmndi:BPMNEdge>\n`).join('');
+ return`<?xml version="1.0" encoding="UTF-8"?>
+<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" id="Definitions_1" targetNamespace="urn:kairoth:bpmn" exporter="Kairoth" exporterVersion="1">
+  <bpmn:collaboration id="Collaboration_1">
+    <bpmn:participant id="Participant_1" name="${xe(title)}" processRef="Process_1"/>
+${pool2?'    <bpmn:participant id="Participant_2" name="Procesos de apoyo (transversales)" processRef="Process_2"/>\n':''}  </bpmn:collaboration>
+${proc}  <bpmndi:BPMNDiagram id="BPMNDiagram_1" name="${xe(title)}">
+    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
+${di}    </bpmndi:BPMNPlane>
+  </bpmndi:BPMNDiagram>
+</bpmn:definitions>
+`;
+}
+/* botón de descarga: guarda cómo rearmar el modelo (no el SVG) */
+const REG=new Map();
+function reg(f){const k='bp'+(++SEQ);REG.set(k,f);if(REG.size>300)REG.delete(REG.keys().next().value);return k}
+const BPMN_TIP='BPMN 2.0 (XML): ábrelo y edítalo en Bizagi Modeler (Exportar/Importar → Importar → BPMN), Camunda Modeler, Signavio o bpmn.io';
+const bpmnBtn=(f,name,label)=>`<button class="sm" data-fx="bpmn" data-m="${reg(f)}" data-name="${esc(name)}" title="${esc(BPMN_TIP)}">${esc(label||'BPMN')}</button>`;
 
 /* ---------- exportar ---------- */
 function png(svg,scale=2){return new Promise((ok,no)=>{const m=/viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg),w=+(m?m[1]:800),h=+(m?m[2]:600),im=new Image();
@@ -274,7 +441,7 @@ async function paquete(){
 
 /* ---------- pantalla Diagramas ---------- */
 const V={tab:'general',q:'',e:'',d:''};
-function card(t,svg,name,extra){const k='fx'+(++SEQ);return`<div class="card" style="margin:14px 0"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(t)}</h3><div class="row"><button class="sm" data-fx="svg" data-src="#${k}" data-name="${esc(name)}">SVG</button><button class="sm" data-fx="png" data-src="#${k}" data-name="${esc(name)}">PNG</button></div></div>${extra||''}<div class="flowbox" id="${k}">${svg}</div></div>`}
+function card(t,svg,name,extra,mf){const k='fx'+(++SEQ);return`<div class="card" style="margin:14px 0"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(t)}</h3><div class="row"><button class="sm" data-fx="svg" data-src="#${k}" data-name="${esc(name)}">SVG</button><button class="sm" data-fx="png" data-src="#${k}" data-name="${esc(name)}">PNG</button>${mf?bpmnBtn(mf,name):''}</div></div>${extra||''}<div class="flowbox" id="${k}">${svg}</div></div>`}
 function vDiagramas(){
  const a=A(),st=stats(),tabs=[['general','Mapa general'],['queso','Por producto'],['etapa','Por etapa'],['doc','Por documento'],['gestion','Gestión'],['sipoc','SIPOC']];
  const pct=st.total?Math.round(st.done/st.total*100):0;
@@ -282,11 +449,11 @@ function vDiagramas(){
  <div class="card ${st.final?'okc':''}" style="margin:10px 0"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Todos los procesos están levantados: los diagramas finales están listos.':`Levantamiento: ${st.done} de ${st.total} etapas listas (${pct} %)`}</b><a href="#procesos">Ver procesos</a></div><div class="bar lt" style="margin-top:8px"><span style="width:${pct}%;background:var(--ok)"></span></div>${st.final?'':`<p class="sm mut" style="margin:8px 0 0">Faltan: ${st.falta.map(e=>`<a href="#proceso-${encodeURIComponent(e.id)}">${esc(e.id)}</a>`).join(', ')}. Cuando todas estén en «Levantado» o «Validado», el paquete sale como versión final. Los diagramas se actualizan solos con cada cambio.</p>`}</div>
  <div class="subtabs">${tabs.map(([k,l])=>`<button class="${V.tab===k?'on':''}" data-fx="tab" data-t="${k}">${l}</button>`).join('')}</div>`;
  let b='';
- if(V.tab==='general')b=card('Mapa general del proceso productivo',mapaSVG(),'Mapa_general');
- else if(V.tab==='queso'){const Q=a.quesos();if(!Q.length)b='<div class="empty">No hay tipos de producto.</div>';else{const q=V.q&&S().quesos[V.q]?V.q:Q[0].id;b=`<label for="fxq">Producto</label><select id="fxq" data-fxs="q" style="max-width:360px">${Q.map(x=>`<option value="${esc(x.id)}" ${x.id===q?'selected':''}>${esc(x.nombre)}</option>`).join('')}</select>`+card('Flujo de elaboración · '+(S().quesos[q].nombre||q),quesoSVG(q),'Flujo_'+q,`<p class="sm mut">Define las etapas de este producto y sus parámetros en <a href="#quesos">Productos</a>.</p>`)}}
- else if(V.tab==='etapa'){const E=etapasAll();if(!E.length)b='<div class="empty">No hay etapas.</div>';else{const e=E.find(x=>x.id===V.e)||E.find(x=>(x.actividades||[]).length)||E[0];b=`<label for="fxe">Etapa</label><select id="fxe" data-fxs="e" style="max-width:420px">${E.map(x=>`<option value="${esc(x.id)}" ${x.id===e.id?'selected':''}>${esc(x.id+' · '+x.nombre)} ${(x.actividades||[]).length?'':'(sin actividades)'}</option>`).join('')}</select>`+((e.actividades||[]).some(x=>x.desc)?card(e.id+' · '+e.nombre,etapaSVG(e),'Etapa_'+e.id,`<p class="sm mut"><a href="#proceso-${encodeURIComponent(e.id)}">Editar actividades de esta etapa</a></p>`):`<div class="empty" style="margin-top:12px">Esta etapa aún no tiene actividades. <a href="#proceso-${encodeURIComponent(e.id)}">Agrégalas en su ficha</a> y el diagrama se dibuja solo.</div>`)}}
- else if(V.tab==='doc'){const L=a.activos();if(!L.length)b='<div class="empty">No hay documentos.</div>';else{const p=L.find(x=>x.codigo===V.d)||L.find(x=>(x.pasos||[]).length)||L[0];b=`<label for="fxd">Documento</label><select id="fxd" data-fxs="d" style="max-width:560px">${L.map(x=>`<option value="${esc(x.codigo)}" ${x.codigo===p.codigo?'selected':''}>${esc(x.codigo+' · '+x.titulo)} ${(x.pasos||[]).length?'':'(sin pasos)'}</option>`).join('')}</select>`+((p.pasos||[]).length?card(p.codigo,docSVG(p),p.codigo+'_flujo'):`<div class="empty" style="margin-top:12px">Este documento aún no tiene pasos. <a href="#poev-${esc(p.codigo.toLowerCase())}">Ábrelo</a> y agrégalos.</div>`)}}
- else if(V.tab==='gestion')b=gestion().map(f=>card(f.t,f.svg,'Gestion_'+f.id)).join('');
+ if(V.tab==='general')b=card('Mapa general del proceso productivo',mapaSVG(),'Mapa_general','',mapaModel);
+ else if(V.tab==='queso'){const Q=a.quesos();if(!Q.length)b='<div class="empty">No hay tipos de producto.</div>';else{const q=V.q&&S().quesos[V.q]?V.q:Q[0].id;b=`<label for="fxq">Producto</label><select id="fxq" data-fxs="q" style="max-width:360px">${Q.map(x=>`<option value="${esc(x.id)}" ${x.id===q?'selected':''}>${esc(x.nombre)}</option>`).join('')}</select>`+card('Flujo de elaboración · '+(S().quesos[q].nombre||q),quesoSVG(q),'Flujo_'+q,`<p class="sm mut">Define las etapas de este producto y sus parámetros en <a href="#quesos">Productos</a>.</p>`,()=>quesoModel(q))}}
+ else if(V.tab==='etapa'){const E=etapasAll();if(!E.length)b='<div class="empty">No hay etapas.</div>';else{const e=E.find(x=>x.id===V.e)||E.find(x=>(x.actividades||[]).length)||E[0];b=`<label for="fxe">Etapa</label><select id="fxe" data-fxs="e" style="max-width:420px">${E.map(x=>`<option value="${esc(x.id)}" ${x.id===e.id?'selected':''}>${esc(x.id+' · '+x.nombre)} ${(x.actividades||[]).length?'':'(sin actividades)'}</option>`).join('')}</select>`+((e.actividades||[]).some(x=>x.desc)?card(e.id+' · '+e.nombre,etapaSVG(e),'Etapa_'+e.id,`<p class="sm mut"><a href="#proceso-${encodeURIComponent(e.id)}">Editar actividades de esta etapa</a></p>`,()=>etapaModel(e)):`<div class="empty" style="margin-top:12px">Esta etapa aún no tiene actividades. <a href="#proceso-${encodeURIComponent(e.id)}">Agrégalas en su ficha</a> y el diagrama se dibuja solo.</div>`)}}
+ else if(V.tab==='doc'){const L=a.activos();if(!L.length)b='<div class="empty">No hay documentos.</div>';else{const p=L.find(x=>x.codigo===V.d)||L.find(x=>(x.pasos||[]).length)||L[0];b=`<label for="fxd">Documento</label><select id="fxd" data-fxs="d" style="max-width:560px">${L.map(x=>`<option value="${esc(x.codigo)}" ${x.codigo===p.codigo?'selected':''}>${esc(x.codigo+' · '+x.titulo)} ${(x.pasos||[]).length?'':'(sin pasos)'}</option>`).join('')}</select>`+((p.pasos||[]).length?card(p.codigo,docSVG(p),p.codigo+'_flujo','',()=>docModel(p)):`<div class="empty" style="margin-top:12px">Este documento aún no tiene pasos. <a href="#poev-${esc(p.codigo.toLowerCase())}">Ábrelo</a> y agrégalos.</div>`)}}
+ else if(V.tab==='gestion')b=gestion().map(f=>card(f.t,f.svg,'Gestion_'+f.id,'',f.m)).join('');
  else b=`<p class="mut">Proveedores, entradas, proceso, salidas y clientes de cada etapa (se completa en cada ficha de proceso).</p>${sipocHTML()}`;
  return head+b;
 }
@@ -294,11 +461,14 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-fx]');if(!b)return;const k=b.dataset.fx,a=A();
  if(k==='tab'){V.tab=b.dataset.t;a.render();return}
  if(k==='pack'){b.disabled=true;a.toast('Armando el paquete de diagramas…');try{await paquete()}finally{b.disabled=false}return}
+ if(k==='bpmn'){const f=REG.get(b.dataset.m);if(!f){a.toast('Vuelve a abrir el diagrama para descargarlo');return}
+  let xml;try{xml=bpmn(f())}catch(x){window.reportErr&&reportErr(x.message,'diagrama BPMN',x.stack);a.toast('No se pudo armar el archivo BPMN');return}
+  await save(b.dataset.name+'.bpmn',new Blob([xml],{type:'application/xml'}));return}
  const el=document.querySelector(b.dataset.src+' svg');if(!el)return;const svg=el.outerHTML.replace(/<a href="[^"]*">|<\/a>/g,'');
  if(k==='svg')await save(b.dataset.name+'.svg',new Blob([svg],{type:'image/svg+xml'}));
  if(k==='png'){try{await save(b.dataset.name+'.png',await png(svg))}catch(x){a.toast(x.message)}}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.fxs){V[t.dataset.fxs]=t.value;A().render()}});
-window.FLOW={render,docSVG,etapaSVG,mapaSVG,quesoSVG,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
+window.FLOW={render,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
 window.XV=Object.assign(window.XV||{},{diagramas:vDiagramas});
 })();
