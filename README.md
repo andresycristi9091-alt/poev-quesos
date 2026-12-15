@@ -1,12 +1,12 @@
 # Manuales POEV · plataforma de procesos y control documental (código fuente)
 
-App web (PWA) para levantar los procesos de la planta de quesos, subir material, armar borradores de manuales POEV, organizar las tareas de la práctica, generar diagramas de flujo automáticos y gestionar la capacitación.
+App web (PWA) para levantar los procesos de la planta, subir material, armar borradores de manuales POEV, organizar las tareas de la práctica, generar diagramas de flujo automáticos y gestionar la capacitación.
 
 ## Qué hace
 - **Procesos** (`#procesos`): cada etapa se levanta con su ficha (SIPOC, actividades, decisiones, responsables, equipos, riesgos). Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo, orden y «siguiente etapa» editables; se pueden crear, renombrar (actualiza documentos, quesos, fuentes y tareas) y borrar.
-- **Diagramas** (`#diagramas`): se dibujan solos (SVG, sin internet): mapa general, uno por queso, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC. Descarga en SVG/PNG y «paquete» HTML para imprimir o guardar como PDF. Cuando **todas** las etapas quedan Levantado/Validado se avisa y el paquete sale como versión FINAL.
+- **Diagramas** (`#diagramas`): se dibujan solos (SVG, sin internet): mapa general, uno por producto, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC. Descarga en SVG/PNG y «paquete» HTML para imprimir o guardar como PDF. Cuando **todas** las etapas quedan Levantado/Validado se avisa y el paquete sale como versión FINAL.
 - **Tareas** (`#tareas`): tablero, lista, subtareas, fechas, prioridades y vínculos a etapa/documento/persona. «Mi práctica» guarda los datos de la práctica (fechas, horas, objetivos con indicadores automáticos, plan semanal cargable en un clic), bitácora de horas e informe de avance descargable. «Sugeridas» propone tareas según lo que falta; «Automatización» crea tareas solas cuando pasa algo (nueva etapa, documento nuevo/en revisión/aprobado, nueva versión, persona nueva, procesos completos) con plantillas editables; «Importar lista» convierte texto pegado en tareas. El avance de las tareas de levantamiento mueve solo el estado de la etapa.
-- **Configuración** (`#ajustes`): nada es fijo. Nombres y metas, tipos de documento, secciones de cada tipo, columnas de cada tabla (y tablas nuevas), campos de las fichas de queso/etapa/persona/fuente/tarea, plantillas, niveles, inducciones, checklist, guía de redacción; exportar/importar/restablecer.
+- **Configuración** (`#ajustes`): nada es fijo. Nombres y metas, tipos de documento, secciones de cada tipo, columnas de cada tabla (y tablas nuevas), campos de las fichas de producto/etapa/persona/fuente/tarea, plantillas, niveles, inducciones, checklist, guía de redacción; exportar/importar/restablecer.
 - Manuales con editor completo (código, tipo y etapa editables), versiones, Word, ficha rápida, evaluación, matriz de capacitación, fuentes y respaldo.
 - **Control documental** (`#maestra`): lista maestra con versión vigente, estado, aprobador, firma electrónica y **revisión periódica** (cada N meses, con aviso previo, tarea de revisión en un clic). Exporta a Excel (CSV) e imprime en PDF.
 - **Aprobación con firma electrónica**: solo los roles *aprobador* y *administrador* pueden aprobar o dejar obsoleto un documento; el servidor registra el usuario y la hora y archiva la versión aprobada. Un editor no puede saltarse esta regla ni llamando a la API directamente.
@@ -25,7 +25,7 @@ En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Post
 - `api/` — funciones de servidor de Vercel: `auth.js` (usuarios, roles admin/aprobador/editor/lector, claves con scrypt, bloqueo tras intentos fallidos), `db.js` (datos, reglas de permisos y control documental, firma electrónica, sincronización incremental), `audit.js` (consulta del registro de auditoría), `blob.js` (fotos y archivos, máx. 4 MB), `_lib.js` (sesión, permisos, auditoría y creación automática de tablas nuevas).
 - `vercel.json` — además de las rutas, las cabeceras de seguridad (CSP, HSTS, anti-clickjacking).
 - `vercel.json`, `package.json` — configuración.
-- `datos-iniciales/seed.json` — datos cargados al inicio (13 etapas, 7 quesos, 10 documentos vacíos, checklist).
+- `datos-iniciales/seed.json` — datos cargados al inicio (13 etapas, 7 productos, 10 documentos vacíos, checklist).
 
 ## Funciones principales
 - **Procesos → Ingresar nuevo proceso**: asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica), con etapa nueva si hace falta. Cada proceso tiene una hoja de ruta: fotos, contenido, validación, aprobación y personal capacitado.

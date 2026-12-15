@@ -71,7 +71,7 @@ openssl rand -base64 48
 1. Abrir la dirección de la app: la primera vez pide crear el **administrador** (usar una cuenta nominativa, no genérica).
 2. **Más → Empresa y formato**: razón social, planta, logo, firmantes por defecto y nota al pie de las copias impresas.
 3. **Importar el estándar**: en la planta modelo, *Más → Configuración → Respaldo → Descargar configuración (.json)*. En la planta nueva, *Configuración → Respaldo → Importar configuración*. Así quedan iguales los tipos de documento, secciones, tablas, campos, plantillas, guía, niveles e inducción.
-4. Ajustar lo propio de la planta: etapas del proceso (*Procesos*), productos (*Más → Tipos de queso*, o el nombre que use la planta), personas y turnos (*Capacitación*).
+4. Ajustar lo propio de la planta: etapas del proceso (*Procesos*), productos (*Más → Tipos de producto*), personas y turnos (*Capacitación*).
 5. **Configuración → General**: frecuencia de **revisión periódica** de documentos aprobados (por defecto 12 meses) y días de aviso (por defecto 60).
 
 ## 6. Usuarios y permisos
