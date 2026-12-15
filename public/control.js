@@ -54,7 +54,7 @@ function printOut(){
 }
 
 /* ---------- registro de auditoría ---------- */
-const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',error_cliente:'Error en la app'};
+const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',sesiones_cerradas:'Cerró sus sesiones en otros equipos',error_cliente:'Error en la app'};
 const COLN={poev:'Documentos',etapas:'Etapas',quesos:'Productos',personas:'Personas',capac:'Capacitación',fuentes:'Fuentes',config:'Configuración',tareas:'Tareas',bitacora:'Bitácora',textos:'Textos subidos',users:'Usuarios',blobs:'Archivos',app:'App (navegador)'};
 const colN=c=>c?COLN[c]||(/^poev\/.+\/versiones$/.test(c)?'Versiones archivadas':c):'Sesión';
 function detalle(r){const i=r.info||{},p=[];
@@ -118,8 +118,8 @@ document.addEventListener('click',e=>{
 });
 const prevAfter=window.XAFTER;
 window.XAFTER=function(r,m){if(prevAfter)prevAfter(r,m);
-  const E=A().EMP(),lg=document.querySelector('.logo i'),key=(E.logo||'')+'|'+(E.nombre||'');   // logo o inicial de la empresa en la barra superior
-  if(lg&&lg.dataset.k!==key){lg.dataset.k=key;lg.innerHTML=E.logo?`<img src="${A().img(E.logo)}" alt="">`:esc(String(E.nombre||'P').trim().charAt(0).toUpperCase()||'P');lg.classList.toggle('img',!!E.logo)}
+  const E=A().EMP(),og=document.getElementById('org'),key=(E.logo||'')+'|'+(E.nombre||'');   // empresa (logo y nombre) junto a la marca Kairoth en la barra superior
+  if(og&&og.dataset.k!==key){og.dataset.k=key;og.hidden=!(E.logo||E.nombre);og.title=E.nombre||'';og.innerHTML=(E.logo?`<i class="img"><img src="${A().img(E.logo)}" alt=""></i>`:'')+(E.nombre?`<span>${esc(E.nombre)}</span>`:'')}
   if(r==='manuales'){const h1=m.querySelector('h1');if(h1&&h1.parentElement&&!m.querySelector('[href="#maestra"].btn'))h1.parentElement.insertAdjacentHTML('beforeend','<a class="btn" href="#maestra">📋 Lista maestra</a>')}
   if(r!=='auditoria'&&!AU.loading)AU.loaded=false; // al volver a la pantalla se recarga
 };

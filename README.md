@@ -1,8 +1,9 @@
-# Manuales POEV · plataforma de procesos y control documental (código fuente)
+# Kairoth · Estandarización y eficiencia operativa (código fuente)
 
-App web (PWA) para levantar los procesos de la planta, subir material, armar borradores de manuales POEV, generar diagramas de flujo automáticos y producir el material visual de capacitación (fichas de estación, modo capacitación y evaluación).
+**Kairoth es un proyecto de Aether.** App web (PWA) para levantar los procesos de la planta, subir material, armar borradores de manuales POEV, generar diagramas de flujo automáticos y producir el material visual de capacitación (fichas de estación, modo capacitación y evaluación).
 
 ## Qué hace
+- **Cuenta y acceso**: botón para **ver u ocultar la contraseña** en todos los campos, aviso de Bloq Mayús, medidor de seguridad y confirmación al crear o cambiar una clave. **Datos de inicio de sesión**: «Recordar mi usuario en este equipo» (lista de cuentas guardadas para tocar y entrar; solo nombres, nunca contraseñas) y ofrecimiento de guardar la contraseña en el gestor del navegador (Chrome, Edge, Safari, Firefox). «Mantener la sesión iniciada» (30 días) o sesión que se cierra al cerrar el navegador, para equipos compartidos. En «Mi cuenta»: ingreso anterior, cerrar la sesión en los demás equipos y, para el administrador, crear usuarios y dar claves nuevas con un generador de contraseñas seguras.
 - **Procesos** (`#procesos`): cada etapa se levanta con su ficha (SIPOC, actividades, decisiones, responsables, equipos, riesgos). Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo, orden y «siguiente etapa» editables; se pueden crear, renombrar (actualiza documentos, productos y fuentes) y borrar.
 - **Diagramas** (`#diagramas`): se dibujan solos (SVG, sin internet): mapa general, uno por producto, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC. Descarga en SVG/PNG y «paquete» HTML para imprimir o guardar como PDF. Cuando **todas** las etapas quedan Levantado/Validado se avisa y el paquete sale como versión FINAL.
 - **Configuración** (`#ajustes`): nada es fijo. Nombres y metas, tipos de documento, secciones de cada tipo, columnas de cada tabla (y tablas nuevas), campos de las fichas de producto/etapa/fuente, plantillas y guía de redacción; exportar/importar/restablecer.
@@ -23,9 +24,14 @@ Publicación automática: cada cambio en la rama main se despliega solo en Verce
 
 En producción: https://poev-quesos.vercel.app (Vercel + base de datos Neon Postgres).
 
+## Marca
+Estética Aether: marino `#0E1A3A`, dorado `#E0B050`, crema `#F5F3EC` y tipografía Inter (alojada en `public/vendor/fonts/`). Los logos de Kairoth (`public/marca/`) se usan **solo en la interfaz**: barra superior, pantalla de ingreso, panel «Mi cuenta», ícono de la app y de la pestaña. Los archivos oficiales (documento PDF/Word, fichas de estación, diagramas descargados y respaldos) no llevan el logo de Kairoth; usan el logo y los datos de la empresa (Más → Empresa y formato), que en la barra superior aparecen junto a la marca.
+
+Nota técnica: por compatibilidad se mantienen los nombres internos `poev` (cookie de sesión, copia local y ajustes guardados en cada equipo), así nadie pierde su sesión ni sus ajustes al actualizar.
+
 ## Estructura
-- `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA), ayudas y accesibilidad; `pro.js` = documento PDF y ficha de estación profesionales, modo capacitación, puesta en marcha de procesos nuevos (asistente de ingreso y hoja de ruta), datos de la empresa y duplicar documentos; `procesos.js` = levantamiento de procesos por etapa y SIPOC; `flujos.js` = motor de diagramas de flujo; `ajustes.js` = configuración; `control.js` = lista maestra, revisión periódica y auditoría; `buscar.js` = búsqueda global; `borrar.js` = borrar datos con confirmación; `vendor/` = librerías y tipografía de terceros con sus licencias; `shim.js` = inicio de sesión, sincronización incremental, copia sin conexión y usuarios.
-- `api/` — funciones de servidor de Vercel: `auth.js` (usuarios, roles admin/aprobador/editor/lector, claves con scrypt, bloqueo tras intentos fallidos), `db.js` (datos, reglas de permisos y control documental, firma electrónica, sincronización incremental), `audit.js` (consulta del registro de auditoría y registro de errores de la app), `blob.js` (fotos y archivos, máx. 4 MB; restauración con id original solo para el administrador), `_lib.js` (sesión, permisos, auditoría y creación automática de tablas nuevas).
+- `public/` — la app (HTML, JS, CSS sin compilar). `app.js` = pantallas y editor; `extra.js` = Subir y armar, motor de borradores (sin IA), ayudas y accesibilidad; `pro.js` = documento PDF y ficha de estación profesionales, modo capacitación, puesta en marcha de procesos nuevos (asistente de ingreso y hoja de ruta), datos de la empresa y duplicar documentos; `procesos.js` = levantamiento de procesos por etapa y SIPOC; `flujos.js` = motor de diagramas de flujo; `ajustes.js` = configuración; `control.js` = lista maestra, revisión periódica y auditoría; `buscar.js` = búsqueda global; `borrar.js` = borrar datos con confirmación; `vendor/` = librerías y tipografía de terceros con sus licencias; `shim.js` = inicio de sesión, cuenta (ver contraseña, cuentas guardadas, sesión), sincronización incremental, copia sin conexión y usuarios; `marca/` = logos de Kairoth para la interfaz.
+- `api/` — funciones de servidor de Vercel: `auth.js` (usuarios, roles admin/aprobador/editor/lector, claves con scrypt, bloqueo tras intentos fallidos, sesión recordada o de navegador, cerrar sesión en otros equipos), `db.js` (datos, reglas de permisos y control documental, firma electrónica, sincronización incremental), `audit.js` (consulta del registro de auditoría y registro de errores de la app), `blob.js` (fotos y archivos, máx. 4 MB; restauración con id original solo para el administrador), `_lib.js` (sesión, permisos, auditoría y creación automática de tablas nuevas).
 - `vercel.json` — además de las rutas, las cabeceras de seguridad (CSP, HSTS, anti-clickjacking).
 - `vercel.json`, `package.json` — configuración.
 - `datos-iniciales/seed.json` — datos cargados al inicio (13 etapas, 7 productos, 10 documentos vacíos, checklist).
@@ -49,7 +55,7 @@ La app se limita a las funciones de la práctica de Procesos (Producción): cono
 ## Base de datos (Neon), tablas
 - `docs(col text, id text, data jsonb, updated_at timestamptz, primary key(col,id))`
 - `blobs(id text primary key, mime text, data bytea)`
-- `users(id serial, name text unique, pw text, role text)` (+ `sv` y `last_login`, que se agregan solas)
+- `users(id serial, name text unique, pw text, role text)` (+ `sv`, `last_login` y `prev_login`, que se agregan solas)
 - `audit` y `auth_fail`: se crean solas la primera vez que se usa la API (registro de auditoría y bloqueo de intentos fallidos). El SQL completo está en `docs/IMPLEMENTACION.md`.
 
 ## Cómo desplegar de nuevo

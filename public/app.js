@@ -635,7 +635,7 @@ async function backup(full){
       banner('Respaldo: comprimiendo…');
       z.file('respaldo.json',JSON.stringify(o,null,1),{compression:'DEFLATE'});
       z.file('archivos.json',JSON.stringify(meta,null,1));
-      z.file('LEAME.txt',`Respaldo completo de Manuales POEV\r\nEmpresa: ${EMP().nombre||''}\r\nFecha: ${new Date().toLocaleString('es-CL')}\r\nRegistros: respaldo.json · Archivos: ${nf} en la carpeta archivos/ (tipos en archivos.json)\r\n\r\nPara restaurar: Más > Respaldo y exportar > Restaurar respaldo (solo administrador), y elegir este ZIP.\r\n`);
+      z.file('LEAME.txt',`Respaldo completo de Kairoth\r\nEmpresa: ${EMP().nombre||''}\r\nFecha: ${new Date().toLocaleString('es-CL')}\r\nRegistros: respaldo.json · Archivos: ${nf} en la carpeta archivos/ (tipos en archivos.json)\r\n\r\nPara restaurar: Más > Respaldo y exportar > Restaurar respaldo (solo administrador), y elegir este ZIP.\r\n`);
       const blob=await z.generateAsync({type:'blob',mimeType:'application/zip'});
       await dl.save({filename:'Respaldo_POEV_completo_'+today()+'.zip',data:blob});
     }

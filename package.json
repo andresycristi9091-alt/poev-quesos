@@ -1,1 +1,1 @@
-{"name":"poev-quesos","version":"1.0.0","private":true,"dependencies":{"@neondatabase/serverless":"^0.10.4"}}
+{"name": "kairoth", "version": "1.0.0", "private": true, "dependencies": {"@neondatabase/serverless": "^0.10.4"}, "description": "Kairoth · Estandarización y eficiencia operativa. Un proyecto de Aether."}

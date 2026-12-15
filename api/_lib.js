@@ -3,7 +3,7 @@ const crypto = require('crypto');
 const sql = neon(process.env.DATABASE_URL);
 const SECRET = process.env.AUTH_SECRET || '';
 const ROLES = ['admin', 'aprobador', 'editor', 'lector'];
-const DAYS = 30;
+const DAYS = 30, HOURS_SHORT = 12; // sesión recordada: 30 días deslizantes · sin recordar: 12 h y se borra al cerrar el navegador
 const b64 = b => Buffer.from(b).toString('base64url');
 
 /* ---------- esquema: tablas nuevas que se crean solas (idempotente, una vez por instancia) ---------- */
@@ -19,6 +19,7 @@ function ensure() {
       run('auth_fail', () => sql`create table if not exists auth_fail(k text primary key, n int not null default 0, first_at timestamptz not null default now(), until timestamptz)`),
       run('users_sv', () => sql`alter table users add column if not exists sv int not null default 0`),
       run('users_login', () => sql`alter table users add column if not exists last_login timestamptz`),
+      run('users_prev', () => sql`alter table users add column if not exists prev_login timestamptz`),
       run('docs_updated', () => sql`create index if not exists docs_updated on docs(updated_at)`)
     ]);
   })();
@@ -47,14 +48,15 @@ async function me(req) {
   let r;
   try { r = await sql`select name, role, sv from users where name=${p.n}` }
   catch (e) { r = (await sql`select name, role from users where name=${p.n}`).map(x => ({ ...x, sv: 0 })) } // base sin la columna nueva
-  const u = r.length && (r[0].sv || 0) === (p.v || 0) ? { n: r[0].name, r: ROLES.includes(r[0].role) ? r[0].role : 'lector', exp: p.exp, sv: r[0].sv || 0 } : null;
+  const u = r.length && (r[0].sv || 0) === (p.v || 0) ? { n: r[0].name, r: ROLES.includes(r[0].role) ? r[0].role : 'lector', exp: p.exp, sv: r[0].sv || 0, rm: p.rm !== 0 } : null;
   if (cache.size > 500) cache.clear();
   cache.set(t, { u, t: Date.now() + 15000 });
   return u;
 }
-function setSession(res, u) {
-  const exp = Date.now() + DAYS * 864e5;
-  res.setHeader('Set-Cookie', `poev=${sign({ n: u.name, v: u.sv || 0, exp })}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${DAYS * 86400}`);
+/* rm (recordar) = true: cookie persistente de 30 días. rm = false: cookie de sesión (sin Max-Age), vale 12 h como máximo */
+function setSession(res, u, rm = true) {
+  const exp = Date.now() + (rm ? DAYS * 864e5 : HOURS_SHORT * 36e5);
+  res.setHeader('Set-Cookie', `poev=${sign({ n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 })}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
 }
 function clearSession(res) { res.setHeader('Set-Cookie', 'poev=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'); }
 function forget() { cache.clear(); }
@@ -79,4 +81,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { sql, ensure, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES };
+module.exports = { DAYS, HOURS_SHORT, sql, ensure, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES };

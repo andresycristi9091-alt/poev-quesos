@@ -27,9 +27,11 @@ module.exports = async (req, res) => {
     if (req.method === 'GET') {
       const [{ n }] = await L.sql`select count(*)::int n from users`;
       const e = await L.sql`select data->>'nombre' nombre, data->>'planta' planta from docs where col='config' and id='empresa'`;
-      // Renueva la sesión de quien la usa a diario (deslizante): solo caduca tras 30 días sin entrar
-      if (u && u.exp - Date.now() < 29 * 864e5) L.setSession(res, { name: u.n, sv: u.sv });
-      return res.json({ user: u ? { name: u.n, role: u.r } : null, setup: n === 0, brand: e[0] ? { nombre: e[0].nombre || '', planta: e[0].planta || '' } : null });
+      // Renueva la sesión de quien la usa a diario (deslizante): la recordada caduca tras 30 días sin entrar; la otra, tras 12 h sin uso
+      if (u && u.exp - Date.now() < (u.rm ? (L.DAYS - 1) * 864e5 : (L.HOURS_SHORT - 1) * 36e5)) L.setSession(res, { name: u.n, sv: u.sv }, u.rm);
+      let prev = null;
+      if (u) { const x = await quiet(() => L.sql`select prev_login from users where name = ${u.n}`); prev = x && x[0] ? x[0].prev_login : null; }
+      return res.json({ user: u ? { name: u.n, role: u.r, rm: u.rm, prev } : null, setup: n === 0, brand: e[0] ? { nombre: e[0].nombre || '', planta: e[0].planta || '' } : null });
     }
     const b = await L.body(req);
     const a = b.action;
@@ -40,7 +42,7 @@ module.exports = async (req, res) => {
       const r = await L.sql`insert into users(name, pw, role) select ${name}, ${L.hashPw(pw)}, 'admin' where not exists (select 1 from users) returning name`;
       if (!r.length) return res.status(403).json({ error: 'Ya existe un administrador' });
       await L.audit(req, { n: name, r: 'admin' }, 'setup');
-      L.setSession(res, { name, sv: 0 }); return res.json({ ok: true });
+      L.setSession(res, { name, sv: 0 }, b.remember !== false); return res.json({ ok: true });
     }
     if (a === 'login') {
       const name = String(b.name || '').trim(), kU = 'u:' + name.toLowerCase() + '|' + L.ip(req), kI = 'ip:' + L.ip(req);
@@ -53,9 +55,10 @@ module.exports = async (req, res) => {
         return res.status(lu || li ? 429 : 401).json({ error: lu || li ? `Demasiados intentos fallidos. Espera ${WIN} minutos.` : 'Usuario o contraseña incorrectos' });
       }
       await quiet(() => L.sql`delete from auth_fail where k = ${kU}`);
-      await quiet(() => L.sql`update users set last_login = now() where name = ${r[0].name}`);
-      await L.audit(req, { n: r[0].name, r: r[0].role }, 'login');
-      L.setSession(res, r[0]); return res.json({ ok: true });
+      await quiet(() => L.sql`update users set prev_login = last_login, last_login = now() where name = ${r[0].name}`);
+      const rm = b.remember !== false;
+      await L.audit(req, { n: r[0].name, r: r[0].role }, 'login', null, null, rm ? null : { recordar: false });
+      L.setSession(res, r[0], rm); return res.json({ ok: true, name: r[0].name });
     }
     if (!u) return res.status(401).json({ error: 'No autenticado' });
     if (a === 'password') {
@@ -65,8 +68,21 @@ module.exports = async (req, res) => {
       const [x] = await L.sql`select pw from users where name = ${u.n}`;
       if (!L.checkPw(String(b.actual || ''), x.pw)) return res.status(400).json({ error: 'La contraseña actual no es correcta' });
       const [y] = await L.sql`update users set pw = ${L.hashPw(pw)}, sv = sv + 1 where name = ${u.n} returning sv`;
-      L.forget(); L.setSession(res, { name: u.n, sv: y.sv });
+      L.forget(); L.setSession(res, { name: u.n, sv: y.sv }, u.rm);
       await L.audit(req, u, 'clave_cambiada', 'users', u.n);
+      return res.json({ ok: true });
+    }
+    if (a === 'verify') { // confirma la contraseña de quien ya inició sesión (para guardarla en el gestor del navegador); cuenta como intento
+      const kU = 'u:' + u.n.toLowerCase() + '|' + L.ip(req);
+      if (await bloqueado([kU])) return res.status(429).json({ error: `Demasiados intentos fallidos. Espera ${WIN} minutos.` });
+      const [x] = await L.sql`select pw from users where name = ${u.n}`;
+      if (!L.checkPw(String(b.password || ''), x.pw)) { const lu = await fallo(kU, LIM_USER); return res.status(lu ? 429 : 400).json({ error: lu ? `Demasiados intentos fallidos. Espera ${WIN} minutos.` : 'La contraseña no es correcta' }); }
+      return res.json({ ok: true });
+    }
+    if (a === 'logout_others') { // invalida las demás sesiones de este usuario y deja abierta solo la de este equipo
+      const [y] = await L.sql`update users set sv = sv + 1 where name = ${u.n} returning sv`;
+      L.forget(); L.setSession(res, { name: u.n, sv: y.sv }, u.rm);
+      await L.audit(req, u, 'sesiones_cerradas', 'users', u.n);
       return res.json({ ok: true });
     }
     if (u.r !== 'admin') return res.status(403).json({ error: 'Solo el administrador' });

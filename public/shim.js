@@ -1,4 +1,4 @@
-/* Capa de conexión: sesión, base de datos (sincronización incremental), copia local sin conexión, fotos y descargas */
+/* Kairoth · capa de conexión: sesión, base de datos (sincronización incremental), copia local sin conexión, fotos y descargas */
 (function(){
 /* Ajustes de lectura guardados y etiquetas de tablas apiladas en celular (antes era un script en línea; la CSP no lo permite) */
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=(t&&t.rows[0]&&t.rows[0].cells[i]&&t.rows[0].cells[i].textContent)||''}}).observe(document,{childList:true,subtree:true});
@@ -20,43 +20,186 @@ const IDB={
 };
 function net(msg,kind){let n=document.getElementById('netst');if(!msg){if(n)n.remove();return}if(!n){n=document.createElement('div');n.id='netst';n.setAttribute('role','status');document.body.appendChild(n)}n.className=kind||'';n.textContent=msg}
 
+/* ---------- contraseñas: ver/ocultar, Bloq Mayús, seguridad y confirmación ---------- */
+const EYE_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
+/* f = {id, label, ac (autocomplete), meter, match (id del campo a repetir), gen (botón generar), req, user (id del campo usuario)} */
+function pwField(f){
+  return `<div class="pwf"><label for="${f.id}">${f.label}</label><div class="pwi"><span class="pwbox"><input id="${f.id}" name="${f.name||f.id}" type="password" autocomplete="${f.ac||'current-password'}" autocapitalize="none" autocorrect="off" spellcheck="false"${f.req===false?'':' required'}${f.min?` minlength="${f.min}"`:''}${f.meter?` aria-describedby="${f.id}-m"`:''}${f.match?` data-match="${f.match}" aria-describedby="${f.id}-c"`:''}${f.user?` data-user="${f.user}"`:''}><button type="button" class="eye" data-eye="${f.id}" aria-controls="${f.id}" aria-pressed="false" aria-label="Mostrar contraseña" title="Mostrar contraseña">${EYE_ON}</button></span>${f.gen?`<button type="button" class="gen sm" data-gen="${f.id}" title="Crear una contraseña segura al azar">Generar</button>`:''}</div>${f.meter?`<div class="pwm" id="${f.id}-m" data-meter="${f.id}" aria-live="polite"><span><i></i></span><small></small></div>`:''}${f.match?`<small class="match" id="${f.id}-c" aria-live="polite"></small>`:''}<small class="caps" data-caps="${f.id}" hidden>⇪ Bloq Mayús está activado</small></div>`;
+}
+const COMUNES=new Set(['12345678','123456789','1234567890','87654321','11111111','00000000','password','password1','contraseña','contrasena','qwertyui','qwerty123','asdfghjk','abcd1234','abc12345','iloveyou','admin123','administrador','12341234','11223344','queso123','kairoth','aether123']);
+function fuerza(p,u){
+  if(!p)return{l:0,t:''};
+  if(p.length<8)return{l:1,t:'Muy corta (mín. 8)'};
+  const lo=p.toLowerCase();
+  if(COMUNES.has(lo)||/^(.)\1+$/.test(p)||(u&&u.length>2&&lo.includes(u.toLowerCase())))return{l:1,t:'Fácil de adivinar'};
+  let s=0;if(p.length>=12)s++;if(p.length>=16)s++;if(/[a-z]/.test(p)&&/[A-Z]/.test(p))s++;if(/\d/.test(p))s++;if(/[^A-Za-z0-9]/.test(p))s++;
+  const l=s<=1?1:s===2?2:s===3?3:4;
+  return{l,t:['','Débil','Aceptable','Buena','Muy buena'][l]};
+}
+function genPw(){
+  const A='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(12);
+  for(;;){crypto.getRandomValues(r);const p=[...r].map(x=>A[x%A.length]).join('').replace(/(.{4})(?=.)/g,'$1-');if(/[a-z]/.test(p)&&/[A-Z]/.test(p)&&/\d/.test(p))return p}
+}
+function showPw(inp,on){const b=inp.parentElement.querySelector('.eye');inp.type=on?'text':'password';if(b){b.setAttribute('aria-pressed',on?'true':'false');const t=on?'Ocultar contraseña':'Mostrar contraseña';b.setAttribute('aria-label',t);b.title=t;b.innerHTML=on?EYE_OFF:EYE_ON}}
+function pwRefresh(root,inp){
+  const v=inp.value,m=root.querySelector(`[data-meter="${inp.id}"]`);
+  if(m){const un=inp.dataset.user?(root.querySelector('#'+inp.dataset.user)||{}).value:(ME&&ME.name);const f=fuerza(v,un);m.dataset.l=f.l;m.querySelector('small').textContent=f.t}
+  root.querySelectorAll('[data-match]').forEach(c=>{const o=root.querySelector('#'+c.dataset.match),out=root.querySelector('#'+c.id+'-c');if(!o||!out)return;
+    if(!c.value){out.textContent='';out.className='match';return}const ok=c.value===o.value;out.textContent=ok?'✓ Coinciden':'Las contraseñas no coinciden';out.className='match '+(ok?'si':'no')});
+}
+function wirePw(root){
+  root.addEventListener('click',e=>{
+    const b=e.target.closest('[data-eye]');if(b){const i=root.querySelector('#'+b.dataset.eye);if(i){const pos=i.selectionStart;showPw(i,i.type==='password');i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}return}
+    const g=e.target.closest('[data-gen]');if(g){const i=root.querySelector('#'+g.dataset.gen);if(!i)return;i.value=genPw();showPw(i,true);
+      root.querySelectorAll(`[data-match="${i.id}"]`).forEach(c=>{c.value=i.value;showPw(c,true)});pwRefresh(root,i);i.focus();i.select()}
+  });
+  root.addEventListener('input',e=>{const t=e.target;if(t.matches&&t.matches('.pwi input'))pwRefresh(root,root.querySelector('#'+(t.dataset.match||t.id))||t)});
+  const caps=e=>{const t=e.target;if(!t.matches||!t.matches('.pwi input')||!e.getModifierState)return;const c=root.querySelector(`[data-caps="${t.id}"]`);if(c)c.hidden=!e.getModifierState('CapsLock')};
+  root.addEventListener('keydown',caps);root.addEventListener('keyup',caps);
+  root.addEventListener('focusout',e=>{const t=e.target;if(t.matches&&t.matches('.pwi input')){const c=root.querySelector(`[data-caps="${t.id}"]`);if(c)c.hidden=true}});
+}
+/* el navegador guarda la contraseña en su propio gestor (Chrome, Edge, Safari, Firefox); la app nunca la guarda en el equipo */
+async function guardarEnNavegador(id,password){
+  try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store)await navigator.credentials.store(new PasswordCredential({id,password,name:id}))}catch(e){}
+}
+
+/* ---------- datos de inicio de sesión guardados en este equipo (solo nombres de usuario, nunca contraseñas) ---------- */
+const KC='kairoth.cuentas';
+const cuentas={
+  list(){try{const l=JSON.parse(localStorage.getItem(KC)||'[]');return Array.isArray(l)?l.filter(x=>x&&typeof x.n==='string'):[]}catch(e){return[]}},
+  w(l){try{localStorage.setItem(KC,JSON.stringify(l.slice(0,6)))}catch(e){}},
+  has(n){return this.list().some(x=>x.n.toLowerCase()===String(n).toLowerCase())},
+  save(n,rol){const l=this.list().filter(x=>x.n.toLowerCase()!==n.toLowerCase());l.unshift({n,r:rol||'',t:Date.now()});this.w(l)},
+  drop(n){this.w(this.list().filter(x=>x.n.toLowerCase()!==String(n).toLowerCase()))},
+  clear(){try{localStorage.removeItem(KC)}catch(e){}}
+};
+const pref={get(k,d){try{const v=localStorage.getItem('kairoth.'+k);return v==null?d:v==='1'}catch(e){return d}},set(k,v){try{localStorage.setItem('kairoth.'+k,v?'1':'0')}catch(e){}}};
+const ini=n=>String(n||'?').trim().split(/[\s._-]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
+const hace=t=>{if(!t)return'';const d=Math.round((Date.now()-t)/864e5);return d<=0?'hoy':d===1?'ayer':d<30?'hace '+d+' días':new Date(t).toLocaleDateString('es-CL',{day:'numeric',month:'short'})};
+const fdt=s=>s?new Date(s).toLocaleString('es-CL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+
 /* ---------- inicio de sesión ---------- */
 function loginUI(info){return new Promise(res=>{
   const d=document.createElement('div');d.id='lg';
   const setup=info.setup,B=info.brand||{};
-  const marca=B.nombre?`<p class="brand">${esc(B.nombre)}${B.planta?' · '+esc(B.planta):''}</p>`:'';
-  d.innerHTML=`<form aria-labelledby="lgt"><div class="logo2" aria-hidden="true">${esc(String(B.nombre||'P').trim().charAt(0).toUpperCase()||'P')}</div>${marca}<h1 id="lgt">${setup?'Crear el administrador':'Manuales POEV'}</h1><p class="lead">${setup?'Es la primera vez que se abre la plataforma. Crea el usuario que administrará todo (después podrás agregar aprobadores, editores y personas de solo lectura).':'Procedimientos, capacitación y control de documentos de la planta. Inicia sesión para continuar.'}</p><label for="lgn">Usuario</label><input id="lgn" name="n" autocomplete="username" required><label for="lgp">Contraseña${setup?' (mínimo 8 caracteres)':''}</label><input id="lgp" name="p" type="password" autocomplete="${setup?'new-password':'current-password'}" required minlength="${setup?8:1}"><div class="er" role="alert" aria-live="assertive"></div><button class="p">${setup?'Crear y entrar':'Entrar'}</button><p class="fine">Acceso solo para personal autorizado. Cada cambio queda registrado con el usuario, la fecha y la hora.</p></form>`;
+  const emp=B.nombre?`<p class="eb">${esc(B.nombre)}${B.planta?' · '+esc(B.planta):''}</p>`:'<p class="eb">Acceso</p>';
+  const rec=pref.get('recordar',true),keep=pref.get('mantener',true);
+  d.innerHTML=`<div class="lgw">
+   <div class="lgb"><picture><source media="(max-width:860px)" srcset="/marca/kairoth-horizontal.svg"><img class="lgv" src="/marca/kairoth-vertical.svg" alt="Kairoth · Estandarización y eficiencia operativa" width="300" height="274"></picture><div class="rule"></div><p class="tag2">Procesos levantados, documentos al día y <em>personas capacitadas</em>.</p><ul class="pts"><li>Procedimientos estándar visuales y control documental</li><li>Diagramas de flujo y fichas de estación</li><li>Modo capacitación en tablet y celular</li></ul></div>
+   <form aria-labelledby="lgt" novalidate>${emp}<h1 id="lgt">${setup?'Crear el administrador':'Iniciar sesión'}</h1><p class="lead">${setup?'Es la primera vez que se abre Kairoth. Crea el usuario que administrará todo (después podrás agregar aprobadores, editores y personas de solo lectura).':'Ingresa con tu usuario y contraseña.'}</p>
+   <div class="saved" id="lgs"></div>
+   <label for="lgn">Usuario</label><input id="lgn" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+   ${pwField({id:'lgp',name:'password',label:'Contraseña'+(setup?' (mínimo 8 caracteres)':''),ac:setup?'new-password':'current-password',meter:setup,user:'lgn',min:setup?8:1})}
+   ${setup?pwField({id:'lgp2',label:'Repite la contraseña',ac:'new-password',match:'lgp'}):''}
+   <label class="ckl"><input type="checkbox" id="lgr"${rec?' checked':''}><span>Recordar mi usuario en este equipo<small>Aparece listo la próxima vez y el navegador te ofrece guardar la contraseña.</small></span></label>
+   <label class="ckl"><input type="checkbox" id="lgk"${keep?' checked':''}><span>Mantener la sesión iniciada<small>Hasta 30 días. Desmárcalo en equipos compartidos: la sesión se cierra al cerrar el navegador.</small></span></label>
+   <div class="er" role="alert" aria-live="assertive"></div>
+   <button class="p" type="submit">${setup?'Crear y entrar':'Entrar'}</button>
+   <p class="fine">Acceso solo para personal autorizado. Cada cambio queda registrado con el usuario, la fecha y la hora.</p></form>
+   <div class="foot"><span>© ${new Date().getFullYear()} Kairoth · un proyecto de <b>AETHER</b></span><a href="https://aetherp.online" target="_blank" rel="noopener noreferrer">aetherp.online</a></div></div>`;
   document.body.appendChild(d);
-  d.querySelector('form').onsubmit=async e=>{e.preventDefault();const f=e.target,bt=f.querySelector('button');bt.disabled=true;try{await post('/api/auth',{action:setup?'setup':'login',name:f.n.value,password:f.p.value});d.remove();res()}catch(x){f.querySelector('.er').textContent=x.message;bt.disabled=false}};
+  const f=d.querySelector('form'),n=f.querySelector('#lgn'),p=f.querySelector('#lgp'),er=f.querySelector('.er');
+  wirePw(f);
+  const drawSaved=()=>{const box=f.querySelector('#lgs'),l=setup?[]:cuentas.list();
+    box.innerHTML=l.length?`<span class="sh">Cuentas guardadas en este equipo</span>`+l.map(x=>`<div class="sacc${n.value&&n.value.toLowerCase()===x.n.toLowerCase()?' on':''}"><button type="button" class="pick" data-pick="${esc(x.n)}"><span class="av">${esc(ini(x.n))}</span><span>${esc(x.n)}<small>${esc(ROLES[x.r]||'')}${x.r&&x.t?' · ':''}${x.t?'último ingreso '+hace(x.t):''}</small></span></button><button type="button" class="forget" data-forget="${esc(x.n)}" aria-label="Olvidar ${esc(x.n)} en este equipo" title="Olvidar en este equipo">✕</button></div>`).join(''):'';};
+  drawSaved();
+  const l0=setup?[]:cuentas.list();if(l0.length&&pref.get('recordar',true)){n.value=l0[0].n;drawSaved();setTimeout(()=>p.focus(),50)}else setTimeout(()=>n.focus(),50);
+  f.addEventListener('click',e=>{const pk=e.target.closest('[data-pick]');if(pk){n.value=pk.dataset.pick;p.value='';drawSaved();p.focus();return}
+    const fg=e.target.closest('[data-forget]');if(fg){cuentas.drop(fg.dataset.forget);if(n.value===fg.dataset.forget)n.value='';drawSaved();n.focus()}});
+  n.addEventListener('input',()=>{f.querySelectorAll('.sacc').forEach(s=>s.classList.toggle('on',s.querySelector('[data-pick]').dataset.pick.toLowerCase()===n.value.trim().toLowerCase()))});
+  f.onsubmit=async e=>{e.preventDefault();er.textContent='';const bt=f.querySelector('button[type=submit]'),name=n.value.trim(),pw=p.value;
+    if(!name){er.textContent='Escribe tu usuario';n.focus();return}
+    if(!pw){er.textContent='Escribe tu contraseña';p.focus();return}
+    if(setup){if(pw.length<8){er.textContent='La contraseña debe tener al menos 8 caracteres';p.focus();return}
+      if(pw!==f.querySelector('#lgp2').value){er.textContent='Las contraseñas no coinciden';f.querySelector('#lgp2').focus();return}}
+    const rec=f.querySelector('#lgr').checked,keep=f.querySelector('#lgk').checked;
+    bt.disabled=true;bt.textContent=setup?'Creando…':'Entrando…';
+    try{const r=await post('/api/auth',{action:setup?'setup':'login',name,password:pw,remember:keep});
+      pref.set('recordar',rec);pref.set('mantener',keep);
+      const real=(r&&r.name)||name;
+      if(rec){cuentas.save(real);await guardarEnNavegador(real,pw)}else cuentas.drop(real);
+      d.remove();res()}
+    catch(x){er.textContent=x.message;bt.disabled=false;bt.textContent=setup?'Crear y entrar':'Entrar';if(x.status===401){p.select();p.focus()}}};
 })}
 
-async function salir(){try{await post('/api/auth',{action:'logout'})}catch(e){}await IDB.clear();try{localStorage.removeItem('poev.me')}catch(e){}location.reload()}
+async function salir(){try{await post('/api/auth',{action:'logout'})}catch(e){}try{if(navigator.credentials&&navigator.credentials.preventSilentAccess)await navigator.credentials.preventSilentAccess()}catch(e){}await IDB.clear();try{localStorage.removeItem('poev.me');sessionStorage.removeItem('poev.me')}catch(e){}location.reload()}
 
+/* ---------- Mi cuenta ---------- */
 function userMenu(){
   const box=document.getElementById('usr');if(!box)return;
-  box.innerHTML=`<button id="ub" class="sm" aria-haspopup="dialog" aria-label="Mi cuenta: ${esc(ME.name)}, ${esc(ROLES[ME.role]||ME.role)}">👤 <span class="un">${esc(ME.name)}</span></button>`;
-  box.querySelector('#ub').onclick=()=>{
-    if(document.querySelector('.um')){document.querySelector('.um').remove();return}
-    const m=document.createElement('div');m.className='um';m.setAttribute('role','dialog');m.setAttribute('aria-label','Mi cuenta');
-    m.innerHTML=`<b>${esc(ME.name)}</b><span class="mut2">Permiso: ${esc(ROLES[ME.role]||ME.role)}${OFF?' · sin conexión':''}</span>${OFF?'':`<details><summary>Cambiar mi contraseña</summary><label for="op">Contraseña actual</label><input id="op" type="password" autocomplete="current-password"><label for="np">Nueva contraseña (mínimo 8)</label><input id="np" type="password" autocomplete="new-password"><button id="cp" class="sm">Cambiar</button><p class="mut2">Al cambiarla se cierra la sesión en los demás equipos.</p></details>`}<div id="us"></div><button id="lo" class="sm">Cerrar sesión</button><button class="x sm" id="cl">Cerrar este panel</button><div class="er" id="me" role="status"></div>`;
-    document.body.appendChild(m);
-    const err=t=>m.querySelector('#me').textContent=t||'';
-    m.querySelector('#cl').onclick=()=>m.remove();
-    m.querySelector('#lo').onclick=salir;
-    const cp=m.querySelector('#cp');if(cp)cp.onclick=async()=>{try{await post('/api/auth',{action:'password',actual:m.querySelector('#op').value,password:m.querySelector('#np').value});err('Contraseña cambiada');m.querySelector('#np').value='';m.querySelector('#op').value=''}catch(e){err(e.message)}};
-    if(ME.role==='admin'&&!OFF){
-      const us=m.querySelector('#us');
-      const opts=sel=>Object.keys(ROLES).map(r=>`<option value="${r}"${r===sel?' selected':''}>${ROLES[r]}</option>`).join('');
-      const fd=s=>s?new Date(s).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'nunca';
-      const draw=async()=>{const {users}=await post('/api/auth',{action:'list'});
-        us.innerHTML='<hr><b>Usuarios</b><p class="mut2">'+Object.keys(ROLES).map(r=>`<b>${ROLES[r]}:</b> ${ROLDESC[r]}`).join('<br>')+'</p>'+users.map(x=>`<div class="r"><span>${esc(x.name)}<br><small class="mut2">último ingreso: ${fd(x.last_login)}</small></span>${x.name===ME.name?'<small>(tú)</small>':`<span><select data-a="role" data-n="${esc(x.name)}" aria-label="Permiso de ${esc(x.name)}">${opts(x.role)}</select> <button class="sm" data-a="reset" data-n="${esc(x.name)}">Clave</button> <button class="sm x" data-a="delete" data-n="${esc(x.name)}">Borrar</button></span>`}</div>`).join('')+`<label for="nn">Nuevo usuario</label><input id="nn" autocomplete="off"><label for="npw">Contraseña inicial (mínimo 8)</label><input id="npw" type="password" autocomplete="new-password"><label for="nr">Permiso</label><select id="nr">${opts('editor')}</select><button id="add" class="p sm">Agregar usuario</button><p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`;
-        us.querySelector('#add').onclick=async()=>{try{await post('/api/auth',{action:'create',name:us.querySelector('#nn').value,password:us.querySelector('#npw').value,role:us.querySelector('#nr').value});err('Usuario creado');draw()}catch(e){err(e.message)}};
-        us.querySelector('#aud').onclick=()=>m.remove();
-        us.querySelectorAll('select[data-a=role]').forEach(s=>s.onchange=async()=>{try{await post('/api/auth',{action:'role',name:s.dataset.n,role:s.value});err('Permiso de '+s.dataset.n+': '+ROLES[s.value])}catch(e){err(e.message);draw()}});
-        us.querySelectorAll('button[data-a]').forEach(b=>b.onclick=async()=>{const a=b.dataset.a;try{if(a==='delete'){if(!confirm('¿Borrar a '+b.dataset.n+'? Su historial queda en la auditoría.'))return;await post('/api/auth',{action:'delete',name:b.dataset.n})}else if(a==='reset'){const p=prompt('Nueva contraseña para '+b.dataset.n+' (mín. 8). Se cerrará su sesión en todos los equipos.');if(!p)return;await post('/api/auth',{action:'reset',name:b.dataset.n,password:p})}err('');draw()}catch(e){err(e.message)}})};
-      draw().catch(e=>err(e.message));
-    }
-  };
+  box.innerHTML=`<button id="ub" class="sm" aria-haspopup="dialog" aria-label="Mi cuenta: ${esc(ME.name)}, ${esc(ROLES[ME.role]||ME.role)}"><span class="av" aria-hidden="true">${esc(ini(ME.name))}</span><span class="un">${esc(ME.name)}</span></button>`;
+  box.querySelector('#ub').onclick=abrirCuenta;
+}
+function cerrarCuenta(){const m=document.querySelector('.um'),bg=document.querySelector('.umbg');if(m)m.remove();if(bg)bg.remove();const b=document.getElementById('ub');if(b)b.focus()}
+function abrirCuenta(){
+  if(document.querySelector('.um')){cerrarCuenta();return}
+  const bg=document.createElement('div');bg.className='umbg';bg.onclick=cerrarCuenta;
+  const m=document.createElement('div');m.className='um';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','umt');m.tabIndex=-1;
+  const recordado=cuentas.has(ME.name),admin=ME.role==='admin'&&!OFF;
+  m.innerHTML=`<div class="umh"><span class="av lg" aria-hidden="true">${esc(ini(ME.name))}</span><div><p class="eb">Mi cuenta</p><b id="umt">${esc(ME.name)}</b><span class="rl">${esc(ROLES[ME.role]||ME.role)}${OFF?' · sin conexión':''}</span></div><button type="button" id="cl" aria-label="Cerrar el panel">✕</button></div>
+  <div class="umb">
+   <section><h3>Sesión</h3><dl class="kv"><dt>Permiso</dt><dd>${esc(ROLES[ME.role]||ME.role)} <span class="mut2">· ${esc(ROLDESC[ME.role]||'')}</span></dd>
+    <dt>En este equipo</dt><dd>${ME.rm===false?'Se cierra al cerrar el navegador':'Iniciada hasta 30 días sin uso'}</dd>
+    ${ME.prev?`<dt>Ingreso anterior</dt><dd>${esc(fdt(ME.prev))}</dd>`:''}</dl>
+    ${OFF?'':`<div class="acts"><button type="button" class="sm" id="lo2">Cerrar sesión en los demás equipos</button></div><p class="mut2">Útil si entraste en un equipo ajeno o perdiste una tablet: este equipo sigue conectado.</p>`}</section>
+   ${OFF?'':`<section><h3>Contraseña</h3><form id="cpf" novalidate><input type="text" name="username" autocomplete="username" value="${esc(ME.name)}" hidden>
+    ${pwField({id:'op',label:'Contraseña actual',ac:'current-password'})}
+    ${pwField({id:'np',label:'Nueva contraseña (mínimo 8)',ac:'new-password',meter:true,gen:true,min:8})}
+    ${pwField({id:'np2',label:'Repite la nueva contraseña',ac:'new-password',match:'np'})}
+    <div class="acts"><button class="p sm" type="submit" id="cp">Cambiar contraseña</button></div><p class="mut2">Al cambiarla se cierra la sesión en los demás equipos. Usa al menos 12 caracteres combinando mayúsculas, minúsculas y números, o una frase.</p></form></section>`}
+   <section><h3>Datos de inicio de sesión</h3>
+    <label class="ckl"><input type="checkbox" id="rcu"${recordado?' checked':''}><span>Recordar mi usuario en este equipo<small>Tu nombre aparece listo en la pantalla de ingreso. La contraseña la guarda el navegador, nunca Kairoth.</small></span></label>
+    <div class="acts">${window.PasswordCredential?`<button type="button" class="sm" id="spw">Guardar mi contraseña en el navegador</button>`:''}<button type="button" class="sm" id="fgt">Olvidar las cuentas guardadas (${cuentas.list().length})</button></div>
+    <div id="spf" hidden>${pwField({id:'spp',label:'Confirma tu contraseña para guardarla',ac:'current-password'})}<div class="acts"><button type="button" class="p sm" id="spok">Guardar en el navegador</button></div></div></section>
+   ${admin?'<section id="us"><h3>Usuarios</h3><p class="mut2">Cargando…</p></section>':''}
+   <div class="er" id="me" role="status" aria-live="polite"></div>
+  </div>
+  <div class="foot2"><button type="button" class="d" id="lo">Cerrar sesión</button></div>
+  <p class="brandl"><img src="/marca/kairoth-simbolo-azul.svg" alt="" width="22" height="22" style="vertical-align:middle;margin-right:6px"><b>KAIROTH</b> · un proyecto de Aether</p>`;
+  document.body.append(bg,m);m.focus();
+  wirePw(m);
+  const msg=(t,ok)=>{const e=m.querySelector('#me');e.textContent=t||'';e.classList.toggle('ok2',!!ok)};
+  m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();cerrarCuenta()}});
+  m.querySelector('#cl').onclick=cerrarCuenta;
+  m.querySelector('#lo').onclick=salir;
+  const lo2=m.querySelector('#lo2');if(lo2)lo2.onclick=async()=>{if(!confirm('¿Cerrar tu sesión en todos los demás equipos? Este equipo seguirá conectado.'))return;try{await post('/api/auth',{action:'logout_others'});msg('Listo: se cerró tu sesión en los demás equipos.',true)}catch(e){msg(e.message)}};
+  const cpf=m.querySelector('#cpf');if(cpf)cpf.onsubmit=async e=>{e.preventDefault();const op=m.querySelector('#op'),np=m.querySelector('#np'),np2=m.querySelector('#np2');
+    if(!op.value){msg('Escribe tu contraseña actual');op.focus();return}
+    if(np.value.length<8){msg('La nueva contraseña debe tener al menos 8 caracteres');np.focus();return}
+    if(np.value!==np2.value){msg('Las nuevas contraseñas no coinciden');np2.focus();return}
+    const bt=m.querySelector('#cp');bt.disabled=true;
+    try{await post('/api/auth',{action:'password',actual:op.value,password:np.value});
+      if(cuentas.has(ME.name))await guardarEnNavegador(ME.name,np.value);
+      [op,np,np2].forEach(i=>{i.value='';showPw(i,false)});pwRefresh(m,np);msg('Contraseña cambiada. Se cerró la sesión en tus otros equipos.',true)}
+    catch(x){msg(x.message)}finally{bt.disabled=false}};
+  m.querySelector('#rcu').onchange=e=>{if(e.target.checked){cuentas.save(ME.name,ME.role);pref.set('recordar',true);msg('Tu usuario quedará listo en este equipo.',true)}else{cuentas.drop(ME.name);msg('Este equipo ya no recordará tu usuario.',true)}m.querySelector('#fgt').textContent=`Olvidar las cuentas guardadas (${cuentas.list().length})`};
+  m.querySelector('#fgt').onclick=()=>{cuentas.clear();m.querySelector('#rcu').checked=false;m.querySelector('#fgt').textContent='Olvidar las cuentas guardadas (0)';msg('Se borraron los usuarios recordados en este equipo. Las contraseñas guardadas en el navegador se borran desde su configuración.',true)};
+  const spw=m.querySelector('#spw');if(spw)spw.onclick=()=>{const f=m.querySelector('#spf');f.hidden=!f.hidden;if(!f.hidden)m.querySelector('#spp').focus()};
+  const spok=m.querySelector('#spok');if(spok)spok.onclick=async()=>{const v=m.querySelector('#spp').value;if(!v){msg('Escribe tu contraseña');return}
+    if(OFF){msg('Sin conexión: no se puede comprobar la contraseña ahora');return}
+    try{await post('/api/auth',{action:'verify',password:v});await guardarEnNavegador(ME.name,v);cuentas.save(ME.name,ME.role);m.querySelector('#rcu').checked=true;m.querySelector('#spp').value='';m.querySelector('#spf').hidden=true;msg('Listo. Si el navegador lo pregunta, acepta guardar la contraseña.',true)}
+    catch(x){msg(x.message)}};
+  if(admin)usuariosAdmin(m,msg);
+}
+function usuariosAdmin(m,msg){
+  const us=m.querySelector('#us');
+  const opts=sel=>Object.keys(ROLES).map(r=>`<option value="${r}"${r===sel?' selected':''}>${ROLES[r]}</option>`).join('');
+  const fd=s=>s?new Date(s).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'nunca';
+  const draw=async()=>{const {users}=await post('/api/auth',{action:'list'});
+    us.innerHTML='<h3>Usuarios</h3><details class="more"><summary>Qué puede hacer cada permiso</summary><p class="mut2">'+Object.keys(ROLES).map(r=>`<b>${ROLES[r]}:</b> ${ROLDESC[r]}`).join('<br>')+'</p></details>'+users.map((x,i)=>`<div class="r"><span class="av" aria-hidden="true">${esc(ini(x.name))}</span><span class="who">${esc(x.name)}<small>${esc(ROLES[x.role]||x.role)} · último ingreso: ${fd(x.last_login)}</small></span>${x.name===ME.name?'':`<div class="ctl"><select data-a="role" data-n="${esc(x.name)}" aria-label="Permiso de ${esc(x.name)}">${opts(x.role)}</select><button type="button" class="sm" data-a="reset" data-i="${i}" data-n="${esc(x.name)}">Nueva clave</button><button type="button" class="sm x" data-a="delete" data-n="${esc(x.name)}">Borrar</button></div><div class="rp" data-rp="${i}" hidden>${pwField({id:'rp'+i,label:'Nueva contraseña para '+esc(x.name)+' (mín. 8)',ac:'new-password',meter:true,gen:true,req:false})}<div class="acts"><button type="button" class="p sm" data-a="resetok" data-i="${i}" data-n="${esc(x.name)}">Guardar clave</button><button type="button" class="sm" data-a="resetno" data-i="${i}">Cancelar</button></div><p class="mut2">Se cerrará su sesión en todos sus equipos. Entrégale la clave en persona.</p></div>`}</div>`).join('')
+      +`<div class="newu"><h3 style="margin-top:12px">Agregar usuario</h3><label for="nn">Nombre de usuario</label><input id="nn" autocomplete="off" autocapitalize="none" spellcheck="false">${pwField({id:'npw',label:'Contraseña inicial (mínimo 8)',ac:'new-password',meter:true,gen:true,req:false,user:'nn'})}<label for="nr">Permiso</label><select id="nr">${opts('editor')}</select><div class="acts"><button type="button" id="add" class="p sm">Agregar usuario</button></div></div><p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`;
+    us.querySelector('#add').onclick=async()=>{const nn=us.querySelector('#nn').value.trim(),pw=us.querySelector('#npw').value;if(!nn){msg('Escribe el nombre del usuario');return}if(pw.length<8){msg('La contraseña inicial debe tener al menos 8 caracteres');return}
+      try{await post('/api/auth',{action:'create',name:nn,password:pw,role:us.querySelector('#nr').value});msg('Usuario '+nn+' creado. Entrégale su contraseña inicial y pídele que la cambie en «Mi cuenta».',true);draw()}catch(e){msg(e.message)}};
+    us.querySelector('#aud').onclick=cerrarCuenta;
+    us.querySelectorAll('select[data-a=role]').forEach(s=>s.onchange=async()=>{try{await post('/api/auth',{action:'role',name:s.dataset.n,role:s.value});msg('Permiso de '+s.dataset.n+': '+ROLES[s.value],true)}catch(e){msg(e.message);draw()}});
+    us.querySelectorAll('button[data-a]').forEach(b=>b.onclick=async()=>{const a=b.dataset.a,rp=b.dataset.i!=null?us.querySelector(`[data-rp="${b.dataset.i}"]`):null;try{
+      if(a==='delete'){if(!confirm('¿Borrar a '+b.dataset.n+'? Su historial queda en la auditoría.'))return;await post('/api/auth',{action:'delete',name:b.dataset.n});msg('');draw()}
+      else if(a==='reset'){rp.hidden=!rp.hidden;if(!rp.hidden)rp.querySelector('input').focus()}
+      else if(a==='resetno'){rp.hidden=true}
+      else if(a==='resetok'){const v=rp.querySelector('input').value;if(v.length<8){msg('Mínimo 8 caracteres');return}await post('/api/auth',{action:'reset',name:b.dataset.n,password:v});msg('Clave de '+b.dataset.n+' cambiada. Su sesión se cerró en todos sus equipos.',true);draw()}
+    }catch(e){msg(e.message)}})};
+  draw().catch(e=>msg(e.message));
 }
 
 /* ---------- base de datos con sincronización incremental ---------- */
@@ -132,7 +275,7 @@ async function arranque(){
   try{info=await J('/api/auth')}
   catch(e){
     if(!e.offline)throw e;
-    let me=null;try{me=JSON.parse(localStorage.getItem('poev.me')||'null')}catch(x){}
+    let me=null;try{me=JSON.parse(localStorage.getItem('poev.me')||sessionStorage.getItem('poev.me')||'null')}catch(x){}
     const c=await IDB.get('cache');
     if(!me||!c||c.user!==me.name)throw new Error('Sin conexión y sin copia guardada en este equipo. Conéctate a internet para entrar.');
     ME=me;OFF=true;T=c.t;for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}
@@ -141,7 +284,8 @@ async function arranque(){
   }
   BRAND=info.brand;
   if(!info.user){await IDB.clear();await loginUI(info);info=await J('/api/auth')}
-  ME=info.user;try{localStorage.setItem('poev.me',JSON.stringify(ME))}catch(e){}
+  ME=info.user;try{const j=JSON.stringify(ME);if(ME.rm===false){localStorage.removeItem('poev.me');sessionStorage.setItem('poev.me',j)}else{localStorage.setItem('poev.me',j);sessionStorage.removeItem('poev.me')}}catch(e){}
+  if(cuentas.has(ME.name))cuentas.save(ME.name,ME.role); // actualiza permiso y fecha del usuario recordado
   const c=await IDB.get('cache');
   if(c&&c.user===ME.name&&c.t){T=c.t;lastFull=Date.now()-25*60e3;for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}}else if(c)await IDB.clear();
   userMenu();
