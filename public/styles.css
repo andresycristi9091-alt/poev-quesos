@@ -298,3 +298,7 @@ details.card>summary{cursor:pointer;list-style-position:inside}
 #ub .un{display:inline-block;max-width:14ch;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 @media(max-width:400px){#ub .un{display:none}#ub{padding:0 10px}}
 @media(max-width:420px){.logo .lt{display:none}}
+
+/* borrar */
+button.del{background:var(--red);color:#fff;border-color:var(--red)}button.del:hover{filter:brightness(.92)}button.del:disabled{opacity:.45;filter:none;cursor:not-allowed}
+.bxs table td:first-child{width:60%}
