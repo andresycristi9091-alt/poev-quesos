@@ -6,13 +6,13 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const ROLES=[['paso','Foto de un paso'],['equipo','Foto de equipo o lugar'],['diagrama','Diagrama de flujo'],['manual','Manual o instructivo existente'],['nota','Nota o entrevista']];
 const rolName=r=>(ROLES.find(x=>x[0]===r)||['',r||'Archivo'])[1];
 const ORIGS=['Observado en planta','Autorizado'];
-const X={q:[],busy:false,seq:0,lastF:0,fil:{etapa:''},gen:{etapa:'',tipo:'POEV',titulo:'',quesos:[],nl:false},texts:null,note:{t:'',etapa:'',queso:'',orig:'Observado en planta'}};
+const X={q:[],busy:false,seq:0,lastF:0,fil:{etapa:''},gen:{etapa:'',tipo:'POEV',titulo:'',quesos:[],nl:false,extra:''},texts:null,note:{t:'',etapa:'',queso:'',orig:'Observado en planta'}};
 const MAXB=4e6;
 
 /* ---------- ayudas por pantalla ---------- */
 const HELP={
  inicio:['Resumen de todo el trabajo','Aquí ves cuántos documentos hay, cuáles están aprobados y qué falta por hacer. Cada círculo del metro es una etapa del proceso: tócalo para ver sus documentos. Para encontrar cualquier cosa usa 🔍 Buscar arriba (o la tecla «/»).'],
- subir:['Sube todo lo que tengas y arma el manual','Paso 1: arrastra o elige fotos, PDF, Word o notas (varios a la vez) y marca a qué etapa y producto pertenece cada uno. Paso 2: elige una etapa y toca «Armar borrador». La app ordena lo que subiste en las secciones del manual y deja marcado lo que falta como [PENDIENTE DE VALIDACIÓN]. No inventa datos.'],
+ subir:['Sube todo lo que tengas y arma el manual','Paso 1: arrastra o elige fotos, PDF, Word o notas (varios a la vez) y marca a qué etapa y producto pertenece cada uno. Paso 2: elige una etapa, escribe el título y toca «✨ Generar con IA» (si está activada) o «Armar sin IA». La IA lee textos, fotos y PDF escaneados, redacta todas las secciones y ordena los pasos con sus fotos; lo que falta queda marcado como [PENDIENTE DE VALIDACIÓN]. Nunca inventa valores y nada se aprueba solo.'],
  manuales:['Todos los documentos','Cada tarjeta es un manual o procedimiento. Busca por código o palabra, o filtra por etapa, producto, tipo y estado. El estado dice si ya puede usarse: Borrador y En revisión no están vigentes; solo Aprobado lo está.'],
  quesos:['Parámetros por tipo de producto','Una columna por producto y una fila por parámetro. Lo que está en rojo como [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado. Toca el nombre de un producto para completarlo.'],
  mas:['Otras herramientas','Fuentes de información, guía para escribir manuales y respaldo de todos los datos.'],
@@ -164,10 +164,11 @@ function matching(g){
  return S.filter(f=>f.etapas===g.etapa&&f.estado!=='obsoleto'&&(!g.quesos.length||!f.quesos||f.quesos==='TOD'||g.quesos.includes(f.quesos)));
 }
 function genPanel(S){
- const g=X.gen,a=A();
+ const g=X.gen,a=A(),ia=iaOn();
  const ms=g.etapa?matching(g):[];
  const cnt=r=>ms.filter(f=>f.rol===r).length;
- return `<div class="gen"><p style="margin-top:0">Elige la etapa y la app arma un <b>borrador</b> con todas sus secciones usando lo que subiste. Lo que no encuentre queda marcado como <span class="pc">[PENDIENTE DE VALIDACIÓN]</span> y nada se aprueba solo.</p>
+ const ok=g.etapa&&g.titulo.trim();
+ return `<div class="gen"><p style="margin-top:0">${ia?'Elige la etapa y la <b>IA redacta el documento completo</b> con todo lo que subiste: lee los textos, mira las fotos y los PDF escaneados, ordena los pasos con su foto y completa las tablas. Lo que no encuentre queda marcado como <span class="pc">[PENDIENTE DE VALIDACIÓN]</span>; no inventa valores y nada se aprueba solo.':'Elige la etapa y la app arma un <b>borrador</b> con todas sus secciones usando lo que subiste. Lo que no encuentre queda marcado como <span class="pc">[PENDIENTE DE VALIDACIÓN]</span> y nada se aprueba solo.'}</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))">
   <label>Etapa *<select data-xg="etapa">${opt(etOpts(),g.etapa,'Elegir etapa…')}</select></label>
   <label>Tipo de documento<select data-xg="tipo">${opt(a.TIPOS,g.tipo)}</select></label>
@@ -175,8 +176,9 @@ function genPanel(S){
  <fieldset style="margin-top:12px"><legend>Productos a los que aplica</legend><div class="row">${[...a.quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-xq="${esc(q.id)}" ${g.quesos.includes(q.id)?'checked':''}> ${esc(q.nombre)}</label>`).join('')}</div></fieldset>
  <label class="ck"><input type="checkbox" data-xg="nl" ${g.nl?'checked':''}> Es una estación de la nueva línea (prioridad)</label>
  ${g.etapa?`<div class="sum" aria-live="polite"><span>${ms.length} archivo${ms.length===1?'':'s'} de esta etapa</span><span>${cnt('paso')} foto${cnt('paso')===1?'':'s'} de pasos</span><span>${cnt('manual')+cnt('nota')} documento${cnt('manual')+cnt('nota')===1?'':'s'}/nota${cnt('manual')+cnt('nota')===1?'':'s'}</span><span>${cnt('diagrama')} diagrama${cnt('diagrama')===1?'':'s'}</span></div>`:''}
- <div class="row"><button class="p" data-xa="gen" ${g.etapa&&g.titulo.trim()?'':'disabled'}>Armar borrador</button>${g.etapa&&!g.titulo.trim()?'<span class="sm mut">Escribe el título para continuar.</span>':''}${!g.etapa?'<span class="sm mut">Elige una etapa para continuar.</span>':''}</div>
- <p class="sm mut" style="margin-bottom:0">Quedará en estado Borrador v0. Después lo revisas en el editor, lo validas con el operador y recién ahí se envía a revisión.</p></div>`;
+ ${ia?`<label for="xia" style="margin-top:12px">Información adicional para la IA <span class="sm mut" style="font-weight:500">(opcional)</span></label><textarea id="xia" data-xg="extra" style="min-height:110px" placeholder="Pega o escribe lo que sepas de la operación: lo que explicó el operador, temperaturas, tiempos, el orden de los pasos… Se guarda como una fuente nueva (nota) para que quede el respaldo.">${esc(g.extra)}</textarea>`:''}
+ <div class="row">${ia?`<button class="p" data-xa="gen-ia" ${ok?'':'disabled'}>✨ Generar con IA</button><button data-xa="gen" ${ok?'':'disabled'}>Armar sin IA</button>`:`<button class="p" data-xa="gen" ${ok?'':'disabled'}>Armar borrador</button>`}${g.etapa&&!g.titulo.trim()?'<span class="sm mut">Escribe el título para continuar.</span>':''}${!g.etapa?'<span class="sm mut">Elige una etapa para continuar.</span>':''}</div>
+ <p class="sm mut" style="margin-bottom:0">Quedará en estado Borrador v0. Después lo revisas en el editor, lo validas con el operador y recién ahí se envía a revisión.${ia?' La IA suele tardar entre 1 y 3 minutos.':''}</p>${ia?'<p class="sm mut" style="margin:6px 0 0">🔒 La IA usa el plan gratuito de Google Gemini: Google puede usar y revisar lo que se le envía para mejorar sus productos. No envíes datos personales ni información que la empresa considere confidencial.</p>':''}</div>`;
 }
 
 /* ---------- motor de armado (sin IA) ---------- */
@@ -290,11 +292,124 @@ async function createFrom(ms){
   a.closeModal();
   a.EVT('doc_nuevo',{codigo:code,...doc});
   a.toast(`Borrador ${code} listo: ${stats.pasos} pasos, ${stats.params} parámetros por confirmar, ${stats.pend} avisos`);
-  X.gen={etapa:g.etapa,tipo:g.tipo,titulo:'',quesos:[],nl:false};
+  X.gen={etapa:g.etapa,tipo:g.tipo,titulo:'',quesos:[],nl:false,extra:''};
   location.hash='poev-'+code.toLowerCase();
  }catch(e){a.toast('No se pudo armar el borrador: '+(e.message||e))}
 }
 function modalNote(t,body){A().modal(t,body)}
+
+/* ---------- armado con IA (api/ia.js llama a Google Gemini desde el servidor) ---------- */
+const iaOn=()=>!!(window.IA&&IA.on);
+const NOTAB=['portada','codigo','version','pasos','anexos','diagrama','firmas','aprobacion','cambios'];
+const sk=id=>String(id).replace(/^\d+$/,'s$&');
+const st=v=>String(v??'').trim();
+/* lo que la IA necesita saber del documento: estructura, tablas y guía configuradas en esta planta */
+function iaSpec(g){
+ const a=A(),tipo=g.tipo||'POEV',sc=a.secciones(tipo),TB=a.tablas(),G=a.G(),gu=a.guia(),E=a.EMP();
+ const tablas={};sc.forEach(s=>{if(s.tabla&&TB[s.tabla]&&!NOTAB.includes(s.tabla))tablas[s.tabla]={n:TB[s.tabla].n,cols:TB[s.tabla].cols.map(c=>({k:c.k,l:c.l,t:c.t||'',o:c.o||''}))}});
+ return{tipo:a.tipoNom(tipo),titulo:g.titulo.trim(),etapa:g.etapa+' · '+a.etName(g.etapa),empresa:[E.nombre,E.planta].filter(Boolean).join(' · '),nuevaLinea:!!g.nl,
+  productos:g.quesos.filter(q=>q!=='TOD').map(id=>({id,nombre:a.qName(id)})),todos:g.quesos.includes('TOD'),
+  estructura:sc.filter(s=>!s.tabla).map(s=>({id:s.id,t:s.t,ayuda:s.ayuda||'',tecnica:!!s.tecnica})),tablas,
+  maxPasos:G.maxPasos,maxPalabras:G.maxPalabras,guia:{reglas:gu.reglas,vocab:gu.vocab,conflictos:gu.conflictos}};
+}
+/* convierte la respuesta de la IA en un documento de la app; solo acepta códigos de fuente reales */
+function fromIA(g,ms,r,meta){
+ const a=A(),doc=a.blankDoc(g.etapa,g.tipo),sc=a.secciones(g.tipo||'POEV'),TB=a.tablas();
+ doc.titulo=g.titulo.trim();doc.quesos=g.quesos.slice();doc.nuevaLinea=!!g.nl;
+ const byId=Object.fromEntries(ms.map(f=>[f.id,f])),isImg=f=>f&&f.blob&&/^image\//.test(f.mime||'');
+ const okF=l=>[...new Set((Array.isArray(l)?l:[]).map(st).filter(x=>byId[x]))];
+ const orig=l=>l.length&&l.every(id=>byId[id].orig==='Autorizado')?'Autorizado':'Observado en planta';
+ const secOk=new Set(sc.filter(s=>!s.tabla).map(s=>String(s.id)));
+ for(const x of r.secciones||[]){const id=st(x.id);if(!secOk.has(id))continue;const fl=okF(x.fuentes),t=st(x.texto);
+  if(!t){if(x.no_aplica)doc.sec[sk(id)]={t:'',na:true};continue}
+  doc.sec[sk(id)]={t,origen:orig(fl),fuente:fl.join(', ')}}
+ const used=new Set();
+ doc.pasos=(r.pasos||[]).map(p=>{const fl=okF(p.fuentes),fc=st(p.foto);let foto='';
+  if(isImg(byId[fc])&&!used.has(fc)){foto=byId[fc].blob;used.add(fc);if(!fl.includes(fc))fl.push(fc)}
+  return{accion:st(p.accion),punto:st(p.punto_clave),sim:['★','⚠','✋'].filter(c=>String(p.simbolos||'').includes(c)).join(''),control:st(p.control),foto,origen:orig(fl),fuente:fl.join(', ')}}).filter(p=>p.accion);
+ const tbOk=new Set(sc.filter(s=>s.tabla&&TB[s.tabla]&&!NOTAB.includes(s.tabla)).map(s=>s.tabla));
+ for(const t of r.tablas||[]){const k=st(t.tabla);if(!tbOk.has(k))continue;const rows=[];
+  for(const f of t.filas||[]){const fl=okF(f.fuentes),cel={};(f.celdas||[]).forEach(c=>cel[st(c.columna)]=st(c.valor));const row={};
+   for(const c of TB[k].cols){if(c.t==='sel')row[c.k]=orig(fl);else if(c.t==='src')row[c.k]=fl.join(', ');else if(c.t==='chk')row[c.k]=/^(s[ií]|true|x|✔|★)/i.test(cel[c.k]||'');else row[c.k]=cel[c.k]||''}
+   if(TB[k].cols.some(c=>!['sel','src','chk'].includes(c.t)&&row[c.k]))rows.push(row)}
+  if(rows.length)doc[k]=rows}
+ const qs=g.quesos.filter(q=>q!=='TOD');
+ if(qs.length)doc.pq=(r.parametros_por_producto||[]).map(x=>({param:st(x.parametro),v:Object.fromEntries((x.valores||[]).filter(v=>qs.includes(st(v.producto))).map(v=>[st(v.producto),st(v.valor)]))})).filter(x=>x.param);
+ for(const x of r.anexos||[]){const fc=st(x.foto),f=byId[fc];if(!isImg(f)||used.has(fc))continue;used.add(fc);doc.anexos.push({titulo:st(x.titulo)||f.desc||f.archivo||fc,desc:(st(x.descripcion)||'Describir qué muestra')+' (foto '+fc+')',ubic:'',foto:f.blob})}
+ const dg=byId[st(r.diagrama)],dgs=ms.filter(f=>f.rol==='diagrama'&&isImg(f));
+ if(isImg(dg))doc.diagrama=dg.blob;else if(dgs[0])doc.diagrama=dgs[0].blob;
+ const pend=(r.pendientes||[]).map(st).filter(Boolean);
+ const sueltas=ms.filter(f=>isImg(f)&&f.rol!=='diagrama'&&!used.has(f.id));
+ sueltas.forEach(f=>doc.anexos.push({titulo:f.desc||f.archivo||f.id,desc:'Foto '+f.id+': asignarla al paso que corresponda o describir qué muestra',ubic:'',foto:f.blob}));
+ if(sueltas.length)pend.push(sueltas.length===1?`La IA no ubicó la foto ${sueltas[0].id}: quedó en anexos; asignarla al paso que corresponda.`:`La IA no ubicó las fotos ${sueltas.map(f=>f.id).join(', ')}: quedaron en anexos; asignarlas al paso que corresponda.`);
+ (meta.avisos||[]).forEach(x=>pend.push(st(x)));
+ const obs=ms.filter(f=>f.orig!=='Autorizado').map(f=>f.id);
+ if(obs.length)pend.push(`Fuentes marcadas como «Observado en planta» (${obs.join(', ')}): validar con jefatura para dejarlas «Autorizado» antes de aprobar.`);
+ pend.push('Borrador redactado con IA: revisar cada sección contra sus fuentes y validar en terreno con el operador antes de enviar a revisión.');
+ doc.pendientes=pend.map((x,i)=>(i+1)+'. '+x).join('\n');
+ const ids=ms.map(f=>f.id);
+ doc.cambios=[{v:0,fecha:a.today(),desc:'Borrador redactado con IA desde '+(ids.join(', ')||'ninguna fuente')+'. Revisar contra las fuentes.',resp:a.yo()}];
+ doc.ia={modelo:meta.modelo||'',fecha:a.today(),por:a.yo(),fuentes:ids,resumen:st(r.resumen).slice(0,600)};
+ return{doc,stats:{pasos:doc.pasos.length,params:(doc.parametros||[]).length,secs:Object.keys(doc.sec).length,pend:pend.length}};
+}
+function iaModal(){
+ A().modal('✨ Generando con IA',`<div class="iagen" role="status" aria-live="polite"><div class="iaspin" aria-hidden="true"></div><p id="iap" style="margin:0;font-weight:700">Preparando el material…</p><p id="iad" class="sm mut" style="margin:4px 0 0">&nbsp;</p></div><p class="sm mut">Puedes seguir mirando esta ventana: el documento se abrirá solo al terminar. Si la cierras, se cancela.</p><p class="row"><button data-xa="ia-cancel">Cancelar</button></p>`);
+}
+function iaPaint(t,d){const p=document.getElementById('iap'),e=document.getElementById('iad');if(p&&t!=null)p.textContent=t;if(e&&d!=null)e.textContent=d}
+function iaDonde(en,g){
+ const a=A();if(!en||!en.k)return'Redactando…';
+ if(en.k==='secciones'){const s=a.secciones(g.tipo||'POEV').find(x=>String(x.id)===en.id);return'Redactando '+(s?'«'+s.t.replace(/^\d+\.\s*/,'')+'»':'las secciones')}
+ if(en.k==='pasos')return'Escribiendo el paso a paso'+(en.pasos?' · paso '+en.pasos:'');
+ if(en.k==='tablas'){const t=a.tablas()[en.id];return'Completando la tabla '+(t?'«'+t.n+'»':'')}
+ return{parametros_por_producto:'Parámetros por producto',anexos:'Ordenando las fotos',pendientes:'Anotando lo que falta validar',resumen:'Terminando'}[en.k]||'Redactando…';
+}
+async function generarIA(){
+ const a=A(),g=X.gen;if(!g.etapa||!g.titulo.trim()||X.iaCtl)return;
+ const extra=st(g.extra);let ms=matching(g).sort((x,y)=>x.id.localeCompare(y.id));
+ if(!ms.length&&!extra){modalNote('No hay material de esta etapa','<p>Sube archivos de esta etapa'+(g.quesos.length?' y estos productos':'')+' o escribe la información de la operación en el cuadro «Información adicional para la IA».</p><p class="row"><button data-act="cerrar" data-m="#modal">Entendido</button></p>');return}
+ const ctl=new AbortController();X.iaCtl=ctl;iaModal();const t0=Date.now();
+ const tick=setInterval(()=>{if(!document.getElementById('iap')){ctl.abort();return}const s=Math.round((Date.now()-t0)/1000);const e=document.getElementById('iad');if(e&&!e.dataset.n)e.textContent=s+' s'},1000);
+ try{
+  /* la información escrita queda como fuente (nota) para que el documento la pueda citar */
+  if(extra){
+   const code=nextCode(),nota={titulo:'Información para «'+g.titulo.trim()+'»',tipo:'Nota o entrevista',por:a.yo(),fecha:a.today(),etapas:g.etapa,quesos:g.quesos.length===1?g.quesos[0]:'',poev:'',estado:'por revisar',vacios:'',archivo:'',rol:'nota',orig:'Observado en planta',blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(extra.length,60000)};
+   iaPaint('Guardando tu información como fuente '+code+'…');
+   if(!(await a.write('fuentes/'+code,nota)&&await a.write('textos/'+code,{texto:extra.slice(0,60000)})))throw new Error('No se pudo guardar la información escrita');
+   X.texts=null;g.extra='';if(!ms.some(f=>f.id===code))ms=[...ms,{id:code,...nota}];
+  }
+  iaPaint('Enviando el material a la IA…');
+  const r=await fetch('/api/ia',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'borrador',fuentes:ms.map(f=>f.id),doc:iaSpec(g)}),signal:ctl.signal});
+  if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.error||'Error '+r.status)}
+  let fin=null,err=null;
+  await leerLineas(r,ev=>{
+   if(ev.e==='estado')iaPaint(ev.m);
+   else if(ev.e==='pensando')iaPaint('La IA está leyendo y ordenando el material…');
+   else if(ev.e==='avance'){iaPaint(iaDonde(ev.en,g));const e=document.getElementById('iad');if(e){e.dataset.n=1;e.textContent=Math.round((Date.now()-t0)/1000)+' s · '+(ev.n/1000).toLocaleString('es-CL',{maximumFractionDigits:1})+' mil caracteres escritos'}}
+   else if(ev.e==='fin')fin=ev;else if(ev.e==='error')err=ev.m;
+  });
+  if(err)throw new Error(err);if(!fin)throw new Error('La respuesta se cortó antes de terminar. Intenta de nuevo.');
+  iaPaint('Guardando el documento…');
+  const {doc,stats}=fromIA(g,ms,fin.doc||{},fin);
+  const code=a.nextCode(g.etapa,g.tipo||'POEV');doc.actualizado=a.today();
+  if(!await a.write('poev/'+code,doc))return;
+  a.closeModal();a.EVT('doc_nuevo',{codigo:code,...doc});
+  a.toast(`Documento ${code} listo: ${stats.secs} secciones, ${stats.pasos} pasos, ${stats.pend} puntos por validar`);
+  X.gen={etapa:g.etapa,tipo:g.tipo,titulo:'',quesos:[],nl:false,extra:''};
+  location.hash='poev-'+code.toLowerCase();
+ }catch(e){
+  if(e.name==='AbortError'){a.toast('Generación cancelada');return}
+  modalNote('No se pudo generar con IA',`<p>${esc(e.message||e)}</p><p class="sm mut">Puedes intentar de nuevo o usar «Armar sin IA».</p><p class="row"><button data-act="cerrar" data-m="#modal">Cerrar</button></p>`);
+ }finally{clearInterval(tick);X.iaCtl=null;if(document.querySelector('[data-xa=gen-ia]'))a.render()}
+}
+/* lee una respuesta por partes: una línea JSON por evento */
+async function leerLineas(r,fn){
+ const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+ for(;;){const {done,value}=await rd.read();if(value)buf+=dec.decode(value,{stream:!done});let i;
+  while((i=buf.indexOf('\n'))>=0){const l=buf.slice(0,i).trim();buf=buf.slice(i+1);if(l){let o;try{o=JSON.parse(l)}catch(e){continue}fn(o)}}
+  if(done)break}
+ if(buf.trim()){try{fn(JSON.parse(buf))}catch(e){}}
+}
+window.XIA={leerLineas};
 
 /* ---------- eventos ---------- */
 document.addEventListener('click',async e=>{
@@ -307,6 +422,8 @@ document.addEventListener('click',async e=>{
  if(k==='applyall'){const d=X.def;X.q.forEach(i=>{if(i.st!=='ok'){if(d.etapa)i.etapa=d.etapa;if(d.queso)i.queso=d.queso;i.orig=d.orig}});a.render();return}
  if(k==='upload'){uploadAll();return}
  if(k==='gen'){generate();return}
+ if(k==='gen-ia'){generarIA();return}
+ if(k==='ia-cancel'){if(X.iaCtl)X.iaCtl.abort();a.closeModal();return}
  if(k==='gen-empty'){createFrom([]);return}
  if(k==='note'){
   const n=X.note;a.modal('Escribir una nota','<p class="sm mut">Sirve para entrevistas o datos que alguien te dicta. Si usas títulos como «Objetivo:», «Procedimiento:» o «Parámetros:» y pasos numerados (1. 2. 3.), el borrador se arma mejor.</p><label for="nt">Texto</label><textarea id="nt" style="min-height:180px"></textarea><label for="ne">Etapa *</label><select id="ne">'+opt(etOpts(),n.etapa,'Elegir etapa…')+'</select><label for="nq">Producto</label><select id="nq">'+opt(qOpts(),n.queso,'No sé / ninguno')+'</select><label for="no">Origen</label><select id="no">'+opt(ORIGS.map(o=>[o,o]),n.orig)+'</select><label for="nd">Título corto</label><input id="nd" placeholder="Ej.: Entrevista a operador de tina"><p class="row"><button class="p" data-xa="note-ok">Guardar nota</button></p>');
@@ -331,10 +448,10 @@ document.addEventListener('change',e=>{
  if(t.dataset.xf){const it=X.q.find(i=>i.id==t.dataset.id);if(it){it[t.dataset.xf]=t.value;if(t.dataset.xf==='rol')a.render()}return}
  if(t.dataset.xd){X.def[t.dataset.xd]=t.value;return}
  if(t.dataset.xs){X.fil.etapa=t.value;a.render();return}
- if(t.dataset.xg){X.gen[t.dataset.xg]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.xg!=='titulo')a.render();return}
+ if(t.dataset.xg){X.gen[t.dataset.xg]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.xg!=='titulo'&&t.dataset.xg!=='extra')a.render();return}
  if(t.dataset.xq){const s=new Set(X.gen.quesos);t.checked?s.add(t.dataset.xq):s.delete(t.dataset.xq);X.gen.quesos=[...s];a.render();return}
 });
-document.addEventListener('input',e=>{const t=e.target;if(t.dataset.xf==='desc'||t.dataset.xf==='paso'){const it=X.q.find(i=>i.id==t.dataset.id);if(it)it[t.dataset.xf]=t.value}if(t.dataset.xg==='titulo'){X.gen.titulo=t.value;const b=document.querySelector('[data-xa=gen]');if(b)b.disabled=!(X.gen.etapa&&t.value.trim())}});
+document.addEventListener('input',e=>{const t=e.target;if(t.dataset.xf==='desc'||t.dataset.xf==='paso'){const it=X.q.find(i=>i.id==t.dataset.id);if(it)it[t.dataset.xf]=t.value}if(t.dataset.xg==='titulo'){X.gen.titulo=t.value;document.querySelectorAll('[data-xa=gen],[data-xa=gen-ia]').forEach(b=>b.disabled=!(X.gen.etapa&&t.value.trim()))}if(t.dataset.xg==='extra')X.gen.extra=t.value});
 ['dragenter','dragover'].forEach(n=>document.addEventListener(n,e=>{const z=e.target.closest&&e.target.closest('#dz');if(z){e.preventDefault();z.classList.add('over')}else if(e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files'))e.preventDefault()}));
 document.addEventListener('dragleave',e=>{const z=e.target.closest&&e.target.closest('#dz');if(z&&!z.contains(e.relatedTarget))z.classList.remove('over')});
 document.addEventListener('drop',e=>{const dt=e.dataTransfer;if(!dt||!dt.files||!dt.files.length)return;e.preventDefault();const z=$('#dz');if(z)z.classList.remove('over');if(location.hash!=='#subir'){location.hash='subir'}addFiles([...dt.files])});
