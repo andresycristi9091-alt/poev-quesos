@@ -3,7 +3,7 @@
 Detalle de lo que hace la plataforma, pantalla por pantalla. Para instalar y operar, ver el [README](../README.md); para habilitar empresas, [`IMPLEMENTACION.md`](IMPLEMENTACION.md) y [`SUPERSUITE.md`](SUPERSUITE.md).
 
 ## Navegación
-Cinco secciones: **Inicio**, **Procesos**, **Subir**, **Documentos** y **Más**. Arriba están **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**. En el celular las secciones quedan en una barra inferior.
+Seis secciones: **Inicio**, **Procesos**, **Máquinas**, **Subir**, **Documentos** y **Más**. Arriba están **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**. En el celular las secciones quedan en una barra inferior.
 
 Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en *Mi cuenta → Preferencias*, junto con el tamaño del texto y el tema (automático, claro u oscuro). Estas preferencias se guardan en cada equipo.
 
@@ -34,7 +34,16 @@ Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en 
 ## Diagramas
 - Se dibujan solos (SVG, sin internet): mapa general, uno por producto, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC.
 - Descarga en SVG, PNG y **BPMN 2.0** (piscina, eventos, compuertas Sí/No y tareas) para abrir y editar en Bizagi Modeler (*Exportar/Importar → Importar → BPMN*), Camunda o bpmn.io.
+- **Visor**: cada diagrama se ve **vertical** u **horizontal BPMN** (el mismo dibujo del archivo `.bpmn`, con el detalle de cada paso al pasar el mouse), ajustado al ancho, completo o al 100 %, y en pantalla completa (Esc para salir). Un clic en un paso abre el editor en ese paso si el documento está en borrador o revisión; si está aprobado, lo resalta en «Paso a paso».
+- **Revisión del modelo**: como la validación de Bizagi, dice qué le falta al flujo de cada documento (★ sin criterio, ⚠ sin riesgo, paso de destino que ya no existe, parámetro crítico sin rango…), con un botón «Ir al paso». Orienta, no impide guardar ni aprobar. Se ve en la pestaña Diagrama, en el panel de aprobación y en el editor.
 - **Paquete ZIP**: todos los diagramas en HTML (para imprimir o guardar como PDF), el `.bpmn` de cada uno y un `LEAME.txt`. Cuando todas las etapas quedan Levantado o Validado, el paquete sale como versión FINAL.
+
+## Máquinas
+Una ficha por máquina (`#maquinas`), en cuatro pasos:
+1. **Manuales y diagramas**: PDF, Word, fotos o texto pegado (manuales del fabricante, instructivos, diagramas antiguos, foto de la placa). Quedan como fuentes F-00N con su texto leído. Un botón busca el manual en internet con marca y modelo.
+2. **En planta**: anotar en el momento un paso del operador, un error o alarma, un botón apretado por error, un mando, un valor, un riesgo o una diferencia con el manual, con foto, hora y usuario.
+3. **Cruce**: once temas que el manual debe responder, con su estado; los códigos de error del manual contra los vistos en planta; cada observación contra el párrafo más parecido del manual (Coincide / Distinto / No está) y la lista de huecos.
+4. **Manual final**: genera un borrador de «Manual de operación de maquinaria» con pasos, tabla de fallas, mandos, valores, advertencias y pendientes, más su diagrama de flujo y un informe imprimible del cruce.
 
 ## Subir y armar
 Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se reducen solas). Al elegir una etapa, la app arma un borrador con todas las secciones del manual y marca lo que falta como `[PENDIENTE DE VALIDACIÓN]`. No inventa datos ni usa IA externa.
@@ -42,7 +51,8 @@ Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se red
 ## Documentos
 - Lista con búsqueda y filtros por etapa, producto, tipo y estado, agrupada por etapa.
 - Editor con índice de secciones, avance, autoguardado en el equipo y aviso al salir sin guardar. «Duplicar como base» crea un documento nuevo a partir de otro.
-- **Pasos**: cada paso puede llevar ★ punto crítico, ⚠ riesgo o ✋ punto clave, y «Si este paso no resulta» (qué se hace y a dónde sigue). El diagrama lo dibuja como decisión con una flecha roja, también en el BPMN.
+- **Diagrama en vivo**: en el editor, abre al costado (o abajo en pantallas chicas) el diagrama y la revisión del modelo, que se actualizan mientras escribes; tocar un paso lleva a su campo.
+- **Pasos**: cada paso puede llevar ★ punto crítico (pide «cómo se sabe que cumple»), ⚠ riesgo (pide «riesgo y cómo evitarlo») o ✋ punto clave, y «Si este paso no resulta» (qué se hace y a dónde sigue). El diagrama lo dibuja como decisión con una flecha roja, también en el BPMN.
 - **Documento PDF / Word**: portada, tabla de firmas, encabezado con logo, código y versión en cada página y marca de agua BORRADOR mientras no esté aprobado.
 - **Ficha de estación**: hoja A4 horizontal con fotos, ★, ⚠, ✋ y un código QR que abre el modo capacitación. Se imprime una o todas las de la lista.
 - **Modo capacitación** (`#entrenar-CODIGO`): un paso por pantalla, para tablet o celular, con repaso de preguntas al final.

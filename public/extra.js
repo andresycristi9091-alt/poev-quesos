@@ -19,7 +19,7 @@ const HELP={
  fuentes:'Cada archivo subido queda como fuente (F-001…) para que siempre se sepa de dónde sale un dato.',
  guia:'Reglas para que todos los documentos se lean igual: un paso, una foto, una acción, con el verbo primero.',
  respaldo:'El respaldo completo (ZIP) trae los datos y todos los archivos. Descárgalo al menos una vez al mes y guárdalo fuera de este equipo.',
- poev:'En ⋯ están el modo capacitación, la ficha de estación, el PDF y el Word. En planta rige solo la versión aprobada.',
+ poev:'En ⋯ están el modo capacitación, la ficha de estación, el PDF y el Word. En planta rige solo la versión aprobada. Al editar, «Diagrama en vivo» muestra el flujo mientras escribes.',
  procesos:'Cada etapa se levanta con su ficha: entradas, salidas, actividades, decisiones y responsables. Con todas levantadas, los diagramas salen como versión final.',
  proceso:'Completa lo que observes en terreno. Las actividades se dibujan solas como diagrama de flujo; las decisiones, como rombos Sí/No.',
  puesta:'Ingresa un proceso nuevo y la app crea todos sus documentos estándar. La hoja de ruta indica la siguiente acción de cada uno.',
@@ -27,13 +27,15 @@ const HELP={
  'nuevo-proceso':'Tres pasos. Todos los documentos nacen como borrador v0 con los firmantes de la empresa; nada se aprueba solo.',
  borrar:'Todo borrado pide confirmación y queda en la auditoría. Si un documento aprobado ya no se usa, es mejor dejarlo obsoleto.',
  empresa:'El logo, la razón social y los firmantes que pongas aquí salen en todos los documentos y fichas.',
- diagramas:'Se dibujan solos con los datos de la plataforma. Descárgalos en SVG, PNG o BPMN 2.0 (Bizagi, Camunda, bpmn.io), o todos juntos en un ZIP.',
+ diagramas:'Se dibujan solos con los datos de la plataforma; míralos en vertical u horizontal (BPMN) y toca un paso para abrirlo. Descárgalos en SVG, PNG o BPMN 2.0 (Bizagi, Camunda, bpmn.io), o todos juntos en un ZIP.',
  sipoc:'Proveedores, entradas, proceso, salidas y clientes de cada etapa, armados con lo que completes en cada ficha de proceso.',
  maestra:'Registro oficial para auditorías: versión vigente, aprobación y revisión periódica de cada documento.',
  auditoria:'El servidor registra cada cambio, ingreso e intento fallido. Nadie puede editarlo ni borrarlo desde la app.',
+ maquinas:'Una ficha por máquina: sus manuales y lo que se observa en planta. La app los cruza y muestra qué coincide, qué es distinto y qué falta para el manual final.',
+ maquina:'1) Sube el manual y los diagramas antiguos. 2) En planta, anota lo que ves. 3) En «Cruce» revisa los huecos. 4) En «Manual final» genera el borrador y su diagrama.',
  ajustes:'Tipos de documento, secciones, tablas, campos y plantillas. Los cambios rigen para todos los usuarios de la empresa.'
 };
-const helpKey=r=>r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;
+const helpKey=r=>r.startsWith('maquina-')?'maquina':r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;
 const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){return true}};
 function XAFTER(r,m){
  const H=helpOn()&&HELP[helpKey(r)],pre=H?`<aside class="intro" aria-label="Ayuda de esta pantalla"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><p>${esc(H)}</p><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></aside>`:'';
@@ -282,7 +284,7 @@ async function createFrom(ms){
  try{
   const texts=await loadTexts();
   const {doc,stats}=buildDraft(g,ms,texts);
-  const code=a.nextCode(g.etapa,g.tipo||'POEV');
+  const code=(a.codeFor||a.nextCode)(g.etapa,g.tipo||'POEV');
   doc.actualizado=a.today();
   if(!await a.write('poev/'+code,doc))return;
   a.closeModal();
@@ -329,7 +331,10 @@ document.addEventListener('change',e=>{
  if(t.dataset.xf){const it=X.q.find(i=>i.id==t.dataset.id);if(it){it[t.dataset.xf]=t.value;if(t.dataset.xf==='rol')a.render()}return}
  if(t.dataset.xd){X.def[t.dataset.xd]=t.value;return}
  if(t.dataset.xs){X.fil.etapa=t.value;a.render();return}
- if(t.dataset.xg){X.gen[t.dataset.xg]=t.type==='checkbox'?t.checked:t.value;if(t.dataset.xg!=='titulo')a.render();return}
+ if(t.dataset.xg){X.gen[t.dataset.xg]=t.type==='checkbox'?t.checked:t.value;
+  // si la etapa ya tiene su documento vacío de la carga inicial, se propone su título (se llena ese mismo)
+  const g=X.gen;if((t.dataset.xg==='etapa'||t.dataset.xg==='tipo')&&g.etapa&&!g.titulo.trim()&&a.codeFor){const c=a.codeFor(g.etapa,g.tipo||'POEV'),p=a.S().poev[c];if(p&&p.titulo)g.titulo=p.titulo}
+  if(t.dataset.xg!=='titulo')a.render();return}
  if(t.dataset.xq){const s=new Set(X.gen.quesos);t.checked?s.add(t.dataset.xq):s.delete(t.dataset.xq);X.gen.quesos=[...s];a.render();return}
 });
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.xf==='desc'||t.dataset.xf==='paso'){const it=X.q.find(i=>i.id==t.dataset.id);if(it)it[t.dataset.xf]=t.value}if(t.dataset.xg==='titulo'){X.gen.titulo=t.value;const b=document.querySelector('[data-xa=gen]');if(b)b.disabled=!(X.gen.etapa&&t.value.trim())}});
@@ -366,4 +371,5 @@ document.addEventListener('keydown',e=>{
  const f=[...box.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled])')].filter(x=>x.offsetParent);if(!f.length)return;
  const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
 });
+window.XTRA={readText,shrink,rolName};
 })();

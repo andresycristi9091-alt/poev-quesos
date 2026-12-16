@@ -159,6 +159,12 @@ test('cada empresa ve y modifica solo lo suyo', async () => {
   const a = await llamar(A.db, { query: { cols: 'poev,config' }, cookie: cA });
   assert.equal(a.body.d.poev['POEV-REC-001'].titulo, 'Recepción');
   assert.equal(a.body.d.config.empresa.nombre, 'ALSUR SPA');
+  // fichas de máquinas: se guardan por empresa como el resto
+  const mq = await llamar(A.db, { method: 'POST', cookie: cB, body: { op: 'set', path: 'maquinas/ENVASADORA-1', data: { nombre: 'Envasadora 1', obs: [{ id: 'o1', tipo: 'error', codigo: 'E12', texto: 'Se detuvo' }] } } });
+  assert.equal(mq.statusCode, 200, JSON.stringify(mq.body));
+  assert.equal((await llamar(A.db, { query: { cols: 'maquinas' }, cookie: cB })).body.d.maquinas['ENVASADORA-1'].obs[0].codigo, 'E12');
+  assert.deepEqual((await llamar(A.db, { query: { cols: 'maquinas' }, cookie: cA })).body.d.maquinas, {});
+  await llamar(A.db, { method: 'POST', cookie: cB, body: { op: 'delete', path: 'maquinas/ENVASADORA-1' } });
   // borrar en B no toca A, y el borrado incremental tampoco se cuela entre empresas
   const t0 = a.body.t;
   await llamar(A.db, { method: 'POST', cookie: cB, body: { op: 'delete', path: 'poev/POEV-REC-001' } });

@@ -106,7 +106,7 @@ async function cargarEstado(){ST.cargando=true;ST.err='';
  catch(e){ST.err=e.message||String(e)}
  ST.cargando=false;if(location.hash==='#sistema')A().render()}
 function vSistema(){const a=A();
- const top='<p class="sm"><a href="#mas">← Más</a></p><div class="ph"><h1>Estado del sistema</h1>'+(a.isAdmin?'<button data-bx="st-act"'+(ST.cargando?' disabled':'')+'>Actualizar</button>':'')+'</div>';
+ const top='<p class="sm"><a href="#mas">← Más</a></p><div class="pgh"><h1>Estado del sistema</h1>'+(a.isAdmin?'<button data-bx="st-act"'+(ST.cargando?' disabled':'')+'>Actualizar</button>':'')+'</div>';
  if(!a.isAdmin)return top+'<div class="empty">Solo el administrador ve el estado del sistema.</div>';
  if(!ST.d&&!ST.cargando&&!ST.err)cargarEstado();
  if(ST.err&&!ST.d)return top+`<div class="card trw bad" role="alert">No se pudo leer el estado: ${esc(ST.err)}</div>`;

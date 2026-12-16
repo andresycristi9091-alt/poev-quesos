@@ -15,7 +15,8 @@
 - **Procesos**: cada etapa se levanta con su ficha (SIPOC, actividades, decisiones, responsables).
 - **Documentos**: editor por secciones, versiones, PDF y Word, ficha de estación con QR, modo capacitación y evaluación.
 - **Control documental**: lista maestra, aprobación con firma electrónica, versión vigente, comparación de versiones y revisión periódica. Las reglas las aplica el servidor.
-- **Diagramas**: se dibujan solos; se descargan en SVG, PNG, BPMN 2.0 (Bizagi, Camunda, bpmn.io) o en un ZIP.
+- **Diagramas**: se dibujan solos, se ven en vertical u horizontal BPMN y se descargan en SVG, PNG, BPMN 2.0 (Bizagi, Camunda, bpmn.io) o en un ZIP. La revisión del modelo indica qué le falta a cada flujo.
+- **Máquinas**: una ficha por máquina que cruza sus manuales con lo observado en planta y genera el manual de operación final.
 - **Auditoría, respaldo y uso sin conexión**: todo cambio queda registrado; respaldo completo en ZIP; consulta en modo lectura si se corta la red.
 
 ## Estructura
@@ -30,6 +31,8 @@ public/              App (HTML, JS y CSS sin compilar)
   control.js         Lista maestra, revisión periódica y auditoría
   ajustes.js         Configuración
   borrar.js          Borrar datos y estado del sistema
+  maquinas.js        Fichas de máquinas: manuales, observación en planta, cruce y manual final
+  cruce.js           Lógica del cruce manual ↔ planta (sin interfaz)
   buscar.js          Búsqueda global
   secciones.js       Estructura de secciones (compartida con el servidor)
   vendor/            Librerías y tipografía de terceros, con sus licencias
@@ -54,7 +57,7 @@ npm install
 ```bash
 npm test
 ```
-Las pruebas usan un Postgres en memoria: no necesitan Neon ni tocan producción. Cubren la migración, el aislamiento entre empresas, el tope de accesos, las órdenes de la Supersuite y la validez de cada diagrama BPMN.
+Las pruebas usan un Postgres en memoria: no necesitan Neon ni tocan producción. Cubren la migración, el aislamiento entre empresas, el tope de accesos, las órdenes de la Supersuite, la validez de cada diagrama BPMN, la revisión del modelo y el cruce de máquinas.
 
 ## Variables de entorno
 En Vercel, de tipo «sensible»; nunca en el código.

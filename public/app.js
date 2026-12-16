@@ -48,6 +48,10 @@ const SYMS=[['★','s1','Punto crítico de calidad / inocuidad (PCC)'],['⚠','s
 const SYMX={'★':['Punto crítico','si se hace mal se pierde la calidad o la inocuidad. En el diagrama crea la decisión «¿Cumple?»; en «Cómo se sabe que cumple» anota el criterio (ej.: pH 6,5–6,7).'],'⚠':['Riesgo','cuidado con la seguridad de la persona (quemadura, corte, químico, carga). El paso se marca en rojo; anota el riesgo y cómo evitarlo.'],'✋':['Punto clave','el truco del oficio que hace la diferencia y que se aprende mirando a quien lo sabe hacer.']};
 const destino=(s,i,n)=>window.FLOW&&FLOW.destino?FLOW.destino(s,i,n).t:'';
 const sinoTxt=(s,i,n)=>s.sino?`${s.sino} → ${destino(s,i,n)}`:'';
+// criterio ★ y riesgo ⚠ de un paso (los documentos antiguos tenían un solo campo «control»)
+const partes=s=>window.FLOW&&FLOW.partes?FLOW.partes(s):{crit:String((s&&s.control)||''),riesgo:''};
+// lo que acompaña a un paso, en el orden en que se lee: criterio, riesgo y qué hacer si no resulta
+const pasoExtra=(s,i,n)=>{const q=partes(s);return[q.crit?'★ Criterio: '+q.crit:'',q.riesgo?'⚠ Riesgo: '+q.riesgo:'',s.sino?'Si no resulta: '+sinoTxt(s,i,n):''].filter(Boolean)};
 const DEF_QF=fl([['formato','Formato / presentación','',2],['seProduce','¿Se produce?','opt',2,'Por confirmar|Sí|No'],['especificacion','Especificación principal','',2],['envase','Envase','',2],['vidaUtil','Vida útil','',2],['notas','Notas','ta']]);
 const qf=()=>{const c=CAMPOS().queso;return Array.isArray(c)&&c.length?c:DEF_QF};
 const DEF_FF=fl([['titulo','Título del manual / fuente'],['tipo','Tipo (PDF, Word, foto, nota, audio)'],['por','Entregado por'],['fecha','Fecha recepción','date'],['etapas','Etapa(s)'],['quesos','Producto(s)'],['poev','POEV a los que alimenta'],['vacios','Vacíos o contradicciones detectadas','ta'],['archivo','Archivo original']]);
@@ -87,6 +91,11 @@ const stCls=e=>'chip st-'+String(e||'Borrador').split(' ')[0];
 const origChip=o=>o==='Autorizado'?'<span class="chip st-Aprobado">Autorizado</span>':o?'<span class="chip st-Borrador">Observado en planta</span>':'<span class="chip">Sin clasificar</span>';
 /* versión que rige en planta mientras se prepara una nueva (el servidor la anota al abrir la versión nueva) */
 const vigenteDe=p=>p&&p.vigente&&p.vigente.v&&(p.estado||'Borrador')!=='Aprobado'&&p.estado!=='Obsoleto'?p.vigente:null;
+/* Documento de la carga inicial que sigue vacío («contenido por levantar»): al crear un documento de esa etapa y tipo se llena ese
+   en vez de dejarlo abandonado y crear un código duplicado. Nunca toca un documento creado o editado por alguien. */
+const LLENAS=['responsables','epp','cambios'];
+const hueco=(et,tp)=>Object.keys(S.poev).sort().find(c=>{const p=S.poev[c];if(!p||p.etapa!==et||(p.tipo||'POEV')!==tp||(p.estado||'Borrador')!=='Borrador'||+p.version>0||p.proceso||!vacio(p)||(p.cambios||[]).length!==1||!/por levantar/i.test((p.cambios[0]||{}).desc||'')||!new RegExp('^'+tp+'-'+et+'-\\d+$').test(c))return false;return Object.entries(p).every(([k,v])=>!Array.isArray(v)||!v.length||LLENAS.includes(k))});
+const codeFor=(et,tp)=>hueco(et,tp)||nextCode(et,tp);
 const nextCode=(et,tp)=>{let m=0;for(const c of Object.keys(S.poev)){const r=new RegExp('^'+tp+'-'+et+'-(\\d+)$').exec(c);if(r)m=Math.max(m,+r[1])}return tp+'-'+et+'-'+String(m+1).padStart(3,'0')};
 const nextF=()=>{let m=0;for(const c of Object.keys(S.fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)m=Math.max(m,+r[1])}return'F-'+String(m+1).padStart(3,'0')};
 const symHTML=s=>SYMS.filter(x=>(s||'').includes(x[0])).map(x=>`<span class="sym ${x[1]}" title="${h(SYMX[x[0]][0]+': '+SYMX[x[0]][1])}">${x[0]}</span>`).join(' ');
@@ -109,8 +118,8 @@ async function del(path){try{await db.doc(path).delete();return true}catch(e){to
 
 /* ---------- routing & render ---------- */
 const SVG=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
-const NAV=[['inicio','Inicio',SVG('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>')],['procesos','Procesos',SVG('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/>')],['subir','Subir',SVG('<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>')],['manuales','Documentos',SVG('<path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6"/>')],['mas','Más',SVG('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>')]];
-const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema'].includes(r)?'mas':r==='maestra'?'manuales':r;
+const NAV=[['inicio','Inicio',SVG('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>')],['procesos','Procesos',SVG('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/>')],['maquinas','Máquinas',SVG('<path d="M2 20V9l6 4V9l6 4V4h6v16z"/><path d="M6 17h2M11 17h2M16 17h2"/>')],['subir','Subir',SVG('<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>')],['manuales','Documentos',SVG('<path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6"/>')],['mas','Más',SVG('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>')]];
+const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema'].includes(r)?'mas':r==='maestra'?'manuales':r.startsWith('maquina-')?'maquinas':r;
 const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'sección de '+cur(),e.stack);return''}};
 const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
 let pending=false;
@@ -126,6 +135,7 @@ function render(){
   try{
     if(r.startsWith('poev-'))html=vPoev(r.slice(5).toUpperCase());
     else if(r.startsWith('entrenar-')&&XV.entrenar)html=XV.entrenar(r.slice(9).toUpperCase());
+    else if(r.startsWith('maquina-')&&XV.maquina)html=XV.maquina(decodeURIComponent(r.slice(8)));
     else if(r.startsWith('proceso-')&&XV.proceso)html=XV.proceso(decodeURIComponent(r.slice(8)));
     else if(r.startsWith('puesta-')&&XV.puesta1)html=XV.puesta1(decodeURIComponent(r.slice(7)));
     else html=({inicio:vInicio,manuales:vManuales,quesos:vQuesos,mas:vMas,fuentes:vFuentes,guia:vGuia,respaldo:vRespaldo,...XV}[r]||vInicio)();
@@ -158,8 +168,9 @@ function vInicio(){
   A.filter(p=>p.estado==='En revisión').forEach(p=>todo.push([p,canAprob?'por aprobar':'espera aprobación']));
   A.filter(p=>p.estado==='Borrador'&&!vacio(p)).forEach(p=>{const q=calidad(p),nf=(p.pasos||[]).filter(s=>!s.foto).length,t=[];
     if(q.pend)t.push(`<span class="pc">${q.pend} ${q.pend>1?'datos':'dato'} por validar</span>`);if(nf)t.push(`${nf} ${nf>1?'pasos':'paso'} sin foto`);if(t.length)todo.push([p,t.join(' · ')])});
+  const vacios=A.filter(p=>p.estado==='Borrador'&&vacio(p));if(vacios.length)todo.push([vacios[0],`siguiente por levantar${vacios.length>1?` (quedan ${vacios.length})`:''}: <a href="#subir">sube el material</a> o toca «Editar»`]);
   const todoHtml=todo.length?`<ul class="tl">${todo.slice(0,10).map(([p,t])=>`<li><a href="#poev-${h(p.codigo.toLowerCase())}"><b>${h(p.codigo)}</b> ${h(p.titulo||'')}</a><span>${t}</span></li>`).join('')}</ul>${todo.length>10?`<p class="sm mut">y ${todo.length-10} más en <a href="#manuales">Documentos</a>.</p>`:''}`:'<p class="mut">Nada pendiente.</p>';
-  return`<div class="ph"><div><p class="eyebrow">${h(emp.nombre||'Kairoth')}</p><h1>Inicio</h1></div>${canW?'<div class="row"><a class="btn" href="#nuevo-proceso">Ingresar proceso</a><button class="p" data-act="nuevo">+ Nuevo documento</button></div>':''}</div>
+  return`<div class="pgh"><div><p class="eyebrow">${h(emp.nombre||'Kairoth')}</p><h1>Inicio</h1></div>${canW?'<div class="row"><a class="btn" href="#nuevo-proceso">Ingresar proceso</a><button class="p" data-act="nuevo">+ Nuevo documento</button></div>':''}</div>
   ${guia}
   <div class="kpis">
    <div class="card"><span>Documentos aprobados</span><b>${cnt['Aprobado']}<small> / ${A.length}</small></b></div>
@@ -176,7 +187,7 @@ function vInicio(){
 /* ---------- MANUALES ---------- */
 function vManuales(){
   const nl=Object.values(S.poev).some(p=>p.nuevaLinea);
-  return`<div class="ph"><h1>Documentos</h1><div class="row">${canW?'<button class="p" data-act="nuevo">+ Nuevo documento</button>':''}</div></div>
+  return`<div class="pgh"><h1>Documentos</h1><div class="row">${canW?'<button class="p" data-act="nuevo">+ Nuevo documento</button>':''}</div></div>
   <div class="filters"><input id="fq" type="search" placeholder="Buscar por código, título o paso" aria-label="Buscar documentos" value="${h(F.q)}">
   <select id="fe" aria-label="Etapa"><option value="">Todas las etapas</option>${etapas().map(e=>`<option value="${h(e.id)}" ${F.etapa===e.id?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}</select>
   <select id="fqs" aria-label="Producto"><option value="">Todos los productos</option>${quesos().map(q=>`<option value="${h(q.id)}" ${F.queso===q.id?'selected':''}>${h(q.nombre)}</option>`).join('')}</select>
@@ -222,7 +233,9 @@ function panelCalidad(P){const q=calidad(P),pl=(n,u,v)=>n===1?u:v;
   const items=li(q.pend,pl(q.pend,'dato marcado','datos marcados')+' '+h(PC))+li(q.sinFuente.length,pl(q.sinFuente.length,'dato técnico','datos técnicos')+' sin fuente',q.sinFuente)
    +li(q.noAut.length,pl(q.noAut.length,'dato','datos')+' sin autorizar: observados en planta o sin clasificar',q.noAut)+li(q.vacias.length,pl(q.vacias.length,'sección obligatoria vacía','secciones obligatorias vacías')+': llenar o marcar «No aplica»',q.vacias)
    +li(q.alertas.length,pl(q.alertas.length,'alerta','alertas')+' de seguridad por revisar a mano',q.alertas);
-  return`<details class="card qal" ${q.ok?'':'open'}><summary><b>${q.ok?'✔ Listo para revisión y aprobación':'Qué falta para poder aprobarlo'}</b></summary>${items?`<ul>${items}</ul>`:''}
+  const r=window.FLOW&&FLOW.revisar?FLOW.revisar(P,G()).filter(x=>x.n!=='sug'):[];
+  const rev=r.length?`<li><b class="pc">${r.length}</b> ${pl(r.length,'punto','puntos')} del diagrama de flujo por completar (★ sin criterio, sin «si no resulta»…) <button class="sm" data-act="ptab" data-t="flujo">Ver la revisión del modelo</button></li>`:'';
+  return`<details class="card qal" ${q.ok?'':'open'}><summary><b>${q.ok?'✔ Listo para revisión y aprobación':'Qué falta para poder aprobarlo'}</b></summary>${items||rev?`<ul>${items}${rev}</ul>`:''}
   ${canW&&['Borrador','En revisión'].includes(P.estado||'Borrador')&&secciones(tipoDe(P)).some(s=>vacia(P,s))?'<button class="sm" data-act="na">Marcar como No aplica</button>':''}</details>`}
 function marcarNA(code){
   const p=S.poev[code],path='poev/'+code;
@@ -285,15 +298,43 @@ function vPoev(code){
   <div class="subtabs">${tabs.map(([k,t])=>`<button class="${k===tab?'on':''}" data-act="ptab" data-t="${k}">${t}</button>`).join('')}</div>${body}`;
 }
 function flowTab(p){if(!window.FLOW)return'<p class="mut">El generador de diagramas no se cargó.</p>';if(!(p.pasos||[]).length)return'<div class="empty">El diagrama de flujo se dibuja solo cuando el documento tiene pasos. Toca Editar para agregarlos.</div>';
-  return`${p.diagrama?'<p class="sm mut">Este documento tiene además una imagen de diagrama subida a mano (se usa en el documento completo). Abajo, el diagrama automático.</p>':''}<p class="sm mut">Generado automáticamente desde los pasos: cada ★ se convierte en la decisión «¿Cumple?» y cada paso con «Si este paso no resulta» en «¿Resultó bien?»; la caja roja dice qué hacer y la flecha roja punteada, a dónde sigue (repetir, volver o saltar a otro paso, seguir o detener el proceso). Los ⚠ se marcan en rojo.</p><div class="flowbox" id="flowdoc">${safe(FLOW.docSVG,p)}</div><div class="row" style="margin-top:10px"><button class="sm" data-fx="svg" data-src="#flowdoc" data-name="${h(p.codigo)}_flujo">Descargar SVG</button><button class="sm" data-fx="png" data-src="#flowdoc" data-name="${h(p.codigo)}_flujo">Descargar PNG</button>${FLOW.bpmnBtn(()=>FLOW.docModel(p),p.codigo+'_flujo','Descargar BPMN (Bizagi)')}</div><p class="sm mut" style="margin:6px 0 0">BPMN 2.0: para abrirlo y editarlo en Bizagi Modeler (Exportar/Importar → Importar → BPMN), Camunda o bpmn.io.</p>`}
+  return`${p.diagrama?'<p class="sm mut">Este documento tiene además una imagen de diagrama subida a mano (se usa en el documento completo). Abajo, el diagrama automático.</p>':''}${revHTML(p,'doc')}
+  <details class="fxhow"><summary class="sm">Cómo se lee este diagrama</summary><p class="sm mut">Se dibuja solo desde los pasos: cada ★ se convierte en la decisión «¿Cumple?» con su criterio, y cada paso con «Si este paso no resulta» en «¿Resultó bien?». La caja roja dice qué hacer y la flecha roja punteada, a dónde sigue (repetir, volver o saltar a otro paso, seguir o detener el proceso). Los ⚠ se marcan en rojo. En <b>Horizontal BPMN</b> se ve como en Bizagi: de izquierda a derecha, en una piscina, con eventos de inicio y fin y compuertas exclusivas.</p></details>
+  ${FLOW.viewer(()=>FLOW.docModel(p),p.codigo+'_flujo',{doc:p.codigo,edit:editable(p),bpmnLabel:'Descargar BPMN (Bizagi)'})}<p class="sm mut" style="margin:6px 0 0">BPMN 2.0: para abrirlo y editarlo en Bizagi Modeler (Exportar/Importar → Importar → BPMN), Camunda o bpmn.io.</p>`}
+const editable=p=>!!(canW&&p&&['Borrador','En revisión'].includes(p.estado||'Borrador'));
+/* revisión del modelo (FLOW.revisar): qué le falta a cada paso, con un botón para ir directo a él */
+const NIV={error:['Falta','rv-e'],aviso:['Revisar','rv-a'],sug:['Sugerencia','rv-s']};
+function revHTML(p,ctx,open){if(!window.FLOW||!FLOW.revisar)return'';const R=FLOW.revisar(p,G()),n=k=>R.filter(x=>x.n===k).length;
+  if(!R.length)return`<div class="rev rv-ok" role="status"><b>✔ Modelo completo</b> <span class="sm mut">Cada paso tiene su acción; los ★, su criterio y qué hacer si no cumplen.</span></div>`;
+  const cnt=[n('error')&&`<span class="rvc rv-e">${n('error')} ${n('error')>1?'faltan':'falta'}</span>`,n('aviso')&&`<span class="rvc rv-a">${n('aviso')} por revisar</span>`,n('sug')&&`<span class="rvc rv-s">${n('sug')} ${n('sug')>1?'sugerencias':'sugerencia'}</span>`].filter(Boolean).join('');
+  const sec=k=>ctx==='ed'&&k&&(secciones(D.tipo||'POEV').find(x=>x.tabla===k)||null);
+  const btn=x=>x.paso!=null?`<button class="sm" data-act="revgo" data-i="${x.paso}" data-k="${h(x.k)}"${ctx==='doc'?` data-c="${h(p.codigo)}"`:''}>Ir al paso ${x.paso+1}</button>`:sec(x.k)?`<button class="sm" data-act="edgo" data-to="es-${h(sk(sec(x.k).id))}">Ir a la sección</button>`:'';
+  return`<details class="rev" ${open??(n('error')>0||(ctx==='ed'&&n('aviso')>0))?'open':''}><summary><b>Revisión del modelo</b>${cnt}</summary><ul>${R.map(x=>`<li class="${NIV[x.n][1]}"><span class="rvt">${NIV[x.n][0]}</span><span class="rvx">${h(x.t)}</span>${btn(x)}</li>`).join('')}</ul><p class="sm mut" style="margin:6px 0 0">La revisión orienta para que el diagrama y la ficha queden completos: no impide guardar ni aprobar.</p></details>`}
+/* ir a un paso desde el diagrama o la revisión: al editor si se puede editar; si no, a «Paso a paso» */
+const flash=el=>{el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')};
+function whenEl(id,fn,n=25){const el=document.getElementById(id);if(el)fn(el);else if(n>0)setTimeout(()=>whenEl(id,fn,n-1),60)}
+function edStep(i,k){const el=document.getElementById('ep-'+i);if(!el){toast('Ese paso ya no existe');return}
+  if(innerWidth<1180){const l=$('#edl');if(l&&l.classList.contains('live'))edLiveSet(false)}
+  el.scrollIntoView({behavior:'smooth',block:'center'});flash(el);
+  const f=k==='foto'?el.querySelector('[data-act=foto]'):el.querySelector(`[data-k="pasos.${i}.${k&&k!=='foto'?k:'accion'}"]`);
+  if(f){const w=f.closest('.sfld');if(w)w.hidden=false;setTimeout(()=>f.focus({preventScroll:true}),400)}}
+function pasoGo(code,i,k){
+  if(D&&$('#ed')&&(!code||D.codigo===code)){edStep(i,k);return}
+  const p=S.poev[code];if(!p)return;
+  if(editable(p)){openEditor(code);setTimeout(()=>whenEl('ep-'+i,()=>edStep(i,k)),90);return}
+  T.poevTab='pasos';const hs='poev-'+code.toLowerCase();if(cur()!==hs)location.hash=hs;else render();
+  setTimeout(()=>whenEl('ps-'+i,el=>{el.scrollIntoView({behavior:'smooth',block:'center'});flash(el)}),80)}
+document.addEventListener('click',e=>{const n=e.target.closest&&e.target.closest('.flowbox [data-paso]');if(!n)return;const i=+n.dataset.paso;
+  if(n.closest('#edlive,#edflow')){e.preventDefault();edStep(i);return}
+  const v=n.closest('.fxv[data-doc]');if(v){e.preventDefault();pasoGo(v.dataset.doc,i)}});
 function pasosHTML(p){
   const ps=p.pasos||[];if(!ps.length)return'<div class="empty">Todavía no tiene pasos. Toca Editar para agregarlos con foto.</div>';
   const usa=SYMS.filter(x=>ps.some(s=>(s.sim||'').includes(x[0])));
-  return`${ps.length>G().maxPasos?`<p class="warn">Tiene más de ${G().maxPasos} pasos: según el estándar conviene dividirlo en dos documentos.</p>`:''}${usa.length?`<p class="sm mut symline">${usa.map(x=>`${symHTML(x[0])} ${h(SYMX[x[0]][0])}`).join(' · ')}</p>`:''}<div class="steps">${ps.map((s,i)=>`<div class="step"><div class="ph">${s.foto?`<img src="${img(s.foto)}" alt="Paso ${i+1}" loading="lazy">`:'Falta foto'}<span class="n">${i+1}</span></div><div class="tx"><div class="ac">${pc(s.accion)}</div><div>${pc(s.punto)}</div>${s.sim||s.control?`<div class="row" style="margin-top:10px">${symHTML(s.sim)} <span class="sm">${pc(s.control)}</span></div>`:''}${s.sino?`<div class="sino sm"><b>Si no resulta:</b> ${pc(s.sino)} <b>→ ${h(destino(s,i,ps.length))}</b></div>`:''}<div class="row sm" style="margin-top:8px">${origChip(s.origen)}${s.fuente?`<span class="mut">Fuente: ${h(s.fuente)}</span>`:''}</div></div></div>`).join('')}</div>`;
+  return`${ps.length>G().maxPasos?`<p class="warn">Tiene más de ${G().maxPasos} pasos: según el estándar conviene dividirlo en dos documentos.</p>`:''}${usa.length?`<p class="sm mut symline">${usa.map(x=>`${symHTML(x[0])} ${h(SYMX[x[0]][0])}`).join(' · ')}</p>`:''}<div class="steps">${ps.map((s,i)=>`<div class="step" id="ps-${i}"><div class="pgh">${s.foto?`<img src="${img(s.foto)}" alt="Paso ${i+1}" loading="lazy">`:'Falta foto'}<span class="n">${i+1}</span></div><div class="tx"><div class="ac">${pc(s.accion)}</div><div>${pc(s.punto)}</div>${(()=>{const q=partes(s);return`${s.sim?`<div class="row" style="margin-top:10px">${symHTML(s.sim)}</div>`:''}${q.crit?`<div class="pcrit sm"><b>★ Cómo se sabe que cumple:</b> ${pc(q.crit)}</div>`:''}${q.riesgo?`<div class="prisk sm"><b>⚠ Riesgo y cómo evitarlo:</b> ${pc(q.riesgo)}</div>`:''}`})()}${s.sino?`<div class="sino sm"><b>Si no resulta:</b> ${pc(s.sino)} <b>→ ${h(destino(s,i,ps.length))}</b></div>`:''}<div class="row sm" style="margin-top:8px">${origChip(s.origen)}${s.fuente?`<span class="mut">Fuente: ${h(s.fuente)}</span>`:''}</div></div></div>`).join('')}</div>`;
 }
 function fichaParts(p){
-  const crit=[...(p.parametros||[]).filter(x=>x.critico).map(x=>`${x.param}: ${x.objetivo||''}${x.rango?' ('+x.rango+')':''}`),...(p.pasos||[]).filter(s=>(s.sim||'').includes('★')).map(s=>`${s.accion}: ${s.punto||''}${s.sino?' · Si no cumple: '+s.sino:''}`)];
-  const seg=[...(p.pasos||[]).filter(s=>(s.sim||'').includes('⚠')).map(s=>`${s.accion}: ${s.punto||s.control||''}`)];const rt=riesgosText(p);if(rt)seg.push(rt);
+  const crit=[...(p.parametros||[]).filter(x=>x.critico).map(x=>`${x.param}: ${x.objetivo||''}${x.rango?' ('+x.rango+')':''}`),...(p.pasos||[]).filter(s=>(s.sim||'').includes('★')).map(s=>`${s.accion}: ${partes(s).crit||s.punto||''}${s.sino?' · Si no cumple: '+s.sino:''}`)];
+  const seg=[...(p.pasos||[]).filter(s=>(s.sim||'').includes('⚠')).map(s=>`${s.accion}: ${partes(s).riesgo||s.punto||''}`)];const rt=riesgosText(p);if(rt)seg.push(rt);
   const epp=(p.epp||[]).filter(e=>e.obl).map(e=>e.item);
   const cla=[...(p.pasos||[]).filter(s=>(s.sim||'').includes('✋')).map(s=>`${s.accion}: ${s.punto||''}`),...(p.errores||[]).map(e=>`✗ ${e.error} → ✓ ${e.evitar||''}`)];
   const fuera=(p.parametros||[]).find(x=>x.critico&&x.accion);
@@ -322,7 +363,7 @@ function model(p){
     if(T==='parametros'||(TB[T]&&!SPECIAL_T.includes(T)&&T!=='cambios')){const cols=TB[T].cols;tb(cols.map(c=>c.k==='critico'?'★':c.l),(p[T]||[]).map(r=>cols.map(c=>c.t==='chk'?((r||{})[c.k]?(c.k==='critico'?'★':'✔'):''):c.t==='date'?fmtD((r||{})[c.k]):(r||{})[c.k])),cols.map(c=>+c.w||2));
       if(T==='parametros'&&qs.length&&(p.pq||[]).length){B.push({t:'h2',x:'Parámetros según tipo de producto'});tb(['Parámetro',...qs.map(qName)],(p.pq||[]).map(r=>[r.param,...qs.map(q=>(r.v||{})[q])]))}}
     else if(T==='diagrama'){if(p.diagrama)B.push({t:'img',id:p.diagrama});else if(window.FLOW&&(p.pasos||[]).length)B.push({t:'svg',x:safe(FLOW.docSVG,p)});else B.push({t:'p',x:'Sin diagrama: se genera solo cuando el documento tenga pasos.'})}
-    else if(T==='pasos')tb(['N°','Imagen','Acción','Punto clave','★ ⚠ ✋ / Control / Si no resulta','Origen','Fuente'],(p.pasos||[]).map((st,i,a)=>[String(i+1),st.foto?{img:st.foto}:'Falta foto',st.accion,st.punto,[((st.sim||'')+' '+(st.control||'')).trim(),st.sino?'Si no resulta: '+sinoTxt(st,i,a.length):''].filter(Boolean).join(' · '),st.origen,st.fuente]),[1,3,3,3,3,2,2]);
+    else if(T==='pasos'){tb(['N°','Imagen','Acción','Punto clave','★ ⚠ ✋ · Criterio · Riesgo · Si no resulta','Origen','Fuente'],(p.pasos||[]).map((st,i,a)=>[String(i+1),st.foto?{img:st.foto}:'Falta foto',st.accion,st.punto,[(st.sim||'').trim(),...pasoExtra(st,i,a.length)].filter(Boolean).join(' · '),st.origen,st.fuente]),[1,3,3,3,3,2,2]);B[B.length-1].pasos=p.pasos||[]}
     else if(T==='anexos'){const auto=(p.pasos||[]).map((st,i)=>st.foto?null:['Foto sugerida · paso '+(i+1),'Mostrar: '+(st.accion||PC),'Sección 13, paso '+(i+1),'[Espacio para fotografía]']).filter(Boolean);const own=(p.anexos||[]).map(a=>[a.titulo,a.desc,a.ubic,a.foto?{img:a.foto}:'[Espacio para fotografía]']);tb(['Título','Descripción','Ubicación','Foto'],[...own,...auto],[3,4,3,3])}
     else if(T==='codigo')tb(['Dato','Valor'],[['Código del documento',p.codigo],['Tipo de documento',tipoNom(tipo)]],[3,7]);
     else if(T==='version')tb(['Dato','Valor'],[['Versión','v'+(p.version||0)],['Fecha de última actualización',fmtD(p.actualizado)],['Estado',p.estado||'Borrador']],[3,7]);
@@ -340,7 +381,7 @@ function blocksHTML(B,pr){return B.map(b=>b.t==='svg'?`<div class="flowbox">${b.
 function evalQs(p){
   const q=[{q:'¿Qué EPP es obligatorio en esta operación?',a:(p.epp||[]).filter(e=>e.obl).map(e=>e.item).join(', ')||'Según la sección de seguridad'}];
   (p.parametros||[]).filter(x=>x.critico).forEach(x=>q.push({q:`¿Cuál es el rango de ${x.param} y qué haces si está fuera de rango?`,a:`${x.objetivo||''} ${x.rango?'('+x.rango+')':''} / ${x.accion||''}`}));
-  (p.pasos||[]).forEach((s,i)=>{if((s.sim||'').includes('★'))q.push({q:`Paso ${i+1} ★ (${s.accion}): ¿cómo sabes que quedó bien?`,a:s.punto||''});if((s.sim||'').includes('⚠'))q.push({q:`Paso ${i+1} ⚠ (${s.accion}): ¿cuál es el riesgo y cómo lo evitas?`,a:s.control||s.punto||''});if(s.sino)q.push({q:`Paso ${i+1} (${s.accion}): ¿qué haces si no resulta?`,a:sinoTxt(s,i,p.pasos.length)})});
+  (p.pasos||[]).forEach((s,i)=>{if((s.sim||'').includes('★'))q.push({q:`Paso ${i+1} ★ (${s.accion}): ¿cómo sabes que quedó bien?`,a:partes(s).crit||s.punto||''});if((s.sim||'').includes('⚠'))q.push({q:`Paso ${i+1} ⚠ (${s.accion}): ¿cuál es el riesgo y cómo lo evitas?`,a:partes(s).riesgo||s.punto||''});if(s.sino)q.push({q:`Paso ${i+1} (${s.accion}): ¿qué haces si no resulta?`,a:sinoTxt(s,i,p.pasos.length)})});
   if((p.registros||[]).length)q.push({q:'¿En qué registro anotas esta operación?',a:(p.registros||[]).map(r=>r.reg).join(', ')});
   return q;
 }
@@ -456,10 +497,23 @@ function blankDoc(et,tipo){const g=G(),pl=plant(),d={tipo:tipo||'POEV',titulo:''
 function openEditor(code){
   Dnew=!code;D=code?structuredClone({...S.poev[code],codigo:code}):{...blankDoc(window.__etapaNueva||F.etapa||'',F.tipo||'POEV'),codigo:''};window.__etapaNueva='';
   [...Object.keys(tablas()),'pq','pasos','anexos'].forEach(k=>{if(!Array.isArray(D[k]))D[k]=[]});D.firmas=D.firmas||{};D.sec=D.sec||{};
+  D.pasos.forEach(s=>{if(s&&s.riesgo==null){const q=partes(s);s.control=q.crit;s.riesgo=q.riesgo}});
   Ddirty=false;Dbase=code&&db&&db.ver?db.ver('poev/'+code):null;
-  modal(Dnew?'Nuevo documento':'Editar '+code,'<div class="edl"><nav class="edx" id="edx" aria-label="Secciones del documento"></nav><div><div id="edrec"></div><div id="ed"></div></div></div>','<span class="sm mut" id="edst" aria-live="polite"></span><button class="sm" data-act="ins" data-m="p">+ PENDIENTE</button><button class="sm" data-act="ins" data-m="c">+ CONTRADICCIÓN</button><button class="p" data-act="guardar">Guardar</button>','#modal','wide');drawEditor();
+  modal(Dnew?'Nuevo documento':'Editar '+code,`<div class="edl${edLiveOn()?' live':''}" id="edl"><nav class="edx" id="edx" aria-label="Secciones del documento"></nav><div><div id="edrec"></div><div id="ed"></div></div><aside class="edlive" id="edlive" aria-label="Diagrama en vivo"></aside></div>`,`<span class="sm mut" id="edst" aria-live="polite"></span><button class="sm" data-act="edlive" aria-pressed="${edLiveOn()}" title="Ver el diagrama y la revisión del modelo mientras escribes">Diagrama en vivo</button><button class="sm" data-act="ins" data-m="p">+ PENDIENTE</button><button class="sm" data-act="ins" data-m="c">+ CONTRADICCIÓN</button><button class="p" data-act="guardar">Guardar</button>`,'#modal','wide');drawEditor();
   const k=edSaved(code);if(k)$('#edrec').innerHTML=`<div class="rec" role="status"><b>Hay cambios sin guardar de este documento</b> (del ${new Date(k.t).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}), guardados en este equipo.<div class="row" style="margin-top:8px"><button class="p sm" data-act="edrec">Recuperarlos</button><button class="sm" data-act="edrec-no">Descartarlos</button></div></div>`;
 }
+/* diagrama en vivo y revisión del modelo mientras se edita */
+const edLiveOn=()=>{try{const v=localStorage.getItem('poev.edlive');if(v!=null)return v==='1'}catch(e){}return innerWidth>=1180};
+function edLiveSet(on){try{localStorage.setItem('poev.edlive',on?'1':'0')}catch(e){}const l=$('#edl');if(l)l.classList.toggle('live',on);document.querySelectorAll('[data-act=edlive][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',on));edLive(true)}
+function edLive(full){
+  if(!D||!window.FLOW)return;const l=$('#edl'),on=!!(l&&l.classList.contains('live')),ps=D.pasos.length,keep=c=>{const d=c&&c.querySelector('.rev');return d?d.open:undefined};
+  const r=$('#edrev');if(r)r.innerHTML=on?'':revHTML(D,'ed',keep(r));
+  const f=$('#edflow');if(f)f.innerHTML=ps?FLOW.viewSVG(FLOW.docModel(D)):'<p class="mut">Agrega pasos para ver el diagrama.</p>';
+  const a=$('#edlive');if(!a||!on)return;
+  const v=a.querySelector('.fxv'),rv=a.querySelector('.edrv');
+  if(!full&&v&&rv&&ps){const o=keep(rv);rv.innerHTML=revHTML(D,'ed',!!o);v.querySelector('.flowbox').innerHTML=FLOW.viewSVG(FLOW.docModel(D));return}
+  a.innerHTML=`<div class="edlh"><b>Diagrama en vivo</b><button class="x sm" data-act="edlive" aria-label="Cerrar el diagrama en vivo">✕</button></div><div class="edrv">${revHTML(D,'ed',false)}</div>${ps?FLOW.viewer(()=>FLOW.docModel(D),(D.codigo||'borrador')+'_flujo',{noDl:1,compact:1}):'<p class="mut">Agrega pasos para ver el diagrama.</p>'}<p class="sm mut">Toca un paso del diagrama para ir a editarlo.</p>`}
+document.addEventListener('fx:vista',()=>{if(D&&$('#ed'))edLive(true)});
 /* autoguardado local del editor: si se cierra la pestaña o se corta la conexión, los cambios no se pierden */
 const EDK='poev.ed';let Ddirty=false,edT=null;
 function edStore(){try{if(D&&Ddirty)localStorage.setItem(EDK,JSON.stringify({code:Dnew?'':D.codigo,t:Date.now(),u:edUser(),D}));const e=$('#edst');if(e&&Ddirty)e.textContent='Cambios sin guardar · respaldo local '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}catch(e){}}
@@ -472,11 +526,12 @@ function secState(s){const x=D.sec[sk(s.id)]||{},T=s.tabla,has=conTexto(x.t)||ta
   if(['cambios','firmas','aprobacion','portada','codigo','version'].includes(T))return'a';if(pend)return'pc';if(x.na)return'na';if(has)return'ok';return AUTO.includes(T)?'a':s.opcional?'opt':''}
 function drawIndex(){const e=$('#edx');if(!e||!D)return;const sc=secciones(D.tipo||'POEV'),st=sc.map(s=>[s,secState(s)]),done=st.filter(([,v])=>v&&v!=='pc').length,ic={opt:'◇',ok:'✔',na:'–',a:'·',pc:'!'};
   e.innerHTML=`<div class="edp"><b>${done} de ${sc.length}</b> secciones listas${pgBar(Math.round(done/sc.length*100),'Secciones listas')}<span class="sm mut">✔ lista · ! con pendiente · ○ obligatoria vacía · ◇ opcional · – no aplica</span></div><a href="#" data-act="edgo" data-to="es-ident" class="e-ok"><i aria-hidden="true">✎</i>Identificación</a>${st.map(([s,v])=>`<a href="#" data-act="edgo" data-to="es-${h(sk(s.id))}" class="e-${v||'no'}"><i aria-hidden="true">${ic[v]||'○'}</i>${h(s.t)}</a>`).join('')}<a href="#" data-act="edgo" data-to="es-pend" class="e-${D.pendientes?'pc':'no'}"><i aria-hidden="true">${D.pendientes?'!':'○'}</i>Pendientes para validar</a>`}
-document.addEventListener('input',e=>{if(!D||!e.target.closest||!e.target.closest('#ed'))return;Ddirty=true;clearTimeout(edT);edT=setTimeout(()=>{if(!D)return;sync();drawIndex();edStore()},500)});
+document.addEventListener('input',e=>{if(!D||!e.target.closest||!e.target.closest('#ed'))return;Ddirty=true;clearTimeout(edT);edT=setTimeout(()=>{if(!D)return;sync();drawIndex();edLive();edStore()},500)});
 // el nombre de un paso se ve al tiro en las listas «Después: volver al paso N · …» de los demás
 document.addEventListener('input',e=>{const t=e.target,m=D&&t.dataset&&/^pasos\.(\d+)\.accion$/.exec(t.dataset.k||'');if(!m||!t.closest('#ed'))return;const n=+m[1]+1,v=t.value.slice(0,40);
   document.querySelectorAll(`#ed select[data-k$=".vuelve"] option[value="${n}"]`).forEach(o=>{o.textContent=o.textContent.replace(/ · .*$/,'')+(v?' · '+v:'')})});
-document.addEventListener('change',e=>{const t=e.target;if(!D||!t.matches||!t.matches('#ed [data-sim]'))return;const i=t.dataset.i,sim=[...document.querySelectorAll(`#ed [data-sim][data-i="${i}"]`)].filter(x=>x.checked).map(x=>x.dataset.sim).join(''),c=document.querySelector(`#ed [data-k="pasos.${i}.control"]`);if(c){c.placeholder=ctlPh(sim);c.setAttribute('aria-label',ctlPh(sim))}});
+document.addEventListener('change',e=>{const t=e.target;if(!D||!t.matches||!t.matches('#ed [data-sim]'))return;const i=t.dataset.i,f={'★':'control','⚠':'riesgo'}[t.dataset.sim];if(!f)return;
+  const c=document.querySelector(`#ed [data-k="pasos.${i}.${f}"]`);if(c){const w=c.closest('.sfld');if(w)w.hidden=!t.checked&&!c.value.trim();if(t.checked)c.focus()}});
 function setPath(o,path,v){const k=path.split('.');let x=o;for(let i=0;i<k.length-1;i++){const n=/^\d+$/.test(k[i])?+k[i]:k[i];if(x[n]==null)x[n]=/^\d+$/.test(k[i+1])?[]:{};x=x[n]}x[/^\d+$/.test(k.at(-1))?+k.at(-1):k.at(-1)]=v}
 function sync(){if(!D)return;document.querySelectorAll('#ed [data-k]').forEach(e=>{setPath(D,e.dataset.k,e.type==='checkbox'?e.checked:e.value)});
   const qs=[...document.querySelectorAll('#ed [data-q]')];if(qs.length)D.quesos=qs.filter(e=>e.checked).map(e=>e.dataset.q);
@@ -486,17 +541,18 @@ function selO(k,v,l){return`<select data-k="${k}" aria-label="${h(l)}"><option v
 function cellEd(key,i,c,v){const k=`${key}.${i}.${c.k}`;return c.t==='chk'?inp(k,v,c.l,'chk'):c.t==='sel'?selO(k,v,c.l):c.t==='opt'?`<select data-k="${k}" aria-label="${h(c.l)}"><option value="">${h(c.l)}…</option>${String(c.o||'').split('|').map(x=>x.trim()).filter(Boolean).map(o=>`<option ${v===o?'selected':''}>${h(o)}</option>`).join('')}</select>`:inp(k,v,c.l,c.t)}
 function tblEd(key){const cols=tcols(key);return`<div class="et">${(D[key]||[]).map((r,i)=>`<div class="r">${cols.map(c=>cellEd(key,i,c,(r||{})[c.k])).join('')}<button class="x sm" data-act="rowdel" data-key="${key}" data-i="${i}" aria-label="Borrar fila">✕</button></div>`).join('')}</div><button class="sm" data-act="rowadd" data-key="${key}" style="margin-top:8px">+ Agregar fila</button>`}
 // texto de ayuda del control según las señales marcadas
-const ctlPh=sim=>(sim||'').includes('★')&&(sim||'').includes('⚠')?'★ Cómo se sabe que cumple · ⚠ riesgo y cómo evitarlo':(sim||'').includes('★')?'★ Cómo se sabe que cumple (ej.: pH 6,5–6,7)':(sim||'').includes('⚠')?'⚠ Riesgo y cómo evitarlo (ej.: vapor: usar guantes)':'Control o riesgo (opcional)';
+// campo de una señal: se ve si la señal está marcada o si ya tiene texto
+const sfld=(s,i,k,sym,l,ph)=>`<label class="sfld" ${(s.sim||'').includes(sym)||String(s[k]||'').trim()?'':'hidden'}><span class="sm"><b>${sym} ${l}</b></span><input data-k="pasos.${i}.${k}" value="${h(s[k])}" placeholder="${h(ph)}"></label>`;
 function vueltaOpts(i,v){const o=[['','Después: repetir este paso'],['sigue','Después: seguir con el paso siguiente'],...D.pasos.map((x,j)=>j===i?null:[String(j+1),`Después: ${j<i?'volver':'saltar'} al paso ${j+1}${x.accion?' · '+x.accion.slice(0,40):''}`]).filter(Boolean),['fin','Después: detener el proceso y avisar']];
   const sel=o.some(x=>x[0]===String(v||''))?String(v||''):'';return o.map(x=>`<option value="${h(x[0])}" ${x[0]===sel?'selected':''}>${h(x[1])}</option>`).join('')}
 // al mover o borrar pasos, «volver al paso N» sigue apuntando al mismo paso
 function remapVuelve(f){D.pasos.forEach(s=>{const v=String(s.vuelve||'');if(!/^\d+$/.test(v))return;const r=f(+v);s.vuelve=r?String(r):''})}
-function pasosEd(){return`<p class="sm mut">1 paso = 1 foto = 1 acción. Verbo primero, máximo ${G().maxPalabras} palabras. El detalle va en Punto clave (cómo + por qué). Marca si es práctica observada o procedimiento autorizado.</p>${symLeg()}${D.pasos.length>G().maxPasos?`<p class="warn">Más de ${G().maxPasos} pasos: divide en dos documentos.</p>`:''}
-  <div style="display:grid;gap:10px">${D.pasos.map((s,i)=>{const w=(s.accion||'').trim().split(/\s+/).filter(Boolean).length;return`<div class="se"><div><div class="th">${s.foto?`<img src="${img(s.foto)}" alt="">`:'Sin foto'}</div><div class="row" style="margin-top:6px;gap:4px">${assets?`<button class="sm" data-act="foto" data-i="${i}">${s.foto?'Cambiar foto':'Agregar foto'}</button>`:''}${s.foto?`<button class="x sm" data-act="fotodel" data-i="${i}">Quitar</button>`:''}</div></div>
+function pasosEd(){return`<p class="sm mut">1 paso = 1 foto = 1 acción. Verbo primero, máximo ${G().maxPalabras} palabras. El detalle va en Punto clave (cómo + por qué). Marca si es práctica observada o procedimiento autorizado.</p>${symLeg()}<div id="edrev"></div>
+  <div style="display:grid;gap:10px">${D.pasos.map((s,i)=>{const w=(s.accion||'').trim().split(/\s+/).filter(Boolean).length;return`<div class="se" id="ep-${i}"><div><div class="th">${s.foto?`<img src="${img(s.foto)}" alt="">`:'Sin foto'}</div><div class="row" style="margin-top:6px;gap:4px">${assets?`<button class="sm" data-act="foto" data-i="${i}">${s.foto?'Cambiar foto':'Agregar foto'}</button>`:''}${s.foto?`<button class="x sm" data-act="fotodel" data-i="${i}">Quitar</button>`:''}</div></div>
   <div><b>Paso ${i+1}</b><input data-k="pasos.${i}.accion" value="${h(s.accion)}" placeholder="Verbo + objeto (Abrir, Verificar, Agregar…)" aria-label="Acción" style="margin:4px 0">${w>G().maxPalabras?`<div class="warn">${w} palabras: máximo ${G().maxPalabras}</div>`:''}
   <textarea data-k="pasos.${i}.punto" placeholder="Punto clave: cómo + por qué" aria-label="Punto clave" style="min-height:60px">${h(s.punto)}</textarea>
   <div class="row symck" style="gap:2px 14px">${SYMS.map(x=>`<label class="ck" title="${h(SYMX[x[0]][0]+': '+SYMX[x[0]][1])}"><input type="checkbox" data-sim="${x[0]}" data-i="${i}" ${(s.sim||'').includes(x[0])?'checked':''}> <span class="sym ${x[1]}" aria-hidden="true">${x[0]}</span> ${h(SYMX[x[0]][0])}</label>`).join('')}</div>
-  <input data-k="pasos.${i}.control" value="${h(s.control)}" placeholder="${ctlPh(s.sim)}" aria-label="${ctlPh(s.sim)}">
+  ${sfld(s,i,'control','★','Cómo se sabe que cumple','Criterio medible. Ej.: pH 6,5–6,7 · cubos de 1 cm')}${sfld(s,i,'riesgo','⚠','Riesgo y cómo evitarlo','Ej.: vapor en la camisa: usar guantes térmicos')}
   <div class="sinoed"><b class="sm">Si este paso no resulta <span class="mut">(opcional)</span></b><textarea data-k="pasos.${i}.sino" placeholder="Qué se hace. Ej.: esperar 5 min y volver a probar; si sigue mal, avisar al jefe de turno" aria-label="Si el paso ${i+1} no resulta: qué se hace" style="min-height:52px">${h(s.sino)}</textarea><select data-k="pasos.${i}.vuelve" aria-label="Si el paso ${i+1} no resulta, después">${vueltaOpts(i,s.vuelve)}</select></div>
   <div class="row" style="flex-wrap:nowrap;margin-top:6px">${selO(`pasos.${i}.origen`,s.origen,'Origen')}${inp(`pasos.${i}.fuente`,s.fuente,'Fuente (F-001…)','src')}</div>
   <div class="row" style="margin-top:6px;gap:4px"><button class="sm" data-act="mv" data-i="${i}" data-d="-1" ${i?'':'disabled'} aria-label="Subir">↑</button><button class="sm" data-act="mv" data-i="${i}" data-d="1" ${i<D.pasos.length-1?'':'disabled'} aria-label="Bajar">↓</button><button class="x sm" data-act="pdel" data-i="${i}">Borrar paso</button></div></div></div>`}).join('')}</div>
@@ -515,7 +571,7 @@ function secEd(s){
     if(T==='parametros'){const qsel=(D.quesos||[]).filter(q=>q!=='TOD');if(qsel.length)b+=`<label>Parámetros que cambian según el tipo de producto</label><div class="et">${D.pq.map((r,i)=>`<div class="r">${inp(`pq.${i}.param`,r.param,'Parámetro')}${qsel.map(q=>inp(`pq.${i}.v.${q}`,(r.v||{})[q],qName(q))).join('')}<button class="x sm" data-act="pqdel" data-i="${i}" aria-label="Borrar fila">✕</button></div>`).join('')}</div><button class="sm" data-act="pqadd" style="margin-top:8px">+ Agregar parámetro por producto</button>`}}
   else if(T==='pasos')b+=pasosEd();
   else if(T==='anexos')b+=anexosEd();
-  else if(T==='diagrama')b+=`<p class="sm mut">${D.diagrama?'Se usa la imagen que subiste. Quítala para volver al diagrama automático.':'Automático: se dibuja solo a partir de los pasos, los puntos críticos ★ y los registros. Si prefieres, sube tu propia imagen.'}</p><div class="se"><div class="th">${D.diagrama?`<img src="${img(D.diagrama)}" alt="">`:'Automático'}</div><div class="row">${assets?`<button class="sm" data-act="foto" data-i="diag">${D.diagrama?'Cambiar imagen':'Subir imagen propia'}</button>`:''}${D.diagrama?'<button class="x sm" data-act="fotodel" data-i="diag">Quitar</button>':`<button class="sm" data-act="redraw">Actualizar vista</button>`}</div></div>${!D.diagrama&&window.FLOW?`<div class="flowbox" style="max-height:420px">${safe(FLOW.docSVG,D)}</div>`:''}`;
+  else if(T==='diagrama')b+=`<p class="sm mut">${D.diagrama?'Se usa la imagen que subiste. Quítala para volver al diagrama automático.':'Automático: se dibuja solo a partir de los pasos, los puntos críticos ★ y los registros. Si prefieres, sube tu propia imagen.'}</p><div class="se"><div class="th">${D.diagrama?`<img src="${img(D.diagrama)}" alt="">`:'Automático'}</div><div class="row">${assets?`<button class="sm" data-act="foto" data-i="diag">${D.diagrama?'Cambiar imagen':'Subir imagen propia'}</button>`:''}${D.diagrama?'<button class="x sm" data-act="fotodel" data-i="diag">Quitar</button>':`<button class="sm" data-act="redraw">Actualizar vista</button>`}</div></div>${!D.diagrama&&window.FLOW?`<p class="sm mut">Se actualiza mientras escribes. Toca un paso del diagrama para ir a editarlo.</p><div class="flowbox" id="edflow" style="max-height:420px"></div>`:''}`;
   else if(T==='firmas'||T==='aprobacion')b+=[['elaboro','Elaboró'],['valido','Validó (operador)'],['reviso','Revisó'],['aprobo','Aprobó']].map(([q,l])=>`<label>${l}</label><div class="row" style="flex-wrap:nowrap">${inp(`firmas.${q}.n`,(D.firmas[q]||{}).n,'Nombre')}${inp(`firmas.${q}.c`,(D.firmas[q]||{}).c,'Cargo')}${inp(`firmas.${q}.f`,(D.firmas[q]||{}).f,'Fecha','date')}</div>`).join('');
   else if(auto)b+='<p class="sm mut">Se completa automáticamente con los datos del documento.</p>';
   return`<fieldset id="es-${h(sk(s.id))}"><legend>${h(s.t)}${s.opcional?' · Opcional':''}</legend>${b}</fieldset>`;
@@ -534,14 +590,14 @@ function drawEditor(){
   <fieldset id="es-pend"><legend>Pendientes para validar</legend>${inp('pendientes',D.pendientes,'Qué falta y con quién confirmarlo','ta')}</fieldset>
   <datalist id="fl">${Object.keys(S.fuentes).sort().map(f=>`<option value="${h(f)}">${h((S.fuentes[f]||{}).titulo||'')}</option>`).join('')}</datalist>
   <p><button class="p" data-act="guardar">Guardar</button></p>`;
-  drawIndex();if(Ddirty)edStore();
+  drawIndex();edLive(true);if(Ddirty)edStore();
 }
 document.addEventListener('focusin',e=>{const t=e.target;if(t.closest&&t.closest('#ed')&&/TEXTAREA|INPUT/.test(t.tagName)&&t.type!=='checkbox'&&t.type!=='date'&&t.dataset.k)lastF=t});
 function insertMark(m){if(!lastF||!document.contains(lastF)){toast('Toca primero el campo donde va');return}const el=lastF,a=el.selectionStart??el.value.length,b=el.selectionEnd??a;el.value=el.value.slice(0,a)+m+el.value.slice(b);el.focus();try{el.setSelectionRange(a+m.length,a+m.length)}catch(e){}}
 function volverABorrador(data){data.estado='Borrador';data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Editado durante la revisión: vuelve a borrador',resp:yo()||G().elab}]}
 async function saveEditor(){
   sync();if(!D.etapa){toast('Elige la etapa');return}if(!D.titulo.trim()){toast('Escribe el título');return}
-  const old=D.codigo,code=Dnew?nextCode(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
+  const old=D.codigo,code=Dnew?codeFor(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
   if(!Dnew&&code!==old){if(!/^[A-Z0-9][A-Z0-9._-]*$/.test(code)){toast('Código inválido: usa letras, números y guiones');return}if(S.poev[code]){toast('Ya existe un documento '+code);return}}
   const data={...D};delete data.codigo;delete data.codigoNuevo;data.actualizado=today();
   if(!Dnew&&data.estado==='En revisión')volverABorrador(data);
@@ -666,7 +722,7 @@ async function descargarDocx(code){
 /* ---------- PRODUCTOS ---------- */
 function vQuesos(){
   const Q=quesos(),QF=qf();
-  return`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="ph"><h1>Tipos de producto</h1><div class="row"><a class="btn" href="#ajustes" data-cfg="campos-queso">Cambiar parámetros (filas)</a>${canW?'<button class="p" data-act="queso">+ Agregar producto</button>':''}</div></div>
+  return`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="pgh"><h1>Tipos de producto</h1><div class="row"><a class="btn" href="#ajustes" data-cfg="campos-queso">Cambiar parámetros (filas)</a>${canW?'<button class="p" data-act="queso">+ Agregar producto</button>':''}</div></div>
   <p class="mut">Matriz de parámetros por variedad. Las filas se cambian en Configuración → Campos. Lo vacío está <span class="pc">${h(PC)}</span>. Cada producto puede tener su propio flujo de etapas (se usa en Diagramas).</p>
   ${Q.length?`<div class="scroll"><table><thead><tr><th>Parámetro</th>${Q.map(q=>`<th>${canW?`<a href="#quesos" data-act="queso" data-id="${h(q.id)}">${h(q.nombre)} ✎</a>`:h(q.nombre)}<div class="sm">${h(q.id)}</div></th>`).join('')}</tr></thead>
   <tbody>${QF.map(f=>`<tr><th>${h(f.l)}${f.e?`<div class="sm mut">${h(f.e)}</div>`:''}</th>${Q.map(q=>`<td>${q[f.k]!==''&&q[f.k]!=null?pc(fieldShow(f,q[f.k])):'<span class="pc sm">'+h(PC)+'</span>'}</td>`).join('')}</tr>`).join('')}
@@ -705,7 +761,7 @@ function vMas(){const c=(href,t,d)=>`<a class="card" href="#${href}"><h3>${t}</h
     ${isAdmin?c('sistema','Estado del sistema','Revisar espacio y liberar archivos sin uso.'):''}
   </div>`}
 function vFuentes(){const L=Object.entries(S.fuentes).map(([id,f])=>({id,...f})).sort((a,b)=>a.id.localeCompare(b.id)),FF=ffields();
-  return`<p class="sm"><a href="#mas">← Más</a></p><div class="ph"><h1>Fuentes</h1>${canW?'<button class="p" data-act="fuente">+ Fuente</button>':''}</div><p class="mut">Cada manual, instructivo, foto de cartel o nota que llegue se registra aquí antes de extraerlo. Nunca se edita el original. Los campos se cambian en Configuración → Campos.</p>
+  return`<p class="sm"><a href="#mas">← Más</a></p><div class="pgh"><h1>Fuentes</h1>${canW?'<button class="p" data-act="fuente">+ Fuente</button>':''}</div><p class="mut">Cada manual, instructivo, foto de cartel o nota que llegue se registra aquí antes de extraerlo. Nunca se edita el original. Los campos se cambian en Configuración → Campos.</p>
   ${L.length?tbl(['Código',...FF.map(f=>f.l),'Estado',''],L.map(f=>[h(f.id),...FF.map(c=>c.k==='vacios'?pc(f[c.k]):h(fieldShow(c,f[c.k]))),h(f.estado),canW?`<button class="sm" data-act="fuente" data-id="${h(f.id)}">Editar</button>`:''])):'<div class="empty">Sin fuentes registradas todavía.</div>'}`}
 function fuenteForm(id){const f=id?S.fuentes[id]:{};
   modal(id||'Nueva fuente '+nextF(),ffields().map(c=>fieldInput(c,f[c.k]!=null?f[c.k]:(c.t==='date'?today():''),'f_')).join('')+`<label for="f_estado">Estado</label><select id="f_estado">${['vigente','por revisar','obsoleto'].map(o=>`<option ${f.estado===o?'selected':''}>${o}</option>`).join('')}</select><p class="row"><button class="p" data-act="fuente-ok" data-id="${h(id||'')}">Guardar</button>${id?`<button class="x" data-act="fuente-del" data-id="${h(id)}">Borrar</button>`:''}</p>`)}
@@ -718,7 +774,7 @@ const DEF_GUIA=()=>{const g=G();return{
   vocab:[{t:'Materia prima',no:'material, cosa',d:'Insumo principal que entra al proceso para transformarse.'},{t:'Insumo',no:'ingrediente (si no lo es)',d:'Material que se consume en el proceso sin ser la materia prima principal.'},{t:'Lote',no:'tanda, partida',d:'Cantidad hecha en las mismas condiciones, identificada con un código.'},{t:'Parámetro',no:'dato, valor',d:'Variable del proceso que se mide y controla (T°, tiempo, presión…).'},{t:'Producto no conforme',no:'producto malo',d:'Producto que no cumple una especificación: se identifica y se separa.'},{t:'Registro',no:'papel, planilla suelta',d:'Documento donde queda la evidencia de lo realizado o medido.'}]}};
 const guia=()=>{const d=DEF_GUIA(),c=S.config.guia||{};for(const k of Object.keys(d))if(Array.isArray(c[k])&&c[k].length)d[k]=c[k];return d};
 function vGuia(){const g=guia();
-  return`<p class="sm"><a href="#mas">← Más</a></p><div class="ph"><h1>Cómo escribir un POEV</h1>${isAdmin?'<a class="btn" href="#editar-guia">Editar la guía</a>':''}</div><section><h2>Las ${g.reglas.length} reglas</h2><ol>${g.reglas.map(r=>'<li>'+h(r)+'</li>').join('')}</ol></section>
+  return`<p class="sm"><a href="#mas">← Más</a></p><div class="pgh"><h1>Cómo escribir un POEV</h1>${isAdmin?'<a class="btn" href="#editar-guia">Editar la guía</a>':''}</div><section><h2>Las ${g.reglas.length} reglas</h2><ol>${g.reglas.map(r=>'<li>'+h(r)+'</li>').join('')}</ol></section>
   <section><h2>Así no / así sí</h2>${tbl(['✗ Así no','✓ Así sí'],g.ejemplos.map(r=>[h(r.no),h(r.si)]))}<p class="sm mut">Ejemplos de redacción; los valores reales de planta van en cada POEV.</p></section>
   <section><h2>Flujo: de manual existente a POEV aprobado</h2><ol>${g.flujo.map(r=>'<li>'+pc(r)+'</li>').join('')}</ol></section>
   <section><h2>Conflictos entre fuentes</h2>${tbl(['Situación','Qué se hace'],g.conflictos.map(r=>[h(r.s),pc(r.q)]))}</section>
@@ -812,6 +868,8 @@ document.addEventListener('click',e=>{
    
    
    redraw:()=>{sync();drawEditor()},
+   edlive:()=>{const l=$('#edl');edLiveSet(!(l&&l.classList.contains('live')))},
+   revgo:()=>pasoGo(b.dataset.c||'',+b.dataset.i,b.dataset.k),
    backup:()=>backup(false),backupzip:()=>backup(true),
    fuente:()=>fuenteForm(b.dataset.id),'fuente-ok':()=>fuenteOk(b.dataset.id),'fuente-del':()=>window.BORRAR?BORRAR.fuenteForm(b.dataset.id):confirm('¿Borrar esta fuente?')&&del('fuentes/'+b.dataset.id).then(ok=>{if(ok){closeModal();toast('Borrado')}})
   };
@@ -822,7 +880,7 @@ function leaveEditor(){if(!D||!Ddirty)return true;sync();edStore();return confir
 addEventListener('beforeunload',e=>{if(D&&Ddirty){sync();edStore();e.preventDefault();e.returnValue=''}});
 
 /* ---------- boot ---------- */
-window.APP={setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={codeFor,setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}
