@@ -6,8 +6,8 @@ const A=()=>window.APP,K=()=>window.CRUCE,esc=window.escapeHTML,$=s=>document.qu
 const M={tab:{},texts:null,loading:false,busy:'',lastF:0,form:null,ver:{}};
 const TABS=[['docs','1. Manuales y diagramas','⇪'],['planta','2. En planta','📷'],['cruce','3. Cruce','⇄'],['final','4. Manual final','▤']];
 const S=()=>A().S();
-const lista=()=>Object.entries(S().maquinas||{}).map(([id,m])=>({...m,id})).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
-const getM=id=>{const m=(S().maquinas||{})[id];return m?{...m,id,obs:Array.isArray(m.obs)?m.obs:[],fuentes:Array.isArray(m.fuentes)?m.fuentes:[]}:null};
+const lista=()=>Object.entries(S().maquinas||{}).filter(([id])=>id[0]!=='_').map(([id,m])=>({...m,id})).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
+const getM=id=>{const m=id&&id[0]!=='_'&&(S().maquinas||{})[id];return m?{...m,id,obs:Array.isArray(m.obs)?m.obs:[],fuentes:Array.isArray(m.fuentes)?m.fuentes:[]}:null};
 const fuentesDe=m=>m.fuentes.filter(f=>S().fuentes[f]).map(f=>({id:f,...S().fuentes[f]}));
 const hora=ts=>{try{return new Date(ts).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}catch(e){return ''}};
 const opt=(list,sel,first)=>(first!=null?`<option value="">${esc(first)}</option>`:'')+list.map(([v,t])=>`<option value="${esc(v)}" ${sel===v?'selected':''}>${esc(t)}</option>`).join('');
@@ -40,8 +40,10 @@ function vMaquinas(){
   <p class="sm" style="margin:8px 0 0">${x.fuentes.length} manual(es)/diagrama(s) · ${x.obs.length} observación(es)${fal?` · <b class="pc">${fal} tema(s) sin cubrir</b>`:''}</p></a>`};
  return`<h1>Máquinas</h1>
  <p class="mut">Una ficha por máquina: sube sus manuales y diagramas antiguos, anota lo que ves en planta y la app los cruza para decirte qué coincide, qué es distinto y qué falta. Con eso arma el manual final y su diagrama de flujo.</p>
- ${a.canW?`<p><button class="p big" data-mq="nueva">+ Agregar una máquina</button></p>`:''}
- ${L.length?`<div class="grid">${L.map(card).join('')}</div>`:`<div class="empty">Todavía no hay máquinas. ${a.canW?'Toca «Agregar una máquina» para empezar: solo pide el nombre.':'Pide a quien edita que agregue la primera.'}</div>`}`;
+ ${a.canW?`<div class="mqquick"><button class="p" data-mq="anotar" data-id="">✚ Anotar (texto o fotos)</button><button data-mq="nueva">+ Agregar una máquina</button>${L.some(m=>(getM(m.id).obs||[]).length)?'<button data-mq="xall">⇩ Planilla de todas</button>':''}</div>`:''}
+ ${tBandeja()}
+ ${L.length?`<div class="grid">${L.map(card).join('')}</div>`:`<div class="empty">Todavía no hay máquinas. ${a.canW?'Toca «Agregar una máquina» para empezar: solo pide el nombre. O toca «Anotar» y escribe lo que ves; después decides a qué máquina va.':'Pide a quien edita que agregue la primera.'}</div>`}
+ ${a.canW?'<button class="mqfab" data-mq="anotar" data-id="" aria-label="Anotar texto o fotos">✚ Anotar</button>':''}`;
 }
 
 function formMaquina(m){
@@ -68,13 +70,15 @@ function vMaquina(id){
  return`<p class="sm"><a href="#maquinas">← Máquinas</a></p>
  <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1 style="margin:0">⚙ ${esc(m.nombre||id)}</h1>
  <p class="mut" style="margin:4px 0">${esc([m.marca,m.modelo,m.serie&&'serie '+m.serie,m.ubicacion].filter(Boolean).join(' · ')||'Sin datos de marca y modelo')}${m.etapa?' · Etapa '+esc(m.etapa+' '+a.etName(m.etapa)):''}</p></div>
- ${a.canW?`<div class="row"><button class="sm" data-mq="editar" data-id="${esc(id)}">Editar datos</button><button class="sm x" data-mq="borrar" data-id="${esc(id)}">Borrar</button></div>`:''}</div>
+ <div class="row"><button class="sm" data-mq="sacar" data-id="${esc(id)}">⇩ Sacar información</button>${a.canW?`<button class="sm" data-mq="editar" data-id="${esc(id)}">Editar datos</button><button class="sm x" data-mq="borrar" data-id="${esc(id)}">Borrar</button>`:''}</div></div>
  <div class="mqcov"><div class="row" style="justify-content:space-between"><b>Manual cubierto: ${p}%</b><span class="sm mut">${m.fuentes.length} documento(s) · ${m.obs.length} observación(es) · ${K().vacios(m,an).filter(v=>v.n==='falta').length} vacío(s)</span></div><div class="bar lt"><span style="width:${p}%;background:var(--ok)"></span></div></div>
- ${a.canW?`<div class="mqquick"><button class="p" data-mq="pick" data-id="${esc(id)}">⇪ Subir manual o diagrama</button><button class="p" data-mq="obs" data-id="${esc(id)}" data-tipo="">📷 Anotar lo que veo</button></div>`:''}
+ ${a.canW?`<div class="mqquick"><button class="p" data-mq="anotar" data-id="${esc(id)}">✚ Anotar (texto o fotos)</button><button data-mq="pick" data-id="${esc(id)}">⇪ Subir manual o diagrama</button></div>`:''}
+ ${siguiente(m,an)}
  <input id="mqfile" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,.md,.csv" hidden><input id="mqcam" type="file" accept="image/*" capture="environment" hidden>
  ${M.busy?`<p class="banner" role="status">${esc(M.busy)}</p>`:''}
  <nav class="mqtabs" role="tablist" aria-label="Partes de la ficha">${TABS.map(([k,t,i])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" data-mq="tab" data-id="${esc(id)}" data-v="${k}"><span aria-hidden="true">${i}</span> ${t}</button>`).join('')}</nav>
- <div class="mqbody">${body}</div>`;
+ <div class="mqbody">${body}</div>
+ ${a.canW?`<button class="mqfab" data-mq="anotar" data-id="${esc(id)}" aria-label="Anotar texto o fotos">✚ Anotar</button>`:''}`;
 }
 
 /* 1. manuales y diagramas */
@@ -108,7 +112,7 @@ function tPlanta(m,an){
   return`<li class="mqo"><div class="ic" aria-hidden="true">${t.ic}</div><div class="tx"><div class="sm mut">${esc(t.t)} · ${esc(hora(o.ts))}${o.usr?' · '+esc(o.usr):''} · N.º ${esc(o.n||'')}</div><div>${esc(o.texto)}</div>${extra.length?`<div class="sm">${extra.map(esc).join(' · ')}</div>`:''}
   <div class="row sm" style="margin-top:4px">${chipCruce(cz)}${a.canW?`${o.tipo==='paso'?`<button class="sm" data-mq="sube" data-id="${esc(m.id)}" data-o="${esc(o.id)}" aria-label="Subir el paso">↑</button><button class="sm" data-mq="baja" data-id="${esc(m.id)}" data-o="${esc(o.id)}" aria-label="Bajar el paso">↓</button>`:''}<button class="sm" data-mq="obsed" data-id="${esc(m.id)}" data-o="${esc(o.id)}">Editar</button><button class="sm x" data-mq="obsdel" data-id="${esc(m.id)}" data-o="${esc(o.id)}">Borrar</button>`:''}</div></div>
   ${o.foto?`<a href="${esc(a.img(o.foto))}" target="_blank" rel="noopener" class="ph"><img src="${esc(a.img(o.foto))}" alt="Foto de la observación ${esc(o.n||'')}" loading="lazy"></a>`:''}</li>`};
- return`${a.canW?`<h2 style="margin-top:8px">¿Qué estás viendo?</h2><p class="sm mut">Toca lo que corresponda, escribe una línea y, si puedes, saca una foto. Queda con la hora y tu usuario. Los pasos se ordenan solos en el orden en que los anotas (puedes moverlos con ↑ ↓).</p>
+ return`${a.canW?`<h2 style="margin-top:8px">¿Qué estás viendo?</h2><p class="sm mut">Lo más rápido: toca <b>✚ Anotar</b> y escribe como te salga, una cosa por línea; la app reconoce qué es cada una. Si prefieres un formulario guiado, elige el tipo aquí abajo. Queda con la hora y tu usuario. Los pasos se ordenan solos en el orden en que los anotas (puedes moverlos con ↑ ↓).</p>
  <div class="mqtipos">${K().TIPOS_OBS.map(t=>`<button data-mq="obs" data-id="${esc(m.id)}" data-tipo="${t.id}"><span aria-hidden="true">${t.ic}</span>${esc(t.t)}</button>`).join('')}</div>`:''}
  <h2>Lo anotado (${obs.length})</h2>
  ${obs.length?`<ul class="mqol">${obs.map(fila).join('')}</ul>`:'<div class="empty">Nada anotado todavía. En planta, toca «Paso que hace el operador» cada vez que el operador haga algo, y «Error, alarma o falla» cada vez que la máquina se queje.</div>'}`;
@@ -132,12 +136,13 @@ const CAMPOS={
 function obsForm(id,o,tipo){
  const a=A(),t=K().tipoObs(tipo),f=CAMPOS[tipo]||CAMPOS.nota;
  const temas=[['','(según el tipo)'],...K().TEMAS.map(x=>[x.id,x.t])];
- M.form={id,oid:o?o.id:'',tipo,foto:o?o.foto||'':''};
+ M.form={id,oid:o?o.id:'',tipo,foto:o?o.foto||'':'',o};
  const campo=([k,l,ph,ty])=>ty==='chk'?`<label class="ck"><input type="checkbox" id="mo_${k}" ${o&&o[k]?'checked':''}> ${esc(l)}</label>`
   :ty==='ta'?`<label for="mo_${k}">${esc(l)}</label><textarea id="mo_${k}" rows="2" placeholder="${esc(ph)}">${esc(o?o[k]||'':'')}</textarea>`
   :`<label for="mo_${k}">${esc(l)}</label><input id="mo_${k}" value="${esc(o?o[k]||'':'')}" placeholder="${esc(ph)}" ${k==='paso'?'inputmode="numeric"':''}>`;
  const vuelve=tipo==='error'?`<label for="mo_vuelve">Después de resolverlo, el proceso…</label><select id="mo_vuelve">${opt([['','repite el paso'],['sigue','sigue con el paso siguiente'],['fin','se detiene']],o?o.vuelve||'':'')}</select>`:'';
- a.modal((o?'Editar: ':'')+t.t,`<div class="mqform">${f.map(campo).join('')}${vuelve}
+ const mover=o&&a.canW?`<div class="mqmove"><div><label for="mo_tipo">Es un…</label><select id="mo_tipo">${opt(K().TIPOS_OBS.map(x=>[x.id,x.ic+' '+x.t]),tipo)}</select></div><div><label for="mo_maq">Máquina</label><select id="mo_maq">${opt(lista().map(m=>[m.id,m.nombre||m.id]),id)}</select></div></div>`:'';
+ a.modal((o?'Editar: ':'')+t.t,`<div class="mqform">${mover}${f.map(campo).join('')}${vuelve}
  <div class="row" style="margin-top:10px"><button type="button" data-mq="ofoto">📷 ${M.form.foto?'Cambiar foto':'Agregar foto'}</button><span id="mofs" class="sm mut">${M.form.foto?'Foto lista ✓':''}</span></div>
  <details class="more"><summary>Más opciones</summary><label for="mo_tema">Tema del manual</label><select id="mo_tema">${opt(temas,o?o.tema||'':'')}</select></details></div>`,
  `<button class="p" data-mq="osave" data-v="1">Guardar</button>${o?'':'<button data-mq="osave" data-v="2">Guardar y anotar otra</button>'}`);
@@ -151,8 +156,13 @@ async function obsSave(otra){
  o.tema=a.val('mo_tema');
  if(!o.texto&&!o.codigo){a.toast('Escribe qué viste');return}
  if(!o.texto)o.texto=o.codigo;
- let obs=m.obs.slice();
- if(F.oid){obs=obs.map(x=>x.id===F.oid?{...x,...o,foto:F.foto}:x)}
+ let obs=m.obs.slice();const dest=F.oid?(a.val('mo_maq')||F.id):F.id;
+ if(F.oid&&dest!==F.id&&getM(dest)){const x=obs.find(y=>y.id===F.oid);if(!x)return;const dm=getM(dest),n=dm.obs.reduce((p,y)=>Math.max(p,+y.n||0),0)+1;
+  const nv=limpiar({...x,...o,foto:F.foto,n,cruce:'',orden:''},F.tipo);
+  if(!await a.write('maquinas/'+dest,{obs:[...dm.obs,nv],actualizado:a.today()},true))return;
+  await a.write('maquinas/'+F.id,{obs:obs.filter(y=>y.id!==F.oid)},true);
+  a.toast('Movida a '+(dm.nombre||dest)+' ✓');M.form=null;a.closeModal();a.render();return}
+ if(F.oid){obs=obs.map(x=>x.id===F.oid?limpiar({...x,...o,foto:F.foto},F.tipo):x)}
  else{const n=obs.reduce((x,y)=>Math.max(x,+y.n||0),0)+1;obs.push({id:a.rid(),n,tipo:F.tipo,ts:new Date().toISOString(),usr:a.me().name||'',foto:F.foto,...o})}
  if(!await a.write('maquinas/'+F.id,{obs,actualizado:a.today()},true))return;
  a.toast(F.oid?'Observación actualizada':'Anotado ✓');
@@ -198,7 +208,7 @@ function tFinal(m,an,cov){
  <div class="kp">${[['Pasos',n('pasos')],['Errores en la tabla',n('fallas')],['Botones y mandos',n('componentes')],['Valores',n('parametros')],['Huecos',vac]].map(([t,v])=>`<div class="card"><div class="big2">${v}</div><div class="sm mut">${t}</div></div>`).join('')}</div>
  ${vac?`<p class="warn sm">Quedan ${vac} hueco(s). Puedes generar igual: cada uno queda escrito en «Pendientes» del borrador y lo que falta se marca ${esc(a.PC)}. Revísalos en «3. Cruce».</p>`:''}
  ${!m.etapa?`<label for="mqfe">Etapa del proceso a la que pertenece *</label><select id="mqfe">${opt(etOpts(),'','Elegir etapa…')}</select>`:''}
- <div class="row" style="margin:12px 0">${a.canW?`<button class="p big" data-mq="generar" data-id="${esc(m.id)}">${doc?'Generar de nuevo el manual':'Generar el manual de la máquina'}</button>`:''}${doc?`<a class="btn" href="#poev-${esc(doc.toLowerCase())}">Abrir ${esc(doc)}</a>`:''}<button data-mq="informe" data-id="${esc(m.id)}">🖨 Informe del cruce (PDF)</button></div>
+ <div class="row" style="margin:12px 0">${a.canW?`<button class="p big" data-mq="generar" data-id="${esc(m.id)}">${doc?'Generar de nuevo el manual':'Generar el manual de la máquina'}</button>`:''}${doc?`<a class="btn" href="#poev-${esc(doc.toLowerCase())}">Abrir ${esc(doc)}</a>`:''}<button data-mq="informe" data-id="${esc(m.id)}">🖨 Informe del cruce (PDF)</button><button data-mq="sacar" data-id="${esc(m.id)}">⇩ Más formas de sacarlo</button></div>
  ${doc?`<p class="sm mut">En el documento ${esc(doc)} están el PDF y Word controlados, la ficha de estación, el modo capacitación y el diagrama en BPMN para Bizagi.</p>`:''}
  <h2>Diagrama de flujo de la operación</h2>
  ${svg?`<div class="mqsvg">${svg}</div><p class="sm mut">Se dibuja solo con los pasos observados; cada error anotado con «¿En qué paso ocurrió?» aparece como una flecha roja con qué hacer.</p>`:'<div class="empty">Anota los pasos que hace el operador en «2. En planta» y aquí aparece el diagrama.</div>'}
@@ -269,6 +279,196 @@ async function fotoObs(file){
  catch(e){if(s)s.textContent='';a.toast('No se pudo subir la foto: '+(e.message||e))}
 }
 
+/* ---------- anotar rápido: texto libre o fotos; la app decide dónde va cada cosa ---------- */
+const BANDEJA='_bandeja';
+const bandeja=()=>{const b=(S().maquinas||{})[BANDEJA]||{};return Array.isArray(b.items)?b.items:[]};
+const FOTO_T=[['obs','Foto de lo que anoté'],['manual','Página de un manual'],['diagrama','Diagrama de flujo antiguo'],['equipo','Placa o foto de la máquina']];
+const tipoOpts=()=>[...K().TIPOS_OBS.map(t=>[t.id,t.ic+' '+t.t]),['documento','📄 Texto largo de un manual']];
+const maqOpts=sel=>opt([['','📥 Por ordenar (lo decido después)'],...lista().map(m=>[m.id,'⚙ '+(m.nombre||m.id)])],sel||'');
+const META=['id','n','ts','usr','foto','cruce','orden','tema','via','vuelve','manualDice'];
+const SUELTOS=['accion','resultado','valor','rango','manualDice','codigo','causa','criterio','riesgoTxt','punto','aviso'];
+/* deja solo los campos del tipo elegido; lo que no cabe se agrega al texto para no perderlo */
+function limpiar(o,tipo){
+ const ok=new Set([...(CAMPOS[tipo]||CAMPOS.nota).map(c=>c[0]),...META,'texto']),r={tipo},extra=[];
+ for(const [k,v] of Object.entries(o||{})){
+  if(v==null||v===''||v===false||k==='tipo')continue;
+  if(ok.has(k))r[k]=v;else if(typeof v==='string'&&SUELTOS.includes(k))extra.push(v);
+ }
+ if(extra.length)r.texto=[r.texto,...extra].filter(Boolean).join(' → ');
+ return r;
+}
+let CAP=null;
+function capItems(){
+ const L=lista();
+ return K().trocear(CAP.text).map(it=>{
+  const c=it.largo?{texto:it.texto,tipo:'documento',maquina:K().maquinaDe(it.texto,L)}:K().clasificar(it.texto,L);
+  const ov=CAP.over[it.texto]||{},tipo=ov.tipo||c.tipo,maq='maq' in ov?ov.maq:(c.maquina||CAP.maq||'');
+  return{...c,tipo,maq,key:it.texto,reconocida:!('maq' in ov)&&!!c.maquina&&c.maquina!==CAP.maq};
+ });
+}
+function anotar(id){
+ const a=A();
+ CAP={maq:id&&getM(id)?id:'',text:'',over:{},fotos:[],docs:[]};
+ a.modal('✚ Anotar',`<div class="cap">
+ <label for="capm">¿De qué máquina?</label><select id="capm">${opt([['','La app la reconoce (o queda por ordenar)'],...lista().map(m=>[m.id,m.nombre||m.id])],CAP.maq)}</select>
+ <label for="capt">Escribe como te salga, una cosa por línea</label>
+ <textarea id="capt" rows="5" placeholder="Ej.:&#10;E12 en la envasadora → cambió la bobina y apretó RESET&#10;Presionar el botón verde de partida&#10;Temperatura de sellado 165 °C, normal 160 a 170 °C&#10;Ojo: mordazas calientes, usar guantes"></textarea>
+ <p class="sm mut" style="margin:4px 0 10px">Puedes dictar con el micrófono del teclado. La app reconoce si es un paso, un error, un botón, un valor o un riesgo, y a qué máquina va. Si se equivoca, lo cambias abajo antes de guardar.</p>
+ <div class="capbtns"><button type="button" data-mq="capcam">📷 Sacar foto</button><button type="button" data-mq="capgal">🖼 Fotos de la galería</button><button type="button" data-mq="capdoc">📄 Manual (PDF o Word)</button></div>
+ <input id="capcamf" type="file" accept="image/*" capture="environment" hidden><input id="capgalf" type="file" accept="image/*" multiple hidden><input id="capdocf" type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv" multiple hidden>
+ <div id="capprev" aria-live="polite"></div></div>`,
+ `<button class="p big" data-mq="capsave" id="capok">Guardar</button>`,'mcap');
+ capPrev();setTimeout(()=>{const t=document.getElementById('capt');if(t)t.focus()},60);
+}
+function capPrev(){
+ const el=document.getElementById('capprev');if(!el||!CAP)return;
+ const a=A(),items=capItems(),n=items.length+CAP.fotos.length+CAP.docs.length;
+ const fila=(it,i)=>{const t=it.tipo==='documento'?{ic:'📄',t:'Texto de manual'}:K().tipoObs(it.tipo);
+  const det=[it.codigo&&'Código '+it.codigo,it.accion&&(it.tipo==='control'?'Qué hace: ':it.tipo==='riesgo'?'Cómo evitarlo: ':'Qué hacer: ')+it.accion,it.resultado&&'Qué pasó: '+it.resultado,it.valor&&'Valor '+it.valor,it.rango&&'Normal '+it.rango,it.manualDice&&'Manual dice: '+it.manualDice,it.critico&&'★ crítico'].filter(Boolean);
+  const fotos=CAP.fotos.filter(f=>f.tipo==='obs'&&f.va===i).length;
+  return`<li class="capi"><div class="ic" aria-hidden="true">${t.ic}</div><div class="tx"><div class="capt">${esc(it.tipo==='documento'?it.texto.slice(0,160)+'…':it.texto)}</div>
+  ${det.length?`<div class="sm">${det.map(esc).join(' · ')}</div>`:''}${fotos?`<div class="sm mut">📷 ${fotos} foto(s)</div>`:''}
+  <div class="capsel"><select data-capo="tipo" data-k="${i}" aria-label="Qué es la línea ${i+1}">${opt(tipoOpts(),it.tipo)}</select><select data-capo="maq" data-k="${i}" aria-label="Máquina de la línea ${i+1}">${maqOpts(it.maq)}</select></div>
+  ${it.reconocida?'<div class="sm mut">La app reconoció la máquina en lo que escribiste.</div>':''}</div></li>`};
+ const ffila=(f,j)=>`<li class="capi"><div class="ph">${f.estado==='ok'?`<img src="${esc(a.img(f.blob))}" alt="Foto ${j+1}">`:f.estado==='error'?'⚠':'⏳'}</div><div class="tx"><div class="sm mut">${f.estado==='subiendo'?'Subiendo foto…':f.estado==='error'?'No se pudo subir: '+esc(f.err||''):'Foto '+(j+1)+' lista ✓'}</div>
+  <div class="capsel"><select data-capf="tipo" data-k="${j}" aria-label="Qué es la foto ${j+1}">${opt(FOTO_T,f.tipo)}</select>
+  ${f.tipo==='obs'&&items.length?`<select data-capf="va" data-k="${j}" aria-label="Con qué línea va la foto ${j+1}">${opt([['-1','Sola, como nota'],...items.map((it,i)=>[String(i),'Con: '+(i+1)+'. '+it.texto.slice(0,40)])],String(f.va))}</select>`:''}
+  ${f.tipo!=='obs'||f.va<0||f.va>=items.length?`<select data-capf="maq" data-k="${j}" aria-label="Máquina de la foto ${j+1}">${maqOpts(f.maq)}</select>`:''}
+  <button type="button" class="sm x" data-mq="capfx" data-k="${j}">Quitar</button></div></div></li>`;
+ const dfila=(d,j)=>`<li class="capi"><div class="ic" aria-hidden="true">📄</div><div class="tx"><div class="capt">${esc(d.file.name)}</div><div class="sm mut">Se sube como manual y la app lee su texto para el cruce.</div>
+  <div class="capsel"><select data-capd="maq" data-k="${j}" aria-label="Máquina de ${esc(d.file.name)}">${opt(lista().map(m=>[m.id,'⚙ '+(m.nombre||m.id)]),d.maq,'Elige la máquina…')}</select><button type="button" class="sm x" data-mq="capdx" data-k="${j}">Quitar</button></div></div></li>`;
+ const porM={};for(const it of items){const k=it.maq||'';porM[k]=(porM[k]||0)+1}
+ const res=Object.entries(porM).map(([k,v])=>`${v} → ${k?esc((getM(k)||{}).nombre||k):'por ordenar'}`).join(' · ');
+ el.innerHTML=n?`<h3 class="caph">Así lo voy a guardar${res?` <span class="sm mut">(${res})</span>`:''}</h3><ul class="capl">${items.map(fila).join('')}${CAP.fotos.map(ffila).join('')}${CAP.docs.map(dfila).join('')}</ul>`:'';
+ const b=document.getElementById('capok');if(b)b.textContent=n?`Guardar ${n} ${n===1?'cosa':'cosas'}`:'Guardar';
+}
+async function capFotos(files){
+ const a=A(),X=window.XTRA;if(!CAP||!X)return;
+ const nItems=capItems().length;
+ for(const file of files){
+  const f={id:a.rid(),estado:'subiendo',tipo:'obs',va:nItems?nItems-1:-1,maq:CAP.maq||''};CAP.fotos.push(f);capPrev();
+  try{const b=await X.shrink(file),r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'image/jpeg'},body:b}),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'error '+r.status);f.blob=j.id;f.estado='ok'}
+  catch(e){f.estado='error';f.err=e.message||String(e)}
+  capPrev();
+ }
+}
+function fuenteBase(m,extra){const a=A();return{titulo:'',tipo:'',por:'',fecha:a.today(),etapas:(m&&m.etapa)||'',quesos:'',poev:'',estado:'por revisar',vacios:'',archivo:'',rol:'manual',orig:'Observado en planta',blob:'',mime:'',desc:'',paso:'',nchars:0,maquina:(m&&m.id)||'',...extra}}
+async function capGuardar(){
+ const a=A(),X=window.XTRA;if(!CAP)return;
+ if(CAP.fotos.some(f=>f.estado==='subiendo')){a.toast('Espera un momento: todavía se están subiendo fotos');return}
+ const items=capItems(),fotos=CAP.fotos.filter(f=>f.estado==='ok'),docs=CAP.docs.slice();
+ if(!items.length&&!fotos.length&&!docs.length){a.toast('Escribe algo o agrega una foto');return}
+ const sinM=docs.find(d=>!d.maq);if(sinM){a.toast('Elige la máquina de «'+sinM.file.name+'»');return}
+ const b=document.getElementById('capok');if(b){b.disabled=true;b.textContent='Guardando…'}
+ const usr=a.me().name||'',ts=new Date().toISOString(),add={},band=[];
+ const slot=id=>add[id]=add[id]||{obs:[],fuentes:[]};
+ const push=(maq,o)=>{const x={...o,id:a.rid(),ts,usr,via:'rapida'};if(maq&&getM(maq))slot(maq).obs.push(x);else band.push(x)};
+ const fuente=async(maq,data,texto)=>{const m=maq&&getM(maq),code=nextF(),rol=data.rol||'manual';
+  if(!await a.write('fuentes/'+code,fuenteBase(m,{...data,tipo:X?X.rolName(rol):rol})))return'';
+  if(texto){await a.write('textos/'+code,{texto});if(M.texts)M.texts[code]={texto}}
+  if(m)slot(maq).fuentes.push(code);else band.push({id:a.rid(),ts,usr,tipo:'fuente',fuente:code,texto:data.titulo});return code};
+ const fotoDe={};for(const f of fotos)if(f.tipo==='obs'&&f.va>=0&&f.va<items.length)(fotoDe[f.va]=fotoDe[f.va]||[]).push(f.blob);
+ try{
+  for(const [i,it] of items.entries()){
+   if(it.tipo==='documento'){const tx=it.texto.slice(0,60000);await fuente(it.maq,{titulo:'Texto anotado: '+it.texto.slice(0,50).replace(/\s+/g,' ')+'…',mime:'text/plain',nchars:tx.length},tx);continue}
+   const o=limpiar(it,it.tipo),fs=fotoDe[i]||[];if(fs[0])o.foto=fs[0];
+   push(it.maq,o);for(const bl of fs.slice(1))push(it.maq,{tipo:'nota',texto:'Otra foto de: '+o.texto,foto:bl});
+  }
+  for(const f of fotos){
+   if(f.tipo==='obs'){if(f.va>=0&&f.va<items.length)continue;push(f.maq,{tipo:'nota',texto:'Foto tomada en planta',foto:f.blob});continue}
+   await fuente(f.maq,{titulo:(FOTO_T.find(x=>x[0]===f.tipo)||['',''])[1]+' · '+hora(ts),rol:f.tipo,blob:f.blob,mime:'image/jpeg'});
+  }
+  const hecho=[];
+  for(const [id,x] of Object.entries(add)){const m=getM(id);let n=m.obs.reduce((p,o)=>Math.max(p,+o.n||0),0);
+   const patch={actualizado:a.today()};if(x.obs.length)patch.obs=[...m.obs,...x.obs.map(o=>({...o,n:++n}))];if(x.fuentes.length)patch.fuentes=[...new Set([...m.fuentes,...x.fuentes])];
+   if(await a.write('maquinas/'+id,patch,true))hecho.push(`${x.obs.length+x.fuentes.length} en ${m.nombre||id}`)}
+  if(band.length&&await a.write('maquinas/'+BANDEJA,{items:[...bandeja(),...band]},true))hecho.push(`${band.length} por ordenar`);
+  CAP=null;a.closeModal();
+  for(const d of docs)await subir(d.maq,[d.file],false);
+  a.render();a.toast(hecho.length||docs.length?'Guardado ✓ '+[...hecho,docs.length?docs.length+' manual(es)':''].filter(Boolean).join(' · '):'No se guardó nada');
+ }catch(e){a.toast('No se pudo guardar todo: '+(e.message||e));if(b){b.disabled=false;capPrev()}}
+}
+
+/* bandeja: lo que quedó sin máquina */
+function tBandeja(){
+ const a=A(),L=lista(),it=bandeja();if(!it.length||!a.canW)return'';
+ const fila=x=>{const sug=K().maquinaDe(x.texto||'',L);return`<li class="capi"><div class="ic" aria-hidden="true">${x.tipo==='fuente'?'📄':K().tipoObs(x.tipo).ic}</div><div class="tx"><div class="capt">${esc(x.texto||'')}</div><div class="sm mut">${esc(hora(x.ts))}${x.usr?' · '+esc(x.usr):''}</div>
+  <div class="capsel">${x.tipo==='fuente'?'':`<select data-bdt="${esc(x.id)}" aria-label="Qué es">${opt(K().TIPOS_OBS.map(t=>[t.id,t.ic+' '+t.t]),x.tipo)}</select>`}<select data-bdm="${esc(x.id)}" aria-label="Máquina">${opt(L.map(m=>[m.id,'⚙ '+(m.nombre||m.id)]),sug,'¿A qué máquina va?')}</select><button class="sm x" data-mq="bdx" data-o="${esc(x.id)}">Borrar</button></div></div>
+  ${x.foto?`<a class="ph" href="${esc(a.img(x.foto))}" target="_blank" rel="noopener"><img src="${esc(a.img(x.foto))}" alt="Foto" loading="lazy"></a>`:''}</li>`};
+ return`<section class="card mqband"><h2 style="margin-top:0">📥 Por ordenar (${it.length})</h2><p class="sm mut">Lo que anotaste sin decir de qué máquina. Elige la máquina y toca «Ordenar»; lo que no tenga máquina se queda aquí.</p>
+ ${L.length?'':'<p class="warn sm">Primero agrega una máquina para poder ordenar esto.</p>'}<ul class="capl">${it.map(fila).join('')}</ul>${L.length?'<p><button class="p" data-mq="bdmove">Ordenar</button></p>':''}</section>`;
+}
+async function bandejaMover(){
+ const a=A(),it=bandeja(),add={},queda=[];
+ for(const x of it){const sm=document.querySelector(`[data-bdm="${CSS.escape(x.id)}"]`),maq=sm&&sm.value;if(!maq||!getM(maq)){queda.push(x);continue}
+  const s=add[maq]=add[maq]||{obs:[],fuentes:[]};
+  if(x.tipo==='fuente'){if(x.fuente){s.fuentes.push(x.fuente);await a.write('fuentes/'+x.fuente,{maquina:maq},true)}continue}
+  const st=document.querySelector(`[data-bdt="${CSS.escape(x.id)}"]`);s.obs.push(limpiar(x,st?st.value:x.tipo))}
+ if(!Object.keys(add).length){a.toast('Elige la máquina de al menos una');return}
+ for(const [id,x] of Object.entries(add)){const m=getM(id);let n=m.obs.reduce((p,o)=>Math.max(p,+o.n||0),0);
+  const patch={actualizado:a.today()};if(x.obs.length)patch.obs=[...m.obs,...x.obs.map(o=>({...o,n:++n}))];if(x.fuentes.length)patch.fuentes=[...new Set([...m.fuentes,...x.fuentes])];
+  if(!await a.write('maquinas/'+id,patch,true))return}
+ if(await a.write('maquinas/'+BANDEJA,{items:queda},true)){a.toast(`Ordenado ✓ ${it.length-queda.length} cosa(s)`);a.render()}
+}
+
+/* qué hacer ahora con esta máquina */
+function siguiente(m,an){
+ const a=A(),vac=K().vacios(m,an).filter(v=>v.n==='falta').length,hayDoc=!!(m.poev&&S().poev[m.poev]);
+ const et=[['Manual',m.fuentes.length>0],['Planta',m.obs.length>=3],['Cruce',m.fuentes.length>0&&m.obs.length>=3&&!vac],['Manual final',hayDoc]];
+ const p=!m.fuentes.length&&!m.obs.length?['Empieza por subir el manual (o una foto de él), o anota directo lo que ves en planta.','pick','⇪ Subir manual',1]
+  :!m.fuentes.length?['Para cruzar lo que anotaste falta el manual de la máquina, aunque sea una foto.','pick','⇪ Subir manual',1]
+  :m.obs.length<3?['Ahora anota en planta lo que hace el operador y lo que le pasa a la máquina.','anotar','✚ Anotar',1]
+  :vac?[`Quedan ${vac} hueco(s) donde un operador quedaría sin respuesta.`,'tab:cruce','Ver los huecos',0]
+  :!hayDoc?['Ya está todo para armar el manual final y su diagrama.','tab:final','Armar el manual',0]
+  :['El manual está armado. Saca el informe, el diagrama o la planilla cuando los necesites.','sacar','⇩ Sacar información',0];
+ const btn=p[3]&&!a.canW?'':p[1].startsWith('tab:')?`<button class="p sm" data-mq="tab" data-id="${esc(m.id)}" data-v="${p[1].slice(4)}">${esc(p[2])}</button>`:`<button class="p sm" data-mq="${p[1]}" data-id="${esc(m.id)}">${esc(p[2])}</button>`;
+ return`<div class="mqnext"><ol class="mqsteps" aria-label="Avance">${et.map(([t,ok],i)=>`<li class="${ok?'ok':''}"><b>${ok?'✓':i+1}</b> ${t}</li>`).join('')}</ol><div class="mqnow"><span><b>Siguiente:</b> ${esc(p[0])}</span>${btn}</div></div>`;
+}
+
+/* ---------- sacar información ---------- */
+function sacar(id){
+ const a=A(),m=getM(id);if(!m)return;const an=analisis(m),d=borrador(m,an),hay=(d.pasos||[]).length,doc=m.poev&&S().poev[m.poev]?m.poev:'';
+ const b=(v,ic,t,s,off)=>`<button class="mqx1" data-mq="x" data-id="${esc(id)}" data-v="${v}" ${off?'disabled':''}><span aria-hidden="true">${ic}</span><b>${esc(t)}</b><small>${esc(s)}</small></button>`;
+ a.modal('⇩ Sacar información · '+(m.nombre||id),`<p class="sm mut" style="margin-top:0">Todo sale con lo que hay hoy en la ficha.</p><div class="mqexp">
+ ${b('man','📘',doc?'Abrir el manual '+doc:'Armar el manual','Ahí lo descargas en PDF o Word, con ficha de estación y modo capacitación',!doc&&!a.canW)}
+ ${b('informe','🖨','Informe del cruce','Cobertura, errores, diferencias y huecos, listo para imprimir o PDF')}
+ ${b('png','🖼','Diagrama de flujo (imagen)',hay?'PNG para el informe o una presentación':'Aparece cuando anotes pasos',!hay)}
+ ${b('bpmn','🔀','Diagrama para Bizagi',hay?'Archivo BPMN para editarlo en Bizagi o bpmn.io':'Aparece cuando anotes pasos',!hay)}
+ ${b('svg','✏','Diagrama editable (SVG)',hay?'Para editar en PowerPoint, Illustrator o Inkscape':'Aparece cuando anotes pasos',!hay)}
+ ${b('csv','📊','Planilla de lo anotado','Abre en Excel: cada anotación con su tipo, fecha y resultado del cruce')}
+ ${b('copiar','📋','Copiar resumen','Para pegarlo en un correo o un mensaje')}</div>`,'','mxp');
+}
+async function bajar(name,data){const a=A();try{await a.dl.save({filename:name,data});a.toast('Descargado: '+name)}catch(e){if(!e||e.code!=='declined')a.toast('No se pudo descargar: '+(e&&e.message||e))}}
+const celda=v=>'"'+String(v==null?'':v).replace(/"/g,'""').replace(/\r?\n/g,' ')+'"';
+function csv(ms){
+ const H=['Máquina','N.º','Fecha','Anotó','Tipo','Qué se vio','Código','Qué hacer / qué hace','Qué pasó','Valor','Rango normal','Cruce con el manual','Lo más parecido en el manual','Foto'];
+ const rows=[H];
+ for(const m of ms){const an=analisis(m);for(const o of [...m.obs].sort((x,y)=>(+x.n||0)-(+y.n||0))){const cz=K().cruzar(an,o);
+  rows.push([m.nombre||m.id,o.n||'',hora(o.ts),o.usr||'',K().tipoObs(o.tipo).t,o.texto||'',o.codigo||'',o.accion||'',o.resultado||'',o.valor||'',o.rango||'',(K().CRUCE[cz.estado]||'Por revisar')+(cz.sugerido?' (sugerido)':''),cz.match?cz.match.t+' ('+cz.match.f+')':'',o.foto?A().img(o.foto):''])}}
+ return'﻿'+rows.map(r=>r.map(celda).join(';')).join('\r\n');
+}
+function resumen(m){
+ const an=analisis(m),cov=K().cobertura(m,an),errs=K().errores(m,an),vac=K().vacios(m,an),dif=m.obs.filter(o=>o.cruce==='distinto'||o.tipo==='diferencia');
+ const L=[`Máquina: ${m.nombre||m.id}${[m.marca,m.modelo].filter(Boolean).length?' ('+[m.marca,m.modelo].filter(Boolean).join(' ')+')':''}`,`Manual cubierto: ${pct(cov)} %`,`Documentos cruzados: ${m.fuentes.length} · Anotaciones en planta: ${m.obs.length}`,
+  `Errores y alarmas: ${errs.length}${errs.length?` (${errs.filter(e=>!e.manual).length} no están en el manual, ${errs.filter(e=>!e.accion).length} sin qué hacer)`:''}`];
+ if(dif.length)L.push('','Distinto a lo que dice el manual:',...dif.slice(0,10).map(o=>'- '+o.texto+(o.manualDice?' (manual: '+o.manualDice+')':'')));
+ if(vac.length)L.push('','Huecos por cerrar:',...vac.slice(0,12).map(v=>'- '+v.t));
+ return L.join('\n');
+}
+async function exportar(id,v){
+ const a=A(),m=getM(id);if(!m)return;const nom=slug(m.nombre||id);
+ if(v==='man'){a.closeModal();if(m.poev&&S().poev[m.poev]){location.hash='poev-'+m.poev.toLowerCase();return}M.tab[id]='final';a.render();if(m.etapa)generar(id);else a.toast('Elige la etapa del proceso y toca «Generar el manual»');return}
+ if(v==='informe'){informe(id);return}
+ if(v==='csv'){await bajar('Anotaciones_'+nom+'.csv',csv([m]));return}
+ if(v==='copiar'){const t=resumen(m);try{await navigator.clipboard.writeText(t);a.toast('Resumen copiado ✓')}catch(e){a.modal('Resumen',`<p class="sm mut">Selecciónalo y cópialo.</p><pre class="txt">${esc(t)}</pre>`)}return}
+ const d=borrador(m,analisis(m)),dd={...d,codigo:m.poev||'BORRADOR'};if(!(d.pasos||[]).length||!window.FLOW){a.toast('Primero anota los pasos del operador');return}
+ try{const svg=FLOW.docSVG(dd);
+  if(v==='svg')await bajar('Diagrama_'+nom+'.svg',svg);
+  else if(v==='png')await bajar('Diagrama_'+nom+'.png',await FLOW.png(svg));
+  else if(v==='bpmn')await bajar('Diagrama_'+nom+'.bpmn',FLOW.bpmn(FLOW.docModel(dd)));
+ }catch(e){a.toast('No se pudo armar el diagrama: '+(e.message||e))}
+}
+
 /* ---------- eventos ---------- */
 let camObs=false;
 document.addEventListener('click',async e=>{
@@ -309,12 +509,32 @@ document.addEventListener('click',async e=>{
  if(k==='generar'){generar(id);return}
  if(k==='gen2'){M.reemplazar=b.dataset.v;if(b.dataset.v==='n'){const mm=getM(id);await a.write('maquinas/'+id,{poev:''},true);M.reemplazar=null;a.closeModal();if(mm)generar(id)}else{a.closeModal();generar(id)}return}
  if(k==='informe'){informe(id);return}
+ if(k==='anotar'){anotar(id);return}
+ if(k==='capcam'||k==='capgal'||k==='capdoc'){const x=document.getElementById(k+'f');if(x)x.click();return}
+ if(k==='capfx'&&CAP){CAP.fotos.splice(+b.dataset.k,1);capPrev();return}
+ if(k==='capdx'&&CAP){CAP.docs.splice(+b.dataset.k,1);capPrev();return}
+ if(k==='capsave'){capGuardar();return}
+ if(k==='bdmove'){bandejaMover();return}
+ if(k==='bdx'){const x=bandeja().find(y=>y.id===b.dataset.o);if(!x||!confirm('¿Borrar «'+String(x.texto||'').slice(0,60)+'»?'))return;if(await a.write('maquinas/'+BANDEJA,{items:bandeja().filter(y=>y.id!==x.id)},true))a.render();return}
+ if(k==='sacar'){sacar(id);return}
+ if(k==='x'){exportar(id,b.dataset.v);return}
+ if(k==='xall'){await bajar('Anotaciones_todas_las_maquinas.csv',csv(lista().map(m=>getM(m.id))));return}
 });
+document.addEventListener('input',e=>{if(e.target.id==='capt'&&CAP){CAP.text=e.target.value;capPrev()}});
+document.addEventListener('paste',e=>{if(!CAP||!e.target.closest||!e.target.closest('.cap'))return;const fs=[...((e.clipboardData||{}).files||[])].filter(f=>/^image\//.test(f.type));if(fs.length){e.preventDefault();capFotos(fs)}});
 document.addEventListener('change',async e=>{
  const t=e.target,a=A&&A();if(!a)return;
  if(t.id==='mqfile'||t.id==='mqcam'){const fs=[...t.files];t.value='';if(!fs.length)return;
   if(t.id==='mqcam'&&camObs){camObs=false;fotoObs(fs[0]);return}
   if(M.up)subir(M.up,fs,t.id==='mqcam');return}
+ if(t.id==='capm'&&CAP){CAP.maq=t.value;for(const f of CAP.fotos)if(!f.maq)f.maq=t.value;for(const d of CAP.docs)if(!d.maq)d.maq=t.value;capPrev();return}
+ if((t.id==='capcamf'||t.id==='capgalf'||t.id==='capdocf')&&CAP){const fs=[...t.files];t.value='';if(!fs.length)return;
+  if(t.id==='capdocf'){const L=lista();for(const f of fs)CAP.docs.push({file:f,maq:CAP.maq||K().maquinaDe(f.name.replace(/[._-]+/g,' '),L)});capPrev()}else capFotos(fs);return}
+ if(t.dataset.capo&&CAP){const it=capItems()[+t.dataset.k];if(!it)return;const ov=CAP.over[it.key]=CAP.over[it.key]||{};ov[t.dataset.capo]=t.value;capPrev();return}
+ if(t.dataset.capf&&CAP){const f=CAP.fotos[+t.dataset.k];if(!f)return;const k2=t.dataset.capf;f[k2]=k2==='va'?+t.value:t.value;capPrev();return}
+ if(t.dataset.capd&&CAP){const d=CAP.docs[+t.dataset.k];if(d)d.maq=t.value;return}
+ if(t.id==='mo_tipo'&&M.form){const F=M.form,f=CAMPOS[F.tipo]||CAMPOS.nota,cur={...F.o};for(const [k,,,ty] of f){const x=document.getElementById('mo_'+k);if(x)cur[k]=ty==='chk'?x.checked:x.value.trim()}
+  const mq=a.val('mo_maq');obsForm(F.id,{...cur,foto:F.foto},t.value);const s2=document.getElementById('mo_maq');if(s2&&mq)s2.value=mq;return}
  if(t.dataset.mqf){const f=t.dataset.f,k=t.dataset.mqf,X=window.XTRA,patch=k==='rol'?{rol:t.value,tipo:X?X.rolName(t.value):t.value}:{orig:t.value,estado:t.value==='Autorizado'?'vigente':'por revisar'};
   if(await a.write('fuentes/'+f,patch,true))a.toast('Guardado')}
 });
