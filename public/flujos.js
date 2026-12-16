@@ -67,7 +67,10 @@ function layout(nodes,edges){
  L.forEach(a=>a.sort((x,y)=>(x.side||0)-(y.side||0)||x.i-y.i));
  // posiciones x: cada nodo bajo sus padres, sin traslapes
  L.forEach((a,li)=>{
-  a.forEach((n,k)=>{const ps=par(n.id).filter(p=>p.layer<li);n.dx=ps.length?ps.reduce((s,p)=>s+p.cx,0)/ps.length+(n.side?(n.side*(W/2+GAPX/2+n.w/2)):0):(k?a[k-1].dx+a[k-1].w/2+GAPX+n.w/2:n.w/2)});
+  a.forEach((n,k)=>{let ps=par(n.id).filter(p=>p.layer<li);
+   // si llega desde la rama principal y desde una rama lateral, se alinea con la principal
+   if(!n.side){const m=ps.filter(p=>!p.side);if(m.length)ps=m}
+   n.dx=ps.length?ps.reduce((s,p)=>s+p.cx,0)/ps.length+(n.side?(n.side*(W/2+GAPX+n.w/2)):0):(k?a[k-1].dx+a[k-1].w/2+GAPX+n.w/2:n.w/2)});
   a.sort((x,y)=>x.dx-y.dx);
   let last=-1e9;a.forEach(n=>{n.cx=Math.max(n.dx,last+GAPX+n.w/2);last=n.cx+n.w/2});
   const shift=a.reduce((s,n)=>s+(n.dx-n.cx),0)/(a.length||1);if(shift<0)a.forEach(n=>n.cx+=shift);
@@ -145,24 +148,47 @@ const apoyo=()=>etapasAll().filter(esApoyo);
 const levE=e=>e.lev||'Por levantar';
 const lines=t=>Array.isArray(t)?t.filter(Boolean):String(t||'').split(/\r?\n|;/).map(x=>x.trim()).filter(Boolean);
 
+/* qué pasa si un paso no resulta: a dónde sigue el flujo (paso.vuelve: '' repetir, 'sigue', 'fin' o el N° de otro paso) */
+function destino(s,i,n){
+ const v=String((s&&s.vuelve)||'').trim(),k=parseInt(v,10);
+ if(v==='fin')return{k:'fin',t:'Detener el proceso'};
+ if(v==='sigue')return{k:'sigue',t:i+1<n?`Seguir con el paso ${i+2}`:'Seguir hasta el cierre'};
+ if(/^\d+$/.test(v)&&k>=1&&k<=n&&k!==i+1)return{k:'paso',n:k,t:k<i+1?`Volver al paso ${k}`:`Saltar al paso ${k}`};
+ return{k:'repite',t:'Repetir este paso'};
+}
+
 /* diagrama de un documento: desde sus pasos */
 function docModel(p){
  const a=A(),N=[],E=[],ps=p.pasos||[],add=n=>(N.push(n),n.id),link=(f,t,l,x)=>E.push({from:f,to:t,label:l,...(x||{})});
  const crit=(p.parametros||[]).find(x=>x.critico&&x.accion),fall=(p.fallas||[]).find(x=>x.accion);
  const fuera=clip(crit?crit.accion:fall?fall.accion:'Detener, corregir y avisar al supervisor; registrar la desviación',110);
+ const RED={color:'#c4162a',dash:1};
  let prev=add({id:'ini',shape:'term',label:'Inicio: '+(p.titulo||'operación'),sub:(p.codigo||'')+(p.codigo?' v'+(p.version||0):'')});
+ const pend=[];// ramas «No» que siguen con lo que venga después
+ const next=(id,l)=>{link(prev,id,l!=null?l:prev.startsWith('d')?'Sí':'');pend.splice(0).forEach(n=>link(n,id,'',RED));prev=id};
  const sec=p.sec||{},prv=Object.entries(sec).find(([k])=>/previa/.test(k)),epp=(p.epp||[]).filter(e=>e.obl).map(e=>e.item);
- if((prv&&prv[1].t)||epp.length){const id=add({id:'prev',shape:'io',label:'Antes de partir',sub:clip([(prv&&prv[1].t)||'',epp.length?'EPP: '+epp.join(', '):''].filter(Boolean).join(' · '),180)});link(prev,id);prev=id}
+ if((prv&&prv[1].t)||epp.length){next(add({id:'prev',shape:'io',label:'Antes de partir',sub:clip([(prv&&prv[1].t)||'',epp.length?'EPP: '+epp.join(', '):''].filter(Boolean).join(' · '),180)}))}
+ const jumps=[];
  ps.forEach((s,i)=>{
-  const id=add({id:'p'+i,shape:'proc',label:`${i+1}. ${s.accion||a.PC}`,sub:s.punto?clip(s.punto,110):'',star:(s.sim||'').includes('★'),danger:(s.sim||'').includes('⚠')});
-  link(prev,id,prev.startsWith('d')?'Sí':'');prev=id;
-  if((s.sim||'').includes('★')){const d=add({id:'d'+i,shape:'dec',label:'¿Cumple? '+clip(s.control||'criterio del punto crítico',70)});link(id,d);
-   const no=add({id:'n'+i,shape:'proc',side:1,fill:ST.bad.f,stroke:ST.bad.s,textColor:ST.bad.t,label:'No cumple',sub:fuera});link(d,no,'No');link(no,id,'',{color:'#c4162a',dash:1});prev=d}
+  const sim=s.sim||'',star=sim.includes('★'),sino=String(s.sino||'').trim();
+  next(add({id:'p'+i,shape:'proc',label:`${i+1}. ${s.accion||a.PC}`,sub:s.punto?clip(s.punto,110):'',star,danger:sim.includes('⚠')}));
+  // un ★ siempre se controla; cualquier otro paso, solo si se anotó qué hacer cuando no resulta
+  if(!star&&!sino)return;
+  const id='p'+i,d=add({id:'d'+i,shape:'dec',label:star?'¿Cumple? '+clip(s.control||'criterio del punto crítico',70):'¿Resultó bien?'});link(id,d);
+  const to=destino(s,i,ps.length);
+  const no=add({id:'n'+i,shape:'proc',side:1,fill:ST.bad.f,stroke:ST.bad.s,textColor:ST.bad.t,label:(star?'No cumple: ':'No resulta: ')+clip(sino||fuera,80),sub:'Luego: '+to.t.toLowerCase()});link(d,no,'No');
+  if(to.k==='fin')link(no,add({id:'x'+i,shape:'term',side:1,label:'Proceso detenido',sub:'Avisar al supervisor'}));
+  else if(to.k==='sigue')pend.push(no);
+  else if(to.k==='paso')jumps.push([no,'p'+(to.n-1)]);
+  else link(no,id,'',RED);
+  prev=d;
  });
  const regs=(p.registros||[]).map(r=>r.reg).filter(Boolean);
- if(regs.length){const id=add({id:'reg',shape:'doc',label:'Registrar en: '+clip(regs.join(', '),90)});link(prev,id,prev.startsWith('d')?'Sí':'');prev=id}
- const fin=add({id:'fin',shape:'term',label:'Fin'});link(prev,fin,prev.startsWith('d')?'Sí':'');
- return{nodes:N,edges:E,opt:{title:`${p.codigo||''} · ${p.titulo||''}`,subtitle:`Diagrama de flujo generado desde los pasos · ${p.estado||'Borrador'} · ${a.fmtD(p.actualizado||a.today())}`,legend:[['term','Inicio / fin'],['proc','Paso de la operación'],['dec','Decisión en punto crítico ★'],['io','Condiciones previas'],['doc','Registro'],['bad','Acción si no cumple']]}};
+ if(regs.length)next(add({id:'reg',shape:'doc',label:'Registrar en: '+clip(regs.join(', '),90)}));
+ next(add({id:'fin',shape:'term',label:'Fin'}));
+ jumps.forEach(([f,t])=>link(f,t,'',RED));
+ const L=[['term','Inicio / fin'],['proc','Paso de la operación'],['dec','Decisión: ★ «¿Cumple?» o «¿Resultó bien?»'],['io','Condiciones previas'],['doc','Registro'],['bad','Qué hacer si no resulta (flecha roja: a dónde sigue)']];
+ return{nodes:N,edges:E,opt:{title:`${p.codigo||''} · ${p.titulo||''}`,subtitle:`Diagrama de flujo generado desde los pasos · ${p.estado||'Borrador'} · ${a.fmtD(p.actualizado||a.today())}`,legend:L}};
 }
 const draw=m=>render(m.nodes,m.edges,m.opt);
 const docSVG=p=>draw(docModel(p));
@@ -311,6 +337,8 @@ function bpmnLayout(G){
  G.edges=L.edges;
  nodes.forEach(n=>{n.col=n.layer;n.row=Math.round((n.cx-base)/BUNIT)});
  nodes.forEach(n=>{if(!n.side)return;const f=L.edges.filter(e=>!e.back&&e.to===n.id);if(f.length===1&&by[f[0].from].k==='gw')n.col=by[f[0].from].col});
+ // un fin que sale de una rama lateral queda a su lado, en la misma fila (no estorba a las vueltas atrás)
+ nodes.forEach(n=>{if(n.k!=='end')return;const f=L.edges.filter(e=>!e.back&&e.to===n.id),p=f.length===1&&by[f[0].from];if(p&&p.side){n.col=p.col+1;n.row=p.row}});
  nodes.forEach(n=>{while(used.has(key(n.col,n.row)))n.row++;used.add(key(n.col,n.row))});
  nodes.forEach(n=>{const len=one(n.label).length,[w,h]=n.k==='gw'?[50,50]:isEv(n)?[36,36]:[len>48?150:130,len>80?100:80];
   Object.assign(n,{w,h,cx:n.col*BCOL+BCOL/2,cy:n.row*BROW});n.x=n.cx-w/2;n.y=n.cy-h/2;
@@ -482,6 +510,6 @@ document.addEventListener('click',async e=>{
  if(k==='png'){try{await save(b.dataset.name+'.png',await png(svg))}catch(x){a.toast(x.message)}}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.fxs){V[t.dataset.fxs]=t.value;A().render()}});
-window.FLOW={render,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
+window.FLOW={render,destino,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
 window.XV=Object.assign(window.XV||{},{diagramas:vDiagramas});
 })();

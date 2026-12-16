@@ -62,13 +62,62 @@ test('el diagrama de un documento sale como BPMN con piscina, compuerta y respue
   assert.equal(elementos(xml, 'bpmn:endEvent').length, 1);
   assert.deepEqual(elementos(xml, 'bpmn:exclusiveGateway').map(g => g.name), ['¿Cumple? pH 6,5']);
   assert.deepEqual(elementos(xml, 'bpmn:sequenceFlow').map(f => f.name).filter(Boolean).sort(), ['No', 'Sí']);
-  assert.deepEqual(elementos(xml, 'bpmn:task').map(t => t.name), ['1. Cortar', '2. Agitar', 'No cumple', '3. Cocer']);
+  assert.deepEqual(elementos(xml, 'bpmn:task').map(t => t.name), ['1. Cortar', '2. Agitar', 'No cumple: Detener, corregir y avisar al supervisor; registrar la desviación', '3. Cocer']);
   // las condiciones previas no son una actividad: van como anotación del inicio
   assert.match(xml, /<bpmn:text>Antes de partir: EPP: Cofia y mascarilla<\/bpmn:text>/);
   assert.equal(elementos(xml, 'bpmn:association')[0].sourceRef, elementos(xml, 'bpmn:startEvent')[0].id);
   // el detalle del paso queda en su documentación
   assert.match(xml, /★ Punto crítico/);
   assert.match(xml, /⚠ Riesgo \/ seguridad/);
+});
+
+test('si un paso no resulta, el flujo sigue a donde se indicó', () => {
+  const F = cargar();
+  const doc = {
+    codigo: 'POEV-COR-002', titulo: 'Cuajado',
+    pasos: [
+      { accion: 'Llenar' },
+      { accion: 'Calentar', sino: 'Revisar vapor', vuelve: 'sigue' },
+      { accion: 'Medir pH', sim: '★', control: 'pH 6,5' },
+      { accion: 'Cuajar', sim: '⚠', sino: 'Avisar al jefe de turno', vuelve: 'fin' },
+      { accion: 'Cortar', sim: '★✋', sino: 'Recortar', vuelve: '2' },
+      { accion: 'Agitar', sino: 'Moldeo manual', vuelve: '7' },
+      { accion: 'Moldear', sino: 'Repetir', vuelve: '99' }
+    ]
+  };
+  const xml = revisar(F.bpmn(F.docModel(doc)));
+  // un paso sin señal ni «si no resulta» no lleva decisión; los demás sí
+  assert.deepEqual(elementos(xml, 'bpmn:exclusiveGateway').map(g => g.name), [
+    '¿Resultó bien?', '¿Cumple? pH 6,5', '¿Resultó bien?', '¿Cumple? criterio del punto crítico', '¿Resultó bien?', '¿Resultó bien?'
+  ]);
+  assert.deepEqual(elementos(xml, 'bpmn:endEvent').map(e => e.name).sort(), ['Fin', 'Proceso detenido']);
+  const nombre = Object.fromEntries([...elementos(xml, 'bpmn:task'), ...elementos(xml, 'bpmn:endEvent')].map(t => [t.id, t.name]));
+  const destinoDe = rama => {
+    const id = Object.keys(nombre).find(k => nombre[k] === rama);
+    assert.ok(id, 'falta la rama ' + rama);
+    return elementos(xml, 'bpmn:sequenceFlow').filter(f => f.sourceRef === id).map(f => nombre[f.targetRef]);
+  };
+  assert.deepEqual(destinoDe('No resulta: Revisar vapor'), ['3. Medir pH']);
+  assert.deepEqual(destinoDe('No cumple: Detener, corregir y avisar al supervisor; registrar la desviación'), ['3. Medir pH']);
+  assert.deepEqual(destinoDe('No resulta: Avisar al jefe de turno'), ['Proceso detenido']);
+  assert.deepEqual(destinoDe('No cumple: Recortar'), ['2. Calentar']);
+  assert.deepEqual(destinoDe('No resulta: Moldeo manual'), ['7. Moldear']);
+  assert.deepEqual(destinoDe('No resulta: Repetir'), ['7. Moldear']); // paso 99 no existe: repite el paso
+  // el diagrama dibujado dice a dónde sigue cada rama
+  const svg = F.docSVG(doc);
+  assert.match(svg, /Luego: volver al paso 2/);
+  assert.match(svg, /Luego: detener el proceso/);
+  assert.match(svg, /Proceso detenido/);
+  // el mismo texto que ven el editor, el documento y la capacitación
+  const t = (vuelve, i) => F.destino({ vuelve }, i, 7).t;
+  assert.equal(t('', 2), 'Repetir este paso');
+  assert.equal(t('sigue', 1), 'Seguir con el paso 3');
+  assert.equal(t('sigue', 6), 'Seguir hasta el cierre');
+  assert.equal(t('2', 4), 'Volver al paso 2');
+  assert.equal(t('7', 5), 'Saltar al paso 7');
+  assert.equal(t('5', 4), 'Repetir este paso');
+  assert.equal(t('0', 4), 'Repetir este paso');
+  assert.equal(t('fin', 3), 'Detener el proceso');
 });
 
 test('cada flujo de la plataforma y cada etapa generan un BPMN válido', () => {

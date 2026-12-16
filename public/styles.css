@@ -419,3 +419,15 @@ main:focus-visible{outline:none}
 .doc-more[open] summary{background:var(--soft)}
 .doc-more>div{position:absolute;right:0;top:calc(100% + 4px);z-index:10;display:grid;gap:4px;padding:8px;max-width:100%;width:260px;max-height:55vh;overflow:auto;background:var(--surf);border:1px solid var(--line);border-radius:var(--r);box-shadow:var(--sh)}
 .doc-more button{text-align:left;min-height:44px}
+/* señales de los pasos y «si no resulta» */
+.symleg{display:grid;gap:6px;margin:8px 0 12px;padding:12px 14px;border-radius:12px;background:var(--surf);border:1px solid var(--line);font-size:.9rem;line-height:1.45}
+.symleg>div{display:flex;gap:10px;align-items:flex-start}
+.symleg .sym{flex:none;width:26px;height:26px;font-size:.85rem}
+.symleg p{margin:2px 0 0;font-size:.85rem}
+.symck .ck{gap:6px;font-weight:500;font-size:.92rem}
+.symck .sym{width:26px;height:26px;font-size:.85rem}
+.symline .sym{width:24px;height:24px;font-size:.8rem}
+.sinoed{display:grid;gap:4px;margin-top:8px;padding:8px 10px;border-left:4px solid var(--red);border-radius:8px;background:var(--surf)}
+.sino{margin-top:8px;padding:6px 10px;border-left:4px solid var(--red);border-radius:8px;background:light-dark(#fde4e6,#43141a)}
+.trno{background:light-dark(#fff3f4,#2b1016)}
+.trd{display:block;margin-top:6px}
