@@ -88,3 +88,51 @@ test('arma el manual final con pasos, tabla de errores, mandos y pendientes', ()
   assert.match(d.pendientes, /\[CONTRADICCIÓN\]/);
   assert.match(d.sec.descripcion.t, /Marca: Acme/);
 });
+
+test('anotar rápido: corta el texto en líneas y deja junto un texto largo de manual', () => {
+  assert.deepEqual(C.trocear('- E12 se detuvo\n\n• Presionar START\n'), [{ texto: 'E12 se detuvo', largo: false }, { texto: 'Presionar START', largo: false }]);
+  const largo = 'El manual dice que la máquina debe purgarse antes de partir y que la presión de aire se revisa cada turno. '.repeat(8);
+  const r = C.trocear(largo);
+  assert.equal(r.length, 1);
+  assert.equal(r[0].largo, true);
+  assert.deepEqual(C.trocear('   '), []);
+});
+
+test('anotar rápido: reconoce qué es cada línea y a qué máquina va', () => {
+  const ms = [{ id: 'EV-1', nombre: 'Envasadora A3', marca: 'Acme', modelo: 'EV-200' }, { id: 'PAS-1', nombre: 'Pasteurizador', modelo: 'HTST-5' }];
+  const e = C.clasificar('E12 en la envasadora → cambió la bobina y apretó RESET', ms);
+  assert.equal(e.tipo, 'error');
+  assert.equal(e.codigo, 'E12');
+  assert.match(e.accion, /cambió la bobina/);
+  assert.equal(e.maquina, 'EV-1');
+  const al = C.clasificar('alarma 5 puerta abierta', ms);
+  assert.equal(al.tipo, 'error');
+  assert.equal(al.codigo, 'AL5');
+  assert.equal(C.clasificar('El botón de parada no funciona', ms).tipo, 'error');
+  const mu = C.clasificar('Apretó STOP en vez de PAUSA, se perdió la bolsa → retirar la bolsa y RESET', ms);
+  assert.equal(mu.tipo, 'malUso');
+  assert.match(mu.resultado, /se perdió la bolsa/);
+  assert.match(mu.accion, /retirar la bolsa/);
+  const ct = C.clasificar('Botón azul RESET: borra la alarma', ms);
+  assert.equal(ct.tipo, 'control');
+  assert.equal(ct.texto, 'Botón azul RESET');
+  assert.equal(ct.accion, 'borra la alarma');
+  const d = C.clasificar('Temperatura de sellado 165 °C, normal 160 a 170 °C', ms);
+  assert.equal(d.tipo, 'dato');
+  assert.equal(d.valor, '165 °C');
+  assert.equal(d.rango, '160–170 °C');
+  const p = C.clasificar('Presionar el botón verde de partida', ms);
+  assert.equal(p.tipo, 'paso');
+  assert.equal(p.tema, 'arranque');
+  assert.equal(C.clasificar('Limpiar las mordazas al terminar el turno', ms).tema, 'limpieza');
+  const r = C.clasificar('Ojo: mordazas calientes, usar guantes', ms);
+  assert.equal(r.tipo, 'riesgo');
+  const df = C.clasificar('No purgan el aire, el manual dice purgar 30 s antes de partir', ms);
+  assert.equal(df.tipo, 'diferencia');
+  assert.match(df.manualDice, /purgar 30 s/);
+  const n = C.clasificar('El pasteurizador HTST-5 hace mucho ruido', ms);
+  assert.equal(n.tipo, 'nota');
+  assert.equal(n.maquina, 'PAS-1');
+  assert.equal(C.clasificar('Se ve todo normal', ms).maquina, '');
+  assert.equal(C.clasificar('x'.repeat(600), ms).tipo, 'documento');
+});

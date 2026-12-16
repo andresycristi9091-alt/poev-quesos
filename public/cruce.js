@@ -231,7 +231,68 @@ function armar(maq,an,base,opt){
  return d;
 }
 
-const API={TEMAS,TIPOS_OBS,temaDe,tipoObs,tokens,parrafos,codigos,codigo,analizar,buscar,cruzar,CRUCE,cobertura,ESTADO_TEMA,errores,vacios,armar,temaObs,recorta};
+
+/* ---------- anotación rápida: la app decide qué es cada cosa y a qué máquina va ---------- */
+/* Texto libre → una anotación por línea. Un texto largo pegado se toma como parte de un manual. */
+const VIÑETA=/^\s*(?:[-•*·–>]+|\d{1,3}[.)-])\s+/;
+function trocear(texto){
+ const t=String(texto||'').replace(/\r/g,'').trim();if(!t)return[];
+ const lineas=t.split('\n').map(l=>l.replace(VIÑETA,'').trim()).filter(Boolean);
+ if(t.length>600&&(lineas.length<3||t.length/lineas.length>140))return[{texto:t,largo:true}];
+ return lineas.map(l=>({texto:l,largo:l.length>500}));
+}
+const SEP=/\s*(?:→|->|=>|\bsoluci[oó]n\s*:|\bqu[eé] hacer\s*:|\bse (?:resolvi[oó]|arregl[oó]|solucion[oó]|recuper[oó])(?:\s+(?:con|as[ií]|al))?\s*:?|\blo (?:resolvi[oó]|arregl[oó]|solucion[oó])(?:\s+(?:con|as[ií]|al))?\s*:?|\bpara (?:volver|arreglarlo|solucionarlo|resolverlo|recuperar)\s*:?)\s*/i;
+const UNIDAD='°\\s?c|ºc|grados|bar|psi|kpa|rpm|kg|gr|g|%|min|minutos|seg|segundos|s|l\\/h|lt|litros|mm|cm|hz|v|amp|a';
+const VALOR=new RegExp('(-?\\d+(?:[.,]\\d+)?)\\s*('+UNIDAD+')(?![a-z])','i');
+const RANGO=new RegExp('(-?\\d+(?:[.,]\\d+)?)\\s*(?:a|-|–|y)\\s*(-?\\d+(?:[.,]\\d+)?)\\s*('+UNIDAD+')(?![a-z])','i');
+const R={
+ diferencia:/\b(?:el |la )?(?:manual|instructivo|procedimiento|diagrama)(?: antiguo)? (?:dice|indica|pide|señala|muestra)|seg[uú]n el (?:manual|instructivo|diagrama)|distinto (?:al|a lo del) manual|no (?:lo|la) hacen|en el manual (?:dice|sale)|no coincide/i,
+ malUso:/por error|equivocad|sin querer|en vez de|en lugar de|se confundi|bot[oó]n (?:incorrecto|equivocado)|apret[oó] mal|presion[oó] mal|fuera de orden/i,
+ error:/\b(?:error|alarma|falla|fallo|aver[ií]a|se detuvo|se par[oó]|se trab[oó]|atasc|atochad|no (?:parte|arranca|enciende|prende|sella|corta|funciona|responde)|se cort[oó]|pitido|suena|warning|fault|se apag[oó]|bloque[oó]|se cay[oó])/i,
+ riesgo:/peligr|riesgo|cuidado|quemadur|atrapamiento|atrapar|cortarse|corte en la mano|caliente|\bepp\b|guantes?\b|lentes|protector|lesi[oó]n|accidente|resbal/i,
+ control:/^(?:el |la |un |una )?(?:bot[oó]n|perilla|selector|interruptor|pantalla|pulsador|palanca|pedal|luz|piloto|parada de emergencia|hmi|display|llave)\b/i,
+ paso:/^(?:primero|luego|despu[eé]s|despues|al (?:final|terminar|inicio)|el operador|la operadora|se (?:abre|cierra|carga|pone|saca|coloca|enciende|apaga|limpia|revisa|presiona|aprieta|retira))\b/i
+};
+const VERBO=/^(?:[a-záéíóúñ]{3,}(?:ar|er|ir)(?:lo|la|los|las|le|se)?|pon(?:er)?|abr(?:e|ir)|cierr(?:a|e))\b/i;
+const NO_VERBO=new Set(['lugar','familiar','particular','similar','regular','popular','mujer','placer','ayer','taller','poder','deber','saber','tener','haber','ser','ver','ir','estar','hacer','decir']);
+const TEMA_KW=[['limpieza',/limpi|lava[rd]?|sanitiz|desinfect/i],['detencion',/apag|detener la|al terminar|fin de turno|cierre de turno/i],['previas',/antes de (?:partir|arrancar|empezar|encender)|verificar que|revisar que|chequear/i],['arranque',/encend|arranc|\bparti(?:r|da)\b|\bstart\b|puesta en marcha|prender/i],['seguridad',/epp|guantes|lentes|bloqueo|candado/i]];
+function maquinaDe(texto,maquinas){
+ const n=' '+sinTilde(texto).replace(/[^a-z0-9]+/g,' ')+' ';let mejor=null;
+ const cuenta={};for(const m of maquinas||[])for(const w of new Set(sinTilde(m.nombre||'').replace(/[^a-z0-9]+/g,' ').trim().split(' ')))cuenta[w]=(cuenta[w]||0)+1;
+ for(const m of maquinas||[]){
+  let p=0;const nom=sinTilde(m.nombre||'').replace(/[^a-z0-9]+/g,' ').trim(),mod=sinTilde(m.modelo||'').replace(/[^a-z0-9]+/g,' ').trim(),mar=sinTilde(m.marca||'').replace(/[^a-z0-9]+/g,' ').trim();
+  if(nom&&n.includes(' '+nom+' '))p+=4;
+  if(mod&&mod.length>=2&&n.includes(' '+mod+' '))p+=4;
+  if(mar&&mar.length>=3&&n.includes(' '+mar+' '))p+=1;
+  for(const w of nom.split(' '))if(w.length>=4&&!STOP.has(w)&&n.includes(' '+w+' '))p+=w.length>=5&&!/\d/.test(w)&&cuenta[w]===1?2.5:1.5;
+  for(const w of nom.split(' '))if(/\d/.test(w)&&n.includes(' '+w+' '))p+=1;
+  if(p>=2.5&&(!mejor||p>mejor.p))mejor={id:m.id,p};
+ }
+ return mejor?mejor.id:'';
+}
+function clasificar(texto,maquinas){
+ const t=String(texto||'').trim(),o={texto:t,tipo:'nota'};
+ if(!t)return o;
+ o.maquina=maquinaDe(t,maquinas);
+ if(t.length>500){o.tipo='documento';return o}
+ let main=t,accion='';const sp=SEP.exec(t);
+ if(sp&&sp.index>0){main=t.slice(0,sp.index).trim().replace(/[,;.]$/,'');accion=t.slice(sp.index+sp[0].length).trim()}
+ const cods=codigos(main),cod=cods.size?[...cods.keys()][0]:'';
+ const ctl=R.control.test(main)&&!cod&&!/no (?:funciona|responde|enciende|prende)|se (?:qued[oó]|peg[oó]|rompi[oó])/i.test(main);
+ const tipo=R.diferencia.test(main)?'diferencia':R.malUso.test(main)?'malUso':ctl?'control':(cod||R.error.test(main))?'error':R.riesgo.test(main)?'riesgo':(RANGO.test(main)||VALOR.test(main))&&!R.paso.test(main)&&!esVerbo(main)?'dato':(R.paso.test(main)||esVerbo(main))?'paso':'nota';
+ o.tipo=tipo;o.texto=main;
+ if(tipo==='error'){if(cod)o.codigo=cod;if(accion)o.accion=accion}
+ else if(tipo==='malUso'){const r=/,\s*(?:y\s+)?((?:se|qued|la m[aá]quina|pidi|sali|bot[oó]|perdi)\b.*)$/i.exec(main);if(r){o.texto=main.slice(0,r.index).trim();o.resultado=r[1].trim()}if(accion)o.accion=accion}
+ else if(tipo==='riesgo'||tipo==='control'){const r=tipo==='control'?/\s*(?::|\s-\s|\bsirve para\b|\bes para\b|\bhace que\b|\bpara\b)\s*/i.exec(main):null;if(r&&r.index>0){o.texto=main.slice(0,r.index).trim();o.accion=main.slice(r.index+r[0].length).trim()}if(accion)o.accion=accion}
+ else if(tipo==='dato'){const r=RANGO.exec(main),v=VALOR.exec(main);if(r)o.rango=r[1]+'–'+r[2]+' '+r[3];if(v&&(!r||v.index<r.index))o.valor=v[1]+' '+v[2];else if(!r&&v)o.valor=v[1]+' '+v[2];if(accion)o.accion=accion}
+ else if(tipo==='diferencia'){const r=/\b(?:pero |y )?(?:el |la )?(?:manual|instructivo|procedimiento|diagrama)(?: antiguo)? (?:dice|indica|pide|señala|muestra)\s*(?:que\s*)?:?\s*/i.exec(main);if(r&&r.index>0){o.texto=main.slice(0,r.index).trim().replace(/[,;.]$/,'');o.manualDice=main.slice(r.index+r[0].length).trim()}else if(r){o.manualDice=main.slice(r[0].length).trim()}if(accion)o.manualDice=(o.manualDice?o.manualDice+' ':'')+accion}
+ else if(accion)o.texto=t;
+ if(tipo==='paso'||tipo==='nota'){for(const [tm,re] of TEMA_KW)if(re.test(main)){o.tema=tm;break}if(tipo==='paso'&&/★|cr[ií]tico|importante|clave para la calidad/i.test(main))o.critico=true}
+ return o;
+}
+function esVerbo(s){const w=sinTilde(String(s).trim().split(/\s+/)[0]||'');return VERBO.test(w)&&!NO_VERBO.has(w)&&w.length>=4}
+
+const API={TEMAS,TIPOS_OBS,temaDe,tipoObs,tokens,parrafos,codigos,codigo,analizar,buscar,cruzar,CRUCE,cobertura,ESTADO_TEMA,errores,vacios,armar,temaObs,recorta,trocear,clasificar,maquinaDe};
 if(typeof module==='object'&&module.exports)module.exports=API;
 else window.CRUCE=API;
 })();
