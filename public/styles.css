@@ -437,3 +437,47 @@ main:focus-visible{outline:none}
 .sfld{display:grid;gap:4px;margin-top:8px}
 .sfld[hidden]{display:none}
 .trok{background:light-dark(#fff8dc,#3a3010);border-left-color:var(--y)}
+/* revisión del modelo */
+.rev{margin:10px 0;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--surf)}
+.rev>summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 8px;align-items:center}
+.rev ul{list-style:none;padding:0;margin:10px 0 4px;display:grid;gap:6px}
+.rev li{display:flex;gap:8px;align-items:flex-start;font-size:.9rem;line-height:1.35;padding:6px 8px;border-radius:8px;background:var(--soft)}
+.rev .rvx{flex:1;min-width:0}
+.rev li button{flex:none;margin:0}
+.rvt,.rvc{flex:none;font-size:.7rem;font-weight:800;letter-spacing:.04em;padding:2px 7px;border-radius:99px}
+.rvt{text-transform:uppercase;margin-top:1px}
+.rv-e .rvt,.rvc.rv-e{background:var(--red);color:#fff}
+.rv-a .rvt,.rvc.rv-a{background:var(--y);color:#0e1a3a}
+.rv-s .rvt,.rvc.rv-s{background:var(--line);color:var(--ink)}
+.rev.rv-ok{border-left:4px solid var(--ok)}
+@media(max-width:600px){.rev li{display:grid;grid-template-columns:auto minmax(0,1fr)}.rev li button{grid-column:1/-1;justify-self:end}}
+/* visor de diagramas */
+.fxv{margin:10px 0}
+.fxbar{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin-bottom:6px}
+.fxbar .seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.fxbar .seg button{border:0;border-radius:0;margin:0;box-shadow:none}
+.fxbar .seg button+button{border-left:1px solid var(--line)}
+.fxbar .seg button.on{background:var(--navy);color:#fff}
+.fxsp{flex:1}
+.fxhint{margin:0 0 4px}
+.fxhow{margin:6px 0}.fxhow summary{cursor:pointer;color:var(--mut)}
+.fxv.z-ancho .flowbox{max-height:none}
+.fxv.z-todo .flowbox svg{max-width:100%;max-height:72vh;width:auto;height:auto}
+.fxv.z-100 .flowbox svg{max-width:none}
+.fxv.max{position:fixed;inset:0;z-index:70;background:var(--bg);margin:0;padding:12px;display:flex;flex-direction:column}
+.fxv.max .flowbox{flex:1;max-height:none;margin:0}
+.fxv.max.z-todo .flowbox svg{max-height:calc(100vh - 120px)}
+html.fxfull{overflow:hidden}
+.flowbox .fxn{cursor:pointer}
+.flowbox .fxn:hover>rect,.flowbox .fxn:hover>polygon,.flowbox .fxn:hover>circle{filter:drop-shadow(0 0 5px #0b5cadaa)}
+.flash{animation:flash 1.8s ease}
+@keyframes flash{0%,45%{box-shadow:0 0 0 3px var(--y)}100%{box-shadow:0 0 0 0 transparent}}
+/* editor: diagrama en vivo */
+.edlive{display:none}
+.edl.live{grid-template-columns:210px minmax(0,1fr) minmax(320px,40%)}
+.edl.live .edlive{display:block;position:sticky;top:64px;max-height:calc(100vh - 90px);overflow:auto;padding:2px 4px}
+.edlh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px}
+.edlive .fxbar{font-size:.85rem}
+@media(max-width:1180px){.edl.live{grid-template-columns:210px minmax(0,1fr)}.edl.live .edlive{position:fixed;left:0;right:0;bottom:0;top:auto;max-height:none;height:55vh;z-index:60;background:var(--surf);border-top:2px solid var(--line);box-shadow:0 -8px 24px #0005;padding:10px 12px}}
+@media(max-width:860px){.edl.live{grid-template-columns:minmax(0,1fr)}}
+@media print{.fxbar,.fxhint,.rev,.fxhow{display:none}}
