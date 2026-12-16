@@ -117,8 +117,8 @@ function conflicto(e,code,data){return new Promise(res=>{
 async function del(path){try{await db.doc(path).delete();return true}catch(e){toast('No se pudo borrar: '+(e&&e.message||e));return false}}
 
 /* ---------- routing & render ---------- */
-const NAV=[['inicio','Inicio','⌂'],['procesos','Procesos','⇄'],['subir','Subir','⇪'],['manuales','Documentos','▤'],['mas','Más','⋯']];
-const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema'].includes(r)?'mas':r==='maestra'?'manuales':r;
+const NAV=[['inicio','Inicio','⌂'],['procesos','Procesos','⇄'],['maquinas','Máquinas','⚙'],['subir','Subir','⇪'],['manuales','Documentos','▤'],['mas','Más','⋯']];
+const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema'].includes(r)?'mas':r==='maestra'?'manuales':r.startsWith('maquina-')?'maquinas':r;
 const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'sección de '+cur(),e.stack);return''}};
 const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
 let pending=false;
@@ -134,6 +134,7 @@ function render(){
   try{
     if(r.startsWith('poev-'))html=vPoev(r.slice(5).toUpperCase());
     else if(r.startsWith('entrenar-')&&XV.entrenar)html=XV.entrenar(r.slice(9).toUpperCase());
+    else if(r.startsWith('maquina-')&&XV.maquina)html=XV.maquina(decodeURIComponent(r.slice(8)));
     else if(r.startsWith('proceso-')&&XV.proceso)html=XV.proceso(decodeURIComponent(r.slice(8)));
     else if(r.startsWith('puesta-')&&XV.puesta1)html=XV.puesta1(decodeURIComponent(r.slice(7)));
     else html=({inicio:vInicio,manuales:vManuales,quesos:vQuesos,mas:vMas,fuentes:vFuentes,guia:vGuia,respaldo:vRespaldo,...XV}[r]||vInicio)();

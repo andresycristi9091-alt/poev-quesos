@@ -10,7 +10,7 @@ const { estructura, faltantes } = require('../public/secciones');
    Cada escritura queda en la tabla audit (quién, cuándo, qué cambió).
    Multiempresa: TODA consulta lleva `emp = u.e` (la empresa del usuario de la sesión); nunca se lee ni escribe otra empresa. */
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
-const COLS = ['etapas', 'quesos', 'poev', 'fuentes', 'config', 'textos', ...HISTORICAS];
+const COLS = ['etapas', 'quesos', 'poev', 'fuentes', 'config', 'textos', 'maquinas', ...HISTORICAS];
 const CONFIG_ADMIN = ['general', 'empresa', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia'];
 const MAX = 1.5e6; // tamaño máximo de un documento (bytes de JSON)
 const SEG = /^[^\u0000-\u001f/]{1,120}$/;
