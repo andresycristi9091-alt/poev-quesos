@@ -8,7 +8,7 @@ const getP=(o,p)=>String(p).split('.').reduce((x,k)=>x==null?x:x[k],o);
 const setP=(o,p,v)=>{const k=String(p).split('.');let x=o;for(let i=0;i<k.length-1;i++)x=x[k[i]];x[k.at(-1)]=v};
 const TABS=[['general','General'],['empresa','Empresa y formato'],['tipos','Tipos de documento'],['estructura','Secciones'],['tablas','Tablas y columnas'],['campos','Campos de fichas'],['plantillas','Plantillas']];
 const FT=[['','Texto corto'],['ta','Texto largo'],['num','Número'],['date','Fecha'],['chk','Sí / No'],['opt','Lista de opciones'],['sel','Origen (Autorizado / Observado)'],['src','Fuente (F-001…)']];
-const GEN=[['lema','Frase grande del inicio'],['sub','Subtítulo del inicio'],['inicioFlujo','Entrada del mapa de procesos'],['finFlujo','Salida del mapa de procesos'],['maxPasos','Máximo de pasos por documento','num'],['maxPalabras','Máximo de palabras por acción','num'],['fichaPasos','Pasos en la ficha rápida','num'],['revisionMeses','Revisión periódica de documentos aprobados (cada cuántos meses)','num'],['avisoRevision','Avisar la revisión con cuántos días de anticipación','num']];
+const GEN=[['inicioFlujo','Entrada del mapa de procesos'],['finFlujo','Salida del mapa de procesos'],['maxPasos','Máximo de pasos por documento','num'],['maxPalabras','Máximo de palabras por acción','num'],['fichaPasos','Pasos en la ficha rápida','num'],['revisionMeses','Revisión periódica de documentos aprobados (cada cuántos meses)','num'],['avisoRevision','Avisar la revisión con cuántos días de anticipación','num']];
 const CAMPOS_K=[['queso','Ficha de producto'],['etapa','Ficha de etapa (proceso)'],['fuente','Ficha de fuente']];
 const NEW={tipos:()=>({id:'',nombre:''}),secs:()=>({id:'',t:'Nueva sección',tabla:'',ayuda:''}),cols:()=>({k:'',l:'',t:'',w:2,o:'',e:''}),responsables:()=>({rol:'',resp:''}),epp:()=>({item:'',obl:false}),secciones:()=>({t:'',items:''}),ejemplos:()=>({no:'',si:''}),conflictos:()=>({s:'',q:''}),vocab:()=>({t:'',no:'',d:''})};
 const C={tab:'general',key:'',d:null,dirty:false};
@@ -43,7 +43,7 @@ const save=(l='Guardar cambios')=>A().isAdmin?`<div class="row savebar"><button 
 function colFields(kind){const a=A();return(r)=>[{k:'l',l:'Nombre visible'},r._old?{k:'k',l:'Clave interna',t:'ro'}:{k:'k',l:'Clave interna (opcional)',ph:'se genera sola'},{k:'t',l:'Tipo de dato',t:'sel',o:FT},{k:'o',l:'Opciones (si es lista): A|B|C',ph:'Sí|No'},...(kind==='tabla'?[{k:'w',l:'Ancho relativo (1–10)',t:'num'}]:[]),...(kind==='queso'?[{k:'e',l:'Etapa donde se usa (para el diagrama)',t:'sel',o:[['','(ninguna)'],...a.etapas().map(e=>[e.id,e.id+' · '+e.nombre])]}]:[])]}
 
 /* ---------- vistas por tab ---------- */
-function tGeneral(){return`<p class="mut">Textos del inicio, entrada y salida del mapa de procesos y metas. Si dejas un campo vacío se usa el valor de fábrica.</p>
+function tGeneral(){return`<p class="mut">Mapa de procesos, límites de los documentos y revisión periódica. Si dejas un campo vacío se usa el valor de fábrica.</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 14px">${GEN.map(([k,l,t])=>cell('g.'+k,D().g[k],{k,l,t:t||''})).join('')}</div>${save()}`}
 function tTipos(){const used={};A().poevs().forEach(p=>used[p.tipo||'POEV']=(used[p.tipo||'POEV']||0)+1);
  return`<p class="mut">Los tipos forman el código de cada documento (TIPO-ETAPA-001) y cada tipo puede tener su propia lista de secciones. La sigla de un tipo que ya tiene documentos no se cambia aquí: cambia el código del documento desde su editor.</p>
@@ -83,7 +83,7 @@ function vAjustes(){
  if(C.tab==='guia'){C.tab='general';C.dirty=false}
  if(!C.dirty)C.d=null;
  const b={general:tGeneral,empresa:()=>window.XV.empresa(true),tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant}[C.tab]||tGeneral;
- return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1><p class="lead">Nada es fijo: ajusta la plataforma a medida que vas levantando los procesos.</p>${A().isAdmin?'':'<p class="rec" role="note">🔒 Solo el <b>administrador</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
+ return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1>${A().isAdmin?'':'<p class="rec" role="note">Solo el <b>administrador</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
  <div class="subtabs" role="tablist">${TABS.map(([k,l])=>`<button class="${C.tab===k?'on':''}" data-ct="${k}" role="tab" aria-selected="${C.tab===k}">${l}</button>`).join('')}</div><div id="cfgb">${b()}</div>`;
 }
 

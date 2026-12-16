@@ -120,8 +120,8 @@ let SEQ=0;
 function render(nodes,edges,opt={}){
  const lay=layout(nodes,edges),by=lay.by;
  const nb=lay.edges.filter(e=>e.back).length;
- const top=opt.title?(opt.subtitle?58:40):12,legend=opt.legend||[],legH=legend.length?28+Math.ceil(legend.length/3)*24:0;
- const W2=Math.max(lay.width+nb*14+20,opt.title?Math.min(900,opt.title.length*9+60):0,opt.subtitle?Math.min(140,opt.subtitle.length)*6.4+44:0,legend.length?560:0),H2=lay.height+top+legH+30;
+ const top=opt.title?(opt.subtitle?58:40):12,legend=opt.legend||[],legH=legend.length?28+Math.ceil(legend.length/3)*24:0,legW=Math.max(180,40+Math.max(0,...legend.map(l=>String(l[1]).length))*6.4);
+ const W2=Math.max(lay.width+nb*14+20,opt.title?Math.min(900,opt.title.length*9+60):0,opt.subtitle?Math.min(140,opt.subtitle.length)*6.4+44:0,legend.length?Math.min(legend.length,3)*legW+20:0),H2=lay.height+top+legH+30;
  const lane={x:Math.max(...Object.values(by).map(n=>n.cx+n.w/2))+18,k:0,l:0};
  const id='ah'+(++SEQ);
  let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.ceil(W2)} ${Math.ceil(H2)}" width="${Math.ceil(W2)}" height="${Math.ceil(H2)}" font-family="${FONT}" role="img" aria-label="${esc(opt.title||'Diagrama de flujo')}"><defs><marker id="${id}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3b4a56"/></marker></defs><rect width="100%" height="100%" fill="#ffffff"/>`;
@@ -134,7 +134,7 @@ function render(nodes,edges,opt={}){
  if(legend.length){let x=20,y=lay.height+top+38;s+=`<text x="20" y="${y-8}" font-size="11" font-weight="700" fill="#505e6b">SIMBOLOGÍA</text>`;
   legend.forEach(([sh,l,c],i)=>{if(i&&i%3===0){x=20;y+=24}const st=ST[sh]||ST.proc,f=c||st.f,k=c||st.s;
    const ic=sh==='dec'?`<polygon points="${x+11},${y} ${x+22},${y+8} ${x+11},${y+16} ${x},${y+8}" fill="${f}" stroke="${k}"/>`:sh==='term'?`<rect x="${x}" y="${y+1}" width="22" height="14" rx="7" fill="${f}" stroke="${k}"/>`:sh==='io'?`<polygon points="${x+5},${y+1} ${x+22},${y+1} ${x+17},${y+15} ${x},${y+15}" fill="${f}" stroke="${k}"/>`:sh==='dot'?`<circle cx="${x+11}" cy="${y+8}" r="7" fill="${c}"/>`:`<rect x="${x}" y="${y+1}" width="22" height="14" rx="3" fill="${f}" stroke="${k}"/>`;
-   s+=ic+`<text x="${x+30}" y="${y+12}" font-size="11.5" fill="#15202b">${esc(l)}</text>`;x+=180});
+   s+=ic+`<text x="${x+30}" y="${y+12}" font-size="11.5" fill="#15202b">${esc(l)}</text>`;x+=legW});
  }
  return s+'</svg>';
 }
@@ -486,8 +486,8 @@ function card(t,svg,name,extra,mf){const k='fx'+(++SEQ);return`<div class="card"
 function vDiagramas(){
  const a=A(),st=stats(),tabs=[['general','Mapa general'],['queso','Por producto'],['etapa','Por etapa'],['doc','Por documento'],['gestion','Gestión'],['sipoc','SIPOC']];
  const pct=st.total?Math.round(st.done/st.total*100):0;
- const head=`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="row" style="justify-content:space-between"><h1>Diagramas de flujo</h1><button class="p" data-fx="pack" title="ZIP con todos los diagramas para imprimir (HTML) y el BPMN de cada uno para Bizagi">${st.final?'Descargar paquete FINAL':'Descargar paquete (borrador)'}</button></div>
- <div class="card ${st.final?'okc':''}" style="margin:10px 0"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Todos los procesos están levantados: los diagramas finales están listos.':`Levantamiento: ${st.done} de ${st.total} etapas listas (${pct} %)`}</b><a href="#procesos">Ver procesos</a></div><div class="bar lt" style="margin-top:8px"><span style="width:${pct}%;background:var(--ok)"></span></div>${st.final?'':`<p class="sm mut" style="margin:8px 0 0">Faltan: ${st.falta.map(e=>`<a href="#proceso-${encodeURIComponent(e.id)}">${esc(e.id)}</a>`).join(', ')}. Cuando todas estén en «Levantado» o «Validado», el paquete sale como versión final. Los diagramas se actualizan solos con cada cambio.</p>`}</div>
+ const head=`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="ph"><h1>Diagramas de flujo</h1><button class="p" data-fx="pack" title="ZIP con todos los diagramas para imprimir (HTML) y el BPMN de cada uno para Bizagi">${st.final?'Descargar paquete FINAL':'Descargar paquete (borrador)'}</button></div>
+ <div class="card ${st.final?'okc':''}" style="margin:10px 0"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Todos los procesos están levantados: los diagramas finales están listos.':`Levantamiento: ${st.done} de ${st.total} etapas listas (${pct} %)`}</b><a href="#procesos">Ver procesos</a></div><div class="bar lt" style="margin-top:8px"><span style="width:${pct}%;background:var(--ok)"></span></div>${st.final?'':`<p class="sm mut" style="margin:8px 0 0">${st.falta.length?`Faltan: ${st.falta.map(e=>`<a href="#proceso-${encodeURIComponent(e.id)}">${esc(e.id)}</a>`).join(', ')}. `:'Aún no hay etapas: créalas en Procesos. '}Cuando todas estén en «Levantado» o «Validado», el paquete sale como versión final. Los diagramas se actualizan solos con cada cambio.</p>`}</div>
  <div class="subtabs">${tabs.map(([k,l])=>`<button class="${V.tab===k?'on':''}" data-fx="tab" data-t="${k}">${l}</button>`).join('')}</div>`;
  let b='';
  if(V.tab==='general')b=card('Mapa general del proceso productivo',mapaSVG(),'Mapa_general','',mapaModel);

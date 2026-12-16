@@ -1,0 +1,74 @@
+# Kairoth · Funciones
+
+Detalle de lo que hace la plataforma, pantalla por pantalla. Para instalar y operar, ver el [README](../README.md); para habilitar empresas, [`IMPLEMENTACION.md`](IMPLEMENTACION.md) y [`SUPERSUITE.md`](SUPERSUITE.md).
+
+## Navegación
+Cinco secciones: **Inicio**, **Procesos**, **Subir**, **Documentos** y **Más**. Arriba están **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**. En el celular las secciones quedan en una barra inferior.
+
+Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en *Mi cuenta → Preferencias*, junto con el tamaño del texto y el tema (automático, claro u oscuro). Estas preferencias se guardan en cada equipo.
+
+## Inicio
+- **Primeros pasos** (solo mientras la empresa parte): datos de la empresa, etapas, primer documento y primera aprobación. Desaparece cuando todo está hecho.
+- **Indicadores**: documentos aprobados, en revisión, datos por validar y pasos con foto.
+- **Avance por etapa**: estado de los documentos y una línea con cada etapa; al tocarla se abren sus documentos.
+- **Qué falta hacer**: documentos por aprobar, datos por validar y fotos faltantes; avance del levantamiento; revisiones periódicas vencidas o por vencer y recordatorio de respaldo.
+
+## Empresas y accesos
+- Cada empresa tiene sus propios documentos, procesos, fotos, configuración, respaldo y auditoría, aislados en el servidor.
+- Como máximo **3 accesos** por empresa. *Mi cuenta → Usuarios* muestra «2 de 3 accesos»; borrar un usuario libera su acceso.
+- El primer acceso llega como **enlace de activación** de un solo uso (vence en 7 días) para que la persona cree su contraseña.
+- Una empresa suspendida desde la Supersuite pierde el acceso en segundos, sin perder datos. Las empresas nuevas parten vacías.
+
+## Cuenta y acceso
+- Ver u ocultar la contraseña, aviso de Bloq Mayús, medidor de seguridad y confirmación al crear o cambiar una clave.
+- «Recordar mi usuario en este equipo» (solo nombres, nunca contraseñas) y ofrecimiento de guardar la contraseña en el gestor del navegador.
+- «Mantener la sesión iniciada» (30 días) o sesión que se cierra con el navegador, para equipos compartidos.
+- En *Mi cuenta*: ingreso anterior, cerrar la sesión en los demás equipos y, para el administrador, crear usuarios y dar claves nuevas.
+- Contraseñas de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes. Quien recibe una clave del administrador debe cambiarla al entrar; hasta entonces es solo lectura.
+
+## Procesos
+- Cada etapa se levanta con su ficha: SIPOC, actividades, decisiones, responsables, equipos y riesgos.
+- Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo; orden, nombre y «siguiente etapa» editables.
+- **Ingresar nuevo proceso**: asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica). Cada proceso tiene una hoja de ruta: fotos, contenido, validación y aprobación.
+
+## Diagramas
+- Se dibujan solos (SVG, sin internet): mapa general, uno por producto, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC.
+- Descarga en SVG, PNG y **BPMN 2.0** (piscina, eventos, compuertas Sí/No y tareas) para abrir y editar en Bizagi Modeler (*Exportar/Importar → Importar → BPMN*), Camunda o bpmn.io.
+- **Paquete ZIP**: todos los diagramas en HTML (para imprimir o guardar como PDF), el `.bpmn` de cada uno y un `LEAME.txt`. Cuando todas las etapas quedan Levantado o Validado, el paquete sale como versión FINAL.
+
+## Subir y armar
+Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se reducen solas). Al elegir una etapa, la app arma un borrador con todas las secciones del manual y marca lo que falta como `[PENDIENTE DE VALIDACIÓN]`. No inventa datos ni usa IA externa.
+
+## Documentos
+- Lista con búsqueda y filtros por etapa, producto, tipo y estado, agrupada por etapa.
+- Editor con índice de secciones, avance, autoguardado en el equipo y aviso al salir sin guardar. «Duplicar como base» crea un documento nuevo a partir de otro.
+- **Pasos**: cada paso puede llevar ★ punto crítico, ⚠ riesgo o ✋ punto clave, y «Si este paso no resulta» (qué se hace y a dónde sigue). El diagrama lo dibuja como decisión con una flecha roja, también en el BPMN.
+- **Documento PDF / Word**: portada, tabla de firmas, encabezado con logo, código y versión en cada página y marca de agua BORRADOR mientras no esté aprobado.
+- **Ficha de estación**: hoja A4 horizontal con fotos, ★, ⚠, ✋ y un código QR que abre el modo capacitación. Se imprime una o todas las de la lista.
+- **Modo capacitación** (`#entrenar-CODIGO`): un paso por pantalla, para tablet o celular, con repaso de preguntas al final.
+- **Evaluación**: preguntas y observación práctica.
+
+## Control documental
+- **Lista maestra**: versión vigente, estado, aprobador, firma electrónica y revisión periódica (cada N meses, con aviso previo). Exporta a Excel y se imprime en PDF.
+- **Aprobación con firma electrónica**: solo *aprobador* y *administrador* aprueban o dejan obsoleto; el servidor registra usuario y hora y archiva la versión aprobada. En el panel de aprobación se pueden marcar varias secciones vacías como «No aplica».
+- **El servidor es dueño del control documental**: número de versión, fecha de aprobación, firmas y archivo de versiones los pone el servidor. Un documento aprobado u obsoleto no se modifica en el lugar: se crea una **nueva versión**. Las versiones archivadas no se pueden alterar.
+- **Versión vigente**: mientras se prepara la v2, en planta rige la v1 aprobada. El borrador lo avisa, la lista dice «rige v1» y el modo capacitación (y el QR) enseña la v1. Al aprobar la v2, la v1 queda obsoleta.
+- **Comparar versiones** («Qué cambia»): sección por sección, qué se agregó, quitó o modificó respecto de la versión anterior. Quien aprueba ve exactamente qué cambia antes de firmar.
+- **Edición simultánea segura**: si otra persona guardó mientras editabas, se avisa quién y cuándo, y se elige entre revisar primero o guardar igual.
+
+## Más
+- **Lista maestra**, **Fuentes** (de dónde sale cada dato, F-001…) y **Guía** de redacción (editable por el administrador).
+- **Configuración**: empresa y formato (logo, razón social, firmantes, nota al pie), tipos de documento, secciones de cada tipo (obligatorias u opcionales), columnas de cada tabla, campos de las fichas y plantillas. Se exporta, importa o restablece en *Respaldo*.
+- **Respaldo**: completo (ZIP con datos y archivos) o solo datos (JSON). El administrador restaura cualquiera de los dos.
+- **Auditoría**: el servidor anota cada creación, cambio, aprobación, borrado, subida, ingreso, intento fallido y cambio de usuarios. Filtros y descarga CSV. Los errores de la app en los navegadores quedan como «Errores de la app».
+- **Borrar datos**: procesos, documentos con sus versiones, etapas, productos y fuentes, con confirmación escrita. Un editor solo borra borradores que nunca se aprobaron.
+- **Estado del sistema** (administrador): espacio usado, accesos y archivos sin uso. «Liberar espacio» borra solo los que llevan más de 30 días sin uso.
+
+## Uso sin conexión y actualizaciones
+- Cada equipo descarga solo lo que cambió y guarda una copia local: si se corta la red en planta, se siguen consultando los documentos en modo lectura.
+- Cuando se publica una versión nueva, las tablets abiertas muestran «Hay una versión nueva · Actualizar».
+
+## Privacidad y seguridad
+- Sin dependencias externas: librerías y tipografía alojadas en `public/vendor/`; la CSP solo permite el propio dominio.
+- El servidor solo habla con la Supersuite de Aether, si se configura, y solo envía ids (nunca nombres, correos ni contenido).
+- `robots.txt`, cabecera `X-Robots-Tag` y meta `noindex` evitan que los buscadores indexen la plataforma.

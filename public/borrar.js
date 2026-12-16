@@ -106,13 +106,13 @@ async function cargarEstado(){ST.cargando=true;ST.err='';
  catch(e){ST.err=e.message||String(e)}
  ST.cargando=false;if(location.hash==='#sistema')A().render()}
 function vSistema(){const a=A();
- const top='<p class="sm"><a href="#mas">← Más</a></p><div class="row" style="justify-content:space-between"><h1>Estado del sistema</h1>'+(a.isAdmin?'<button data-bx="st-act"'+(ST.cargando?' disabled':'')+'>↻ Actualizar</button>':'')+'</div>';
+ const top='<p class="sm"><a href="#mas">← Más</a></p><div class="ph"><h1>Estado del sistema</h1>'+(a.isAdmin?'<button data-bx="st-act"'+(ST.cargando?' disabled':'')+'>Actualizar</button>':'')+'</div>';
  if(!a.isAdmin)return top+'<div class="empty">Solo el administrador ve el estado del sistema.</div>';
  if(!ST.d&&!ST.cargando&&!ST.err)cargarEstado();
  if(ST.err&&!ST.d)return top+`<div class="card trw bad" role="alert">No se pudo leer el estado: ${esc(ST.err)}</div>`;
  if(!ST.d)return top+'<p class="mut" role="status">Calculando el espacio usado…</p>';
  const d=ST.d,su=d.sinUso,k=(t,v,x)=>`<div class="card"><div class="sm mut">${t}</div><div class="big2">${v}</div>${x?`<div class="sm mut">${x}</div>`:''}</div>`;
- const fila=x=>[/^image\//.test(x.mime)?`<img src="${a.img(x.id)}" alt="" loading="lazy" style="width:72px;height:54px;object-fit:cover;border-radius:6px">`:'📄',esc(x.mime),tam(x.bytes),fch(x.creado),x.borrable?'<span class="chip">sin uso</span>':`<span class="chip warnc">reciente: se conserva</span>`];
+ const fila=x=>[/^image\//.test(x.mime)?`<img src="${a.img(x.id)}" alt="" loading="lazy" style="width:72px;height:54px;object-fit:cover;border-radius:6px">`:'<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>',esc(x.mime),tam(x.bytes),fch(x.creado),x.borrable?'<span class="chip">sin uso</span>':`<span class="chip warnc">reciente: se conserva</span>`];
  return top+`${ST.err?`<p class="pc" role="alert">${esc(ST.err)}</p>`:''}
  <p class="mut">Espacio que ocupa tu empresa en Kairoth (la plataforma la comparten varias empresas: cada una ve solo lo suyo). Si crece mucho, libera los archivos sin uso o borra lo que ya no sirva.</p>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px">
@@ -120,7 +120,7 @@ function vSistema(){const a=A();
  </div>
  <section class="card" style="margin:16px 0"><h2 style="margin-top:0">Archivos sin uso <span class="chip">${su.n}</span></h2>
   <p class="sm">Fotos y archivos que ya no aparecen en ningún documento, versión archivada, fuente ni configuración: por ejemplo, fotos reemplazadas o de documentos borrados. Solo se liberan los que llevan <b>más de ${d.gracia} días</b> subidos; uno más nuevo puede estar en un cambio que aún no se sincroniza o en un borrador sin guardar.</p>
-  ${su.n?a.tbl(['Vista','Tipo','Tamaño','Subido','Estado'],su.lista.map(fila))+(su.n>su.lista.length?`<p class="sm mut">Se muestran ${su.lista.length} de ${su.n}.</p>`:''):'<div class="empty">No hay archivos sin uso. 👍</div>'}
+  ${su.n?a.tbl(['Vista','Tipo','Tamaño','Subido','Estado'],su.lista.map(fila))+(su.n>su.lista.length?`<p class="sm mut">Se muestran ${su.lista.length} de ${su.n}.</p>`:''):'<div class="empty">No hay archivos sin uso.</div>'}
   ${su.borrables?`<p class="row"><button class="del" data-bx="st-lib">Liberar ${tam(su.bytesBorrables)} (${su.borrables} archivo${su.borrables===1?'':'s'})</button></p>`:''}
  </section>`}
 function libForm(){const a=A(),su=ST.d&&ST.d.sinUso;if(!su||!su.borrables)return;
