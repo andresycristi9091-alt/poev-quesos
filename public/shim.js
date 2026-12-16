@@ -224,13 +224,14 @@ function abrirCuenta(){
     <label class="ckl"><input type="checkbox" id="rcu"${recordado?' checked':''}><span>Recordar mi usuario en este equipo<small>Tu nombre aparece listo en la pantalla de ingreso. La contraseña la guarda el navegador, nunca Kairoth.</small></span></label>
     <div class="acts">${window.PasswordCredential?`<button type="button" class="sm" id="spw">Guardar mi contraseña en el navegador</button>`:''}<button type="button" class="sm" id="fgt">Olvidar las cuentas guardadas (${cuentas.list().length})</button></div>
     <div id="spf" hidden>${pwField({id:'spp',label:'Confirma tu contraseña para guardarla',ac:'current-password'})}<div class="acts"><button type="button" class="p sm" id="spok">Guardar en el navegador</button></div></div></section>
+   ${window.PREFS?`<section id="pfu"><h3>Preferencias</h3>${PREFS.html()}</section>`:''}
    ${admin?'<section id="us"><h3>Usuarios</h3><p class="mut2">Cargando…</p></section>':''}
    <div class="er" id="me" role="status" aria-live="polite"></div>
   </div>
   <div class="foot2"><button type="button" class="d" id="lo">Cerrar sesión</button></div>
   <p class="brandl"><img src="/marca/kairoth-simbolo-azul.svg" alt="" width="22" height="22" style="vertical-align:middle;margin-right:6px"><b>KAIROTH</b> · un proyecto de Aether</p>`;
   document.body.append(bg,m);m.focus();
-  wirePw(m);
+  wirePw(m);if(window.PREFS)PREFS.wire(m.querySelector('#pfu'));
   const msg=(t,ok)=>{const e=m.querySelector('#me');e.textContent=t||'';e.classList.toggle('ok2',!!ok)};
   m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();cerrarCuenta()}});
   m.querySelector('#cl').onclick=cerrarCuenta;

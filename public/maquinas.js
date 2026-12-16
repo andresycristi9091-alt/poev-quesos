@@ -4,7 +4,9 @@
 (function(){
 const A=()=>window.APP,K=()=>window.CRUCE,esc=window.escapeHTML,$=s=>document.querySelector(s);
 const M={tab:{},texts:null,loading:false,busy:'',lastF:0,form:null,ver:{}};
-const TABS=[['docs','1. Manuales y diagramas','⇪'],['planta','2. En planta','📷'],['cruce','3. Cruce','⇄'],['final','4. Manual final','▤']];
+const SV=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
+const ICF=SV('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),ICN=SV('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
+const TABS=[['docs','1. Manuales y diagramas'],['planta','2. En planta'],['cruce','3. Cruce'],['final','4. Manual final']];
 const S=()=>A().S();
 const lista=()=>Object.entries(S().maquinas||{}).filter(([id])=>id[0]!=='_').map(([id,m])=>({...m,id})).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
 const getM=id=>{const m=id&&id[0]!=='_'&&(S().maquinas||{})[id];return m?{...m,id,obs:Array.isArray(m.obs)?m.obs:[],fuentes:Array.isArray(m.fuentes)?m.fuentes:[]}:null};
@@ -34,16 +36,14 @@ const pct=cov=>{const v=cov.filter(c=>c.estado!=='na');return v.length?Math.roun
 function vMaquinas(){
  const a=A(),L=lista();if(!M.texts)cargarTextos();
  const card=m=>{const x=getM(m.id),cov=K().cobertura(x,analisis(x)),p=pct(cov),fal=cov.filter(c=>c.estado==='vacio'||c.estado==='soloPlanta').length;
-  return`<a class="card mqc" href="#maquina-${encodeURIComponent(m.id)}"><div class="row" style="justify-content:space-between;align-items:flex-start"><h3 style="margin:0">⚙ ${esc(m.nombre||m.id)}</h3><span class="chip">${p}% cubierto</span></div>
+  return`<a class="card mqc" href="#maquina-${encodeURIComponent(m.id)}"><div class="row" style="justify-content:space-between;align-items:flex-start"><h3 style="margin:0">${esc(m.nombre||m.id)}</h3><span class="chip">${p}% cubierto</span></div>
   <p class="sm mut" style="margin:6px 0">${esc([m.marca,m.modelo].filter(Boolean).join(' · ')||'Sin marca ni modelo')}${m.etapa?' · '+esc(m.etapa+' '+a.etName(m.etapa)):''}</p>
   <div class="bar lt"><span style="width:${p}%;background:var(--ok)"></span></div>
   <p class="sm" style="margin:8px 0 0">${x.fuentes.length} manual(es)/diagrama(s) · ${x.obs.length} observación(es)${fal?` · <b class="pc">${fal} tema(s) sin cubrir</b>`:''}</p></a>`};
- return`<h1>Máquinas</h1>
- <p class="mut">Una ficha por máquina: sube sus manuales y diagramas antiguos, anota lo que ves en planta y la app los cruza para decirte qué coincide, qué es distinto y qué falta. Con eso arma el manual final y su diagrama de flujo.</p>
- ${a.canW?`<div class="mqquick"><button class="p" data-mq="anotar" data-id="">✚ Anotar (texto o fotos)</button><button data-mq="nueva">+ Agregar una máquina</button>${L.some(m=>(getM(m.id).obs||[]).length)?'<button data-mq="xall">⇩ Planilla de todas</button>':''}</div>`:''}
+ return`<div class="pgh"><h1>Máquinas</h1>${a.canW?`<div class="row">${L.some(m=>(getM(m.id).obs||[]).length)?'<button data-mq="xall">Planilla de todas</button>':''}<button data-mq="nueva">+ Agregar una máquina</button><button class="p" data-mq="anotar" data-id="">Anotar (texto o fotos)</button></div>`:''}</div>
  ${tBandeja()}
  ${L.length?`<div class="grid">${L.map(card).join('')}</div>`:`<div class="empty">Todavía no hay máquinas. ${a.canW?'Toca «Agregar una máquina» para empezar: solo pide el nombre. O toca «Anotar» y escribe lo que ves; después decides a qué máquina va.':'Pide a quien edita que agregue la primera.'}</div>`}
- ${a.canW?'<button class="mqfab" data-mq="anotar" data-id="" aria-label="Anotar texto o fotos">✚ Anotar</button>':''}`;
+ ${a.canW?'<button class="mqfab" data-mq="anotar" data-id="" aria-label="Anotar texto o fotos">+ Anotar</button>':''}`;
 }
 
 function formMaquina(m){
@@ -68,17 +68,17 @@ function vMaquina(id){
  const tab=M.tab[id]||(m.fuentes.length||m.obs.length?'planta':'docs');
  const body={docs:tDocs,planta:tPlanta,cruce:tCruce,final:tFinal}[tab](m,an,cov);
  return`<p class="sm"><a href="#maquinas">← Máquinas</a></p>
- <div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1 style="margin:0">⚙ ${esc(m.nombre||id)}</h1>
+ <div class="pgh"><div><h1 style="margin:0">${esc(m.nombre||id)}</h1>
  <p class="mut" style="margin:4px 0">${esc([m.marca,m.modelo,m.serie&&'serie '+m.serie,m.ubicacion].filter(Boolean).join(' · ')||'Sin datos de marca y modelo')}${m.etapa?' · Etapa '+esc(m.etapa+' '+a.etName(m.etapa)):''}</p></div>
- <div class="row"><button class="sm" data-mq="sacar" data-id="${esc(id)}">⇩ Sacar información</button>${a.canW?`<button class="sm" data-mq="editar" data-id="${esc(id)}">Editar datos</button><button class="sm x" data-mq="borrar" data-id="${esc(id)}">Borrar</button>`:''}</div></div>
+ <div class="row"><button class="sm" data-mq="sacar" data-id="${esc(id)}">Sacar información</button>${a.canW?`<button class="sm" data-mq="editar" data-id="${esc(id)}">Editar datos</button><button class="sm x" data-mq="borrar" data-id="${esc(id)}">Borrar</button>`:''}</div></div>
  <div class="mqcov"><div class="row" style="justify-content:space-between"><b>Manual cubierto: ${p}%</b><span class="sm mut">${m.fuentes.length} documento(s) · ${m.obs.length} observación(es) · ${K().vacios(m,an).filter(v=>v.n==='falta').length} vacío(s)</span></div><div class="bar lt"><span style="width:${p}%;background:var(--ok)"></span></div></div>
- ${a.canW?`<div class="mqquick"><button class="p" data-mq="anotar" data-id="${esc(id)}">✚ Anotar (texto o fotos)</button><button data-mq="pick" data-id="${esc(id)}">⇪ Subir manual o diagrama</button></div>`:''}
+ ${a.canW?`<div class="mqquick"><button class="p" data-mq="anotar" data-id="${esc(id)}">Anotar (texto o fotos)</button><button data-mq="pick" data-id="${esc(id)}">Subir manual o diagrama</button></div>`:''}
  ${siguiente(m,an)}
  <input id="mqfile" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,.md,.csv" hidden><input id="mqcam" type="file" accept="image/*" capture="environment" hidden>
  ${M.busy?`<p class="banner" role="status">${esc(M.busy)}</p>`:''}
- <nav class="mqtabs" role="tablist" aria-label="Partes de la ficha">${TABS.map(([k,t,i])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" data-mq="tab" data-id="${esc(id)}" data-v="${k}"><span aria-hidden="true">${i}</span> ${t}</button>`).join('')}</nav>
+ <nav class="mqtabs" role="tablist" aria-label="Partes de la ficha">${TABS.map(([k,t])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" data-mq="tab" data-id="${esc(id)}" data-v="${k}">${t}</button>`).join('')}</nav>
  <div class="mqbody">${body}</div>
- ${a.canW?`<button class="mqfab" data-mq="anotar" data-id="${esc(id)}" aria-label="Anotar texto o fotos">✚ Anotar</button>`:''}`;
+ ${a.canW?`<button class="mqfab" data-mq="anotar" data-id="${esc(id)}" aria-label="Anotar texto o fotos">+ Anotar</button>`:''}`;
 }
 
 /* 1. manuales y diagramas */
@@ -87,16 +87,16 @@ function tDocs(m,an){
  const q=encodeURIComponent(['manual',m.marca,m.modelo||m.nombre,'pdf'].filter(Boolean).join(' '));
  const libres=Object.entries(S().fuentes).filter(([fid,f])=>!m.fuentes.includes(fid)&&(f.blob||f.rol)).sort((x,y)=>y[0].localeCompare(x[0]));
  const fila=f=>{const img=f.mime&&f.mime.startsWith('image/')&&f.blob;
-  return`<div class="src"><div class="th">${img?`<img src="${esc(a.img(f.blob))}" alt="${esc(f.titulo||f.id)}" loading="lazy">`:(f.rol==='nota'?'📝':'📄')}</div><div><b>${esc(f.id)}</b> · ${esc(f.titulo||f.archivo||'')}<br>
+  return`<div class="src"><div class="th">${img?`<img src="${esc(a.img(f.blob))}" alt="${esc(f.titulo||f.id)}" loading="lazy">`:(f.rol==='nota'?ICN:ICF)}</div><div><b>${esc(f.id)}</b> · ${esc(f.titulo||f.archivo||'')}<br>
   ${a.canW?`<select class="sm" data-mqf="rol" data-id="${esc(m.id)}" data-f="${esc(f.id)}" aria-label="Qué es ${esc(f.id)}">${opt([['manual','Manual o instructivo'],['diagrama','Diagrama de flujo antiguo'],['equipo','Foto de la máquina o placa'],['nota','Nota o entrevista']],f.rol)}</select>
   <select class="sm" data-mqf="orig" data-id="${esc(m.id)}" data-f="${esc(f.id)}" aria-label="Origen de ${esc(f.id)}">${opt([['Autorizado','Oficial (fabricante o empresa)'],['Observado en planta','Hecho en planta, por validar']],f.orig||'Observado en planta')}</select>`:`<span class="chip">${esc(f.tipo||f.rol||'')}</span>`}
   ${(T[f.id]||{}).texto?`<span class="chip">Texto leído: ${((T[f.id]||{}).texto||'').length} caracteres</span>`:f.sinTexto?'<span class="chip pc">No se pudo leer el texto (¿escaneado?)</span>':''}</div>
   <div class="ac2 row">${f.blob?`<a class="sm" href="${esc(a.img(f.blob))}" target="_blank" rel="noopener">Abrir</a>`:''}${(T[f.id]||{}).texto?`<button class="sm" data-mq="vtxt" data-f="${esc(f.id)}">Ver texto</button>`:''}${a.canW?`<button class="sm x" data-mq="desv" data-id="${esc(m.id)}" data-f="${esc(f.id)}" aria-label="Quitar ${esc(f.id)} de esta máquina">Quitar</button>`:''}</div></div>`};
  return`${a.canW?`<div class="dz" data-mqdz="${esc(m.id)}"><div style="font-size:2rem" aria-hidden="true">⇪</div><div class="big2">Suelta aquí el manual, el diagrama o la foto de la placa</div>
  <p class="mut">PDF, Word, fotos o texto; varios a la vez (hasta 4 MB cada uno). Se guardan al tiro y la app lee su texto para el cruce.</p>
- <div class="row" style="justify-content:center"><button class="p" data-mq="pick" data-id="${esc(m.id)}">Elegir archivos</button><button data-mq="cam" data-id="${esc(m.id)}">📷 Foto de un diagrama o de la placa</button><button data-mq="pegar" data-id="${esc(m.id)}">📝 Pegar texto de un manual</button></div></div>`:''}
+ <div class="row" style="justify-content:center"><button class="p" data-mq="pick" data-id="${esc(m.id)}">Elegir archivos</button><button data-mq="cam" data-id="${esc(m.id)}">Foto de un diagrama o de la placa</button><button data-mq="pegar" data-id="${esc(m.id)}">Pegar texto de un manual</button></div></div>`:''}
  <div class="card" style="margin:12px 0"><b>¿No tienes el manual?</b><p class="sm mut" style="margin:4px 0 8px">Busca el del fabricante con la marca y el modelo${m.marca||m.modelo?'':' (agrégalos en «Editar datos» para una mejor búsqueda)'}, descárgalo y súbelo aquí. También pídelo a mantención o a bodega técnica.</p>
- <a class="btn" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener noreferrer">🔎 Buscar el manual en internet</a></div>
+ <a class="btn" href="https://www.google.com/search?q=${q}" target="_blank" rel="noopener noreferrer">Buscar el manual en internet</a></div>
  <h2>Documentos de esta máquina (${fs.length})</h2>
  ${fs.length?fs.map(fila).join(''):'<div class="empty">Todavía no hay documentos. Sube el manual del fabricante, instructivos internos y los diagramas de flujo antiguos.</div>'}
  ${a.canW&&libres.length?`<details class="more" style="margin-top:12px"><summary>Usar algo que ya subiste en «Subir» (${libres.length})</summary><div style="margin-top:8px">${libres.slice(0,60).map(([fid,f])=>`<label class="ck"><input type="checkbox" data-mqlink="${esc(fid)}"> <b>${esc(fid)}</b> · ${esc(f.titulo||f.archivo||'')} <span class="sm mut">${esc(f.tipo||'')}</span></label>`).join('')}<p><button class="sm p" data-mq="vincular" data-id="${esc(m.id)}">Agregar los marcados</button></p></div></details>`:''}`;
@@ -112,7 +112,7 @@ function tPlanta(m,an){
   return`<li class="mqo"><div class="ic" aria-hidden="true">${t.ic}</div><div class="tx"><div class="sm mut">${esc(t.t)} · ${esc(hora(o.ts))}${o.usr?' · '+esc(o.usr):''} · N.º ${esc(o.n||'')}</div><div>${esc(o.texto)}</div>${extra.length?`<div class="sm">${extra.map(esc).join(' · ')}</div>`:''}
   <div class="row sm" style="margin-top:4px">${chipCruce(cz)}${a.canW?`${o.tipo==='paso'?`<button class="sm" data-mq="sube" data-id="${esc(m.id)}" data-o="${esc(o.id)}" aria-label="Subir el paso">↑</button><button class="sm" data-mq="baja" data-id="${esc(m.id)}" data-o="${esc(o.id)}" aria-label="Bajar el paso">↓</button>`:''}<button class="sm" data-mq="obsed" data-id="${esc(m.id)}" data-o="${esc(o.id)}">Editar</button><button class="sm x" data-mq="obsdel" data-id="${esc(m.id)}" data-o="${esc(o.id)}">Borrar</button>`:''}</div></div>
   ${o.foto?`<a href="${esc(a.img(o.foto))}" target="_blank" rel="noopener" class="ph"><img src="${esc(a.img(o.foto))}" alt="Foto de la observación ${esc(o.n||'')}" loading="lazy"></a>`:''}</li>`};
- return`${a.canW?`<h2 style="margin-top:8px">¿Qué estás viendo?</h2><p class="sm mut">Lo más rápido: toca <b>✚ Anotar</b> y escribe como te salga, una cosa por línea; la app reconoce qué es cada una. Si prefieres un formulario guiado, elige el tipo aquí abajo. Queda con la hora y tu usuario. Los pasos se ordenan solos en el orden en que los anotas (puedes moverlos con ↑ ↓).</p>
+ return`${a.canW?`<h2 style="margin-top:8px">¿Qué estás viendo?</h2><p class="sm mut">Lo más rápido: toca <b>Anotar</b> y escribe como te salga, una cosa por línea; la app reconoce qué es cada una. Si prefieres un formulario guiado, elige el tipo aquí abajo. Queda con la hora y tu usuario. Los pasos se ordenan solos en el orden en que los anotas (puedes moverlos con ↑ ↓).</p>
  <div class="mqtipos">${K().TIPOS_OBS.map(t=>`<button data-mq="obs" data-id="${esc(m.id)}" data-tipo="${t.id}"><span aria-hidden="true">${t.ic}</span>${esc(t.t)}</button>`).join('')}</div>`:''}
  <h2>Lo anotado (${obs.length})</h2>
  ${obs.length?`<ul class="mqol">${obs.map(fila).join('')}</ul>`:'<div class="empty">Nada anotado todavía. En planta, toca «Paso que hace el operador» cada vez que el operador haga algo, y «Error, alarma o falla» cada vez que la máquina se queje.</div>'}`;
@@ -141,9 +141,9 @@ function obsForm(id,o,tipo){
   :ty==='ta'?`<label for="mo_${k}">${esc(l)}</label><textarea id="mo_${k}" rows="2" placeholder="${esc(ph)}">${esc(o?o[k]||'':'')}</textarea>`
   :`<label for="mo_${k}">${esc(l)}</label><input id="mo_${k}" value="${esc(o?o[k]||'':'')}" placeholder="${esc(ph)}" ${k==='paso'?'inputmode="numeric"':''}>`;
  const vuelve=tipo==='error'?`<label for="mo_vuelve">Después de resolverlo, el proceso…</label><select id="mo_vuelve">${opt([['','repite el paso'],['sigue','sigue con el paso siguiente'],['fin','se detiene']],o?o.vuelve||'':'')}</select>`:'';
- const mover=o&&a.canW?`<div class="mqmove"><div><label for="mo_tipo">Es un…</label><select id="mo_tipo">${opt(K().TIPOS_OBS.map(x=>[x.id,x.ic+' '+x.t]),tipo)}</select></div><div><label for="mo_maq">Máquina</label><select id="mo_maq">${opt(lista().map(m=>[m.id,m.nombre||m.id]),id)}</select></div></div>`:'';
+ const mover=o&&a.canW?`<div class="mqmove"><div><label for="mo_tipo">Es un…</label><select id="mo_tipo">${opt(K().TIPOS_OBS.map(x=>[x.id,x.t]),tipo)}</select></div><div><label for="mo_maq">Máquina</label><select id="mo_maq">${opt(lista().map(m=>[m.id,m.nombre||m.id]),id)}</select></div></div>`:'';
  a.modal((o?'Editar: ':'')+t.t,`<div class="mqform">${mover}${f.map(campo).join('')}${vuelve}
- <div class="row" style="margin-top:10px"><button type="button" data-mq="ofoto">📷 ${M.form.foto?'Cambiar foto':'Agregar foto'}</button><span id="mofs" class="sm mut">${M.form.foto?'Foto lista ✓':''}</span></div>
+ <div class="row" style="margin-top:10px"><button type="button" data-mq="ofoto">${M.form.foto?'Cambiar foto':'Agregar foto'}</button><span id="mofs" class="sm mut">${M.form.foto?'Foto lista ✓':''}</span></div>
  <details class="more"><summary>Más opciones</summary><label for="mo_tema">Tema del manual</label><select id="mo_tema">${opt(temas,o?o.tema||'':'')}</select></details></div>`,
  `<button class="p" data-mq="osave" data-v="1">Guardar</button>${o?'':'<button data-mq="osave" data-v="2">Guardar y anotar otra</button>'}`);
  setTimeout(()=>{const e=document.getElementById(f[0][3]==='ta'||!f[0][3]?'mo_'+f[0][0]:'mo_texto');if(e)e.focus()},50);
@@ -183,7 +183,7 @@ function tCruce(m,an,cov){
   <div class="sm mqcmp"><div><b>En planta</b><br>${esc([o.texto,o.accion].filter(Boolean).join(' → '))}</div><div><b>Lo más parecido en el manual</b><br>${cz.match?esc(cz.match.t)+` <span class="chip">${esc(cz.match.f)}</span> <span class="sm mut">${Math.round(cz.match.s*100)}% de palabras en común</span>`:'<span class="mut">Nada parecido en los manuales subidos.</span>'}</div></div>
   <div class="row">${chipCruce(cz)}${a.canW?Object.entries(K().CRUCE).map(([k,l])=>`<button class="sm${o.cruce===k?' on':''}" aria-pressed="${o.cruce===k}" data-mq="cz" data-id="${esc(m.id)}" data-o="${esc(o.id)}" data-v="${k}">${esc(l)}</button>`).join(''):''}</div></li>`};
  const obs=[...m.obs].sort((x,y)=>(+x.n||0)-(+y.n||0));
- return`${!M.texts?'<p class="mut">Leyendo los manuales…</p>':''}${sinTexto.length?`<p class="warn sm">No se pudo leer el texto de ${sinTexto.map(f=>esc(f.id)).join(', ')} (¿PDF escaneado?). Para cruzarlo, copia sus partes importantes con «📝 Pegar texto de un manual» en «1. Manuales y diagramas».</p>`:''}
+ return`${!M.texts?'<p class="mut">Leyendo los manuales…</p>':''}${sinTexto.length?`<p class="warn sm">No se pudo leer el texto de ${sinTexto.map(f=>esc(f.id)).join(', ')} (¿PDF escaneado?). Para cruzarlo, copia sus partes importantes con «Pegar texto de un manual» en «1. Manuales y diagramas».</p>`:''}
  <h2>¿Está todo cubierto?</h2><p class="sm mut">Cada fila es una pregunta que el manual final debe responder. «Falta en el manual» y «Sin información» son los huecos donde un operador quedaría sin respuesta.</p>
  <div class="tw"><table class="mqt"><thead><tr><th>Tema</th><th>Manual</th><th>En planta</th><th>Estado</th><th></th></tr></thead><tbody>${cov.map(fila).join('')}</tbody></table></div>
  <h2>Errores y alarmas (${errs.length})</h2>
@@ -191,7 +191,7 @@ function tCruce(m,an,cov){
  <h2>Lo observado contra el manual (${obs.length})</h2>
  ${obs.length?`<p class="sm mut">La app sugiere el resultado comparando las palabras; tú decides. Lo «Distinto al manual» queda marcado [CONTRADICCIÓN] en el manual final hasta que jefatura defina cuál rige.</p><ul class="mqxl">${obs.map(ofila).join('')}</ul>`:'<div class="empty">Anota lo que ves en «2. En planta» para cruzarlo.</div>'}
  <h2>Huecos por cerrar (${vac.length})</h2>
- ${vac.length?`<ul class="mqv">${vac.map(v=>`<li class="${v.n==='falta'?'pc':''}">${esc(v.t)}</li>`).join('')}</ul>`:'<div class="empty">Sin huecos: el manual cubre todo lo que se vio. 👍</div>'}`;
+ ${vac.length?`<ul class="mqv">${vac.map(v=>`<li class="${v.n==='falta'?'pc':''}">${esc(v.t)}</li>`).join('')}</ul>`:'<div class="empty">Sin huecos: el manual cubre todo lo que se vio.</div>'}`;
 }
 
 /* 4. manual final */
@@ -208,7 +208,7 @@ function tFinal(m,an,cov){
  <div class="kp">${[['Pasos',n('pasos')],['Errores en la tabla',n('fallas')],['Botones y mandos',n('componentes')],['Valores',n('parametros')],['Huecos',vac]].map(([t,v])=>`<div class="card"><div class="big2">${v}</div><div class="sm mut">${t}</div></div>`).join('')}</div>
  ${vac?`<p class="warn sm">Quedan ${vac} hueco(s). Puedes generar igual: cada uno queda escrito en «Pendientes» del borrador y lo que falta se marca ${esc(a.PC)}. Revísalos en «3. Cruce».</p>`:''}
  ${!m.etapa?`<label for="mqfe">Etapa del proceso a la que pertenece *</label><select id="mqfe">${opt(etOpts(),'','Elegir etapa…')}</select>`:''}
- <div class="row" style="margin:12px 0">${a.canW?`<button class="p big" data-mq="generar" data-id="${esc(m.id)}">${doc?'Generar de nuevo el manual':'Generar el manual de la máquina'}</button>`:''}${doc?`<a class="btn" href="#poev-${esc(doc.toLowerCase())}">Abrir ${esc(doc)}</a>`:''}<button data-mq="informe" data-id="${esc(m.id)}">🖨 Informe del cruce (PDF)</button><button data-mq="sacar" data-id="${esc(m.id)}">⇩ Más formas de sacarlo</button></div>
+ <div class="row" style="margin:12px 0">${a.canW?`<button class="p big" data-mq="generar" data-id="${esc(m.id)}">${doc?'Generar de nuevo el manual':'Generar el manual de la máquina'}</button>`:''}${doc?`<a class="btn" href="#poev-${esc(doc.toLowerCase())}">Abrir ${esc(doc)}</a>`:''}<button data-mq="informe" data-id="${esc(m.id)}">Informe del cruce (PDF)</button><button data-mq="sacar" data-id="${esc(m.id)}">Más formas de sacarlo</button></div>
  ${doc?`<p class="sm mut">En el documento ${esc(doc)} están el PDF y Word controlados, la ficha de estación, el modo capacitación y el diagrama en BPMN para Bizagi.</p>`:''}
  <h2>Diagrama de flujo de la operación</h2>
  ${svg?`<div class="mqsvg">${svg}</div><p class="sm mut">Se dibuja solo con los pasos observados; cada error anotado con «¿En qué paso ocurrió?» aparece como una flecha roja con qué hacer.</p>`:'<div class="empty">Anota los pasos que hace el operador en «2. En planta» y aquí aparece el diagrama.</div>'}
@@ -236,7 +236,7 @@ function informe(id){
  let svg='';try{svg=(d.pasos||[]).length&&window.FLOW?FLOW.docSVG({...d,codigo:m.poev||'BORRADOR'}):''}catch(e){}
  const tr=(cs,th)=>'<tr>'+cs.map(c=>th?`<th>${c}</th>`:`<td>${c}</td>`).join('')+'</tr>';
  const html=`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Cruce ${esc(m.nombre)}</title><style>body{font:13px/1.45 Arial,sans-serif;color:#111;max-width:1000px;margin:auto;padding:20px}h1{font-size:20px;margin:0}h2{font-size:15px;border-bottom:2px solid #0e1a3a;padding-bottom:3px;margin-top:22px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #bbb;padding:5px;vertical-align:top;text-align:left}th{background:#eef1f4}.f{color:#b00020;font-weight:700}.bar{margin-bottom:14px}svg{max-width:100%;height:auto}@media print{.bar{display:none}h2{break-after:avoid}tr{break-inside:avoid}}</style></head><body>
- <div class="bar"><button id="pr">🖨 Imprimir o guardar como PDF</button></div>
+ <div class="bar"><button id="pr">Imprimir o guardar como PDF</button></div>
  <h1>Cruce de documentación y observación en planta · ${esc(m.nombre)}</h1><p>${esc(G.empresa||'')} · ${esc([m.marca,m.modelo,m.ubicacion].filter(Boolean).join(' · '))} · ${esc(a.fmtD(a.today()))} · Elaboró: ${esc(a.yo())}</p>
  <p>Documentos cruzados: ${fuentesDe(m).map(f=>esc(f.id+' '+(f.titulo||''))).join('; ')||'ninguno'}. Observaciones en planta: ${m.obs.length}. Manual cubierto: ${pct(cov)}%.</p>
  <h2>Cobertura por tema</h2><table>${tr(['Tema','Manual','Planta','Estado'],1)}${cov.map(c=>tr([esc(c.t),c.manual||'—',c.obs||'—',`<span class="${c.estado==='vacio'||c.estado==='soloPlanta'?'f':''}">${esc(E[c.estado][0])}</span>`])).join('')}</table>
@@ -283,8 +283,8 @@ async function fotoObs(file){
 const BANDEJA='_bandeja';
 const bandeja=()=>{const b=(S().maquinas||{})[BANDEJA]||{};return Array.isArray(b.items)?b.items:[]};
 const FOTO_T=[['obs','Foto de lo que anoté'],['manual','Página de un manual'],['diagrama','Diagrama de flujo antiguo'],['equipo','Placa o foto de la máquina']];
-const tipoOpts=()=>[...K().TIPOS_OBS.map(t=>[t.id,t.ic+' '+t.t]),['documento','📄 Texto largo de un manual']];
-const maqOpts=sel=>opt([['','📥 Por ordenar (lo decido después)'],...lista().map(m=>[m.id,'⚙ '+(m.nombre||m.id)])],sel||'');
+const tipoOpts=()=>[...K().TIPOS_OBS.map(t=>[t.id,t.t]),['documento','Texto largo de un manual']];
+const maqOpts=sel=>opt([['','Por ordenar (lo decido después)'],...lista().map(m=>[m.id,(m.nombre||m.id)])],sel||'');
 const META=['id','n','ts','usr','foto','cruce','orden','tema','via','vuelve','manualDice'];
 const SUELTOS=['accion','resultado','valor','rango','manualDice','codigo','causa','criterio','riesgoTxt','punto','aviso'];
 /* deja solo los campos del tipo elegido; lo que no cabe se agrega al texto para no perderlo */
@@ -309,34 +309,34 @@ function capItems(){
 function anotar(id){
  const a=A();
  CAP={maq:id&&getM(id)?id:'',text:'',over:{},fotos:[],docs:[]};
- a.modal('✚ Anotar',`<div class="cap">
+ a.modal('Anotar',`<div class="cap">
  <label for="capm">¿De qué máquina?</label><select id="capm">${opt([['','La app la reconoce (o queda por ordenar)'],...lista().map(m=>[m.id,m.nombre||m.id])],CAP.maq)}</select>
  <label for="capt">Escribe como te salga, una cosa por línea</label>
  <textarea id="capt" rows="5" placeholder="Ej.:&#10;E12 en la envasadora → cambió la bobina y apretó RESET&#10;Presionar el botón verde de partida&#10;Temperatura de sellado 165 °C, normal 160 a 170 °C&#10;Ojo: mordazas calientes, usar guantes"></textarea>
  <p class="sm mut" style="margin:4px 0 10px">Puedes dictar con el micrófono del teclado. La app reconoce si es un paso, un error, un botón, un valor o un riesgo, y a qué máquina va. Si se equivoca, lo cambias abajo antes de guardar.</p>
- <div class="capbtns"><button type="button" data-mq="capcam">📷 Sacar foto</button><button type="button" data-mq="capgal">🖼 Fotos de la galería</button><button type="button" data-mq="capdoc">📄 Manual (PDF o Word)</button></div>
+ <div class="capbtns"><button type="button" data-mq="capcam">Sacar foto</button><button type="button" data-mq="capgal">Fotos de la galería</button><button type="button" data-mq="capdoc">Manual (PDF o Word)</button></div>
  <input id="capcamf" type="file" accept="image/*" capture="environment" hidden><input id="capgalf" type="file" accept="image/*" multiple hidden><input id="capdocf" type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv" multiple hidden>
  <div id="capprev" aria-live="polite"></div></div>`,
- `<button class="p big" data-mq="capsave" id="capok">Guardar</button>`,'mcap');
+ `<button class="p big" data-mq="capsave" id="capok">Guardar</button>`,'#modal','mcap');
  capPrev();setTimeout(()=>{const t=document.getElementById('capt');if(t)t.focus()},60);
 }
 function capPrev(){
  const el=document.getElementById('capprev');if(!el||!CAP)return;
  const a=A(),items=capItems(),n=items.length+CAP.fotos.length+CAP.docs.length;
- const fila=(it,i)=>{const t=it.tipo==='documento'?{ic:'📄',t:'Texto de manual'}:K().tipoObs(it.tipo);
+ const fila=(it,i)=>{const t=it.tipo==='documento'?{ic:ICF,t:'Texto de manual'}:K().tipoObs(it.tipo);
   const det=[it.codigo&&'Código '+it.codigo,it.accion&&(it.tipo==='control'?'Qué hace: ':it.tipo==='riesgo'?'Cómo evitarlo: ':'Qué hacer: ')+it.accion,it.resultado&&'Qué pasó: '+it.resultado,it.valor&&'Valor '+it.valor,it.rango&&'Normal '+it.rango,it.manualDice&&'Manual dice: '+it.manualDice,it.critico&&'★ crítico'].filter(Boolean);
   const fotos=CAP.fotos.filter(f=>f.tipo==='obs'&&f.va===i).length;
   return`<li class="capi"><div class="ic" aria-hidden="true">${t.ic}</div><div class="tx"><div class="capt">${esc(it.tipo==='documento'?it.texto.slice(0,160)+'…':it.texto)}</div>
-  ${det.length?`<div class="sm">${det.map(esc).join(' · ')}</div>`:''}${fotos?`<div class="sm mut">📷 ${fotos} foto(s)</div>`:''}
+  ${det.length?`<div class="sm">${det.map(esc).join(' · ')}</div>`:''}${fotos?`<div class="sm mut">${fotos} foto(s)</div>`:''}
   <div class="capsel"><select data-capo="tipo" data-k="${i}" aria-label="Qué es la línea ${i+1}">${opt(tipoOpts(),it.tipo)}</select><select data-capo="maq" data-k="${i}" aria-label="Máquina de la línea ${i+1}">${maqOpts(it.maq)}</select></div>
   ${it.reconocida?'<div class="sm mut">La app reconoció la máquina en lo que escribiste.</div>':''}</div></li>`};
- const ffila=(f,j)=>`<li class="capi"><div class="ph">${f.estado==='ok'?`<img src="${esc(a.img(f.blob))}" alt="Foto ${j+1}">`:f.estado==='error'?'⚠':'⏳'}</div><div class="tx"><div class="sm mut">${f.estado==='subiendo'?'Subiendo foto…':f.estado==='error'?'No se pudo subir: '+esc(f.err||''):'Foto '+(j+1)+' lista ✓'}</div>
+ const ffila=(f,j)=>`<li class="capi"><div class="ph">${f.estado==='ok'?`<img src="${esc(a.img(f.blob))}" alt="Foto ${j+1}">`:f.estado==='error'?'⚠':'…'}</div><div class="tx"><div class="sm mut">${f.estado==='subiendo'?'Subiendo foto…':f.estado==='error'?'No se pudo subir: '+esc(f.err||''):'Foto '+(j+1)+' lista ✓'}</div>
   <div class="capsel"><select data-capf="tipo" data-k="${j}" aria-label="Qué es la foto ${j+1}">${opt(FOTO_T,f.tipo)}</select>
   ${f.tipo==='obs'&&items.length?`<select data-capf="va" data-k="${j}" aria-label="Con qué línea va la foto ${j+1}">${opt([['-1','Sola, como nota'],...items.map((it,i)=>[String(i),'Con: '+(i+1)+'. '+it.texto.slice(0,40)])],String(f.va))}</select>`:''}
   ${f.tipo!=='obs'||f.va<0||f.va>=items.length?`<select data-capf="maq" data-k="${j}" aria-label="Máquina de la foto ${j+1}">${maqOpts(f.maq)}</select>`:''}
   <button type="button" class="sm x" data-mq="capfx" data-k="${j}">Quitar</button></div></div></li>`;
- const dfila=(d,j)=>`<li class="capi"><div class="ic" aria-hidden="true">📄</div><div class="tx"><div class="capt">${esc(d.file.name)}</div><div class="sm mut">Se sube como manual y la app lee su texto para el cruce.</div>
-  <div class="capsel"><select data-capd="maq" data-k="${j}" aria-label="Máquina de ${esc(d.file.name)}">${opt(lista().map(m=>[m.id,'⚙ '+(m.nombre||m.id)]),d.maq,'Elige la máquina…')}</select><button type="button" class="sm x" data-mq="capdx" data-k="${j}">Quitar</button></div></div></li>`;
+ const dfila=(d,j)=>`<li class="capi"><div class="ic" aria-hidden="true">${ICF}</div><div class="tx"><div class="capt">${esc(d.file.name)}</div><div class="sm mut">Se sube como manual y la app lee su texto para el cruce.</div>
+  <div class="capsel"><select data-capd="maq" data-k="${j}" aria-label="Máquina de ${esc(d.file.name)}">${opt(lista().map(m=>[m.id,(m.nombre||m.id)]),d.maq,'Elige la máquina…')}</select><button type="button" class="sm x" data-mq="capdx" data-k="${j}">Quitar</button></div></div></li>`;
  const porM={};for(const it of items){const k=it.maq||'';porM[k]=(porM[k]||0)+1}
  const res=Object.entries(porM).map(([k,v])=>`${v} → ${k?esc((getM(k)||{}).nombre||k):'por ordenar'}`).join(' · ');
  el.innerHTML=n?`<h3 class="caph">Así lo voy a guardar${res?` <span class="sm mut">(${res})</span>`:''}</h3><ul class="capl">${items.map(fila).join('')}${CAP.fotos.map(ffila).join('')}${CAP.docs.map(dfila).join('')}</ul>`:'';
@@ -392,10 +392,10 @@ async function capGuardar(){
 /* bandeja: lo que quedó sin máquina */
 function tBandeja(){
  const a=A(),L=lista(),it=bandeja();if(!it.length||!a.canW)return'';
- const fila=x=>{const sug=K().maquinaDe(x.texto||'',L);return`<li class="capi"><div class="ic" aria-hidden="true">${x.tipo==='fuente'?'📄':K().tipoObs(x.tipo).ic}</div><div class="tx"><div class="capt">${esc(x.texto||'')}</div><div class="sm mut">${esc(hora(x.ts))}${x.usr?' · '+esc(x.usr):''}</div>
-  <div class="capsel">${x.tipo==='fuente'?'':`<select data-bdt="${esc(x.id)}" aria-label="Qué es">${opt(K().TIPOS_OBS.map(t=>[t.id,t.ic+' '+t.t]),x.tipo)}</select>`}<select data-bdm="${esc(x.id)}" aria-label="Máquina">${opt(L.map(m=>[m.id,'⚙ '+(m.nombre||m.id)]),sug,'¿A qué máquina va?')}</select><button class="sm x" data-mq="bdx" data-o="${esc(x.id)}">Borrar</button></div></div>
+ const fila=x=>{const sug=K().maquinaDe(x.texto||'',L);return`<li class="capi"><div class="ic" aria-hidden="true">${x.tipo==='fuente'?ICF:K().tipoObs(x.tipo).ic}</div><div class="tx"><div class="capt">${esc(x.texto||'')}</div><div class="sm mut">${esc(hora(x.ts))}${x.usr?' · '+esc(x.usr):''}</div>
+  <div class="capsel">${x.tipo==='fuente'?'':`<select data-bdt="${esc(x.id)}" aria-label="Qué es">${opt(K().TIPOS_OBS.map(t=>[t.id,t.t]),x.tipo)}</select>`}<select data-bdm="${esc(x.id)}" aria-label="Máquina">${opt(L.map(m=>[m.id,(m.nombre||m.id)]),sug,'¿A qué máquina va?')}</select><button class="sm x" data-mq="bdx" data-o="${esc(x.id)}">Borrar</button></div></div>
   ${x.foto?`<a class="ph" href="${esc(a.img(x.foto))}" target="_blank" rel="noopener"><img src="${esc(a.img(x.foto))}" alt="Foto" loading="lazy"></a>`:''}</li>`};
- return`<section class="card mqband"><h2 style="margin-top:0">📥 Por ordenar (${it.length})</h2><p class="sm mut">Lo que anotaste sin decir de qué máquina. Elige la máquina y toca «Ordenar»; lo que no tenga máquina se queda aquí.</p>
+ return`<section class="card mqband"><h2 style="margin-top:0">Por ordenar (${it.length})</h2><p class="sm mut">Lo que anotaste sin decir de qué máquina. Elige la máquina y toca «Ordenar»; lo que no tenga máquina se queda aquí.</p>
  ${L.length?'':'<p class="warn sm">Primero agrega una máquina para poder ordenar esto.</p>'}<ul class="capl">${it.map(fila).join('')}</ul>${L.length?'<p><button class="p" data-mq="bdmove">Ordenar</button></p>':''}</section>`;
 }
 async function bandejaMover(){
@@ -415,12 +415,12 @@ async function bandejaMover(){
 function siguiente(m,an){
  const a=A(),vac=K().vacios(m,an).filter(v=>v.n==='falta').length,hayDoc=!!(m.poev&&S().poev[m.poev]);
  const et=[['Manual',m.fuentes.length>0],['Planta',m.obs.length>=3],['Cruce',m.fuentes.length>0&&m.obs.length>=3&&!vac],['Manual final',hayDoc]];
- const p=!m.fuentes.length&&!m.obs.length?['Empieza por subir el manual (o una foto de él), o anota directo lo que ves en planta.','pick','⇪ Subir manual',1]
-  :!m.fuentes.length?['Para cruzar lo que anotaste falta el manual de la máquina, aunque sea una foto.','pick','⇪ Subir manual',1]
-  :m.obs.length<3?['Ahora anota en planta lo que hace el operador y lo que le pasa a la máquina.','anotar','✚ Anotar',1]
+ const p=!m.fuentes.length&&!m.obs.length?['Empieza por subir el manual (o una foto de él), o anota directo lo que ves en planta.','pick','Subir manual',1]
+  :!m.fuentes.length?['Para cruzar lo que anotaste falta el manual de la máquina, aunque sea una foto.','pick','Subir manual',1]
+  :m.obs.length<3?['Ahora anota en planta lo que hace el operador y lo que le pasa a la máquina.','anotar','Anotar',1]
   :vac?[`Quedan ${vac} hueco(s) donde un operador quedaría sin respuesta.`,'tab:cruce','Ver los huecos',0]
   :!hayDoc?['Ya está todo para armar el manual final y su diagrama.','tab:final','Armar el manual',0]
-  :['El manual está armado. Saca el informe, el diagrama o la planilla cuando los necesites.','sacar','⇩ Sacar información',0];
+  :['El manual está armado. Saca el informe, el diagrama o la planilla cuando los necesites.','sacar','Sacar información',0];
  const btn=p[3]&&!a.canW?'':p[1].startsWith('tab:')?`<button class="p sm" data-mq="tab" data-id="${esc(m.id)}" data-v="${p[1].slice(4)}">${esc(p[2])}</button>`:`<button class="p sm" data-mq="${p[1]}" data-id="${esc(m.id)}">${esc(p[2])}</button>`;
  return`<div class="mqnext"><ol class="mqsteps" aria-label="Avance">${et.map(([t,ok],i)=>`<li class="${ok?'ok':''}"><b>${ok?'✓':i+1}</b> ${t}</li>`).join('')}</ol><div class="mqnow"><span><b>Siguiente:</b> ${esc(p[0])}</span>${btn}</div></div>`;
 }
@@ -429,14 +429,14 @@ function siguiente(m,an){
 function sacar(id){
  const a=A(),m=getM(id);if(!m)return;const an=analisis(m),d=borrador(m,an),hay=(d.pasos||[]).length,doc=m.poev&&S().poev[m.poev]?m.poev:'';
  const b=(v,ic,t,s,off)=>`<button class="mqx1" data-mq="x" data-id="${esc(id)}" data-v="${v}" ${off?'disabled':''}><span aria-hidden="true">${ic}</span><b>${esc(t)}</b><small>${esc(s)}</small></button>`;
- a.modal('⇩ Sacar información · '+(m.nombre||id),`<p class="sm mut" style="margin-top:0">Todo sale con lo que hay hoy en la ficha.</p><div class="mqexp">
- ${b('man','📘',doc?'Abrir el manual '+doc:'Armar el manual','Ahí lo descargas en PDF o Word, con ficha de estación y modo capacitación',!doc&&!a.canW)}
- ${b('informe','🖨','Informe del cruce','Cobertura, errores, diferencias y huecos, listo para imprimir o PDF')}
- ${b('png','🖼','Diagrama de flujo (imagen)',hay?'PNG para el informe o una presentación':'Aparece cuando anotes pasos',!hay)}
- ${b('bpmn','🔀','Diagrama para Bizagi',hay?'Archivo BPMN para editarlo en Bizagi o bpmn.io':'Aparece cuando anotes pasos',!hay)}
- ${b('svg','✏','Diagrama editable (SVG)',hay?'Para editar en PowerPoint, Illustrator o Inkscape':'Aparece cuando anotes pasos',!hay)}
- ${b('csv','📊','Planilla de lo anotado','Abre en Excel: cada anotación con su tipo, fecha y resultado del cruce')}
- ${b('copiar','📋','Copiar resumen','Para pegarlo en un correo o un mensaje')}</div>`,'','mxp');
+ a.modal('Sacar información · '+(m.nombre||id),`<p class="sm mut" style="margin-top:0">Todo sale con lo que hay hoy en la ficha.</p><div class="mqexp">
+ ${b('man',SV('<path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>'),doc?'Abrir el manual '+doc:'Armar el manual','Ahí lo descargas en PDF o Word, con ficha de estación y modo capacitación',!doc&&!a.canW)}
+ ${b('informe',SV('<path d="M6 9V2h12v7"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 14h12v8H6z"/>'),'Informe del cruce','Cobertura, errores, diferencias y huecos, listo para imprimir o PDF')}
+ ${b('png',SV('<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.1-3.1a2 2 0 0 0-2.8 0L6 21"/>'),'Diagrama de flujo (imagen)',hay?'PNG para el informe o una presentación':'Aparece cuando anotes pasos',!hay)}
+ ${b('bpmn',SV('<rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M6 9v3a3 3 0 0 0 3 3h6"/>'),'Diagrama para Bizagi',hay?'Archivo BPMN para editarlo en Bizagi o bpmn.io':'Aparece cuando anotes pasos',!hay)}
+ ${b('svg',SV('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'),'Diagrama editable (SVG)',hay?'Para editar en PowerPoint, Illustrator o Inkscape':'Aparece cuando anotes pasos',!hay)}
+ ${b('csv',SV('<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/>'),'Planilla de lo anotado','Abre en Excel: cada anotación con su tipo, fecha y resultado del cruce')}
+ ${b('copiar',SV('<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>'),'Copiar resumen','Para pegarlo en un correo o un mensaje')}</div>`,'','#modal','mxp');
 }
 async function bajar(name,data){const a=A();try{await a.dl.save({filename:name,data});a.toast('Descargado: '+name)}catch(e){if(!e||e.code!=='declined')a.toast('No se pudo descargar: '+(e&&e.message||e))}}
 const celda=v=>'"'+String(v==null?'':v).replace(/"/g,'""').replace(/\r?\n/g,' ')+'"';

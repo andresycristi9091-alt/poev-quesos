@@ -165,7 +165,7 @@ body{font-family:"Segoe UI",Arial,sans-serif}
 `;
 function openWin(){const w=window.open('','_blank');if(w){try{w.document.write('<p style="font:16px system-ui,sans-serif;padding:24px">Preparando el documento…</p>')}catch(e){}}return w}
 function shell(title,inner,note){
- return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>${FCSS}${PCSS}</style></head><body><div class="bar"><button onclick="print()">🖨 Imprimir o guardar como PDF</button><span>${esc(note||'En el cuadro de impresión elige «Guardar como PDF». Activa «Gráficos de fondo» para conservar los colores.')}</span></div>${inner}</body></html>`;
+ return `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${esc(title)}</title><meta name="viewport" content="width=device-width,initial-scale=1"><style>${FCSS}${PCSS}</style></head><body><div class="bar"><button onclick="print()">Imprimir o guardar como PDF</button><span>${esc(note||'En el cuadro de impresión elige «Guardar como PDF». Activa «Gráficos de fondo» para conservar los colores.')}</span></div>${inner}</body></html>`;
 }
 async function deliver(w,name,html){
  if(w&&!w.closed){w.document.open();w.document.write(html);w.document.close();w.document.querySelectorAll('button[onclick]').forEach(b=>{b.removeAttribute('onclick');b.addEventListener('click',()=>w.print())});w.focus();return}
@@ -208,7 +208,7 @@ async function fichas(codes){
 
 /* ---------- vistas dentro de la app ---------- */
 function paper(p){const a=A();return `<div class="sheet paper">${docHead(p,srcLive)}${isAprob(p)?'':`<div class="fx-st" style="border-radius:4px;margin-bottom:8px">${p.estado==='Obsoleto'?'OBSOLETO · NO USAR':'BORRADOR · NO VIGENTE HASTA SU APROBACIÓN'}</div>`}${rBlocks(a.model(p),srcLive)}</div>`}
-function ficha(p){const a=A();return `<p class="sm mut">Así sale impresa en una hoja A4 horizontal.${a.dl?' Usa «🖨 Ficha de estación» para imprimirla.':''}</p><div class="fxwrap">${fichaSheet(p,srcLive,'ph')}</div>`}
+function ficha(p){const a=A();return `<p class="sm mut">Así sale impresa en una hoja A4 horizontal.${a.dl?' Usa «Ficha de estación» para imprimirla.':''}</p><div class="fxwrap">${fichaSheet(p,srcLive,'ph')}</div>`}
 
 /* ================= modo capacitación ================= */
 const TR={code:'',i:0,mode:'pasos',q:[],qi:0,show:false,ok:0,first:new Set(),again:new Set(),draft:false};
@@ -249,7 +249,7 @@ function vEntrenar(code){
  if(TR.mode==='pasos'&&TR.i===0){
   body=`<div class="tri"><h1>${esc(p.titulo)}</h1><p class="lead">${esc(a.sx(p,'objetivo').t||'Aprende esta operación paso a paso. Lee cada paso, mira la foto y fíjate en los símbolos.')}</p>
   <div class="trg"><div class="trc"><h3>Antes de empezar: EPP obligatorio</h3>${f.epp.length?'<ul class="epp">'+f.epp.map(e=>`<li>✔ ${esc(e)}</li>`).join('')+'</ul>':'<p class="mut">Sin EPP registrado.</p>'}</div>
-  <div class="trc"><h3>Lo que vas a aprender</h3><p><b>${N}</b> paso${N===1?'':'s'} · <b>${ps.filter(s=>(s.sim||'').includes('★')).length}</b> puntos críticos ★ · <b>${ps.filter(s=>(s.sim||'').includes('⚠')).length}</b> riesgos ⚠</p><p class="sm">Al final hay un repaso con ${a.evalQs(p).length} preguntas para comprobar lo aprendido.</p></div>
+  <div class="trc"><h3>Lo que vas a aprender</h3><p><b>${N}</b> paso${N===1?'':'s'} · <b>${ps.filter(s=>(s.sim||'').includes('★')).length}</b> puntos críticos ★ · <b>${ps.filter(s=>(s.sim||'').includes('⚠')).length}</b> riesgos ⚠</p><p class="sm">Al final hay un repaso con ${(n=>n+(n===1?' pregunta':' preguntas'))(a.evalQs(p).length)} para comprobar lo aprendido.</p></div>
   <div class="trc"><h3>Símbolos</h3><p><span class="sb b1">★</span> Punto crítico: si se hace mal, se pierde calidad o inocuidad.</p><p><span class="sb b2">⚠</span> Riesgo: cuidado con tu seguridad.</p><p><span class="sb b3">✋</span> Habilidad: el truco que hace la diferencia.</p></div></div></div>`;
   foot=`<span></span><button class="p big" data-tr="next" ${N?'':'disabled'}>${N?'Empezar →':'Sin pasos todavía'}</button>`;
  }else if(TR.mode==='pasos'){
@@ -261,12 +261,12 @@ function vEntrenar(code){
  }else if(TR.mode==='quiz'){
   const it=TR.q[TR.qi];
   body=`<div class="trq"><p class="sm mut">Pregunta ${TR.qi+1} de ${TR.q.length}${TR.again.size?` · ${TR.again.size} para repasar`:''}</p><div class="card qc"><h2>${a.pc(it.q)}</h2>${TR.show?`<div class="ans"><small>Respuesta esperada</small>${a.pc(it.a)||'—'}</div>`:'<p class="mut">Piensa tu respuesta (o dila en voz alta) y luego toca «Ver respuesta».</p>'}</div></div>`;
-  foot=TR.show?`<button class="big" data-tr="no">↺ Tengo que repasarla</button><button class="p big" data-tr="si">✔ La sabía</button>`:`<button class="big" data-tr="back">← Volver a los pasos</button><button class="p big" data-tr="ver">Ver respuesta</button>`;
+  foot=TR.show?`<button class="big" data-tr="no">Tengo que repasarla</button><button class="p big" data-tr="si">✔ La sabía</button>`:`<button class="big" data-tr="back">← Volver a los pasos</button><button class="p big" data-tr="ver">Ver respuesta</button>`;
  }else{
   const T=TR.first.size+TR.again.size,ok=TR.first.size;
-  body=`<div class="tri" style="text-align:center"><div class="medal">${ok===T?'🏆':'📘'}</div><h1>${ok===T?'¡Muy bien!':'Buen avance'}</h1><p class="lead">Supiste <b>${ok} de ${T}</b> preguntas al primer intento.</p><p>${ok===T?'Estás listo para pedir la evaluación práctica con tu instructor.':'Repasa los pasos marcados y vuelve a intentarlo. La práctica supervisada hace al maestro.'}</p>
+  body=`<div class="tri" style="text-align:center"><div class="medal${ok===T?' ok':''}" aria-hidden="true"><svg viewBox="0 0 24 24" width="72" height="72" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/>${ok===T?'<path d="m7.5 12.5 3 3 6-6.5"/>':'<path d="M12 7v5l3 2"/>'}</svg></div><h1>${ok===T?'¡Muy bien!':'Buen avance'}</h1><p class="lead">Supiste <b>${ok} de ${T}</b> preguntas al primer intento.</p><p>${ok===T?'Estás listo para pedir la evaluación práctica con tu instructor.':'Repasa los pasos marcados y vuelve a intentarlo. La práctica supervisada hace al maestro.'}</p>
   <p class="sm mut">Este repaso no queda registrado: para operar solo se requiere aprobar la evaluación práctica del documento.</p></div>`;
-  foot=`<button class="big" data-tr="restart">↺ Repetir desde el inicio</button><a class="btn p big" href="#poev-${esc(code.toLowerCase())}" data-tr="toeval">Ir a la evaluación</a>`;
+  foot=`<button class="big" data-tr="restart">Repetir desde el inicio</button><a class="btn p big" href="#poev-${esc(code.toLowerCase())}" data-tr="toeval">Ir a la evaluación</a>`;
  }
  return `<div class="tr" data-trc="${esc(code)}">${head}<div class="trb">${body}</div><div class="trft">${foot}</div></div>`;
 }
@@ -310,7 +310,7 @@ function vProcesos(){
  const cards=ids.map(id=>{const pr=P[id],L=docsOf(id),s=procStats(L);return `<a class="card pcard" href="#puesta-${encodeURIComponent(id)}"><div class="row" style="justify-content:space-between"><span class="chip">${esc(pr.etapa)} · ${esc(a.etName(pr.etapa))}</span><span class="sm mut">desde ${a.fmtD(pr.creado)}</span></div><h3 style="margin:10px 0 4px">${esc(pr.nombre)}</h3><p class="sm mut" style="margin:0 0 10px">${esc(pr.desc||'')}</p>
   <div class="row sm" style="flex-wrap:nowrap;gap:8px">${a.pgBar(s.avg,'Avance del proceso')}<b>${s.avg} %</b></div><div class="sm" style="margin-top:6px">${s.n} documentos · ${s.ap} aprobados</div></a>`}).join('');
  const et=a.etapas().map(e=>{const L=a.activos().filter(p=>p.etapa===e.id),s=procStats(L);return[esc(e.id)+' · '+esc(e.nombre),String(s.n),`<div class="row sm" style="flex-wrap:nowrap;gap:8px;min-width:140px">${a.pgBar(s.avg)}<b>${s.avg} %</b></div>`,`${s.ap} / ${s.n}`]});
- return `<p class="sm"><a href="#procesos">← Procesos</a></p><div class="row" style="justify-content:space-between"><h1>Puesta en marcha de procesos nuevos</h1>${a.canW?'<a class="btn p" href="#nuevo-proceso">+ Ingresar nuevo proceso</a>':''}</div>
+ return `<p class="sm"><a href="#procesos">← Procesos</a></p><div class="pgh"><h1>Puesta en marcha de procesos nuevos</h1>${a.canW?'<a class="btn p" href="#nuevo-proceso">+ Ingresar nuevo proceso</a>':''}</div>
  <ol class="road" aria-label="Cómo entra un proceso nuevo a la planta"><li><b>Definir</b><span>Nombre, etapa, productos y documentos estándar</span></li><li><b>Levantar</b><span>Fotos, manuales y datos con su fuente</span></li><li><b>Validar y aprobar</b><span>Con el operador y la jefatura</span></li><li><b>Capacitar</b><span>Modo capacitación, ficha y evaluación</span></li></ol>
  <section><h2>Procesos ingresados</h2>${cards?`<div class="grid">${cards}</div>`:`<div class="empty">Todavía no se ingresa ningún proceso con el asistente.${a.canW?'<br><br><a class="btn p" href="#nuevo-proceso">Ingresar el primero</a>':''}</div>`}</section>
  <section><h2>Estandarización por etapa</h2><p class="mut sm">Avance promedio de los documentos de cada etapa del flujo del proceso.</p>${a.tbl(['Etapa','Documentos','Avance','Aprobados'],et)}</section>`;
@@ -320,7 +320,7 @@ function vProceso(id){
  const L=docsOf(id),s=procStats(L),ps=L.flatMap(p=>p.pasos||[]);
  const road=[['Documentos estándar creados',L.length?100:0,`${L.length} documentos`],['Pasos con foto',ps.length?Math.round(ps.filter(x=>x.foto).length/ps.length*100):0,`${ps.filter(x=>x.foto).length} de ${ps.length} pasos`],['Contenido completo y con fuente',s.avg,`avance promedio ${s.avg} %`],['Validado en terreno',L.length?Math.round(L.filter(p=>p.estado!=='Borrador').length/L.length*100):0,`${L.filter(p=>p.estado!=='Borrador').length} de ${L.length} documentos`],['Aprobado',L.length?Math.round(s.ap/L.length*100):0,`${s.ap} de ${L.length}`]];
  return `<p class="sm"><a href="#puesta">← Puesta en marcha</a></p><div class="row" style="justify-content:space-between;align-items:flex-start"><div><h1 style="margin-bottom:4px">${esc(pr.nombre)}</h1><p class="mut" style="margin:0">${esc(pr.etapa)} · ${esc(a.etName(pr.etapa))}${(pr.quesos||[]).length?' · '+pr.quesos.map(a.qName).map(esc).join(', '):''} · ingresado el ${a.fmtD(pr.creado)}${pr.resp?' por '+esc(pr.resp):''}</p>${pr.desc?`<p>${esc(pr.desc)}</p>`:''}</div>
- <div class="row">${a.canW?`<button data-pa="adddoc" data-id="${esc(id)}">+ Documento</button>`:''}${a.dl&&L.length?`<button data-pa="fichas" data-id="${esc(id)}">🖨 Fichas del proceso</button>`:''}${a.canW?`<button class="x" data-bx="proc" data-id="${esc(id)}">Borrar proceso</button>`:''}</div></div>
+ <div class="row">${a.canW?`<button data-pa="adddoc" data-id="${esc(id)}">+ Documento</button>`:''}${a.dl&&L.length?`<button data-pa="fichas" data-id="${esc(id)}">Fichas del proceso</button>`:''}${a.canW?`<button class="x" data-bx="proc" data-id="${esc(id)}">Borrar proceso</button>`:''}</div></div>
  <section><h2>Hoja de ruta de puesta en marcha</h2><div class="road2">${road.map(([t,v,d],i)=>`<div class="${v>=100?'done':''}"><span class="rn">${v>=100?'✔':i+1}</span><div style="flex:1"><b>${esc(t)}</b><div class="row sm" style="flex-wrap:nowrap;gap:8px">${a.pgBar(v,t)}<span style="white-space:nowrap">${esc(d)}</span></div></div></div>`).join('')}</div></section>
  <section><h2>Documentos y siguiente acción</h2>${L.length?a.tbl(['Documento','Estado','Avance','Siguiente acción'],L.map(p=>{const [t,href,d]=nextStep(p);return[`<a href="#poev-${esc(p.codigo.toLowerCase())}"><b>${esc(p.codigo)}</b></a><br>${esc(p.titulo)}`,`<span class="${a.stCls(p.estado)}">${esc(p.estado||'Borrador')}</span>`,`<div class="row sm" style="flex-wrap:nowrap;gap:8px;min-width:120px">${a.pgBar(a.progreso(p))}<b>${a.progreso(p)} %</b></div>`,`<a href="${href}"><b>${esc(t)}</b></a><br><span class="sm mut">${esc(d)}</span>`]})):'<div class="empty">Sin documentos.</div>'}</section>`;
 }
@@ -406,7 +406,7 @@ function vEmpresa(enAjustes=false){
  <label>Logo</label><div class="lgbox">${lg?`<img src="${a.img(lg)}" alt="Logo actual">`:'<span class="nl">SIN LOGO</span>'}</div>${a.isAdmin&&a.assets?`<div class="row" style="margin-top:8px"><button class="sm" data-pa="logo">${lg?'Cambiar logo':'Subir logo'}</button>${lg?'<button class="x sm" data-pa="logo-del">Quitar</button>':''}</div><p class="sm mut">PNG o JPG con fondo blanco o transparente. Se ajusta solo.</p>`:''}
  ${f('pie','Nota al pie de cada página','Copia impresa no controlada…')}</fieldset></div>
  <div>${pair('elabN','elabC','Elabora (por defecto)','Vacío = la persona que crea el documento')}${pair('revN','revC','Revisa (calidad / supervisión)')}${pair('aprobN','aprobC','Aprueba (personal autorizado)')}</div></div>
- ${a.isAdmin?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">🔒 Solo el administrador puede cambiar estos datos.</p>'}
+ ${a.isAdmin?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">Solo el administrador puede cambiar estos datos.</p>'}
  <section><h2>Vista previa del encabezado</h2><div class="sheet" style="padding:12px;border-radius:8px">${docHead({codigo:'POEV-PRO-001',titulo:'Carga de materia prima en la mezcladora',tipo:'POEV',version:1,estado:'Aprobado',actualizado:a.today(),firmas:{aprobo:{f:a.today()}}},srcLive)}</div></section>`;
 }
 async function pickLogo(){const a=A(),i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const file=i.files[0];if(!file)return;
@@ -430,18 +430,12 @@ function wField(t){if(!W)return false;if(t.dataset.w){const k=t.dataset.w;W[k]=t
 document.addEventListener('input',e=>{const k=wField(e.target);if(!k)return;const er=$('#werr'),nb=$('[data-pa=wnext]'),m=wErr();if(er)er.textContent=m;if(nb)nb.disabled=!!m});
 document.addEventListener('change',e=>{const k=wField(e.target);if(k&&['nueva','etapa','d'].includes(k))A().render()});
 
-/* después de cada pantalla: accesos rápidos, QR, lote de fichas, título */
+/* después de cada pantalla: QR, lote de fichas, título */
 const prevAfter=window.XAFTER;
 window.XAFTER=function(r,m){
  if(prevAfter)prevAfter(r,m);const a=A();
- if(r.startsWith('entrenar-')){document.title='Capacitación · '+r.slice(9).toUpperCase();const i=m.querySelector('.intro');if(i)i.remove();const hb=m.querySelector('.helpbtn');if(hb)hb.parentElement.remove();return}
- if(r==='inicio'||r===''){
-  const E=a.S().config.empresa,how=m.querySelector('.how');
-  const qa=`<div class="qa">${a.canW?'<a href="#nuevo-proceso" class="qa1"><b>⧉</b><span><strong>Ingresar nuevo proceso</strong>Crea de una vez todos sus documentos estándar</span></a><a href="#subir"><b>⇪</b><span><strong>Subir material</strong>Fotos, manuales y notas de planta</span></a>':''}<a href="#manuales"><b>▶</b><span><strong>Capacitar</strong>Abre un documento y toca «Modo capacitación»</span></a><a href="#puesta"><b>▤</b><span><strong>Ver avance</strong>Hoja de ruta de cada proceso nuevo</span></a></div>`;
-  const cfg=!E&&a.isAdmin?`<div class="rec"><b>Personaliza el formato:</b> sube el logo y los firmantes de la empresa para que todos los documentos y fichas salgan con su identidad. <a href="#empresa">Configurar ahora →</a></div>`:'';
-  if(how)how.insertAdjacentHTML('afterend',cfg+qa);else m.insertAdjacentHTML('afterbegin',cfg+qa);
- }
- if(r==='manuales'&&a.dl){const h1=m.querySelector('h1');if(h1&&h1.parentElement)h1.parentElement.insertAdjacentHTML('beforeend','<button data-pa="lote" title="Imprime la ficha de estación de cada documento de la lista">🖨 Fichas de la lista</button>')}
+ if(r.startsWith('entrenar-')){document.title='Capacitación · '+r.slice(9).toUpperCase();const i=m.querySelector('.intro');if(i)i.remove();return}
+ if(r==='manuales'&&a.dl){const ac=m.querySelector('.pgh>.row');if(ac)ac.insertAdjacentHTML('afterbegin','<button data-pa="lote" title="Imprime la ficha de estación de cada documento de la lista">Fichas de la lista</button>')}
  if(r==='puesta'||r.startsWith('puesta-'))document.title=(r==='puesta'?'Puesta en marcha':'Proceso nuevo')+' · Kairoth';
  if(r==='nuevo-proceso')document.title='Nuevo proceso · Kairoth';
  if(r==='empresa')document.title='Empresa · Kairoth';

@@ -8,39 +8,37 @@ const rolName=r=>(ROLES.find(x=>x[0]===r)||['',r||'Archivo'])[1];
 const ORIGS=['Observado en planta','Autorizado'];
 const X={q:[],busy:false,seq:0,lastF:0,fil:{etapa:''},gen:{etapa:'',tipo:'POEV',titulo:'',quesos:[],nl:false},texts:null,note:{t:'',etapa:'',queso:'',orig:'Observado en planta'}};
 const MAXB=4e6;
+const ICF='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>',ICN='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12l-4 4H4z"/><path d="M8 9h8M8 13h5"/></svg>';
 
-/* ---------- ayudas por pantalla ---------- */
+/* ---------- ayudas por pantalla: una frase; se apagan en Mi cuenta → Preferencias ---------- */
 const HELP={
- inicio:['Resumen de todo el trabajo','Aquí ves cuántos documentos hay, cuáles están aprobados y qué falta por hacer. Cada círculo del metro es una etapa del proceso: tócalo para ver sus documentos. Para encontrar cualquier cosa usa 🔍 Buscar arriba (o la tecla «/»).'],
- subir:['Sube todo lo que tengas y arma el manual','Paso 1: arrastra o elige fotos, PDF, Word o notas (varios a la vez) y marca a qué etapa y producto pertenece cada uno. Paso 2: elige una etapa y toca «Armar borrador». La app ordena lo que subiste en las secciones del manual y deja marcado lo que falta como [PENDIENTE DE VALIDACIÓN]. No inventa datos.'],
- manuales:['Todos los documentos','Cada tarjeta es un manual o procedimiento. Busca por código o palabra, o filtra por etapa, producto, tipo y estado. El estado dice si ya puede usarse: Borrador y En revisión no están vigentes; solo Aprobado lo está.'],
- quesos:['Parámetros por tipo de producto','Una columna por producto y una fila por parámetro. Lo que está en rojo como [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado. Toca el nombre de un producto para completarlo.'],
- mas:['Otras herramientas','Consulta documentos y fuentes, configura la planta o descarga un respaldo.'],
- fuentes:['De dónde sale cada dato','Cada archivo que subes queda aquí con un código (F-001…). Los manuales citan ese código para que siempre se sepa de dónde viene un dato. Agrega o corrige fuentes desde «Subir y armar».'],
- guia:['Cómo escribir un POEV','Las reglas para que todos los documentos se vean y se lean igual: un paso, una foto, una acción, con el verbo primero.'],
- respaldo:['Tus datos son tuyos','El respaldo completo (ZIP) trae todos los datos más las fotos, diagramas, logo y archivos de fuentes: con él se recupera la planta entera. Hazlo al menos una vez al mes y guárdalo fuera del computador. Si eres administrador también puedes restaurarlo aquí.'],
- poev:['Cómo usar este documento','En el menú ⋯, «Modo capacitación» enseña la operación paso a paso en pantalla completa, ideal para la tablet en la estación. «Ficha de estación» imprime una hoja A4 con fotos y un código QR; «Documento PDF» y «Word» sacan el documento controlado completo. Las pestañas muestran el paso a paso, la ficha, el diagrama de flujo automático, el documento completo, la evaluación y las versiones. En el panel de aprobación puedes marcar varias secciones vacías como «No aplica». Al editar los pasos, cada señal dice qué significa (★ punto crítico, ⚠ riesgo, ✋ punto clave); el ★ pide cómo se sabe que cumple y el ⚠ el riesgo y cómo evitarlo, y en «Si este paso no resulta» anotas qué se hace y a dónde sigue el proceso: el diagrama lo dibuja con una flecha roja. «◧ Diagrama en vivo» lo muestra al costado mientras escribes, y la «Revisión del modelo» te dice qué le falta a cada paso con un botón para ir directo a él.'],
- procesos:['Levantamiento de procesos','Cada etapa es un proceso que vas levantando: entradas, salidas, actividades, decisiones y responsables. Crea, ordena, renombra o borra etapas libremente. Cuando todas estén «Levantado» o «Validado», se generan los diagramas de flujo finales de cómo funciona todo. Para poner en marcha un proceso nuevo con todos sus documentos, usa «Puesta en marcha».'],
- proceso:['Ficha del proceso','Completa lo que observes en terreno. Las actividades se dibujan solas como diagrama de flujo (las decisiones se convierten en rombos con Sí/No). Nada es fijo: edita cualquier campo cuando cambie el proceso.'],
- puesta:['Cómo entra un proceso nuevo a la planta','Toca «Ingresar nuevo proceso»: en 3 pasos defines el proceso y la app crea todos sus documentos estándar con la misma estructura. Después, la hoja de ruta de cada proceso dice qué falta y cuál es la siguiente acción.'],
- puesta1:['Hoja de ruta del proceso','Cada barra muestra cuánto falta para que el proceso quede estandarizado y aprobado, listo para capacitar. En la tabla, toca la siguiente acción de cada documento para ir directo a resolverla.'],
- 'nuevo-proceso':['Asistente de ingreso','Completa los 3 pasos. Nada se aprueba solo: todos los documentos nacen como borrador v0 con los firmantes de la empresa.'],
- borrar:['Borrar datos','Busca lo que quieres borrar y toca Borrar. Siempre pide confirmación; en documentos y procesos debes escribir el código o la palabra BORRAR. Lo borrado queda anotado en la auditoría. Si un documento aprobado ya no se usa, es mejor dejarlo obsoleto: conserva su historia.'],
- empresa:['Formato de la empresa','El logo, la razón social y los firmantes que pongas aquí salen en todos los documentos y fichas, impresos y en Word.'],
- diagramas:['Diagramas de flujo automáticos','Se dibujan solos con los datos de la plataforma: el mapa general, uno por producto, uno por etapa levantada, uno por documento y los flujos de gestión. En el de un documento, cada ★ y cada paso con «Si este paso no resulta» se vuelve una decisión, con una flecha roja hacia donde sigue el proceso. Cada diagrama se ve vertical (de arriba a abajo) u horizontal BPMN (de izquierda a derecha, como en Bizagi), ajustado al ancho, completo o a tamaño real, y en pantalla completa; toca un paso para abrirlo. Descarga cada uno en SVG/PNG, en BPMN 2.0 para abrirlo y editarlo en Bizagi Modeler (Exportar/Importar → Importar → BPMN), Camunda o bpmn.io, o el paquete completo (ZIP): todos los diagramas para imprimir o guardar como PDF y el BPMN de cada uno.'],
- sipoc:['Tabla SIPOC','Proveedores, entradas, proceso, salidas y clientes de cada etapa. Se arma sola con lo que completes en cada ficha de proceso.'],
- maestra:['Lista maestra de documentos','Es el registro oficial que pide una auditoría: cada documento con su versión vigente, estado, quién lo aprobó (firma electrónica) y cuándo toca su revisión periódica. Toca un indicador para filtrar. Descarga a Excel o imprime en PDF.'],
- auditoria:['Registro de auditoría','El servidor anota cada cambio: quién, cuándo, qué registro y qué campos. También los ingresos, intentos fallidos y cambios de usuarios. Nadie puede editarlo ni borrarlo desde la app. Filtra por usuario, fecha o tipo de registro y descárgalo para una auditoría.'],
- maquinas:['Una ficha por máquina','Agrega cada máquina y súbele sus manuales, instructivos y diagramas de flujo antiguos. En planta, anota lo que ves en el momento: pasos, errores y alarmas, botones apretados por error. La app cruza ambas cosas y te dice qué coincide, qué es distinto y qué falta, para que el manual final no deje al operador sin respuesta. Lo más rápido es «✚ Anotar»: escribe como te salga o sube fotos, y la app decide a qué máquina va cada cosa y qué es; lo que no reconoce queda en «Por ordenar».'],
- maquina:['Cómo trabajar una máquina','1) Sube el manual del fabricante y los diagramas antiguos (o búscalo en internet con la marca y el modelo). 2) En planta, toca «✚ Anotar» y escribe una cosa por línea (o saca fotos); la app reconoce si es un paso, un error, un botón, un valor o un riesgo, y tú lo corriges si se equivoca. 3) En «Cruce» revisa los huecos: errores sin qué hacer, códigos que no están en el manual y temas sin información. 4) En «Manual final» genera el manual de operación y su diagrama de flujo como borrador. 5) Con «⇩ Sacar información» descargas el informe, el diagrama (imagen o Bizagi) y la planilla de lo anotado.'],
- ajustes:['Configura la plataforma a tu medida','Aquí cambias todo lo que antes era fijo: tipos de documento, secciones de los manuales, columnas de cada tabla, campos de productos y fuentes, plantillas y secciones opcionales por tipo. El logo y los firmantes están en «Empresa y formato». Los cambios se guardan para todos los usuarios.']
+ inicio:'Indicadores, avance por etapa y lo que falta hacer. Para encontrar cualquier cosa usa Buscar (tecla /).',
+ subir:'Sube fotos, PDF, Word o notas y arma un borrador por etapa. Lo que falte queda marcado [PENDIENTE DE VALIDACIÓN]: la app no inventa datos.',
+ manuales:'Solo los documentos aprobados están vigentes. Busca por código o palabra, o filtra por etapa, producto, tipo y estado.',
+ quesos:'Parámetros por producto. Lo marcado [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado; toca un producto para completarlo.',
+ fuentes:'Cada archivo subido queda como fuente (F-001…) para que siempre se sepa de dónde sale un dato.',
+ guia:'Reglas para que todos los documentos se lean igual: un paso, una foto, una acción, con el verbo primero.',
+ respaldo:'El respaldo completo (ZIP) trae los datos y todos los archivos. Descárgalo al menos una vez al mes y guárdalo fuera de este equipo.',
+ poev:'En ⋯ están el modo capacitación, la ficha de estación, el PDF y el Word. En planta rige solo la versión aprobada. Al editar, «Diagrama en vivo» muestra el flujo mientras escribes.',
+ procesos:'Cada etapa se levanta con su ficha: entradas, salidas, actividades, decisiones y responsables. Con todas levantadas, los diagramas salen como versión final.',
+ proceso:'Completa lo que observes en terreno. Las actividades se dibujan solas como diagrama de flujo; las decisiones, como rombos Sí/No.',
+ puesta:'Ingresa un proceso nuevo y la app crea todos sus documentos estándar. La hoja de ruta indica la siguiente acción de cada uno.',
+ puesta1:'Cada barra muestra cuánto falta para que el proceso quede aprobado y listo para capacitar. Toca la siguiente acción para resolverla.',
+ 'nuevo-proceso':'Tres pasos. Todos los documentos nacen como borrador v0 con los firmantes de la empresa; nada se aprueba solo.',
+ borrar:'Todo borrado pide confirmación y queda en la auditoría. Si un documento aprobado ya no se usa, es mejor dejarlo obsoleto.',
+ empresa:'El logo, la razón social y los firmantes que pongas aquí salen en todos los documentos y fichas.',
+ diagramas:'Se dibujan solos con los datos de la plataforma; míralos en vertical u horizontal (BPMN) y toca un paso para abrirlo. Descárgalos en SVG, PNG o BPMN 2.0 (Bizagi, Camunda, bpmn.io), o todos juntos en un ZIP.',
+ sipoc:'Proveedores, entradas, proceso, salidas y clientes de cada etapa, armados con lo que completes en cada ficha de proceso.',
+ maestra:'Registro oficial para auditorías: versión vigente, aprobación y revisión periódica de cada documento.',
+ auditoria:'El servidor registra cada cambio, ingreso e intento fallido. Nadie puede editarlo ni borrarlo desde la app.',
+ maquinas:'Una ficha por máquina: sus manuales y lo que se observa en planta. Lo más rápido es «Anotar»: escribe o sube fotos y la app decide a qué máquina va; lo que no reconoce queda en «Por ordenar».',
+ maquina:'1) Sube el manual. 2) En planta, toca «Anotar» y escribe una cosa por línea o saca fotos. 3) En «Cruce» revisa los huecos. 4) En «Manual final» genera el borrador. «Sacar información» descarga el informe, el diagrama y la planilla.',
+ ajustes:'Tipos de documento, secciones, tablas, campos y plantillas. Los cambios rigen para todos los usuarios de la empresa.'
 };
 const helpKey=r=>r.startsWith('maquina-')?'maquina':r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;
 const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){return true}};
 function XAFTER(r,m){
- const k=helpKey(r),H=HELP[k];let pre='';
- if(H){pre=helpOn()?`<aside class="intro" aria-label="Ayuda de esta pantalla"><span class="ic" aria-hidden="true">💡</span><div class="it"><b>${esc(H[0])}</b><p>${esc(H[1])}</p></div><button class="helpbtn" data-xa="help-off">Ocultar ayudas</button></aside>`:`<p style="text-align:right;margin:0"><button class="helpbtn" data-xa="help-on">Mostrar ayudas</button></p>`}
- if(r==='inicio'||r==='')pre+=`<ol class="how" aria-label="Cómo empezar"><li><a href="#procesos">Levanta cada proceso</a><br><span class="sm mut">Entradas, salidas, actividades y decisiones de cada etapa. Todo editable.</span></li><li><a href="#subir">Sube lo que tienes y arma el borrador</a><br><span class="sm mut">Fotos, PDF, Word y notas: la app los ordena en las secciones del manual y marca lo que falta.</span></li><li><a href="#manuales">Completa, valida y aprueba</a><br><span class="sm mut">Con el operador y la jefatura. Solo lo aprobado es vigente.</span></li><li><a href="#diagramas">Obtén los diagramas de flujo</a><br><span class="sm mut">Se dibujan solos; al terminar todos los procesos, descarga el paquete final.</span></li></ol>`;
+ const H=helpOn()&&HELP[helpKey(r)],pre=H?`<aside class="intro" aria-label="Ayuda de esta pantalla"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><p>${esc(H)}</p><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></aside>`:'';
  if(pre)m.insertAdjacentHTML('afterbegin',pre);
  const T={inicio:'Inicio',subir:'Subir y armar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Guía',respaldo:'Respaldo',procesos:'Procesos',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
  document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):'Manuales'))+' · Kairoth';
@@ -120,7 +118,7 @@ function etOpts(){return A().etapas().map(e=>[e.id,e.id+' · '+e.nombre])}
 function qOpts(){return [...A().quesos().map(q=>[q.id,q.nombre]),['TOD','Todos los productos']]}
 function srcList(){return Object.entries(A().S().fuentes).map(([id,f])=>({id,...f})).filter(f=>f.blob||f.rol).sort((a,b)=>b.id.localeCompare(a.id))}
 function qItem(it){
- const th=it.url?`<img src="${it.url}" alt="Vista previa de ${esc(it.name)}">`:(it.rol==='manual'?'📄':'📝');
+ const th=it.url?`<img src="${it.url}" alt="Vista previa de ${esc(it.name)}">`:(it.rol==='manual'?ICF:ICN);
  return `<li class="qi ${it.st==='ok'?'ok':it.st==='error'?'err':''}" id="qi${it.id}"><div class="th" aria-hidden="${it.url?'false':'true'}">${th}</div><div>
  <div class="nm">${esc(it.name)} <span class="mut sm">· ${sizeTxt(it.file.size)}</span></div>
  <div class="tg">
@@ -140,8 +138,8 @@ function vSubir(){
  const S=srcList(),fil=S.filter(f=>!X.fil.etapa||f.etapas===X.fil.etapa);
  return `<h1>Subir y armar</h1>
  <section aria-labelledby="h-up"><h2 id="h-up">1. Sube tu material</h2>
- <div class="dz" id="dz"><div style="font-size:2.2rem" aria-hidden="true">⇪</div><div class="big2">Arrastra aquí tus archivos</div><p class="mut">Fotos, PDF, Word y notas de texto. Puedes soltar varios a la vez. Cada archivo puede pesar hasta 4 MB (las fotos se reducen solas).</p>
- <div class="row" style="justify-content:center"><button class="p" data-xa="pick">Elegir archivos</button><button data-xa="cam">📷 Tomar foto</button><button data-xa="note">📝 Escribir una nota</button></div>
+ <div class="dz" id="dz"><div class="dzi" aria-hidden="true"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg></div><div class="big2">Arrastra aquí tus archivos</div><p class="mut">Fotos, PDF, Word y notas de texto. Puedes soltar varios a la vez. Cada archivo puede pesar hasta 4 MB (las fotos se reducen solas).</p>
+ <div class="row" style="justify-content:center"><button class="p" data-xa="pick">Elegir archivos</button><button data-xa="cam">Tomar foto</button><button data-xa="note">Escribir una nota</button></div>
  <input id="xf" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,.md,.csv,.xlsx" hidden><input id="xcam" type="file" accept="image/*" capture="environment" hidden></div>
  ${X.q.length?`<div class="bulk"><b>Aplicar a todos los archivos de la lista</b><div class="tg row" style="margin-top:6px;align-items:end">
    <label style="margin:0;flex:1 1 180px"><span class="sm">Etapa</span><select data-xd="etapa">${opt(etOpts(),d.etapa,'Elegir etapa…')}</select></label>
@@ -156,7 +154,7 @@ function vSubir(){
  ${fil.length?fil.map(srcRow).join(''):'<div class="empty" style="margin-top:12px">Todavía no hay archivos. Arrastra los primeros arriba.</div>'}</section>`;
 }
 function srcRow(f){
- const th=f.mime&&f.mime.startsWith('image/')&&f.blob?`<img src="${esc(blobUrl(f.blob))}" alt="${esc(f.desc||f.titulo)}" loading="lazy">`:(f.rol==='nota'?'📝':'📄');
+ const th=f.mime&&f.mime.startsWith('image/')&&f.blob?`<img src="${esc(blobUrl(f.blob))}" alt="${esc(f.desc||f.titulo)}" loading="lazy">`:(f.rol==='nota'?ICN:ICF);
  const a=A();
  return `<div class="src"><div class="th">${th}</div><div><b>${esc(f.id)}</b> · ${esc(f.titulo||f.archivo)}<br><span class="chip">${esc(f.etapas?f.etapas+' · '+a.etName(f.etapas):'Sin etapa')}</span> <span class="chip">${esc(f.quesos?a.qName(f.quesos):'Sin producto')}</span> <span class="chip">${esc(rolName(f.rol))}</span> <span class="chip ${f.orig==='Autorizado'?'st-Aprobado':'st-Borrador'}">${esc(f.orig||'Sin clasificar')}</span> ${f.nchars?`<span class="chip">Texto leído: ${f.nchars} caracteres</span>`:(f.sinTexto?'<span class="chip pc">No se pudo leer el texto</span>':'')}</div>
  <div class="ac2 row">${f.blob?`<a class="sm" href="${esc(blobUrl(f.blob))}" target="_blank" rel="noopener">Abrir</a>`:''}${f.nchars?`<button class="sm" data-xa="vtxt" data-id="${esc(f.id)}">Ver texto leído</button>`:''}<button class="sm" data-xa="etq" data-id="${esc(f.id)}">Etiquetas</button><button class="sm x" data-xa="fdel" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.id)}">Quitar</button></div></div></div>`;
@@ -345,17 +343,20 @@ document.addEventListener('dragleave',e=>{const z=e.target.closest&&e.target.clo
 document.addEventListener('drop',e=>{const dt=e.dataTransfer;if(!dt||!dt.files||!dt.files.length)return;e.preventDefault();const z=$('#dz');if(z)z.classList.remove('over');if(location.hash!=='#subir'){location.hash='subir'}addFiles([...dt.files])});
 window.XV=Object.assign(window.XV||{},{subir:vSubir});
 
-/* ---------- accesibilidad ---------- */
-function setupAcc(){
- const box=$('#acc');if(!box)return;
- const FS=['100%','112%','125%'],get=k=>{try{return localStorage.getItem(k)}catch(e){return null}},set=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
- const draw=()=>{const fs=get('poev.fs')||'100%',th=get('poev.th')||'auto';box.innerHTML=`<button class="sm" data-xa2="fs" aria-label="Cambiar tamaño del texto. Ahora ${fs}" title="Tamaño del texto">Aa</button><button class="sm" data-xa2="th" aria-label="Cambiar tema de color. Ahora ${th==='auto'?'automático':th==='light'?'claro':'oscuro'}" title="Tema">${th==='dark'?'🌙':th==='light'?'☀️':'<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" style="vertical-align:-3px"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 1.7a6.3 6.3 0 0 1 0 12.6z" fill="currentColor"/></svg>'}</button>`};
- box.addEventListener('click',e=>{const b=e.target.closest('[data-xa2]');if(!b)return;const r=document.documentElement;
-  if(b.dataset.xa2==='fs'){const n=FS[(FS.indexOf(get('poev.fs')||'100%')+1)%FS.length];set('poev.fs',n);r.style.setProperty('--fs',n)}
-  else{const n={auto:'light',light:'dark',dark:'auto'}[get('poev.th')||'auto'];set('poev.th',n);if(n==='auto')delete r.dataset.theme;else r.dataset.theme=n}
-  draw();say(b.dataset.xa2==='fs'?'Tamaño de texto '+(get('poev.fs')||'100%'):'Tema '+(get('poev.th')||'auto'));const nb=box.querySelector('[data-xa2='+b.dataset.xa2+']');if(nb)nb.focus()});
- draw();
+/* ---------- preferencias de lectura: Mi cuenta → Preferencias (se guardan en este equipo) ---------- */
+const PG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},PS=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+const PFS={fs:['Tamaño del texto',[['100%','Normal'],['112%','Grande'],['125%','Muy grande']],'100%'],th:['Tema',[['auto','Automático'],['light','Claro'],['dark','Oscuro']],'auto']};
+function prefsHTML(){
+ return Object.entries(PFS).map(([k,[l,ops,d]])=>{const v=PG('poev.'+k)||d;return`<div class="pfr"><span id="pf-${k}">${l}</span><div class="pfs" role="group" aria-labelledby="pf-${k}">${ops.map(([o,t])=>`<button type="button" class="sm${o===v?' on':''}" aria-pressed="${o===v}" data-pf="${k}" data-v="${o}">${t}</button>`).join('')}</div></div>`}).join('')
+  +`<label class="ckl"><input type="checkbox" data-pf="help"${helpOn()?' checked':''}><span>Mostrar ayudas en cada pantalla<small>Una frase al inicio de cada pantalla que explica para qué sirve.</small></span></label>`;
 }
+function prefsWire(box){if(!box)return;
+ box.addEventListener('click',e=>{const b=e.target.closest('button[data-pf]');if(!b)return;const k=b.dataset.pf,v=b.dataset.v,r=document.documentElement;PS('poev.'+k,v);
+  if(k==='fs')r.style.setProperty('--fs',v);else if(v==='auto')delete r.dataset.theme;else r.dataset.theme=v;
+  box.querySelectorAll(`button[data-pf=${k}]`).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on)});say(PFS[k][0]+': '+b.textContent)});
+ box.addEventListener('change',e=>{const c=e.target.closest('input[data-pf=help]');if(!c)return;PS('poev.help',c.checked?'1':'0');A().render()});
+}
+window.PREFS={html:prefsHTML,wire:prefsWire};
 function say(t){const s=$('#sr');if(s){s.textContent='';setTimeout(()=>s.textContent=t,30)}}
 addEventListener('hashchange',()=>setTimeout(()=>{const m=$('#main');if(m){m.focus({preventScroll:true});say(document.title)}},60));
 /* foco dentro de los cuadros de diálogo */
@@ -370,6 +371,5 @@ document.addEventListener('keydown',e=>{
  const f=[...box.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled])')].filter(x=>x.offsetParent);if(!f.length)return;
  const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
 });
-document.addEventListener('DOMContentLoaded',setupAcc);
 window.XTRA={readText,shrink,rolName};
 })();
