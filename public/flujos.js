@@ -99,7 +99,7 @@ function shapeSVG(n){
  n.Sb.forEach((l,i)=>{t+=`<text x="${n.cx+(n.star?-6:0)}" y="${ty+10+i*SLH}" font-size="${SFS}" fill="${n.shape==='term'?'#d3dbe1':'#505e6b'}" text-anchor="middle">${esc(l)}</text>`});
  if(n.star)t+=`<circle cx="${x+w-14}" cy="${y+14}" r="10" fill="#f2b705"/><text x="${x+w-14}" y="${y+18.5}" font-size="12" text-anchor="middle" fill="#1d1600">★</text>`;
  if(n.danger)t+=`<text x="${x+(n.shape==='dec'?w/2-8:10)}" y="${y+(n.shape==='dec'?h/2+5:16)}" font-size="13" fill="#c4162a" font-weight="700">${n.shape==='dec'?'':'⚠'}</text>`;
- const body=`<g>${g}${t}</g>`;
+ const body=`<g${n.paso!=null?` data-paso="${n.paso}" class="fxn"`:''}>${n.tip?`<title>${esc(n.tip)}</title>`:''}${g}${t}</g>`;
  return n.link?`<a href="${esc(n.link)}">${body}</a>`:body;
 }
 function edgeSVG(e,by,lane){
@@ -148,6 +148,14 @@ const apoyo=()=>etapasAll().filter(esApoyo);
 const levE=e=>e.lev||'Por levantar';
 const lines=t=>Array.isArray(t)?t.filter(Boolean):String(t||'').split(/\r?\n|;/).map(x=>x.trim()).filter(Boolean);
 
+/* criterio ★ y riesgo ⚠ de un paso. Antes había un solo campo «control» para ambos:
+   en un paso solo ⚠ ese texto era el riesgo; si tenía ★, era el criterio. */
+function partes(s){
+ s=s||{};const sim=s.sim||'',ctl=String(s.control||'').trim();
+ if(s.riesgo!=null)return{crit:ctl,riesgo:String(s.riesgo||'').trim()};
+ return sim.includes('⚠')&&!sim.includes('★')?{crit:'',riesgo:ctl}:{crit:ctl,riesgo:''};
+}
+
 /* qué pasa si un paso no resulta: a dónde sigue el flujo (paso.vuelve: '' repetir, 'sigue', 'fin' o el N° de otro paso) */
 function destino(s,i,n){
  const v=String((s&&s.vuelve)||'').trim(),k=parseInt(v,10);
@@ -157,11 +165,60 @@ function destino(s,i,n){
  return{k:'repite',t:'Repetir este paso'};
 }
 
+/* qué hacer si un ★ no cumple y el paso no lo dice: la acción del parámetro crítico o de la falla, o la general */
+function fueraDe(p){
+ const crit=(p.parametros||[]).find(x=>x&&x.critico&&x.accion),fall=(p.fallas||[]).find(x=>x&&x.accion);
+ return clip(crit?crit.accion:fall?fall.accion:'Detener, corregir y avisar al supervisor; registrar la desviación',110);
+}
+
+/* revisión del modelo, como la validación de Bizagi: qué le falta a cada paso para que el diagrama
+   y la ficha queden completos. No bloquea nada: orienta. n: 'error' (falta), 'aviso' (revisar), 'sug' (sugerencia) */
+const VERBO=/^(no\s+)?[a-záéíóúñü]+(ar|er|ir|ír)(se|lo|la|los|las|le|les)?$/i;
+function revisar(p,lim){
+ p=p||{};lim=lim||{};
+ const mp=+lim.maxPasos||12,mw=+lim.maxPalabras||15,ps=p.pasos||[],R=[],add=(n,paso,t,k)=>R.push({n,paso,t,k:k||''});
+ if(!ps.length){add('error',null,'El documento no tiene pasos: el diagrama se dibuja desde ellos.','pasos');return R}
+ if(ps.length>mp)add('aviso',null,`Tiene ${ps.length} pasos: sobre ${mp} conviene dividirlo en dos documentos.`,'pasos');
+ const sinFoto=[],sinPunto=[],sinVerbo=[],sinTope=[],fuera=fueraDe(p);
+ ps.forEach((s,i)=>{
+  s=s||{};const ac=one(s.accion),sim=s.sim||'',q=partes(s),sino=one(s.sino),to=destino(s,i,ps.length),N=i+1,pk=one(s.punto);
+  if(!ac)add('error',i,`Paso ${N} sin acción: escribe qué se hace, empezando con el verbo.`,'accion');
+  else{
+   const w=ac.split(' ').length,v1=ac.replace(/^\d+[.)]?\s*/,'').split(' ').slice(0,/^no$/i.test(ac.split(' ')[0])?2:1).join(' ').replace(/[^\p{L}\s]/gu,'');
+   if(w>mw)add('aviso',i,`Paso ${N}: la acción tiene ${w} palabras (máximo ${mw}); el detalle va en el punto clave.`,'accion');
+   if(!VERBO.test(v1))sinVerbo.push(i);
+  }
+  if(/aproximad|\baprox\b|más o menos|un poco|\bharto\b/i.test([ac,pk,q.crit].join(' ')))add('aviso',i,`Paso ${N}: evita «aproximadamente» o «un poco»; escribe el valor con su unidad y rango.`,'punto');
+  if(sim.includes('★')&&!q.crit)add('error',i,`Paso ${N} es punto crítico ★ pero no dice cómo se sabe que cumple: el diagrama pregunta «¿Cumple?» sin criterio.`,'control');
+  if(sim.includes('★')&&!sino)add('aviso',i,`Paso ${N} ★: falta qué hacer si no cumple; mientras tanto el diagrama usa «${clip(fuera,60)}».`,'sino');
+  if(sim.includes('⚠')&&!q.riesgo)add('aviso',i,`Paso ${N} ⚠: falta el riesgo y cómo evitarlo.`,'riesgo');
+  if(sim.includes('✋')&&!pk)add('aviso',i,`Paso ${N} ✋ requiere habilidad: explica en el punto clave cómo se hace y por qué.`,'punto');
+  else if(!pk&&ac)sinPunto.push(i);
+  if(sino&&to.k==='repite'&&!/avis|jefe|supervis|encargad|\bvez\b|veces|intento|máx|\bmax/i.test(sino))sinTope.push(i);
+  if(to.k==='fin'&&!/avis|jefe|supervis|encargad|llam|inform|report/i.test(sino))add('aviso',i,`Paso ${N} detiene el proceso: indica a quién se avisa.`,'sino');
+  const v=String(s.vuelve||'').trim();
+  if(/^\d+$/.test(v)&&(+v<1||+v>ps.length||+v===N))add('aviso',i,`Paso ${N}: el paso ${v} al que debía volver ya no existe; se toma como «repetir este paso».`,'vuelve');
+  if(!s.foto)sinFoto.push(i);
+ });
+ const lista=a=>a.length===1?'El paso '+(a[0]+1):'Los pasos '+a.slice(0,-1).map(i=>i+1).join(', ')+' y '+(a[a.length-1]+1);
+ if(sinVerbo.length)add('sug',sinVerbo[0],`${lista(sinVerbo)} no ${sinVerbo.length>1?'empiezan':'empieza'} con un verbo en infinitivo (Abrir, Verificar, Agregar…).`,'accion');
+ if(sinTope.length)add('sug',sinTope[0],`${lista(sinTope)} ${sinTope.length>1?'repiten':'repite'} el paso si no resulta: indica cuántas veces y a quién avisar si sigue mal, para que no quede un ciclo sin salida.`,'sino');
+ if(sinPunto.length)add('sug',sinPunto[0],`${lista(sinPunto)} ${sinPunto.length>1?'no tienen':'no tiene'} punto clave (cómo + por qué).`,'punto');
+ if(sinFoto.length)add('sug',sinFoto[0],`${lista(sinFoto)} ${sinFoto.length>1?'no tienen':'no tiene'} foto (1 paso = 1 foto).`,'foto');
+ const pc=(p.parametros||[]).filter(x=>x&&x.critico);
+ pc.forEach(x=>{const n=clip(one(x.param)||'sin nombre',40);
+  if(!one(x.rango)&&!one(x.objetivo))add('aviso',null,`Parámetro crítico «${n}» sin valor objetivo ni rango.`,'parametros');
+  if(!one(x.accion))add('aviso',null,`Parámetro crítico «${n}» sin acción si está fuera de rango.`,'parametros')});
+ if(pc.length&&!ps.some(s=>((s&&s.sim)||'').includes('★')))add('sug',null,'Hay parámetros críticos, pero ningún paso marcado ★ que los controle.','pasos');
+ if(!(p.registros||[]).some(r=>r&&one(r.reg)))add('sug',null,'Sin registros asociados: el diagrama termina sin «Registrar en…».','registros');
+ const o={error:0,aviso:1,sug:2};
+ return R.map((x,i)=>[x,i]).sort((a,b)=>o[a[0].n]-o[b[0].n]||((a[0].paso??99)-(b[0].paso??99))||a[1]-b[1]).map(x=>x[0]);
+}
+
 /* diagrama de un documento: desde sus pasos */
 function docModel(p){
  const a=A(),N=[],E=[],ps=p.pasos||[],add=n=>(N.push(n),n.id),link=(f,t,l,x)=>E.push({from:f,to:t,label:l,...(x||{})});
- const crit=(p.parametros||[]).find(x=>x.critico&&x.accion),fall=(p.fallas||[]).find(x=>x.accion);
- const fuera=clip(crit?crit.accion:fall?fall.accion:'Detener, corregir y avisar al supervisor; registrar la desviación',110);
+ const fuera=fueraDe(p);
  const RED={color:'#c4162a',dash:1};
  let prev=add({id:'ini',shape:'term',label:'Inicio: '+(p.titulo||'operación'),sub:(p.codigo||'')+(p.codigo?' v'+(p.version||0):'')});
  const pend=[];// ramas «No» que siguen con lo que venga después
@@ -170,13 +227,14 @@ function docModel(p){
  if((prv&&prv[1].t)||epp.length){next(add({id:'prev',shape:'io',label:'Antes de partir',sub:clip([(prv&&prv[1].t)||'',epp.length?'EPP: '+epp.join(', '):''].filter(Boolean).join(' · '),180)}))}
  const jumps=[];
  ps.forEach((s,i)=>{
-  const sim=s.sim||'',star=sim.includes('★'),sino=String(s.sino||'').trim();
-  next(add({id:'p'+i,shape:'proc',label:`${i+1}. ${s.accion||a.PC}`,sub:s.punto?clip(s.punto,110):'',star,danger:sim.includes('⚠')}));
+  const sim=s.sim||'',star=sim.includes('★'),sino=String(s.sino||'').trim(),q=partes(s);
+  next(add({id:'p'+i,shape:'proc',label:`${i+1}. ${s.accion||a.PC}`,sub:s.punto?clip(s.punto,110):'',star,danger:sim.includes('⚠'),crit:q.crit,riesgo:q.riesgo,paso:i,
+   tip:[`Paso ${i+1}: ${s.accion||''}`,s.punto&&'Punto clave: '+s.punto,q.crit&&'★ Cómo se sabe que cumple: '+q.crit,q.riesgo&&'⚠ Riesgo y cómo evitarlo: '+q.riesgo,sino&&'Si no resulta: '+sino+' → '+destino(s,i,ps.length).t].filter(Boolean).join('\n')}));
   // un ★ siempre se controla; cualquier otro paso, solo si se anotó qué hacer cuando no resulta
   if(!star&&!sino)return;
-  const id='p'+i,d=add({id:'d'+i,shape:'dec',label:star?'¿Cumple? '+clip(s.control||'criterio del punto crítico',70):'¿Resultó bien?'});link(id,d);
+  const id='p'+i,d=add({id:'d'+i,shape:'dec',label:star?'¿Cumple? '+clip(q.crit||'criterio del punto crítico',70):'¿Resultó bien?',paso:i});link(id,d);
   const to=destino(s,i,ps.length);
-  const no=add({id:'n'+i,shape:'proc',side:1,fill:ST.bad.f,stroke:ST.bad.s,textColor:ST.bad.t,label:(star?'No cumple: ':'No resulta: ')+clip(sino||fuera,80),sub:'Luego: '+to.t.toLowerCase()});link(d,no,'No');
+  const no=add({id:'n'+i,paso:i,shape:'proc',side:1,fill:ST.bad.f,stroke:ST.bad.s,textColor:ST.bad.t,label:(star?'No cumple: ':'No resulta: ')+clip(sino||fuera,80),sub:'Luego: '+to.t.toLowerCase()});link(d,no,'No');
   if(to.k==='fin')link(no,add({id:'x'+i,shape:'term',side:1,label:'Proceso detenido',sub:'Avisar al supervisor'}));
   else if(to.k==='sigue')pend.push(no);
   else if(to.k==='paso')jumps.push([no,'p'+(to.n-1)]);
@@ -383,7 +441,7 @@ function bpmnRoute(G){
  return{top:ct?top-30-(ct-1)*16:top};
 }
 
-function bpmn(m){
+function bpmnScene(m){
  const G=bpmnGraph(m);bpmnLayout(G);const rt=bpmnRoute(G),nodes=G.nodes,edges=G.edges;
  const title=one(m.opt&&m.opt.title)||'Diagrama de flujo',subt=one(m.opt&&m.opt.subtitle);
  // anotaciones sobre el diagrama, unidas a su evento
@@ -400,20 +458,24 @@ function bpmn(m){
  const x0=Math.min(...P.map(p=>p[0]))-70,y0=Math.min(...P.map(p=>p[1]))-30;
  const pool=[x0,y0,Math.max(...P.map(p=>p[0]))+30-x0,Math.max(...P.map(p=>p[1]))+30-y0];
  // procesos de apoyo (mapa general): segunda piscina, sin flujo entre ellos
- const Q=(m.apoyo||[]).map((n,i)=>{const w=130,h=80,cx=x0+70+i*BCOL+BCOL/2;return{...n,k:'sub',w,h,cx,x:cx-w/2,y:y0+pool[3]+40+30}});
+ const Q=(m.apoyo||[]).map((n,i)=>{const w=130,h=80,cx=x0+70+i*BCOL+BCOL/2;return{...n,k:'sub',w,h,cx,cy:y0+pool[3]+40+30+h/2,x:cx-w/2,y:y0+pool[3]+40+30}});
  let pool2=null;
  if(Q.length){pool2=[x0,y0+pool[3]+40,Math.max(pool[2],70+Q.length*BCOL),140];pool[2]=pool2[2]}
- const dx=20-x0,dy=20-y0,X=v=>Math.round(v+dx),Y=v=>Math.round(v+dy),Z=v=>Math.round(v);
+ return{nodes,edges,notes,Q,pool,pool2,title,subt,dx:20-x0,dy:20-y0};
+}
+const docOf=n=>[TIPO[n.shape]?'Tipo: '+TIPO[n.shape]:'',one(n.sub),n.star?'★ Punto crítico'+(n.crit?': '+one(n.crit):''):'',n.danger?'⚠ Riesgo / seguridad'+(n.riesgo?': '+one(n.riesgo):''):''].filter(Boolean).join('\n');
+const bcolor=n=>n.k==='start'?['#e7f5ec','#157347']:n.k==='end'?['#ffe8ea','#c4162a']:n.k==='gw'?['#fff6d6','#b38600']:isBad(n)?['#ffe8ea','#c4162a']:n.danger?['#ffffff','#c4162a']:n.star?['#fff6d6','#b38600']:n.k==='sub'&&n.band?['#ffffff',n.band]:null;
+function bpmn(m){
+ const {nodes,edges,notes,Q,pool,pool2,title,subt,dx,dy}=bpmnScene(m);
+ const X=v=>Math.round(v+dx),Y=v=>Math.round(v+dy),Z=v=>Math.round(v);
  const bounds=b=>`<dc:Bounds x="${X(b[0])}" y="${Y(b[1])}" width="${Z(b[2])}" height="${Z(b[3])}"/>`;
  const wps=pts=>pts.map(p=>`<di:waypoint x="${X(p[0])}" y="${Y(p[1])}"/>`).join('');
  let seq=0;nodes.forEach(n=>{n.bid=KID[n.k]+'_'+(++seq)});Q.forEach(n=>{n.bid='Activity_'+(++seq)});
  edges.forEach((e,i)=>{e.bid='Flow_'+(i+1)});notes.forEach((t,i)=>{t.bid='TextAnnotation_'+(i+1);t.aid='Association_'+(i+1)});
- const docOf=n=>[TIPO[n.shape]?'Tipo: '+TIPO[n.shape]:'',one(n.sub),n.star?'★ Punto crítico':'',n.danger?'⚠ Riesgo / seguridad':''].filter(Boolean).join('\n');
- const color=n=>n.k==='start'?['#e7f5ec','#157347']:n.k==='end'?['#ffe8ea','#c4162a']:n.k==='gw'?['#fff6d6','#b38600']:isBad(n)?['#ffe8ea','#c4162a']:n.danger?['#ffffff','#c4162a']:n.star?['#fff6d6','#b38600']:n.k==='sub'&&n.band?['#ffffff',n.band]:null;
  const cattr=c=>c?` color:background-color="${c[0]}" color:border-color="${c[1]}"`:'';
  const el=n=>{const d=docOf(n),io=edges.filter(e=>e.to===n.id).map(e=>`<bpmn:incoming>${e.bid}</bpmn:incoming>`).join('')+edges.filter(e=>e.from===n.id).map(e=>`<bpmn:outgoing>${e.bid}</bpmn:outgoing>`).join('');
   return`    <bpmn:${KTAG[n.k]} id="${n.bid}" name="${xe(one(n.label))}">${d?`<bpmn:documentation>${xe(d)}</bpmn:documentation>`:''}${io}${n.k==='timer'?`<bpmn:timerEventDefinition id="${n.bid}_timer"/>`:''}</bpmn:${KTAG[n.k]}>\n`};
- const shp=n=>`      <bpmndi:BPMNShape id="${n.bid}_di" bpmnElement="${n.bid}"${n.k==='gw'?' isMarkerVisible="true"':''}${n.k==='sub'?' isExpanded="false"':''}${cattr(color(n))}>${bounds([n.x,n.y,n.w,n.h])}${n.lb?`<bpmndi:BPMNLabel>${bounds(n.lb)}</bpmndi:BPMNLabel>`:''}</bpmndi:BPMNShape>\n`;
+ const shp=n=>`      <bpmndi:BPMNShape id="${n.bid}_di" bpmnElement="${n.bid}"${n.k==='gw'?' isMarkerVisible="true"':''}${n.k==='sub'?' isExpanded="false"':''}${cattr(bcolor(n))}>${bounds([n.x,n.y,n.w,n.h])}${n.lb?`<bpmndi:BPMNLabel>${bounds(n.lb)}</bpmndi:BPMNLabel>`:''}</bpmndi:BPMNShape>\n`;
  let proc=`  <bpmn:process id="Process_1" name="${xe(title)}" isExecutable="false">\n${subt?`    <bpmn:documentation>${xe(subt)}</bpmn:documentation>\n`:''}`;
  proc+=nodes.map(el).join('');
  proc+=edges.map(e=>`    <bpmn:sequenceFlow id="${e.bid}"${e.label?` name="${xe(one(e.label))}"`:''} sourceRef="${nodes.find(n=>n.id===e.from).bid}" targetRef="${nodes.find(n=>n.id===e.to).bid}"/>\n`).join('');
@@ -437,6 +499,52 @@ ${di}    </bpmndi:BPMNPlane>
 </bpmn:definitions>
 `;
 }
+/* el mismo diagrama BPMN dibujado en la app (de izquierda a derecha, en su piscina, como en Bizagi) */
+function bpmnSVG(m){
+ const {nodes,edges,notes,Q,pool,pool2,title,subt,dx,dy}=bpmnScene(m),X=v=>Math.round(v+dx),Y=v=>Math.round(v+dy);
+ const HD=subt?58:40,bottom=pool2?pool2[1]+pool2[3]:pool[1]+pool[3],legY=Y(bottom)+HD+26;
+ const LEG=[['start','Inicio'],['end','Fin'],['task','Paso'],['gw','Decisión (¿…?)'],['bad','Si no resulta'],['star','Punto crítico'],['danger','Riesgo / seguridad'],['note','Nota']];
+ const W2=Math.max(X(pool[0]+pool[2])+20,LEG.reduce((a,[,l])=>a+44+Math.ceil(l.length*6.6),40),Math.min(900,title.length*9+60)),H2=legY+30,id='bh'+(++SEQ);
+ const T=(x,y,t,o)=>`<text x="${x}" y="${y}"${o||''}>${esc(t)}</text>`;
+ const lines=(L,cx,y0,fs,lh,o)=>L.map((l,i)=>T(cx,y0+i*lh,l,` font-size="${fs}" text-anchor="middle"${o||''}`)).join('');
+ const poolSVG=(b,name)=>{const x=X(b[0]),y=Y(b[1]),w=Math.round(b[2]),h=Math.round(b[3]),L=wrap(name,Math.max(60,h-20),12,2);
+  return`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#ffffff" stroke="#14232e" stroke-width="1.4"/><rect x="${x}" y="${y}" width="30" height="${h}" fill="#f3f5f8" stroke="#14232e" stroke-width="1.4"/><g transform="translate(${x+15},${y+h/2}) rotate(-90)">${L.map((l,i)=>T(0,(i-(L.length-1)/2)*14+4,l,' font-size="12" font-weight="700" text-anchor="middle" fill="#14232e"')).join('')}</g>`};
+ const node=n=>{
+  const x=X(n.x),y=Y(n.y),w=n.w,h=n.h,cx=X(n.cx),cy=Y(n.cy),c=bcolor(n)||['#ffffff','#14232e'];let g='';
+  if(n.k==='start')g=`<circle cx="${cx}" cy="${cy}" r="18" fill="${c[0]}" stroke="${c[1]}" stroke-width="2"/>`;
+  else if(n.k==='end')g=`<circle cx="${cx}" cy="${cy}" r="17" fill="${c[0]}" stroke="${c[1]}" stroke-width="4"/>`;
+  else if(n.k==='timer')g=`<circle cx="${cx}" cy="${cy}" r="18" fill="#fbf1e4" stroke="#8a5a00" stroke-width="1.6"/><circle cx="${cx}" cy="${cy}" r="14" fill="none" stroke="#8a5a00" stroke-width="1.2"/><path d="M${cx},${cy-9} V${cy} H${cx+7}" fill="none" stroke="#8a5a00" stroke-width="1.6"/>`;
+  else if(n.k==='gw')g=`<polygon points="${cx},${y} ${x+w},${cy} ${cx},${y+h} ${x},${cy}" fill="${c[0]}" stroke="${c[1]}" stroke-width="2"/><path d="M${cx-8},${cy-8} L${cx+8},${cy+8} M${cx+8},${cy-8} L${cx-8},${cy+8}" stroke="${c[1]}" stroke-width="3" stroke-linecap="round"/>`;
+  else{
+   const sw=n.star||n.danger||isBad(n)?2.4:1.4,L=wrap(one(n.label),w-14,11.5,Math.max(2,Math.floor((h-12)/14)));
+   g=`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="10" fill="${c[0]}" stroke="${c[1]}" stroke-width="${sw}"/>`+lines(L,cx,cy-(L.length-1)*7+4,11.5,14,` font-weight="${isBad(n)?600:500}" fill="${isBad(n)?'#5c0a14':'#15202b'}"`);
+   if(n.k==='sub')g+=`<rect x="${cx-7}" y="${y+h-16}" width="14" height="14" fill="none" stroke="${c[1]}"/><path d="M${cx-4},${y+h-9} H${cx+4} M${cx},${y+h-13} V${y+h-5}" stroke="${c[1]}" stroke-width="1.4"/>`;
+   if(n.star)g+=`<circle cx="${x+w-2}" cy="${y+2}" r="10" fill="#f2b705" stroke="#ffffff" stroke-width="1.5"/>`+T(x+w-2,y+6.5,'★',' font-size="12" text-anchor="middle" fill="#1d1600"');
+   if(n.danger)g+=`<circle cx="${x+2}" cy="${y+2}" r="10" fill="#c4162a" stroke="#ffffff" stroke-width="1.5"/>`+T(x+2,y+6.5,'!',' font-size="13" font-weight="700" text-anchor="middle" fill="#ffffff"');
+  }
+  if(n.lb){const L=wrap(one(n.label),n.lb[2],11,4);g+=lines(L,X(n.lb[0]+n.lb[2]/2),Y(n.lb[1])+11,11,14,' fill="#15202b"')}
+  const tip=n.tip||[one(n.label),docOf(n)].filter(Boolean).join('\n');
+  const body=`<g${n.paso!=null?` data-paso="${n.paso}" class="fxn"`:''}>${tip?`<title>${esc(tip)}</title>`:''}${g}</g>`;
+  return n.link?`<a href="${esc(n.link)}">${body}</a>`:body};
+ const edge=e=>{const red=e.color&&e.color!=='#3b4a56',col=e.color||'#3b4a56',d='M'+e.pts.map(p=>X(p[0])+','+Y(p[1])).join(' L');
+  let s=`<path d="${d}" fill="none" stroke="${col}" stroke-width="1.5"${e.dash?' stroke-dasharray="6 4"':''} marker-end="url(#${id}${red?'r':''})"/>`;
+  if(e.lb){const l=one(e.label);s+=T(X(e.lb[0])+2,Y(e.lb[1])+11,l,` font-size="11.5" font-weight="700" fill="${l==='No'?'#c4162a':l==='Sí'?'#157347':'#3b4a56'}"`)}
+  return s};
+ const note=t=>{const x=X(t.b[0]),y=Y(t.b[1]),w=t.b[2],h=t.b[3],L=wrap(t.text,170,12,8);
+  return`<path d="M${X(t.pts[0][0])},${Y(t.pts[0][1])} L${X(t.pts[1][0])},${Y(t.pts[1][1])}" stroke="#5b6873" stroke-dasharray="2 3" fill="none"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#fafaf7"/><path d="M${x+14},${y} H${x} V${y+h} H${x+14}" fill="none" stroke="#5b6873" stroke-width="1.4"/>`+L.map((l,i)=>T(x+8,y+16+i*15,l,' font-size="12" fill="#3b4a56"')).join('')};
+ let s=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${Math.ceil(W2)} ${Math.ceil(H2)}" width="${Math.ceil(W2)}" height="${Math.ceil(H2)}" font-family="${FONT}" role="img" aria-label="${esc(title)} (BPMN)"><defs>`+
+  ['#3b4a56','#c4162a'].map((f,i)=>`<marker id="${id}${i?'r':''}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="${f}"/></marker>`).join('')+`</defs><rect width="100%" height="100%" fill="#ffffff"/>`;
+ s+=T(20,26,title,' font-size="17" font-weight="700" fill="#14232e"');
+ if(subt)s+=T(20,46,clip(subt,140),' font-size="12" fill="#505e6b"');
+ s+=`<g transform="translate(0,${HD})">`+poolSVG(pool,title)+(pool2?poolSVG(pool2,'Procesos de apoyo (transversales)'):'');
+ s+=notes.map(note).join('')+edges.map(edge).join('')+nodes.map(node).join('')+Q.map(node).join('')+'</g>';
+ s+=T(20,legY-8,'SIMBOLOGÍA BPMN',' font-size="11" font-weight="700" fill="#505e6b"');
+ let lx=20;LEG.forEach(([k,l])=>{const x=lx,y=legY,cy=y+8;lx+=44+Math.ceil(l.length*6.6);
+  const ic=k==='start'?`<circle cx="${x+9}" cy="${cy}" r="7" fill="#e7f5ec" stroke="#157347" stroke-width="1.6"/>`:k==='end'?`<circle cx="${x+9}" cy="${cy}" r="7" fill="#ffe8ea" stroke="#c4162a" stroke-width="3"/>`:k==='gw'?`<polygon points="${x+9},${cy-8} ${x+17},${cy} ${x+9},${cy+8} ${x+1},${cy}" fill="#fff6d6" stroke="#b38600" stroke-width="1.4"/>`:k==='bad'?`<rect x="${x}" y="${cy-7}" width="20" height="14" rx="4" fill="#ffe8ea" stroke="#c4162a" stroke-width="1.6"/>`:k==='star'?`<circle cx="${x+9}" cy="${cy}" r="8" fill="#f2b705"/>${T(x+9,cy+4,'★',' font-size="10" text-anchor="middle" fill="#1d1600"')}`:k==='danger'?`<circle cx="${x+9}" cy="${cy}" r="8" fill="#c4162a"/>${T(x+9,cy+4,'!',' font-size="11" font-weight="700" text-anchor="middle" fill="#ffffff"')}`:k==='note'?`<path d="M${x+8},${cy-8} H${x} V${cy+8} H${x+8}" fill="none" stroke="#5b6873" stroke-width="1.4"/>`:`<rect x="${x}" y="${cy-7}" width="20" height="14" rx="4" fill="#ffffff" stroke="#14232e" stroke-width="1.4"/>`;
+  s+=ic+T(x+26,cy+4,l,' font-size="11.5" fill="#15202b"')});
+ return s+'</svg>';
+}
+
 /* botón de descarga: guarda cómo rearmar el modelo (no el SVG) */
 const REG=new Map();
 function reg(f){const k='bp'+(++SEQ);REG.set(k,f);if(REG.size>300)REG.delete(REG.keys().next().value);return k}
@@ -480,9 +588,35 @@ async function paquete(){
  if(malos)a.toast(`Paquete descargado; ${malos} diagrama${malos>1?'s':''} no se pudo exportar a BPMN`);
 }
 
+/* ---------- visor de diagramas ----------
+   El mismo modelo se ve de arriba a abajo (flujo) o de izquierda a derecha (BPMN, como en Bizagi).
+   Ajustar al ancho, ver todo o 100 %, y pantalla completa. Un clic en un paso lo abre (lo resuelve app.js). */
+const VW={o:'v',zv:typeof innerWidth==='number'&&innerWidth<700?'100':'ancho',zh:'100'};// en el teléfono, a tamaño real para leerlo y desplazarse
+try{Object.assign(VW,JSON.parse(localStorage.getItem('poev.vista')||'{}'))}catch(e){}
+const vwSave=()=>{try{localStorage.setItem('poev.vista',JSON.stringify(VW))}catch(e){}};
+const ZOOM=[['ancho','Ajustar al ancho','Ancho'],['todo','Ver todo','Todo'],['100','100 %','100 %']];
+function viewSVG(m,vs){try{return VW.o==='h'?bpmnSVG(m):vs?vs():draw(m)}catch(x){window.reportErr&&reportErr(x.message,'diagrama',x.stack);return'<p class="warn">No se pudo dibujar el diagrama.</p>'}}
+function viewer(m,name,o){
+ o=o||{};const k='fx'+(++SEQ),z=VW.o==='h'?VW.zh:VW.zv,mf=typeof m==='function'?m:()=>m,b=(a,v,l,on,t)=>`<button class="sm${on?' on':''}" data-fx="${a}" data-v="${v}" aria-pressed="${on?'true':'false'}"${t?` title="${esc(t)}"`:''}>${l}</button>`;
+ return`<div class="fxv z-${z}"${o.doc?` data-doc="${esc(o.doc)}"`:''}${o.edit?' data-edit="1"':''}>
+ <div class="fxbar" role="toolbar" aria-label="Vista del diagrama">
+  <div class="seg" role="group" aria-label="Orientación">${b('o','v',o.compact?'⇣':'⇣ Vertical',VW.o!=='h','Vertical: de arriba a abajo, como diagrama de flujo')}${b('o','h',o.compact?'⇢ BPMN':'⇢ Horizontal BPMN',VW.o==='h','Horizontal: de izquierda a derecha, con la notación BPMN de Bizagi')}</div>
+  <div class="seg" role="group" aria-label="Tamaño">${ZOOM.map(([v,l,c])=>b('z',v,o.compact?c:l,z===v,l)).join('')}</div>
+  <button class="sm" data-fx="full" aria-pressed="false" title="Pantalla completa (Esc para salir)">${o.compact?'⛶':'⛶ Pantalla completa'}</button>
+  <span class="fxsp"></span>
+  ${o.noDl?'':`<button class="sm" data-fx="svg" data-src="#${k}" data-name="${esc(name)}">SVG</button><button class="sm" data-fx="png" data-src="#${k}" data-name="${esc(name)}">PNG</button>${bpmnBtn(mf,name,o.bpmnLabel)}`}
+ </div>
+ ${o.doc?`<p class="sm mut fxhint">${o.edit?'Toca un paso del diagrama para editarlo.':'Toca un paso del diagrama para verlo en «Paso a paso».'} Pasa el mouse sobre un paso para ver su detalle.</p>`:''}
+ <div class="flowbox" id="${k}">${viewSVG(mf(),o.vsvg)}</div></div>`;
+}
+function setFull(v,on){v.classList.toggle('max',on);document.documentElement.classList.toggle('fxfull',on);const b=v.querySelector('[data-fx=full]');if(b){b.setAttribute('aria-pressed',on?'true':'false');b.textContent=on?'✕ Salir de pantalla completa':b.title&&b.closest('.edlive')?'⛶':'⛶ Pantalla completa'}if(on)b&&b.focus()}
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const v=document.querySelector('.fxv.max');if(v){e.stopPropagation();setFull(v,false)}},true);
+
 /* ---------- pantalla Diagramas ---------- */
 const V={tab:'general',q:'',e:'',d:''};
-function card(t,svg,name,extra,mf){const k='fx'+(++SEQ);return`<div class="card" style="margin:14px 0"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(t)}</h3><div class="row"><button class="sm" data-fx="svg" data-src="#${k}" data-name="${esc(name)}">SVG</button><button class="sm" data-fx="png" data-src="#${k}" data-name="${esc(name)}">PNG</button>${mf?bpmnBtn(mf,name):''}</div></div>${extra||''}<div class="flowbox" id="${k}">${svg}</div></div>`}
+function card(t,svg,name,extra,mf,o){
+ if(mf)return`<div class="card" style="margin:14px 0"><h3 style="margin:0 0 8px">${esc(t)}</h3>${extra||''}${viewer(mf,name,o)}</div>`;
+ const k='fx'+(++SEQ);return`<div class="card" style="margin:14px 0"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(t)}</h3><div class="row"><button class="sm" data-fx="svg" data-src="#${k}" data-name="${esc(name)}">SVG</button><button class="sm" data-fx="png" data-src="#${k}" data-name="${esc(name)}">PNG</button></div></div>${extra||''}<div class="flowbox" id="${k}">${svg}</div></div>`}
 function vDiagramas(){
  const a=A(),st=stats(),tabs=[['general','Mapa general'],['queso','Por producto'],['etapa','Por etapa'],['doc','Por documento'],['gestion','Gestión'],['sipoc','SIPOC']];
  const pct=st.total?Math.round(st.done/st.total*100):0;
@@ -490,10 +624,10 @@ function vDiagramas(){
  <div class="card ${st.final?'okc':''}" style="margin:10px 0"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Todos los procesos están levantados: los diagramas finales están listos.':`Levantamiento: ${st.done} de ${st.total} etapas listas (${pct} %)`}</b><a href="#procesos">Ver procesos</a></div><div class="bar lt" style="margin-top:8px"><span style="width:${pct}%;background:var(--ok)"></span></div>${st.final?'':`<p class="sm mut" style="margin:8px 0 0">Faltan: ${st.falta.map(e=>`<a href="#proceso-${encodeURIComponent(e.id)}">${esc(e.id)}</a>`).join(', ')}. Cuando todas estén en «Levantado» o «Validado», el paquete sale como versión final. Los diagramas se actualizan solos con cada cambio.</p>`}</div>
  <div class="subtabs">${tabs.map(([k,l])=>`<button class="${V.tab===k?'on':''}" data-fx="tab" data-t="${k}">${l}</button>`).join('')}</div>`;
  let b='';
- if(V.tab==='general')b=card('Mapa general del proceso productivo',mapaSVG(),'Mapa_general','',mapaModel);
+ if(V.tab==='general')b=card('Mapa general del proceso productivo','','Mapa_general','',mapaModel,{vsvg:mapaSVG});
  else if(V.tab==='queso'){const Q=a.quesos();if(!Q.length)b='<div class="empty">No hay tipos de producto.</div>';else{const q=V.q&&S().quesos[V.q]?V.q:Q[0].id;b=`<label for="fxq">Producto</label><select id="fxq" data-fxs="q" style="max-width:360px">${Q.map(x=>`<option value="${esc(x.id)}" ${x.id===q?'selected':''}>${esc(x.nombre)}</option>`).join('')}</select>`+card('Flujo de elaboración · '+(S().quesos[q].nombre||q),quesoSVG(q),'Flujo_'+q,`<p class="sm mut">Define las etapas de este producto y sus parámetros en <a href="#quesos">Productos</a>.</p>`,()=>quesoModel(q))}}
  else if(V.tab==='etapa'){const E=etapasAll();if(!E.length)b='<div class="empty">No hay etapas.</div>';else{const e=E.find(x=>x.id===V.e)||E.find(x=>(x.actividades||[]).length)||E[0];b=`<label for="fxe">Etapa</label><select id="fxe" data-fxs="e" style="max-width:420px">${E.map(x=>`<option value="${esc(x.id)}" ${x.id===e.id?'selected':''}>${esc(x.id+' · '+x.nombre)} ${(x.actividades||[]).length?'':'(sin actividades)'}</option>`).join('')}</select>`+((e.actividades||[]).some(x=>x.desc)?card(e.id+' · '+e.nombre,etapaSVG(e),'Etapa_'+e.id,`<p class="sm mut"><a href="#proceso-${encodeURIComponent(e.id)}">Editar actividades de esta etapa</a></p>`,()=>etapaModel(e)):`<div class="empty" style="margin-top:12px">Esta etapa aún no tiene actividades. <a href="#proceso-${encodeURIComponent(e.id)}">Agrégalas en su ficha</a> y el diagrama se dibuja solo.</div>`)}}
- else if(V.tab==='doc'){const L=a.activos();if(!L.length)b='<div class="empty">No hay documentos.</div>';else{const p=L.find(x=>x.codigo===V.d)||L.find(x=>(x.pasos||[]).length)||L[0];b=`<label for="fxd">Documento</label><select id="fxd" data-fxs="d" style="max-width:560px">${L.map(x=>`<option value="${esc(x.codigo)}" ${x.codigo===p.codigo?'selected':''}>${esc(x.codigo+' · '+x.titulo)} ${(x.pasos||[]).length?'':'(sin pasos)'}</option>`).join('')}</select>`+((p.pasos||[]).length?card(p.codigo,docSVG(p),p.codigo+'_flujo','',()=>docModel(p)):`<div class="empty" style="margin-top:12px">Este documento aún no tiene pasos. <a href="#poev-${esc(p.codigo.toLowerCase())}">Ábrelo</a> y agrégalos.</div>`)}}
+ else if(V.tab==='doc'){const L=a.activos();if(!L.length)b='<div class="empty">No hay documentos.</div>';else{const p=L.find(x=>x.codigo===V.d)||L.find(x=>(x.pasos||[]).length)||L[0];b=`<label for="fxd">Documento</label><select id="fxd" data-fxs="d" style="max-width:560px">${L.map(x=>`<option value="${esc(x.codigo)}" ${x.codigo===p.codigo?'selected':''}>${esc(x.codigo+' · '+x.titulo)} ${(x.pasos||[]).length?'':'(sin pasos)'}</option>`).join('')}</select>`+((p.pasos||[]).length?card(p.codigo+' · '+(p.titulo||''),'',p.codigo+'_flujo',`<p class="sm mut"><a href="#poev-${esc(p.codigo.toLowerCase())}">Abrir el documento</a></p>`,()=>docModel(p),{doc:p.codigo,edit:A().canEdit&&A().canEdit(p)}):`<div class="empty" style="margin-top:12px">Este documento aún no tiene pasos. <a href="#poev-${esc(p.codigo.toLowerCase())}">Ábrelo</a> y agrégalos.</div>`)}}
  else if(V.tab==='gestion')b=gestion().map(f=>card(f.t,f.svg,'Gestion_'+f.id,'',f.m)).join('');
  else b=`<p class="mut">Proveedores, entradas, proceso, salidas y clientes de cada etapa (se completa en cada ficha de proceso).</p>${sipocHTML()}`;
  return head+b;
@@ -501,6 +635,10 @@ function vDiagramas(){
 document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-fx]');if(!b)return;const k=b.dataset.fx,a=A();
  if(k==='tab'){V.tab=b.dataset.t;a.render();return}
+ if(k==='o'||k==='z'){if(k==='o')VW.o=b.dataset.v;else VW[VW.o==='h'?'zh':'zv']=b.dataset.v;vwSave();
+  const full=document.querySelector('.fxv.max');if(full)setFull(full,false);
+  a.render();document.dispatchEvent(new CustomEvent('fx:vista'));return}
+ if(k==='full'){const v=b.closest('.fxv');if(v)setFull(v,!v.classList.contains('max'));return}
  if(k==='pack'){b.disabled=true;a.toast('Armando el paquete de diagramas…');try{await paquete()}finally{b.disabled=false}return}
  if(k==='bpmn'){const f=REG.get(b.dataset.m);if(!f){a.toast('Vuelve a abrir el diagrama para descargarlo');return}
   let xml;try{xml=bpmn(f())}catch(x){window.reportErr&&reportErr(x.message,'diagrama BPMN',x.stack);a.toast('No se pudo armar el archivo BPMN');return}
@@ -510,6 +648,6 @@ document.addEventListener('click',async e=>{
  if(k==='png'){try{await save(b.dataset.name+'.png',await png(svg))}catch(x){a.toast(x.message)}}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.fxs){V[t.dataset.fxs]=t.value;A().render()}});
-window.FLOW={render,destino,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
+window.FLOW={render,destino,partes,revisar,bpmnSVG,viewer,viewSVG,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
 window.XV=Object.assign(window.XV||{},{diagramas:vDiagramas});
 })();

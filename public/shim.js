@@ -379,7 +379,7 @@ window.claude={async use(n){
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
 /* versión nueva: el service worker se actualiza solo; se avisa para recargar (útil en tablets que quedan abiertas todo el turno) */
-const APPV='2026.12.5';
+const APPV='2026.12.6';
 if('serviceWorker'in navigator)addEventListener('load',()=>{
   const had=!!navigator.serviceWorker.controller;let last=Date.now(),shown=false;
   navigator.serviceWorker.register('/sw.js').then(r=>{const up=()=>{if(Date.now()-last<6e5)return;last=Date.now();r.update().catch(()=>{})};setInterval(up,36e5);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()})}).catch(()=>{});
