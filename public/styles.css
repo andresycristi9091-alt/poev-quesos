@@ -431,3 +431,9 @@ main:focus-visible{outline:none}
 .sino{margin-top:8px;padding:6px 10px;border-left:4px solid var(--red);border-radius:8px;background:light-dark(#fde4e6,#43141a)}
 .trno{background:light-dark(#fff3f4,#2b1016)}
 .trd{display:block;margin-top:6px}
+.pcrit,.prisk{margin-top:8px;padding:6px 10px;border-radius:8px}
+.pcrit{border-left:4px solid var(--y);background:light-dark(#fff8dc,#3a3010)}
+.prisk{border-left:4px solid var(--red);background:light-dark(#fdecee,#3a1218)}
+.sfld{display:grid;gap:4px;margin-top:8px}
+.sfld[hidden]{display:none}
+.trok{background:light-dark(#fff8dc,#3a3010);border-left-color:var(--y)}

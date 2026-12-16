@@ -99,7 +99,7 @@ function shapeSVG(n){
  n.Sb.forEach((l,i)=>{t+=`<text x="${n.cx+(n.star?-6:0)}" y="${ty+10+i*SLH}" font-size="${SFS}" fill="${n.shape==='term'?'#d3dbe1':'#505e6b'}" text-anchor="middle">${esc(l)}</text>`});
  if(n.star)t+=`<circle cx="${x+w-14}" cy="${y+14}" r="10" fill="#f2b705"/><text x="${x+w-14}" y="${y+18.5}" font-size="12" text-anchor="middle" fill="#1d1600">★</text>`;
  if(n.danger)t+=`<text x="${x+(n.shape==='dec'?w/2-8:10)}" y="${y+(n.shape==='dec'?h/2+5:16)}" font-size="13" fill="#c4162a" font-weight="700">${n.shape==='dec'?'':'⚠'}</text>`;
- const body=`<g>${g}${t}</g>`;
+ const body=`<g${n.paso!=null?` data-paso="${n.paso}" class="fxn"`:''}>${g}${t}</g>`;
  return n.link?`<a href="${esc(n.link)}">${body}</a>`:body;
 }
 function edgeSVG(e,by,lane){
@@ -148,6 +148,14 @@ const apoyo=()=>etapasAll().filter(esApoyo);
 const levE=e=>e.lev||'Por levantar';
 const lines=t=>Array.isArray(t)?t.filter(Boolean):String(t||'').split(/\r?\n|;/).map(x=>x.trim()).filter(Boolean);
 
+/* criterio ★ y riesgo ⚠ de un paso. Antes había un solo campo «control» para ambos:
+   en un paso solo ⚠ ese texto era el riesgo; si tenía ★, era el criterio. */
+function partes(s){
+ s=s||{};const sim=s.sim||'',ctl=String(s.control||'').trim();
+ if(s.riesgo!=null)return{crit:ctl,riesgo:String(s.riesgo||'').trim()};
+ return sim.includes('⚠')&&!sim.includes('★')?{crit:'',riesgo:ctl}:{crit:ctl,riesgo:''};
+}
+
 /* qué pasa si un paso no resulta: a dónde sigue el flujo (paso.vuelve: '' repetir, 'sigue', 'fin' o el N° de otro paso) */
 function destino(s,i,n){
  const v=String((s&&s.vuelve)||'').trim(),k=parseInt(v,10);
@@ -170,13 +178,13 @@ function docModel(p){
  if((prv&&prv[1].t)||epp.length){next(add({id:'prev',shape:'io',label:'Antes de partir',sub:clip([(prv&&prv[1].t)||'',epp.length?'EPP: '+epp.join(', '):''].filter(Boolean).join(' · '),180)}))}
  const jumps=[];
  ps.forEach((s,i)=>{
-  const sim=s.sim||'',star=sim.includes('★'),sino=String(s.sino||'').trim();
-  next(add({id:'p'+i,shape:'proc',label:`${i+1}. ${s.accion||a.PC}`,sub:s.punto?clip(s.punto,110):'',star,danger:sim.includes('⚠')}));
+  const sim=s.sim||'',star=sim.includes('★'),sino=String(s.sino||'').trim(),q=partes(s);
+  next(add({id:'p'+i,shape:'proc',label:`${i+1}. ${s.accion||a.PC}`,sub:s.punto?clip(s.punto,110):'',star,danger:sim.includes('⚠'),crit:q.crit,riesgo:q.riesgo,paso:i}));
   // un ★ siempre se controla; cualquier otro paso, solo si se anotó qué hacer cuando no resulta
   if(!star&&!sino)return;
-  const id='p'+i,d=add({id:'d'+i,shape:'dec',label:star?'¿Cumple? '+clip(s.control||'criterio del punto crítico',70):'¿Resultó bien?'});link(id,d);
+  const id='p'+i,d=add({id:'d'+i,shape:'dec',label:star?'¿Cumple? '+clip(q.crit||'criterio del punto crítico',70):'¿Resultó bien?',paso:i});link(id,d);
   const to=destino(s,i,ps.length);
-  const no=add({id:'n'+i,shape:'proc',side:1,fill:ST.bad.f,stroke:ST.bad.s,textColor:ST.bad.t,label:(star?'No cumple: ':'No resulta: ')+clip(sino||fuera,80),sub:'Luego: '+to.t.toLowerCase()});link(d,no,'No');
+  const no=add({id:'n'+i,paso:i,shape:'proc',side:1,fill:ST.bad.f,stroke:ST.bad.s,textColor:ST.bad.t,label:(star?'No cumple: ':'No resulta: ')+clip(sino||fuera,80),sub:'Luego: '+to.t.toLowerCase()});link(d,no,'No');
   if(to.k==='fin')link(no,add({id:'x'+i,shape:'term',side:1,label:'Proceso detenido',sub:'Avisar al supervisor'}));
   else if(to.k==='sigue')pend.push(no);
   else if(to.k==='paso')jumps.push([no,'p'+(to.n-1)]);
@@ -408,7 +416,7 @@ function bpmn(m){
  const wps=pts=>pts.map(p=>`<di:waypoint x="${X(p[0])}" y="${Y(p[1])}"/>`).join('');
  let seq=0;nodes.forEach(n=>{n.bid=KID[n.k]+'_'+(++seq)});Q.forEach(n=>{n.bid='Activity_'+(++seq)});
  edges.forEach((e,i)=>{e.bid='Flow_'+(i+1)});notes.forEach((t,i)=>{t.bid='TextAnnotation_'+(i+1);t.aid='Association_'+(i+1)});
- const docOf=n=>[TIPO[n.shape]?'Tipo: '+TIPO[n.shape]:'',one(n.sub),n.star?'★ Punto crítico':'',n.danger?'⚠ Riesgo / seguridad':''].filter(Boolean).join('\n');
+ const docOf=n=>[TIPO[n.shape]?'Tipo: '+TIPO[n.shape]:'',one(n.sub),n.star?'★ Punto crítico'+(n.crit?': '+one(n.crit):''):'',n.danger?'⚠ Riesgo / seguridad'+(n.riesgo?': '+one(n.riesgo):''):''].filter(Boolean).join('\n');
  const color=n=>n.k==='start'?['#e7f5ec','#157347']:n.k==='end'?['#ffe8ea','#c4162a']:n.k==='gw'?['#fff6d6','#b38600']:isBad(n)?['#ffe8ea','#c4162a']:n.danger?['#ffffff','#c4162a']:n.star?['#fff6d6','#b38600']:n.k==='sub'&&n.band?['#ffffff',n.band]:null;
  const cattr=c=>c?` color:background-color="${c[0]}" color:border-color="${c[1]}"`:'';
  const el=n=>{const d=docOf(n),io=edges.filter(e=>e.to===n.id).map(e=>`<bpmn:incoming>${e.bid}</bpmn:incoming>`).join('')+edges.filter(e=>e.from===n.id).map(e=>`<bpmn:outgoing>${e.bid}</bpmn:outgoing>`).join('');
@@ -510,6 +518,6 @@ document.addEventListener('click',async e=>{
  if(k==='png'){try{await save(b.dataset.name+'.png',await png(svg))}catch(x){a.toast(x.message)}}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.fxs){V[t.dataset.fxs]=t.value;A().render()}});
-window.FLOW={render,destino,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
+window.FLOW={render,destino,partes,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
 window.XV=Object.assign(window.XV||{},{diagramas:vDiagramas});
 })();
