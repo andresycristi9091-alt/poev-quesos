@@ -44,6 +44,7 @@ const FCSS=`
 .stp .pk{font-size:12px;background:#f4f6f8;border-left:3px solid var(--ac);padding:5px 8px;border-radius:0 4px 4px 0;margin-bottom:6px}
 .stp small,.fx-bx h4 small{display:block;font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--m);text-transform:uppercase}
 .stp .ct{font-size:12px;margin-bottom:6px}.stp .og{font-size:10px;color:var(--m)}
+.stp .sbl{display:flex;align-items:center;gap:6px;font-weight:700;font-size:11.5px}.stp .sbl i{color:var(--m);font-style:normal}
 .stp .ck,.stp .rk,.stp .nk{font-size:12px;padding:5px 8px;border-radius:0 4px 4px 0;margin-bottom:6px}.stp .ck{background:#fff8dc;border-left:3px solid #f2b705}.stp .rk{background:#fdecee;border-left:3px solid #c4162a}.stp .nk{background:#fff;border:1px dashed #c4162a;border-left:3px solid #c4162a}
 /* ficha de estación */
 .fx{border:2px solid var(--br);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;background:#fff}
@@ -87,7 +88,7 @@ function stepsP(rows,src,P){
  if(!rows.length)return '<p class="na">Sin pasos todavía.</p>';
  const a=A(),blk=(c,t,x)=>x?`<div class="${c}"><small>${t}</small>${a.pc(x)}</div>`:'';
  const extra=(ct,i)=>{const s=P&&P[i];if(!s)return stripSym(ct)||badges(ct)?`<div class="ct">${badges(ct)} ${a.pc(stripSym(ct))}</div>`:'';
-  const q=a.partes(s);return`${s.sim?`<div class="ct">${badges(s.sim)}</div>`:''}${blk('ck','★ Cómo se sabe que cumple',q.crit)}${blk('rk','⚠ Riesgo y cómo evitarlo',q.riesgo)}${s.sino?`<div class="nk"><small>Si no resulta</small>${a.pc(s.sino)} <b>→ ${esc(a.destino(s,i,P.length))}</b></div>`:''}`};
+  const q=a.partes(s);return`${s.sim?`<div class="ct sbl">${[...s.sim].filter(c=>a.SYMX[c]).map(c=>`${badges(c)} ${esc(a.SYMX[c][0])}`).join('<i>·</i>')}</div>`:''}${blk('ck','★ Cómo se sabe que cumple',q.crit)}${blk('rk','⚠ Riesgo y cómo evitarlo',q.riesgo)}${s.sino?`<div class="nk"><small>Si no resulta</small>${a.pc(s.sino)} <b>→ ${esc(a.destino(s,i,P.length))}</b></div>`:''}`};
  return `<div class="stps">${rows.map(([n,im,ac,pk,ct,or,fu],i)=>`<div class="stp"><div class="im">${im&&im.img?`<img src="${src(im.img)}" alt="Paso ${esc(n)}">`:'Falta foto'}<b class="n">${esc(n)}</b></div><div><div class="ac">${a.pc(ac)}</div>${pk?`<div class="pk"><small>Punto clave · cómo y por qué</small>${a.pc(pk)}</div>`:''}${extra(ct,i)}<div class="og">${esc([or,fu&&('Fuente: '+fu)].filter(Boolean).join(' · '))}</div></div></div>`).join('')}</div>`;
 }
 function rBlocks(B,src){const a=A();return B.map(b=>{
@@ -110,12 +111,15 @@ function fichaSheet(p,src,qr){
  // críticos: los parámetros con su rango y qué hacer; si no hay, los ★ de los pasos con su criterio
  const pcr=(p.parametros||[]).filter(x=>x.critico).map(x=>`${x.param}: ${x.objetivo||''}${x.rango?' ('+x.rango+')':''}${x.accion?' → si no: '+x.accion:''}`);
  const crit=pcr.length?pcr:all.map((s,i)=>[s,i]).filter(([s])=>(s.sim||'').includes('★')).map(([s,i])=>`Paso ${i+1}: ${a.partes(s).crit||s.accion}`);
- const tarjeta=(s,i)=>{const q=a.partes(s);return`${q.crit?`<span class="kc">★ ${a.pc(cl(q.crit,70))}</span>`:''}${q.riesgo?`<span class="kr">⚠ ${a.pc(cl(q.riesgo,70))}</span>`:''}${s.sino?`<span class="kn">Si no: ${a.pc(cl(s.sino,60))} → ${esc(a.destino(s,i,all.length))}</span>`:''}`};
+ // con muchos pasos la tarjeta se achica: textos más cortos y la foto conserva su espacio
+ const K=n>8?{c:55,s:45,p:70}:n>6?{c:65,s:55,p:90}:{c:80,s:70,p:120};
+ const extras=s=>{const q=a.partes(s);return[q.crit,q.riesgo,s.sino].filter(Boolean).length};
+ const tarjeta=(s,i)=>{const q=a.partes(s);return`${q.crit?`<span class="kc">★ ${a.pc(cl(q.crit,K.c))}</span>`:''}${q.riesgo?`<span class="kr">⚠ ${a.pc(cl(q.riesgo,K.c))}</span>`:''}${s.sino?`<span class="kn">Si no: ${a.pc(cl(s.sino,K.s))} → ${esc(a.destino(s,i,all.length))}</span>`:''}`};
  const li=x=>x.length?'<ul>'+x.slice(0,6).map(t=>'<li>'+a.pc(t)+'</li>').join('')+'</ul>'+(x.length>6?`<span class="mt">+${x.length-6} más en el documento</span>`:''):'<p class="mt">Sin datos todavía.</p>';
  return `<div class="sheet fx"><div class="fx-h"><div class="lg">${logoTag(src)}</div><div class="tt"><small>FICHA DE ESTACIÓN</small><b>${esc(p.titulo)}</b><span>${esc(p.etapa)} · ${esc(a.etName(p.etapa))}${(p.quesos||[]).length?' · '+(p.quesos||[]).map(a.qName).map(esc).join(', '):''}</span></div>
  <div class="cd"><b>${esc(p.codigo)}</b>Versión v${esc(p.version||0)}<br>${esc(p.estado||'Borrador')}</div>${qr==='ph'?`<div data-qr="${esc(trainURL(p.codigo))}"></div>`:qr?`<div class="qr">${qr}Escanea: paso a paso</div>`:''}</div>
  ${isAprob(p)?'':`<div class="fx-st">${p.estado==='Obsoleto'?'OBSOLETO · NO USAR':'BORRADOR · NO VIGENTE HASTA SU APROBACIÓN'}</div>`}
- <div class="fx-ps ${cols}">${ps.map((s,i)=>`<div class="fx-p"><div class="im">${s.foto?`<img src="${src(s.foto)}" alt="Paso ${i+1}">`:'Falta foto'}</div><b class="n">${i+1}</b><p>${badges(s.sim)} ${a.pc(s.accion)}${s.punto?`<span class="kp">${a.pc(cl(s.punto,n>8?80:110))}</span>`:''}${tarjeta(s,i)}</p></div>`).join('')||'<p class="mt" style="padding:8px">Sin pasos todavía.</p>'}</div>
+ <div class="fx-ps ${cols}">${ps.map((s,i)=>`<div class="fx-p"><div class="im">${s.foto?`<img src="${src(s.foto)}" alt="Paso ${i+1}">`:'Falta foto'}</div><b class="n">${i+1}</b><p>${badges(s.sim)} ${a.pc(s.accion)}${s.punto&&(n<=8||extras(s)<2)?`<span class="kp">${a.pc(cl(s.punto,K.p))}</span>`:''}${tarjeta(s,i)}</p></div>`).join('')||'<p class="mt" style="padding:8px">Sin pasos todavía.</p>'}</div>
  ${all.length>n?`<p class="mt" style="margin:0 12px 8px">La ficha muestra ${n} de ${all.length} pasos: sobre 12 pasos conviene dividir el documento en dos.</p>`:''}
  <div class="fx-bx"><div class="fx-b1"><h4><span class="sb b1">★</span>PUNTOS CRÍTICOS</h4>${li(crit)}${f.fuera&&!pcr.some(x=>x.includes('→ si no:'))?`<p style="margin:4px 0 0"><b>Si está fuera de rango:</b> ${a.pc(f.fuera.accion)}</p>`:''}</div>
  <div class="fx-b2"><h4><span class="sb b2">⚠</span>SEGURIDAD</h4>${li(f.seg)}<p style="margin:4px 0 0"><b>EPP obligatorio:</b> ${f.epp.map(esc).join(' · ')||'–'}</p></div>
@@ -156,7 +160,7 @@ body{font-family:"Segoe UI",Arial,sans-serif}
 .cov .bt{margin-top:auto;font-size:10px;color:#6b7782;border-top:1px solid #c9d0d6;padding-top:8px}
 .wm{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:0}.wm span{transform:rotate(-32deg);font:900 120px Arial,sans-serif;color:rgba(196,22,42,.07);letter-spacing:.05em}
 .fxpg{break-before:page;page:ficha}
-.pg.ls .fx{height:192mm}.pg.ls .fx-ps{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}.pg.ls .fx-p{display:flex;flex-direction:column;min-height:0}.pg.ls .fx-p .im{flex:1;min-height:0;aspect-ratio:auto}.pg.ls .fx-p .im img{position:absolute;inset:0}.pg.ls .fx-p .im{position:relative}.pg.ls .fx-bx,.pg.ls .fx-h,.pg.ls .fx-f{flex:none}
+.pg.ls .fx{height:192mm}.pg.ls .fx-ps{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}.pg.ls .fx-p{display:flex;flex-direction:column;min-height:0}.pg.ls .fx-p .im{flex:1;min-height:42%;aspect-ratio:auto}.pg.ls .fx-p .im img{position:absolute;inset:0}.pg.ls .fx-p .im{position:relative}.pg.ls .fx-bx,.pg.ls .fx-h,.pg.ls .fx-f{flex:none}
 @media print{html,body{background:#fff}.bar{display:none}.pg,.pg.ls{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}.cov{min-height:265mm}.brk{break-before:page}}
 `;
 function openWin(){const w=window.open('','_blank');if(w){try{w.document.write('<p style="font:16px system-ui,sans-serif;padding:24px">Preparando el documento…</p>')}catch(e){}}return w}
