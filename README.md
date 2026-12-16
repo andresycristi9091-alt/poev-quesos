@@ -57,6 +57,7 @@ Kairoth es un sistema estándar para el trabajo de procesos en cualquier empresa
 - **Documento PDF / Word**: documento controlado con portada, tabla de firmas, encabezado con logo, código y versión en cada página, número de página y marca de agua BORRADOR mientras no esté aprobado.
 - **Más → Configuración → Empresa y formato**: logo, razón social, nota al pie y firmantes por defecto (`config/empresa`). El responsable de cada cambio es el usuario que inició sesión.
 - **Editor**: índice de secciones con su estado, avance, autoguardado en el equipo y aviso al salir sin guardar. «Duplicar como base» crea un documento nuevo a partir de otro.
+- **Pasos (sección 13)**: cada paso explica sus señales (★ punto crítico, ⚠ riesgo, ✋ punto clave) y admite «Si este paso no resulta»: qué se hace y después a dónde sigue (repetir el paso, volver o saltar a otro, seguir o detener el proceso). El diagrama del documento lo dibuja como decisión «¿Cumple?»/«¿Resultó bien?» con una flecha roja hacia ese destino (también en el BPMN), y sale en el documento, la ficha de estación, el modo capacitación y la evaluación.
 - **Borrar datos** (Más → Borrar datos, o ⋯ → Borrar documento en cada documento): procesos (solo el proceso o también sus documentos), documentos con sus versiones archivadas, etapas, productos y fuentes. Pide escribir el código o la palabra BORRAR y queda en la auditoría. Un editor solo borra borradores que nunca se aprobaron; lo aprobado o revisado lo borra el administrador.
 
 ## Variables de entorno (en Vercel, tipo «sensible»; NO van en el código)

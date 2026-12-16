@@ -242,7 +242,7 @@ function vEntrenar(code){
   const s=ps[TR.i-1],sy=[...(s.sim||'')].filter(c=>SYM[c]);
   body=`<div class="trs"><div class="trf2">${s.foto?`<img src="${a.img(s.foto)}" alt="Foto del paso ${TR.i}">`:'<div class="nof">Sin foto todavía</div>'}<b class="n">${TR.i}</b></div>
   <div class="trx2"><div class="trac">${a.pc(s.accion)}</div>${sy.length?`<div class="trsy">${sy.map(c=>`<span class="tag ${SYM[c][0]}"><span class="sb ${SYM[c][0]}">${c}</span>${esc(SYM[c][1])}</span>`).join('')}</div>`:''}
-  ${s.punto?`<div class="trk"><small>Punto clave · cómo y por qué</small>${a.pc(s.punto)}</div>`:''}${s.control?`<div class="trc2"><small>${sy.includes('⚠')?'Riesgo y cómo evitarlo':'Control'}</small>${a.pc(s.control)}</div>`:''}</div></div>`;
+  ${s.punto?`<div class="trk"><small>Punto clave · cómo y por qué</small>${a.pc(s.punto)}</div>`:''}${s.control?`<div class="trc2"><small>${sy.includes('★')&&sy.includes('⚠')?'Cómo se sabe que cumple · riesgo y cómo evitarlo':sy.includes('⚠')?'Riesgo y cómo evitarlo':sy.includes('★')?'Cómo se sabe que cumple':'Control'}</small>${a.pc(s.control)}</div>`:''}${s.sino?`<div class="trc2 trno"><small>Si no resulta</small>${a.pc(s.sino)}<b class="trd">→ ${esc(a.destino(s,TR.i-1,N))}</b></div>`:''}</div></div>`;
   foot=`<button class="big" data-tr="prev">← Anterior</button><span class="dots" aria-hidden="true">${ps.map((_,k)=>`<i class="${k+1===TR.i?'on':k+1<TR.i?'ok':''}"></i>`).join('')}</span><button class="p big" data-tr="next">${TR.i===N?'Ir al repaso →':'Siguiente →'}</button>`;
  }else if(TR.mode==='quiz'){
   const it=TR.q[TR.qi];
