@@ -277,7 +277,7 @@ function usuariosAdmin(m,msg){
 }
 
 /* ---------- base de datos con sincronización incremental ---------- */
-const TOP=window.coleccionesActivas=Object.freeze(['etapas','quesos','poev','fuentes','config']);
+const TOP=window.coleccionesActivas=Object.freeze(['etapas','quesos','poev','fuentes','config','maquinas']);
 const subs=new Map(),CACHE={},VER={};let timer=null,kick=null,T=0,lastFull=0,busy=null,saveT=null,sig={};
 TOP.forEach(c=>{CACHE[c]={};VER[c]={}});
 const emit=(c,force)=>{const j=JSON.stringify(CACHE[c]);if(force||sig[c]!==j){sig[c]=j;(subs.get(c)||[]).forEach(f=>f.ok(CACHE[c]))}};

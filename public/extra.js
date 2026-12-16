@@ -31,9 +31,11 @@ const HELP={
  sipoc:['Tabla SIPOC','Proveedores, entradas, proceso, salidas y clientes de cada etapa. Se arma sola con lo que completes en cada ficha de proceso.'],
  maestra:['Lista maestra de documentos','Es el registro oficial que pide una auditoría: cada documento con su versión vigente, estado, quién lo aprobó (firma electrónica) y cuándo toca su revisión periódica. Toca un indicador para filtrar. Descarga a Excel o imprime en PDF.'],
  auditoria:['Registro de auditoría','El servidor anota cada cambio: quién, cuándo, qué registro y qué campos. También los ingresos, intentos fallidos y cambios de usuarios. Nadie puede editarlo ni borrarlo desde la app. Filtra por usuario, fecha o tipo de registro y descárgalo para una auditoría.'],
+ maquinas:['Una ficha por máquina','Agrega cada máquina y súbele sus manuales, instructivos y diagramas de flujo antiguos. En planta, anota lo que ves en el momento: pasos, errores y alarmas, botones apretados por error. La app cruza ambas cosas y te dice qué coincide, qué es distinto y qué falta, para que el manual final no deje al operador sin respuesta.'],
+ maquina:['Cómo trabajar una máquina','1) Sube el manual del fabricante y los diagramas antiguos (o búscalo en internet con la marca y el modelo). 2) En planta, toca lo que estás viendo y escribe una línea; agrega foto si puedes. 3) En «Cruce» revisa los huecos: errores sin qué hacer, códigos que no están en el manual y temas sin información. 4) En «Manual final» genera el manual de operación y su diagrama de flujo como borrador.'],
  ajustes:['Configura la plataforma a tu medida','Aquí cambias todo lo que antes era fijo: tipos de documento, secciones de los manuales, columnas de cada tabla, campos de productos y fuentes, plantillas y secciones opcionales por tipo. El logo y los firmantes están en «Empresa y formato». Los cambios se guardan para todos los usuarios.']
 };
-const helpKey=r=>r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;
+const helpKey=r=>r.startsWith('maquina-')?'maquina':r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;
 const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){return true}};
 function XAFTER(r,m){
  const k=helpKey(r),H=HELP[k];let pre='';
@@ -369,4 +371,5 @@ document.addEventListener('keydown',e=>{
  const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
 });
 document.addEventListener('DOMContentLoaded',setupAcc);
+window.XTRA={readText,shrink,rolName};
 })();
