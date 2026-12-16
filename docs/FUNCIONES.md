@@ -45,6 +45,11 @@ Una ficha por máquina (`#maquinas`), en cuatro pasos:
 3. **Cruce**: once temas que el manual debe responder, con su estado; los códigos de error del manual contra los vistos en planta; cada observación contra el párrafo más parecido del manual (Coincide / Distinto / No está) y la lista de huecos.
 4. **Manual final**: genera un borrador de «Manual de operación de maquinaria» con pasos, tabla de fallas, mandos, valores, advertencias y pendientes, más su diagrama de flujo y un informe imprimible del cruce.
 
+- **Anotar** (botón flotante en el celular): se escribe como salga, una cosa por línea, o se suben fotos y manuales. La app reconoce qué es cada línea (paso, error con su código y qué hacer, botón, valor y rango, riesgo, diferencia con el manual) y a qué máquina va por su nombre o modelo; lo muestra antes de guardar y se corrige con dos selectores.
+- **Por ordenar**: lo que no tiene máquina queda en una bandeja para asignarlo después. Cada anotación se puede mover de máquina o cambiar de tipo al editarla.
+- **Siguiente paso**: cada ficha indica qué conviene hacer ahora (manual, planta, cruce o manual final).
+- **Sacar información**: el manual, el informe del cruce, el diagrama en PNG, SVG o BPMN para Bizagi, la planilla de lo anotado para Excel y un resumen para copiar.
+
 ## Subir y armar
 Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se reducen solas). Al elegir una etapa, la app arma un borrador con todas las secciones del manual y marca lo que falta como `[PENDIENTE DE VALIDACIÓN]`. No inventa datos ni usa IA externa.
 

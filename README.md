@@ -16,7 +16,7 @@
 - **Documentos**: editor por secciones, versiones, PDF y Word, ficha de estación con QR, modo capacitación y evaluación.
 - **Control documental**: lista maestra, aprobación con firma electrónica, versión vigente, comparación de versiones y revisión periódica. Las reglas las aplica el servidor.
 - **Diagramas**: se dibujan solos, se ven en vertical u horizontal BPMN y se descargan en SVG, PNG, BPMN 2.0 (Bizagi, Camunda, bpmn.io) o en un ZIP. La revisión del modelo indica qué le falta a cada flujo.
-- **Máquinas**: una ficha por máquina que cruza sus manuales con lo observado en planta y genera el manual de operación final.
+- **Máquinas**: una ficha por máquina que cruza sus manuales con lo observado en planta y genera el manual de operación final. Se anota rápido con texto o fotos; la app reconoce qué es cada cosa y a qué máquina va.
 - **Auditoría, respaldo y uso sin conexión**: todo cambio queda registrado; respaldo completo en ZIP; consulta en modo lectura si se corta la red.
 
 ## Estructura
@@ -32,7 +32,7 @@ public/              App (HTML, JS y CSS sin compilar)
   ajustes.js         Configuración
   borrar.js          Borrar datos y estado del sistema
   maquinas.js        Fichas de máquinas: manuales, observación en planta, cruce y manual final
-  cruce.js           Lógica del cruce manual ↔ planta (sin interfaz)
+  cruce.js           Lógica del cruce manual ↔ planta y del reconocimiento de anotaciones (sin interfaz)
   buscar.js          Búsqueda global
   secciones.js       Estructura de secciones (compartida con el servidor)
   vendor/            Librerías y tipografía de terceros, con sus licencias

@@ -31,8 +31,8 @@ const HELP={
  sipoc:'Proveedores, entradas, proceso, salidas y clientes de cada etapa, armados con lo que completes en cada ficha de proceso.',
  maestra:'Registro oficial para auditorías: versión vigente, aprobación y revisión periódica de cada documento.',
  auditoria:'El servidor registra cada cambio, ingreso e intento fallido. Nadie puede editarlo ni borrarlo desde la app.',
- maquinas:'Una ficha por máquina: sus manuales y lo que se observa en planta. La app los cruza y muestra qué coincide, qué es distinto y qué falta para el manual final.',
- maquina:'1) Sube el manual y los diagramas antiguos. 2) En planta, anota lo que ves. 3) En «Cruce» revisa los huecos. 4) En «Manual final» genera el borrador y su diagrama.',
+ maquinas:'Una ficha por máquina: sus manuales y lo que se observa en planta. Lo más rápido es «Anotar»: escribe o sube fotos y la app decide a qué máquina va; lo que no reconoce queda en «Por ordenar».',
+ maquina:'1) Sube el manual. 2) En planta, toca «Anotar» y escribe una cosa por línea o saca fotos. 3) En «Cruce» revisa los huecos. 4) En «Manual final» genera el borrador. «Sacar información» descarga el informe, el diagrama y la planilla.',
  ajustes:'Tipos de documento, secciones, tablas, campos y plantillas. Los cambios rigen para todos los usuarios de la empresa.'
 };
 const helpKey=r=>r.startsWith('maquina-')?'maquina':r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;

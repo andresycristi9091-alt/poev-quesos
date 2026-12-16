@@ -71,6 +71,7 @@ a.card{display:block;text-decoration:none;color:var(--ink);transition:transform 
 .metro .nm{font-size:.85rem;line-height:1.25;margin-top:8px;padding:0 6px;overflow-wrap:anywhere;hyphens:auto}
 .metro .ct{font-size:.78rem;color:var(--navymut)}
 .big{font-size:2.5rem;font-weight:800;line-height:1}
+:where(button,a.btn).big{font-size:1.05rem;line-height:1.2;min-height:50px;padding-left:22px;padding-right:22px}
 .bar{display:flex;height:14px;border-radius:99px;overflow:hidden;background:#ffffff26}
 .bar span{display:block;height:100%}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:14px;margin:18px 0}@media(max-width:560px){.kpis{grid-template-columns:1fr 1fr;gap:10px}.kpis .card b{font-size:1.6rem}}
@@ -547,3 +548,27 @@ html.fxfull{overflow:hidden}
 .mqold{margin:14px 0}.mqold img{max-width:100%;border-radius:10px;border:1px solid var(--line)}
 pre.txt{white-space:pre-wrap;max-height:60vh;overflow:auto;font-size:.85rem}
 .mqform textarea{min-height:64px}
+/* Máquinas: anotar rápido, bandeja, siguiente paso y sacar información */
+.mqfab{display:none}
+@media(max-width:900px){.pgh [data-mq="anotar"]{display:none}}
+@media(max-width:900px){.mqfab{display:flex;align-items:center;gap:6px;position:fixed;right:14px;bottom:calc(80px + env(safe-area-inset-bottom));z-index:40;background:var(--y);color:var(--yi);border:0;border-radius:99px;padding:0 22px;min-height:58px;font-size:1.1rem;font-weight:800;box-shadow:0 8px 22px #0005}.mqbody{padding-bottom:80px}}
+.cap textarea{min-height:130px;font-size:1.05rem}
+.capbtns{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:8px;margin:0 0 6px}.capbtns button{min-height:52px}
+.caph{font-size:1rem;margin:16px 0 6px}
+.capl{list-style:none;padding:0;margin:0}
+.capi{display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:10px;padding:10px;margin:0 0 8px;background:var(--soft);border-radius:12px;align-items:start}
+.capi .ic{font-size:1.5rem;text-align:center}.capi .capt{font-weight:600;overflow-wrap:anywhere}
+.capi>div.ph{width:56px;height:56px;display:grid;place-items:center;font-size:1.4rem}.capi>div.ph img{width:56px;height:56px;object-fit:cover;border-radius:8px}
+.capi>a.ph img{width:64px;height:64px;object-fit:cover;border-radius:8px}
+@media(max-width:620px){.capi{grid-template-columns:40px minmax(0,1fr)}.capi>a.ph{grid-column:2}}
+.capsel{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.capsel select{flex:1 1 170px;min-height:42px;margin:0}
+.mqband{margin:0 0 16px;border-color:var(--y)}
+.mqnext{margin:0 0 14px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--surf)}
+.mqsteps{display:flex;flex-wrap:wrap;gap:6px 14px;list-style:none;padding:0;margin:0 0 8px;font-size:.85rem;color:var(--mut)}
+.mqsteps b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--soft);color:var(--ink);font-size:.75rem;margin-right:4px}
+.mqsteps li.ok{color:var(--ok)}.mqsteps li.ok b{background:var(--ok);color:#fff}
+.mqnow{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;justify-content:space-between}
+.mqmove{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;padding:10px;margin:0 0 10px;background:var(--soft);border-radius:10px}.mqmove select{margin:0}
+.mqexp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px}
+.mqx1{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;text-align:left;padding:12px;min-height:76px;align-items:center}
+.mqx1 span{grid-row:span 2;font-size:1.6rem;display:grid;place-items:center}.mqx1 span svg{width:26px;height:26px}.mqx1 small{color:var(--mut);font-weight:400;line-height:1.3}.mqx1:disabled{opacity:.5}
