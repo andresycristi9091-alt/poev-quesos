@@ -32,6 +32,16 @@
       <button ${fila ? '' : 'class="p"'}>${fila ? 'Guardar' : 'Agregar'}</button>
     </form>`;
   }
+  function activarRubros() {
+    if (!S.datos.config) return '';
+    const instalados=S.datos.config.rubros;
+    const disponibles=(S.datos.paquetes || []).filter(p=>!instalados.includes(p.id));
+    return `<section class="card"><h2>Rubros de la organización</h2>
+      <p>${(S.datos.paquetes || []).filter(p=>instalados.includes(p.id)).map(p=>h(p.nombre)).join(' · ') || 'Selecciona un paquete según la actividad de la organización.'}</p>
+      ${A().isAdmin && disponibles.length?`<form data-mr-rubro class="row">
+        ${campo('Paquete de rubro',`<select name="rubro" required>${select(Object.fromEntries(disponibles.map(p=>[p.id,p.nombre])))}</select>`)}
+        <button class="p">Activar paquete</button></form>`:''}</section>`;
+  }
   function asistencia() {
     const c = S.datos.config;
     if (!c || !A().isAdmin) return '';
@@ -57,7 +67,7 @@
       <section class="card"><h2>${clases[S.filtro]}</h2>
         ${datos.filter(x => x.clase === S.filtro).map(x => admin ? formulario(S.filtro,x) :
           `<p>${h(x.codigo)} · ${h(x.nombre)} ${x.archivado ? ' (archivado)' : ''}</p>`).join('') || '<p class="mut">Todavía no hay registros.</p>'}
-      </section>${asistencia()}`}`;
+      </section>${activarRubros()}${asistencia()}`}`;
   }
   document.addEventListener('change', event => {
     if (event.target.matches('[data-mr-tipo]')) { S.filtro = event.target.value; A().render(); }
@@ -66,6 +76,16 @@
     if (event.target.closest('[data-mr-recargar]')) cargar();
   });
   document.addEventListener('submit', async event => {
+    if (event.target.matches('[data-mr-rubro]')) {
+      event.preventDefault();
+      const form=event.target, b=form.querySelector('button');b.disabled=true;
+      try {
+        const r=await api({accion:'rubro',rubro:new FormData(form).get('rubro')});
+        S.datos={...S.datos,...r}; A().toast('Paquete activado'); A().render();
+      } catch (error) { A().toast(error.message); }
+      finally { b.disabled=false; }
+      return;
+    }
     if (event.target.matches('[data-mr-ajustes]')) {
       event.preventDefault();
       const form=event.target, boton=form.querySelector('button');

@@ -1,0 +1,164 @@
+{
+  "id": "clinico",
+  "version": 1,
+  "nombre": "Laboratorio clínico / Salud",
+  "etapas": [
+    {
+      "codigo": "PREA",
+      "nombre": "Preanalítica",
+      "orden": 10,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "ANA",
+      "nombre": "Analítica",
+      "orden": 20,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "POST",
+      "nombre": "Postanalítica",
+      "orden": 30,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "CALI",
+      "nombre": "Gestión de calidad",
+      "orden": 40,
+      "color": "#3d6885"
+    }
+  ],
+  "productos": [],
+  "tipos": [
+    {
+      "codigo": "FP",
+      "nombre": "Ficha de procedimiento",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "descripcion",
+        "responsable",
+        "plazo",
+        "normativa"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "POE",
+      "nombre": "Procedimiento operacional estándar",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "responsable",
+        "plazo"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "POEV",
+      "nombre": "Procedimiento estándar operacional visual",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros",
+        "responsable"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "IT",
+      "nombre": "Instrucción de trabajo",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "descripcion",
+        "epp"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "MAQ",
+      "nombre": "Manual de operación de maquinaria",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "FT",
+      "nombre": "Ficha técnica",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "parametros",
+        "normativa"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "CK",
+      "nombre": "Checklist",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "responsable"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "LYM",
+      "nombre": "Limpieza y mantención",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    }
+  ],
+  "referencias": [
+    "ISO 15189"
+  ],
+  "metadatos": {
+    "muestra": "Tipo de muestra",
+    "estabilidad": "Estabilidad",
+    "criterio_aceptacion": "Criterio de aceptación"
+  },
+  "senales": [
+    "muestra clinica",
+    "preanalitica",
+    "postanalitica",
+    "15189",
+    "laboratorio clinico"
+  ]
+}

@@ -116,3 +116,26 @@ test('todos los procedimientos de la muestra producen BPMN con carriles, Mermaid
   const leido=await interpretar('Exportado.docx',bytes);
   assert.ok(leido.bloques.some(b=>b.texto==='Compra Ágil'));
 });
+
+test('una orden firmada de alta instala el paquete clínico y luego aplica una licencia sin tocar otra empresa',async t=>{
+  const {db,sql}=await montar();t.after(()=>db.close());
+  const {L,ordenes}=cargarApi();await L.ensure();await migrar(sql,'up');
+  const { firmar }=require('../scripts/orden');
+  const { llamar }=require('./_db');
+  process.env.SUPERSUITE_WEBHOOK_SECRET='secreto-pruebas-paquetes';
+  t.after(()=>delete process.env.SUPERSUITE_WEBHOOK_SECRET);
+  async function mandar(o) {
+    const raw=JSON.stringify(o);
+    return (await llamar(ordenes,{method:'POST',raw,headers:{'x-supersuite-firma':firmar(process.env.SUPERSUITE_WEBHOOK_SECRET,raw)}})).body;
+  }
+  const alta=await mandar({id:'clinico-1',tipo:'empresa.crear',datos:{nombre:'Laboratorio Prueba',usuario:'jefe.clinico',rubro:'clinico'}});
+  assert.equal(alta.ok,true,alta.mensaje);
+  const empresa=alta.datos.empresaId;
+  const cat=await catalogos(sql,empresa).listar();
+  assert.deepEqual(cat.filter(x=>x.clase==='etapa').map(x=>x.nombre),['Preanalítica','Analítica','Postanalítica','Gestión de calidad']);
+  assert.ok(cat.some(x=>x.clase==='tipo'&&x.codigo==='FP'));
+  const nuevo=await mandar({id:'plan-1',clienteId:empresa,tipo:'plan.cambiar',datos:{usuariosMax:8,rubros:['clinico'],modulos:['procesos','control']}});
+  assert.equal(nuevo.ok,true,nuevo.mensaje);
+  assert.equal((await L.accesos(empresa)).max,8);
+  assert.deepEqual((await acceso(sql,{e:empresa}).ajustes()).licencia.modulos,['procesos','control']);
+});

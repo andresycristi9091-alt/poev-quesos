@@ -4,10 +4,9 @@
   const { api,h,campo,select } = H;
   const P = '[PENDIENTE DE VALIDACIÓN]';
   const unidades = { '':'Sin confirmar',dias_habiles:'Días hábiles',dias:'Días',horas:'Horas',minutos:'Minutos' };
-  const rubros = { generico:'Genérico', alimentos:'Alimentos – Lácteos', municipal:'Sector público / Municipal',
-    clinico:'Laboratorio clínico / Salud', logistica:'Logística', manufactura:'Manufactura', servicios:'Servicios / Oficina' };
   const s = { datos:null,analisis:null,fila:null,ind:null,proceso:null,buscar:'',error:'',cargando:false,procesos:[] };
 
+  const rubros=()=>Object.fromEntries((s.datos?.paquetes||[]).map(p=>[p.id,p.nombre]));
   function render() { if (location.hash === '#analizar') A().render(); }
   async function ejecutar(f) {
     if (s.cargando) return;
@@ -37,8 +36,8 @@
   const bools = { '':'Sin confirmar', true:'Sí',false:'No' };
   const tiposPaso = { inicio:'Inicio',tarea:'Tarea',decision:'Decisión',subproceso:'Subproceso',espera:'Espera',fin:'Fin' };
   function subida() {
-    if (!A().canW) return '';
-    const opcionesIA = s.datos?.config?.ia !== 'desactivada' ? '<label class="ck"><input type="checkbox" name="asistencia"> Usar IA externa con este material</label>' : '';
+    if (!A().canW || s.datos?.config.licencia && !s.datos.config.licencia.modulos.includes('procesos')) return '';
+    const opcionesIA = s.datos?.config?.ia !== 'desactivada' && (!s.datos.config.licencia || s.datos.config.licencia.modulos.includes('ia')) ? '<label class="ck"><input type="checkbox" name="asistencia"> Usar IA externa con este material</label>' : '';
     return `<section class="card"><h2>Analizar material</h2>
       <form data-mr-form="analizar" class="mr-panel">
         ${campo('Archivo de origen', '<input type="file" name="archivo" accept=".docx,.xlsx,.csv,.tsv,.pdf,.txt,.md,.jpg,.jpeg,.png,.webp">')}
@@ -88,7 +87,7 @@
             ${!confiable ? '<p class="warn sm">Confirma el nombre, el tipo y el rubro.</p>' : ''}
             ${input('Nombre','nombre',nombre,'maxlength="240"')}
             ${combo('Tipo de documento','tipo',tipo(),confiable ? c.tipo : '')}
-            ${combo('Rubro','rubro',{'':'Seleccionar',...rubros},confiable ? c.rubro : '')}
+            ${combo('Rubro','rubro',{'':'Seleccionar',...rubros()},confiable ? c.rubro : '')}
             ${combo('Etapa','etapa',etapas(),ed?.[0] || (confiable ? c.etapa : ''))}
             ${c.rubro==='municipal' && !ed ? '<p class="sm"><button type="button" data-mr-sugerir="ADQ">Agregar ADQ · Adquisiciones</button></p>' : ''}
             ${Object.keys(opciones('producto')).length ? campo('Productos o servicios',`<select name="productos" multiple>${select(opciones('producto'))}</select>`) : ''}
@@ -127,7 +126,7 @@
       <div class="mr-revision"><div><form data-mr-form="guardar" class="mr-panel">
         <fieldset class="card mr-panel" ${editar?'':'disabled'}><legend>Datos del proceso</legend>
           ${datosProceso.map(([l,k])=>text(l,'proceso.'+k,p[k])).join('')}
-          ${combo('Rubro','proceso.rubro',rubros,p.rubro)}
+          ${combo('Rubro','proceso.rubro',rubros(),p.rubro)}
           ${combo('Etapa','proceso.area_etapa',etapas(),p.area_etapa)}
           ${input('Plazo total', 'total.valor', p.plazo_total.valor, 'type="number" min="0" step="any"')}
           ${combo('Unidad de plazo','total.unidad',unidades,p.plazo_total.unidad)}

@@ -1,0 +1,163 @@
+{
+  "id": "manufactura",
+  "version": 1,
+  "nombre": "Manufactura",
+  "etapas": [
+    {
+      "codigo": "PLA",
+      "nombre": "Planificación de producción",
+      "orden": 10,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "PRO",
+      "nombre": "Producción",
+      "orden": 20,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "CQA",
+      "nombre": "Control de calidad",
+      "orden": 30,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "MAN",
+      "nombre": "Mantención",
+      "orden": 40,
+      "color": "#3d6885"
+    }
+  ],
+  "productos": [],
+  "tipos": [
+    {
+      "codigo": "FP",
+      "nombre": "Ficha de procedimiento",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "descripcion",
+        "responsable",
+        "plazo",
+        "normativa"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "POE",
+      "nombre": "Procedimiento operacional estándar",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "responsable",
+        "plazo"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "POEV",
+      "nombre": "Procedimiento estándar operacional visual",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros",
+        "responsable"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "IT",
+      "nombre": "Instrucción de trabajo",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "descripcion",
+        "epp"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "MAQ",
+      "nombre": "Manual de operación de maquinaria",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "FT",
+      "nombre": "Ficha técnica",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "parametros",
+        "normativa"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "CK",
+      "nombre": "Checklist",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "responsable"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "LYM",
+      "nombre": "Limpieza y mantención",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    }
+  ],
+  "referencias": [
+    "ISO 9001",
+    "ISO 45001"
+  ],
+  "metadatos": {
+    "equipo": "Equipo",
+    "tolerancia": "Tolerancia"
+  },
+  "senales": [
+    "maquina",
+    "ensamblaje",
+    "manufactura",
+    "orden de produccion"
+  ]
+}

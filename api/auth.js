@@ -133,7 +133,7 @@ module.exports = async (req, res) => {
           L.sql`select id from empresas where id = ${u.e} for update`,
           L.sql`insert into users(emp, name, pw, role, cambiar) select ${u.e}, ${target}, ${h}, ${role || 'editor'}, ${cambiar}
             where not exists (select 1 from users where lower(name) = lower(${target}))
-              and (select count(*) from users where emp = ${u.e}) < (select least(max_usuarios, ${L.MAX_ACCESOS}) from empresas where id = ${u.e})
+              and (select count(*) from users where emp = ${u.e}) < (select max_usuarios from empresas where id = ${u.e})
             returning name`
         ]))[1];
       } catch (e) { if (e && e.code === '23505') return res.status(400).json({ error: 'Ese nombre de usuario ya está en uso en Kairoth: elige otro (por ejemplo, nombre.apellido)' }); throw e }
@@ -141,7 +141,7 @@ module.exports = async (req, res) => {
         const [d] = await L.sql`select exists(select 1 from users where lower(name) = lower(${target})) existe`;
         if (d.existe) return res.status(400).json({ error: 'Ese nombre de usuario ya está en uso en Kairoth: elige otro (por ejemplo, nombre.apellido)' });
         const ac = await L.accesos(u.e);
-        return res.status(403).json({ error: `Tu empresa ya usa sus ${ac.max} accesos (máximo ${L.MAX_ACCESOS} por empresa). Borra un usuario que ya no se use para agregar otro.`, accesos: ac });
+        return res.status(403).json({ error: `Tu empresa ya usa sus ${ac.max} accesos. Borra un usuario que ya no se use para agregar otro.`, accesos: ac });
       }
       await L.audit(req, u, 'usuario_creado', 'users', target, { rol: role || 'editor', cambiar });
       await L.fichaEmpresa(u.e);

@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const L = require('../_lib');
 const SS = require('../_supersuite');
+const PAQ = require('../../lib/multirubro/paquetes');
 /* Órdenes de la Supersuite (consola SaaS del ecosistema Aether) para Kairoth.
    Es la ÚNICA vía para crear empresas, habilitar su primer acceso, suspenderlas o reactivarlas y ajustar su tope de accesos:
    Kairoth no tiene superusuarios ni pantalla de plataforma (igual que Aether). Dentro de cada empresa, su administrador
@@ -78,12 +79,18 @@ async function crearEmpresa(o, req) {
   if (ocupado) throw new Error(`El usuario «${usuario}» ya existe en Kairoth (los nombres de usuario son únicos en toda la plataforma): usa otro`);
 
   const id = 'emp_' + crypto.randomBytes(5).toString('hex');
+  const p = d.rubro ? PAQ.paquete(d.rubro) : null;
+  if (p) {
+    const [tabla]=await L.sql`select to_regclass('mr_paquetes') is not null lista`;
+    if (!tabla.lista) throw new Error('Aplica primero las migraciones multirubro.');
+  }
   const enl = clave ? null : L.nuevoEnlace(VIGENCIA_ENLACE);
   const pw = L.hashPw(clave || crypto.randomBytes(24).toString('base64url')); // sin clave: una al azar que nadie conoce
   try {
     await L.sql.transaction([
       L.sql`insert into empresas(id, nombre, rut, max_usuarios, origen) values(${id}, ${nombre}, ${texto(d.rut, 20) || null}, ${max}, ${origen})`,
-      L.sql`insert into users(emp, name, pw, role, cambiar, act_hash, act_exp) values(${id}, ${usuario}, ${pw}, 'admin', true, ${enl ? enl.hash : null}, ${enl ? enl.exp.toISOString() : null})`
+      L.sql`insert into users(emp, name, pw, role, cambiar, act_hash, act_exp) values(${id}, ${usuario}, ${pw}, 'admin', true, ${enl ? enl.hash : null}, ${enl ? enl.exp.toISOString() : null})`,
+      ...(p ? PAQ.consultasSemilla(L.sql,id,p) : [])
     ]);
   } catch (e) {
     if (e && e.code === '23505') {
@@ -95,7 +102,7 @@ async function crearEmpresa(o, req) {
   }
   await audita(req, id, 'empresa_creada', id, { orden: o.id, usuario, max });
   await L.fichaEmpresa(id);
-  const datos = { empresaId: id, usuario, accesosMax: max };
+  const datos = { empresaId: id, usuario, accesosMax: max, ...(p?{rubro:p.id}:{}) };
   if (enl) Object.assign(datos, { enlaceActivacion: enlaceDe(req, enl.token), enlaceVence: enl.exp.toISOString() });
   return {
     mensaje: `Empresa ${nombre} creada en Kairoth (hasta ${max} accesos). Administrador: ${usuario}. ` +
@@ -148,7 +155,7 @@ async function cambiarEstado(o, req, estado) {
    sesiones o credenciales, el registro entra en la MISMA transacción que el cambio (si la orden llega dos veces a la vez,
    solo una lo aplica). empresa.crear tiene su propio registro (empresas.origen). Nunca se guarda un enlace de activación:
    del restablecimiento solo el SHA-256 del enlace vigente. */
-const REGISTRADAS = new Set(['limites.ajustar', 'cuenta.suspender', 'cuenta.reactivar', 'sesiones.cerrar', 'usuario.restablecer', 'acceso.restablecer']);
+const REGISTRADAS = new Set(['plan.cambiar','limites.ajustar', 'cuenta.suspender', 'cuenta.reactivar', 'sesiones.cerrar', 'usuario.restablecer', 'acceso.restablecer']);
 const idDe = o => String(o.id == null ? '' : o.id).trim().slice(0, 200);
 const sinEnlaces = r => ({
   mensaje: String(r.mensaje || '').replace(/\S*#activar=\S*/g, '[enlace]').slice(0, 500),
@@ -230,7 +237,15 @@ async function sincronizar(o) {
   return { ok, mensaje: ok ? `Ficha${lista.length === 1 ? '' : 's'} enviada${lista.length === 1 ? '' : 's'}: ${lista.length}` : 'La Supersuite no recibió las fichas (ver el registro de Kairoth)', datos: { empresas: lista.length } };
 }
 
-const SIN_PLANES = `Kairoth no tiene planes ni módulos: cada empresa tiene Kairoth completo. Lo único ajustable es el tope de accesos (limites.ajustar con usuariosMax, máximo ${L.MAX_ACCESOS}).`;
+async function licencia(o, req) {
+  const e=await empresaDe(o);
+  const [tabla]=await L.sql`select to_regclass('mr_paquetes') is not null lista`;
+  if (!tabla.lista) throw new Error('Aplica primero las migraciones multirubro.');
+  const l=await PAQ.asignarLicencia(L.sql,e.id,o.datos);
+  await audita(req,e.id,'licencia_asignada',e.id,l);
+  await L.fichaEmpresa(e.id);
+  return {mensaje:'Licencia actualizada',datos:l};
+}
 const MANEJADORES = {
   'ping': () => ({ mensaje: 'pong', datos: { producto: 'kairoth', version: SS.VERSION, hora: new Date().toISOString() } }),
   'empresa.crear': crearEmpresa,
@@ -241,10 +256,11 @@ const MANEJADORES = {
   'usuario.restablecer': restablecer,
   'acceso.restablecer': restablecer,
   'ficha.sincronizar': sincronizar,
-  'modulos.listar': () => ({ mensaje: SIN_PLANES, datos: { modulos: [], accesosMax: L.MAX_ACCESOS } }),
-  'modulo.activar': () => { throw new Error(SIN_PLANES) },
-  'modulo.desactivar': () => { throw new Error(SIN_PLANES) },
-  'plan.cambiar': () => { throw new Error(SIN_PLANES) }
+  'rubros.listar': () => ({ datos: { rubros: PAQ.publicos() } }),
+  'modulos.listar': () => ({ datos: { modulos: PAQ.MODULOS, accesosMax: L.MAX_ACCESOS } }),
+  'modulo.activar': () => { throw new Error('Actualiza los módulos con plan.cambiar'); },
+  'modulo.desactivar': () => { throw new Error('Actualiza los módulos con plan.cambiar'); },
+  'plan.cambiar': licencia
 };
 
 async function aplicar(o, req) {
@@ -265,7 +281,7 @@ async function aplicar(o, req) {
 
 module.exports = async (req, res) => {
   L.nocache(res);
-  const secreto = String(process.env.SUPERSUITE_WEBHOOK_SECRET || '').trim();
+  const secreto = String((process.env.VERCEL_ENV==='preview'?process.env.KAIROTH_PREVIEW_SUPERSUITE_WEBHOOK_SECRET:process.env.SUPERSUITE_WEBHOOK_SECRET) || '').trim();
   if (!secreto) return res.status(503).json({ ok: false, mensaje: 'Las órdenes de la Supersuite no están configuradas en Kairoth' });
   if (req.method !== 'POST') return res.status(405).json({ ok: false, mensaje: 'Método no permitido' });
   try {

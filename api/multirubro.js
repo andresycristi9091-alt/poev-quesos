@@ -2,6 +2,7 @@ const L = require('./_lib');
 const { catalogos, ErrorMultirubro } = require('../lib/multirubro/catalogos');
 const { acceso } = require('../lib/multirubro/repositorio');
 const { crearIA,enriquecer } = require('../lib/multirubro/ia');
+const P = require('../lib/multirubro/paquetes');
 const { indicadores } = require('../lib/multirubro/interpretar');
 
 module.exports = async (req,res) => {
@@ -10,15 +11,21 @@ module.exports = async (req,res) => {
     await L.ensure();
     const usuario = await L.me(req);
     if (!usuario) throw new ErrorMultirubro(401, 'Vuelve a iniciar sesión.');
-    const [tabla] = await L.sql`select to_regclass('mr_procesos') is not null disponible`;
+    const [tabla] = await L.sql`select to_regclass('mr_paquetes') is not null disponible`;
     if (!tabla.disponible) throw new ErrorMultirubro(503, 'El módulo multirubro aún no está habilitado.');
     const catalogo = catalogos(L.sql,usuario.e);
     const repo = acceso(L.sql,usuario);
     const q = req.query || {};
+    const config=await repo.ajustes();
+    function exigir(modulo) {
+      if (!P.modulo(config,modulo)) throw new ErrorMultirubro(403,'Este módulo no está habilitado en la licencia.');
+    }
     if (req.method === 'GET') {
       if (q.proceso) {
+        exigir('procesos');
         const fila = await repo.obtener(q.proceso);
         if (['pdf','docx'].includes(q.formato)) {
+          exigir('salidas');
           const {dto,pdf,word}=require('../lib/multirubro/exportar');
           const meta=fila.modelo.proceso.metadatos_rubro;
           const ids=Object.values(meta.fotos_por_paso || {}).filter(x=>typeof x==='string').slice(0,20);
@@ -30,7 +37,8 @@ module.exports = async (req,res) => {
               const b=bytes.find(x=>x.id===id);if (b) fotos[paso]=Buffer.from(b.bytes,'base64');
             }
           }
-          const doc=dto(fila,usuario.en);
+          const plantilla=P.publicos().some(p=>p.id===fila.modelo.proceso.rubro) ? P.paquete(fila.modelo.proceso.rubro).tipos.find(x=>x.codigo===fila.tipo) : null;
+          const doc=dto(fila,usuario.en,null,plantilla);
           const formato=q.formato;
           const contenido=await (formato==='pdf'?pdf(doc,fotos):word(doc,fotos));
           res.setHeader('Content-Type',formato==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
@@ -39,14 +47,23 @@ module.exports = async (req,res) => {
         }
         return res.json({ fila,ind:indicadores(fila.modelo) });
       }
-      if (q.analisis) return res.json({ analisis:await repo.verAnalisis(q.analisis) });
-      return res.json({ catalogos:await catalogo.listar(),procesos:await repo.listar(q.buscar),config:await repo.ajustes() });
+      if (q.analisis) { exigir('procesos');return res.json({analisis:await repo.verAnalisis(q.analisis)}); }
+      const paquetes=P.publicos().filter(p=>P.permitido(config,p.id));
+      return res.json({catalogos:await catalogo.listar(),procesos:P.modulo(config,'procesos')?await repo.listar(q.buscar):[],config,paquetes});
     }
     if (req.method !== 'POST') throw new ErrorMultirubro(405, 'Método no permitido.');
     const body = await L.body(req);
-    if (['catalogo','ajustes'].includes(body.accion)) {
+    if (['catalogo','ajustes','rubro'].includes(body.accion)) {
       if (!L.isAdmin(usuario) || usuario.cambiar) throw new ErrorMultirubro(403,'Solo la administración puede cambiar estos ajustes.');
+      if (body.accion === 'rubro') {
+        const p=P.paquete(body.rubro);
+        if (!P.permitido(config,p.id)) throw new ErrorMultirubro(403,'Este paquete no está habilitado en la licencia.');
+        await L.sql.transaction(P.consultasSemilla(L.sql,usuario.e,p));
+        await L.audit(req,usuario,'activar_rubro','multirubro',p.id,{version:p.version});
+        return res.json({ config:await repo.ajustes(),catalogos:await catalogo.listar() });
+      }
       if (body.accion === 'ajustes') {
+        if (body.ia!=='desactivada') exigir('ia');
         const config = await repo.guardarAjustes(body);
         await L.audit(req,usuario,'configurar','multirubro',null,{ ia:config.ia,formato:config.formato_codigo });
         return res.json({ config });
@@ -55,17 +72,25 @@ module.exports = async (req,res) => {
       await L.audit(req, usuario, 'catalogo', 'multirubro', fila.codigo, { clase: fila.clase, archivado: fila.archivado });
       return res.json({ fila });
     }
+    exigir('procesos');
     if (!L.canWrite(usuario)) throw new ErrorMultirubro(403,'Se requieren permisos de edición.');
     if (body.accion === 'analizar') {
+      if (body.asistencia===true) exigir('ia');
       const opciones = (await catalogo.listar()).filter(x=>!x.archivado);
+      opciones.push(...P.publicos().filter(p=>P.permitido(config,p.id)).map(p=>({clase:'rubro',codigo:p.id,nombre:p.nombre})));
       const ia = crearIA({ sql:L.sql,emp:usuario.e });
-      return res.json({ analisis:await repo.analizar(body, datos=>enriquecer({...datos,opciones},ia)) });
+      return res.json({ analisis:await repo.analizar(body, datos=>enriquecer({...datos,opciones},ia), P.sinonimos(config.rubros)) });
     }
     if (body.accion === 'confirmar') {
+      if (Array.isArray(body.seleccion) && body.seleccion.some(x=>!P.permitido(config,x.rubro))) throw new ErrorMultirubro(403,'El rubro de la selección no está habilitado en la licencia.');
       const procesos = await repo.confirmar(body.id,body.seleccion);
       return res.json({ procesos });
     }
     if (body.accion === 'guardar') {
+      const anterior=await repo.obtener(body.id);
+      if (body.modelo?.proceso?.rubro!==anterior.modelo.proceso.rubro && !P.permitido(config,body.modelo?.proceso?.rubro)) {
+        throw new ErrorMultirubro(403,'El rubro seleccionado no está habilitado en la licencia.');
+      }
       const fila = await repo.guardar(body.id,body.revision,body.modelo);
       await L.audit(req,usuario,'update','multirubro',fila.codigo,{ revision:fila.revision });
       return res.json({ fila,ind:indicadores(fila.modelo) });

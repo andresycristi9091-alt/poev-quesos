@@ -2,11 +2,19 @@ const { neon } = require('@neondatabase/serverless');
 const crypto = require('crypto');
 const SS = require('./_supersuite');
 const LEG = require('./_legado');
-const sql = neon(process.env.DATABASE_URL);
-const SECRET = process.env.AUTH_SECRET || '';
+function sinBasePreview() {
+  const error=new Error('Configura la base de datos aislada para esta vista previa.');
+  error.code='KAIROTH_PREVIEW_DB';
+  throw error;
+}
+sinBasePreview.transaction=sinBasePreview;
+const preview=process.env.VERCEL_ENV==='preview';
+const destino=preview?process.env.KAIROTH_PREVIEW_DATABASE_URL:process.env.DATABASE_URL;
+const sql=preview && (!destino || !process.env.KAIROTH_PREVIEW_AUTH_SECRET)?sinBasePreview:neon(destino);
+const SECRET = (preview ? process.env.KAIROTH_PREVIEW_AUTH_SECRET : process.env.AUTH_SECRET) || '';
 const ROLES = ['admin', 'aprobador', 'editor', 'validador', 'lector'];
 const DAYS = 30, HOURS_SHORT = 12; // sesión recordada: 30 días deslizantes · sin recordar: 12 h y se borra al cerrar el navegador
-/* Accesos (usuarios) por empresa: nunca más de MAX_ACCESOS. La Supersuite puede bajar el tope de una empresa (1 a MAX_ACCESOS). */
+/* Cupo del plan histórico. Las licencias multirubro se asignan desde la Supersuite. */
 const MAX_ACCESOS = 3;
 const PRINCIPAL = 'principal'; // la planta que ya usaba Kairoth antes de ser multiempresa
 const b64 = b => Buffer.from(b).toString('base64url');
@@ -203,7 +211,7 @@ function urlBase(req) {
 /* Cuántos accesos usa una empresa y cuántos tiene */
 async function accesos(emp) {
   const [x] = await sql`select e.max_usuarios m, (select count(*)::int from users where emp = ${emp}) n from empresas e where e.id = ${emp}`;
-  return x ? { usados: x.n, max: Math.min(Number(x.m) || MAX_ACCESOS, MAX_ACCESOS) } : { usados: 0, max: 0 };
+  return x ? { usados: x.n, max: Number(x.m) || MAX_ACCESOS } : { usados: 0, max: 0 };
 }
 
 /* ---------- Supersuite: ficha de una empresa (nombre, estado y accesos; nunca datos de sus documentos ni de sus personas) ---------- */
@@ -226,6 +234,7 @@ async function audit(req, u, op, col, did, info, emp) {
 }
 /* Errores: el detalle queda en el registro del servidor; al navegador va un mensaje y un código para buscarlo */
 function fail(res, e) {
+  if (e.code==='KAIROTH_PREVIEW_DB' && !res.headersSent) return res.status(503).json({error:e.message});
   const ref = crypto.randomBytes(4).toString('hex');
   console.error('ERR', ref, e);
   if (!res.headersSent) res.status(500).json({ error: 'Error del servidor (ref. ' + ref + '). Intenta de nuevo; si sigue, avisa al administrador.' });

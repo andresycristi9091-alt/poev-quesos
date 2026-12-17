@@ -32,6 +32,10 @@ async function main() {
   if (!secreto) { console.error('Define SUPERSUITE_WEBHOOK_SECRET en el entorno (no como argumento).'); process.exit(2) }
   let datos = {};
   if (a.datos) { try { datos = JSON.parse(a.datos) } catch { console.error('--datos debe ser JSON'); process.exit(2) } }
+  if (a.rubro) {
+    if (a.tipo!=='empresa.crear') throw new Error('--rubro se usa con empresa.crear.');
+    datos.rubro=require('../lib/multirubro/paquetes').paquete(a.rubro).id;
+  }
   const cuerpo = JSON.stringify(orden({ tipo: a.tipo, empresa: a.empresa, datos, id: a.id }));
   const url = String(a.url).replace(/\/+$/, '') + '/api/supersuite/ordenes';
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Supersuite-Firma': firmar(secreto, cuerpo) }, body: cuerpo });
