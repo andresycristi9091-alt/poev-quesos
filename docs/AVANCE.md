@@ -1,12 +1,12 @@
 # Kairoth · Registro de avance de las mejoras
 
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
-Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. La fase 1 se publicó en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción»). La fase 2 se fusionó en `main` después de su cierre (pull request #21, commit `aeb599a`) y Vercel la publicó. **La supervisión se publicó el 17-12-2026, a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
+Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
 ## Estado al cierre de la fase 2 (17-12-2026)
 
-- **Rama:** `claude/gracious-ptolemy-u880kf`, reiniciada desde `main` después de fusionar la fase 1 luego rebasada sobre el `main` que durante la fase 2 recibió Multirubro (#17, #18) y el aviso de publicación de Vercel (#14), y por último fusionada con `main` para incluir #20 (respaldos de Multirubro). La fase 2 no cambia el servidor (`api/`) ni el esquema de base de datos (no agrega migraciones).
-- **Producción:** sin cambios al cierre. Después se fusionó en `main` (pull request #21, commit `aeb599a`) y Vercel la publicó (despliegue `dpl_ARXFVe24Trnyv6y7yGKqxkUdC1pC`, listo a las 19:59 UTC del 17-12-2026). Esa publicación no se comprobó por separado: la supervisión se publicó encima 19 minutos después.
+- **Rama:** `claude/gracious-ptolemy-u880kf`, reiniciada desde `main` después de fusionar la fase 1 luego rebasada sobre el `main` que durante la fase 2 recibió Multirubro (#17, #18) y el aviso de publicación de Vercel (#14), y por último fusionada con `main` para incluir #20 (respaldos de Multirubro). La fase 2 no cambia el servidor (`api/`) ni el esquema de base de datos (no agrega migraciones). Se fusionó en `main` (pull request #21, commit `aeb599a`).
+- **Producción:** publicada en www.kairoth.online el 17-12-2026. Comprobada desde fuera, sin iniciar sesión; falta probarla con un usuario real (ver «Publicación de la fase 2 en producción»).
 - **Fases 0, 1 y 2:** implementadas y probadas automáticamente. **Fases 3 a 6:** pendientes.
 - **Pruebas sobre el código combinado (`main` + fase 2):** `npm test` → 64 de 64 (52 de las fases 0 a 2 + 12 de Multirubro). `npm run test:e2e` → 41 de 41 en tres corridas completas seguidas, después de las correcciones de la revisión automática del pull request #21 (40 de las fases 1 y 2, incluidas la del foco y las 5 de la revisión, + 1 de Multirubro; antes de esa revisión: 36 de 36, también en tres corridas). Las fallas intermitentes que aparecieron en corridas completas tenían dos causas, una de la app y otra de las pruebas, y quedaron corregidas (ver fila T2 y «Pruebas inestables»).
 - **Pendiente de validar con personas:** si alguien nuevo distingue «Registrar una máquina» de «Incorporar una línea», si encuentra cómo sumar una foto a un documento existente y si entiende «vigente» en la búsqueda. No hay resultados con usuarios.
@@ -219,6 +219,15 @@ La revisión automática (Codex) dejó seis observaciones. Las seis se comprobar
 
 **Por decidir:** «Analizar procedimientos» de Multirubro es otra forma de traer un manual escrito (Word o PDF) y convertirlo en procesos. «Crear o registrar» todavía no la ofrece. No la agregué para no decidir sobre una función recién incorporada por otra persona. Conviene definir con quien la mantiene si va como séptima opción, dentro de «Agregar fotos, notas o un manual».
 
+### Publicación de la fase 2 en producción (17-12-2026)
+
+- **Qué se publicó:** el pull request #21 se fusionó en `main` con «squash» (commit `aeb599a`), a pedido del responsable del proyecto, después de comprobar que no tenía conflictos, que no quedaban observaciones abiertas y que la vista previa estaba bien. Vercel lo publicó solo, al entrar a `main`: despliegue `dpl_ARXFVe24Trnyv6y7yGKqxkUdC1pC`, listo a las 19:59 UTC, con los dominios kairoth.online y www.kairoth.online (el primero redirige al segundo). La comprobación «verificar» de GitHub (#14) confirmó la publicación.
+- **Comprobado desde fuera, sin iniciar sesión ni tocar datos:** la página carga `parecidos.js` y `crear.js`; `demo.js` responde y se descarga solo al abrir el ejemplo; el service worker es `kairoth-v22`; `buscar.js` y `crear.js` incluyen las correcciones de la revisión automática; la API responde 401 sin sesión (no un error).
+- **Después se publicó #22 encima:** a las 20:19 UTC entró a `main` y se publicó «Supervisión, permisos y tablero» (pull request #22, commit `66ea3bd`, despliegue `dpl_CKzSSoBpGdueAyyv5MxeFXRrkwYb`), que se construyó sobre la fase 2. Comprobado desde fuera a continuación: el service worker pasó a `kairoth-v23`; `crear.js`, `buscar.js` y `parecidos.js` siguen siendo los de la fase 2; `supervision.js` responde; la API sigue respondiendo 401 sin sesión.
+- **Sin comprobar todavía:** el uso con un usuario real de la empresa (en computador y en celular), con sus documentos reales; el ejemplo (demostración) en producción; Safari en iPhone. Ningún piloto con personas.
+- **Volver atrás si hace falta:** como #22 está publicado encima, publicar de nuevo en Vercel el despliegue anterior a la fase 2 (`dpl_DkbATZeisg3VQTqwV8EEHSxAsBNR`, commit `e426b7b`) quitaría también #22. Para quitar solo la fase 2 habría que hacer `git revert aeb599a` en `main` y resolver los choques con #22, que modificó varios de los mismos archivos (por ejemplo `public/app.js`, `public/inicio.js`, `public/extra.js` y `public/shim.js`); no se ha probado. La fase 2 no cambia el servidor ni la base de datos. Los procesos ingresados desde ahora pueden guardar la lista `usa`: si se vuelve atrás, se ignora y esos documentos siguen en Documentos.
+- **Recordatorio:** las vistas previas de Vercel usan la misma base de datos que producción: lo que se haga en una vista previa afecta los datos reales.
+
 ### Riesgos y cómo revertir (fase 2)
 
 - **Inicio cambió para todos.** Quien estaba acostumbrado a ver los indicadores arriba ahora ve primero su próxima tarea; los indicadores siguen más abajo. En una empresa vacía no hay indicadores hasta que exista el primer documento.
@@ -228,9 +237,10 @@ La revisión automática (Codex) dejó seis observaciones. Las seis se comprobar
 - **Caché de la app:** `kairoth-v22` (Multirubro había dejado `v21`). Preferencias nuevas en el navegador, en la misma clave de la fase 1 (`kairoth.bienvenida.<empresa>:<usuario>`): vista elegida y si la guía se vio u omitió. El ejemplo usa `sessionStorage` (`kairoth.demo`) y su propio respaldo del editor (`poev.ed.demo`). Se pueden borrar sin efecto.
 - **Sin cambios en el servidor ni en el esquema.** La creación «solo si no existe» usa la comprobación de versión que el servidor ya tenía. Los procesos guardan una lista nueva, `usa`, dentro de su configuración (`config/procesos`): una versión anterior de la app la ignora y el documento existente seguiría en Documentos, solo que no aparecería en la página del proceso.
 - **No probado:** Safari en iPhone, lectores de pantalla reales, zoom real del navegador (se emuló con 683 px de ancho), conexión lenta en el ejemplo y la comprensión con personas.
-- **Revertir:** antes de fusionar, basta no fusionar la rama. Si se fusiona y publica, `git revert` del commit de la fase 2 en `main` o volver en Vercel al despliegue anterior. No hay datos que deshacer.
+- **Revertir:** la fase 2 ya está fusionada y publicada, y #22 se publicó encima (ver «Publicación de la fase 2 en producción»). No hay datos que deshacer.
 
 ### Próxima prioridad
 
-1. Piloto corto con tres o cinco personas, con datos ficticios y una sesión en celular: «documentar una máquina» frente a «incorporar una línea», «sumar una foto a un documento que ya existe» y «encontrar el procedimiento vigente». Registrar tiempos, intentos y dudas sin inventar resultados.
-2. Fase 3 del prompt maestro.
+1. Probar en producción con un usuario real de la empresa, en computador y en celular, sin crear datos de prueba en la empresa real (para practicar está el ejemplo).
+2. Piloto corto con tres o cinco personas, con datos ficticios y una sesión en celular: «documentar una máquina» frente a «incorporar una línea», «sumar una foto a un documento que ya existe» y «encontrar el procedimiento vigente». Registrar tiempos, intentos y dudas sin inventar resultados.
+3. Fase 3 del prompt maestro.
