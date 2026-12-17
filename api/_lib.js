@@ -122,7 +122,14 @@ async function opcionales() {
     run('users_emp', () => sql`create index if not exists users_emp on users(emp)`),
     // un nombre de usuario es único en todo Kairoth, sin importar mayúsculas (así se entra sin escribir la empresa)
     run('users_name_lower', () => sql`create unique index if not exists users_name_lower on users(lower(name))`),
-    run('users_act', () => sql`create index if not exists users_act on users(act_hash) where act_hash is not null`)
+    run('users_act', () => sql`create index if not exists users_act on users(act_hash) where act_hash is not null`),
+    // presencia (Supervisión → Equipo): última señal de la app abierta y en qué pantalla está, solo dentro de la empresa
+    run('users_visto', () => sql`alter table users add column if not exists visto timestamptz, add column if not exists donde text`),
+    // evaluaciones del desempeño que registra el supervisor (solo las lee el supervisor y, si las comparte, la persona)
+    run('evaluaciones', async () => {
+      await sql`create table if not exists evaluaciones(id bigserial primary key, emp text not null, usr text not null, autor text not null, periodo text, data jsonb not null default '{}'::jsonb, visible boolean not null default false, creada timestamptz not null default now())`;
+      await sql`create index if not exists evaluaciones_emp_usr on evaluaciones(emp, usr)`;
+    })
   ]);
 }
 
@@ -200,6 +207,24 @@ function forget() {} // El rol se consulta en cada petición.
 const canWrite = u => !!u && !u.cambiar && ['admin', 'aprobador', 'editor'].includes(u.r);
 const canApprove = u => !!u && (u.r === 'admin' || u.r === 'aprobador');
 const isAdmin = u => !!u && u.r === 'admin';
+/* El rol interno `admin` es el que la app llama «Supervisor»: aprueba, supervisa al equipo y administra la empresa. */
+const isSupervisor = isAdmin;
+
+/* ---------- presencia ----------
+   La app consulta /api/db cada 6 s mientras está visible y manda en qué pantalla está (X-Kairoth-Donde). Se guarda la
+   última señal de cada usuario (a lo más una escritura cada 20 s por instancia, o al cambiar de pantalla). Solo la ven
+   el supervisor y los aprobadores de la misma empresa. Si las columnas aún no existen, no hace nada. */
+const PRES = new Map();
+const EN_LINEA_S = 75;
+const lugar = d => String(d || '').replace(/[^A-Za-z0-9._:%-]/g, '').slice(0, 80) || null;
+async function presencia(u, donde) {
+  if (!u || !u.id) return;
+  const k = u.e + '|' + u.id, d = lugar(donde), x = PRES.get(k);
+  if (x && x.d === d && Date.now() - x.t < 20000) return;
+  if (PRES.size > 2000) PRES.clear();
+  PRES.set(k, { t: Date.now(), d });
+  try { await sql`update users set visto = now(), donde = ${d} where id = ${u.id} and emp = ${u.e}` } catch (e) { /* columnas por crear */ }
+}
 
 /* ---------- usuarios y contraseñas ---------- */
 const okName = n => n.length >= 2 && n.length <= 60 && !/[\u0000-\u001f<>]/.test(n);
@@ -250,8 +275,8 @@ function fail(res, e) {
   if (e.code==='KAIROTH_PREVIEW_DB' && !res.headersSent) return res.status(503).json({error:e.message});
   const ref = crypto.randomBytes(4).toString('hex');
   console.error('ERR', ref, e);
-  if (!res.headersSent) res.status(500).json({ error: 'Error del servidor (ref. ' + ref + '). Intenta de nuevo; si sigue, avisa al administrador.' });
+  if (!res.headersSent) res.status(500).json({ error: 'Error del servidor (ref. ' + ref + '). Intenta de nuevo; si sigue, avisa al supervisor de tu empresa.' });
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

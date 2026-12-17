@@ -25,7 +25,7 @@ async function porEnlace(token) {
   const r = await L.sql`select u.id, u.name, u.role, u.sv, u.emp, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.act_hash = ${L.sha256(t)} and u.act_exp > now()`;
   return r[0] || null;
 }
-const sinEnlace = 'El enlace no es válido o ya venció. Pide uno nuevo a quien te entregó la cuenta (o al administrador de tu empresa).';
+const sinEnlace = 'El enlace no es válido o ya venció. Pide uno nuevo a quien te entregó la cuenta (o al supervisor de tu empresa).';
 
 module.exports = async (req, res) => {
   L.nocache(res);
@@ -51,7 +51,7 @@ module.exports = async (req, res) => {
     if (a === 'setup') return res.status(403).json({ error: 'Las empresas y su primer acceso se habilitan desde la Supersuite de Aether.' });
     if (a === 'login') {
       const name = String(b.name || '').trim(), kU = 'u:' + name.toLowerCase() + '|' + L.ip(req), kI = 'ip:' + L.ip(req);
-      if (await bloqueado([kU, kI])) return res.status(429).json({ error: `Demasiados intentos fallidos. Por seguridad, espera ${WIN} minutos o pide al administrador que revise tu clave.` });
+      if (await bloqueado([kU, kI])) return res.status(429).json({ error: `Demasiados intentos fallidos. Por seguridad, espera ${WIN} minutos o pide al supervisor que revise tu clave.` });
       const r = await L.sql`select u.id, u.name, u.pw, u.role, u.sv, u.emp, e.estado from users u left join empresas e on e.id = u.emp where lower(u.name) = lower(${name})`;
       const ok = L.checkPw(String(b.password || '').slice(0, 200), r.length ? r[0].pw : DUMMY) && r.length > 0;
       if (!ok) {
@@ -115,7 +115,7 @@ module.exports = async (req, res) => {
       return res.json({ ok: true });
     }
     /* ---- administración de usuarios: solo el administrador y SOLO dentro de su empresa ---- */
-    if (u.r !== 'admin') return res.status(403).json({ error: 'Solo el administrador' });
+    if (u.r !== 'admin') return res.status(403).json({ error: 'Solo el supervisor administra los usuarios' });
     if (a === 'list') {
       return res.json({ users: await L.sql`select name, role, last_login, cambiar from users where emp = ${u.e} order by id`, accesos: await L.accesos(u.e) });
     }
@@ -160,6 +160,7 @@ module.exports = async (req, res) => {
     if (a === 'delete') {
       if (target === u.n) return res.status(400).json({ error: 'No puedes borrarte a ti mismo' });
       if (!(await L.sql`delete from users where name = ${target} and emp = ${u.e} returning name`).length) return res.status(404).json({ error: 'No existe ese usuario' });
+      await quiet(() => L.sql`delete from evaluaciones where emp = ${u.e} and usr = ${target}`); // sus evaluaciones se van con su acceso; la auditoría queda
       L.forget();
       await L.audit(req, u, 'usuario_borrado', 'users', target);
       await L.fichaEmpresa(u.e);

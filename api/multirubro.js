@@ -4,6 +4,7 @@ const { control } = require('../lib/multirubro/control');
 const { acceso } = require('../lib/multirubro/repositorio');
 const { crearIA,enriquecer } = require('../lib/multirubro/ia');
 const P = require('../lib/multirubro/paquetes');
+const R = require('../lib/multirubro/respaldo');
 const { indicadores } = require('../lib/multirubro/interpretar');
 
 module.exports = async (req,res) => {
@@ -12,14 +13,21 @@ module.exports = async (req,res) => {
     await L.ensure();
     await L.ensureMultirubro();
     const [tabla] = await L.sql`select to_regclass('mr_eventos') is not null disponible`;
-    if (!tabla.disponible) throw new ErrorMultirubro(503, 'El módulo multirubro aún no está habilitado.');
+    const q = req.query || {};
+    if (!tabla.disponible && !(req.method === 'GET' && q.respaldo === '1')) {
+      throw new ErrorMultirubro(503, 'El módulo multirubro aún no está habilitado.');
+    }
     const usuario = await L.me(req);
     if (!usuario) throw new ErrorMultirubro(401, 'Vuelve a iniciar sesión.');
     if (usuario.r==='supervisor') throw new ErrorMultirubro(403,'Usa el panel de supervisión.');
+    if (req.method === 'GET' && q.respaldo === '1') {
+      if (!q.coleccion) return res.json({colecciones:tabla.disponible ? R.colecciones : []});
+      if (!tabla.disponible) throw new ErrorMultirubro(503, 'El respaldo multirubro no está disponible.');
+      return res.json(await R.exportar(L.sql,usuario.e,q.coleccion,q.desde));
+    }
     const catalogo = catalogos(L.sql,usuario.e);
     const repo = acceso(L.sql,usuario);
     const documentos=control(L.sql,usuario);
-    const q = req.query || {};
     const config=await repo.ajustes();
     function exigir(modulo) {
       if (!P.modulo(config,modulo)) throw new ErrorMultirubro(403,'Este módulo no está habilitado en la licencia.');
@@ -61,6 +69,12 @@ module.exports = async (req,res) => {
     }
     if (req.method !== 'POST') throw new ErrorMultirubro(405, 'Método no permitido.');
     const body = await L.body(req);
+    if (body.accion === 'restaurar') {
+      if (!L.isAdmin(usuario) || usuario.cambiar) throw new ErrorMultirubro(403,'Solo la administración puede restaurar respaldos.');
+      const resultado=await R.restaurar(L.sql,usuario.e,body.coleccion,body.datos);
+      await L.audit(req,usuario,'restaurar','multirubro',body.coleccion,resultado);
+      return res.json(resultado);
+    }
     if (['catalogo','ajustes','rubro','plantilla'].includes(body.accion)) {
       if (!L.isAdmin(usuario) || usuario.cambiar) throw new ErrorMultirubro(403,'Solo la administración puede cambiar estos ajustes.');
       if (body.accion === 'rubro') {

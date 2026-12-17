@@ -12,13 +12,13 @@ const ICF='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="c
 
 /* ---------- ayudas por pantalla: una frase; se apagan en Mi cuenta → Preferencias ---------- */
 const HELP={
- inicio:'Tu próxima acción, los indicadores (tócalos para ver el detalle), las etapas del proceso y lo que falta hacer. Para encontrar cualquier cosa usa Buscar (tecla /).',
+ inicio:'Arriba está lo que sigue según lo que haces: documentar, revisar o consultar. Debajo, tus pendientes, el avance por etapa y los accesos rápidos. Para encontrar cualquier cosa usa Buscar (tecla /).',
  pendientes:'Cada fila abre el campo o paso exacto. Al guardar vuelves aquí, en el mismo lugar.',
  subir:'Sube fotos, PDF, Word o notas y arma un borrador por etapa. Lo que falte queda marcado [PENDIENTE DE VALIDACIÓN]: la app no inventa datos.',
  manuales:'Solo los documentos aprobados están vigentes. Busca por código o palabra, o filtra por etapa, producto, tipo y estado.',
  quesos:'Parámetros por producto. Lo marcado [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado; toca un producto para completarlo.',
  fuentes:'Cada archivo subido queda como fuente (F-001…) para que siempre se sepa de dónde sale un dato.',
- guia:'Reglas para que todos los documentos se lean igual: un paso, una foto, una acción, con el verbo primero.',
+ guia:'Ayuda para empezar, el glosario de Kairoth y las reglas para que todos los documentos se lean igual: un paso, una foto, una acción, con el verbo primero.',
  respaldo:'El respaldo completo (ZIP) trae los datos y todos los archivos. Descárgalo al menos una vez al mes y guárdalo fuera de este equipo.',
  poev:'En ⋯ están el modo capacitación, la ficha de estación, el PDF y el Word. En planta rige solo la versión aprobada. Al editar, «Diagrama en vivo» muestra el flujo mientras escribes.',
  procesos:'Cada etapa se levanta con su ficha: entradas, salidas, actividades, decisiones y responsables. Con todas levantadas, los diagramas salen como versión final.',
@@ -41,8 +41,8 @@ const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){re
 function XAFTER(r,m){
  const H=helpOn()&&HELP[helpKey(r)],pre=H?`<aside class="intro" aria-label="Ayuda de esta pantalla"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><p>${esc(H)}</p><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></aside>`:'';
  if(pre)m.insertAdjacentHTML('afterbegin',pre);
- const T={inicio:'Inicio',pendientes:'Pendientes',subir:'Subir y armar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Guía',respaldo:'Respaldo',procesos:'Procesos',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
- document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):'Manuales'))+' · Kairoth';
+ const T={inicio:'Inicio',pendientes:'Pendientes',subir:'Subir material',buscar:'Buscar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Ayuda y guía',respaldo:'Respaldo',procesos:'Procesos',maquinas:'Máquinas',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
+ document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):r.startsWith('maquina-')?'Máquina':'Kairoth'))+' · Kairoth';
 }
 window.XAFTER=XAFTER;
 
@@ -113,7 +113,7 @@ async function uploadAll(){
 function nextCode(){let m=X.lastF;for(const c of Object.keys(A().S().fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)m=Math.max(m,+r[1])}X.lastF=m+1;return 'F-'+String(m+1).padStart(3,'0')}
 function paint(it){const e=document.getElementById('qi'+it.id);if(!e)return;e.className='qi '+(it.st==='ok'?'ok':it.st==='error'?'err':'');const s=e.querySelector('.stt');if(s)s.innerHTML=it.st==='subiendo'?'Subiendo…':it.st==='error'?`<span class="pc">${esc(it.err)}</span>`:it.st==='ok'?'<span class="good">Listo</span>':''}
 
-/* ---------- vista Subir y armar ---------- */
+/* ---------- vista Subir material (antes «Subir y armar») ---------- */
 function opt(list,sel,first){return (first!=null?`<option value="">${esc(first)}</option>`:'')+list.map(([v,t])=>`<option value="${esc(v)}" ${sel===v?'selected':''}>${esc(t)}</option>`).join('')}
 function etOpts(){return A().etapas().map(e=>[e.id,e.id+' · '+e.nombre])}
 function qOpts(){return [...A().quesos().map(q=>[q.id,q.nombre]),['TOD','Todos los productos']]}
@@ -134,10 +134,12 @@ function qItem(it){
 }
 function vSubir(){
  const a=A(),W=a.canW&&a.assets;
- if(!W)return `<h1>Subir y armar</h1><p><a class="btn" href="#analizar">Analizar procedimientos</a></p><div class="empty">Tu usuario es de solo lectura. Pide a la persona administradora que te dé permiso de editor para subir archivos.</div>`;
+ if(!W)return `<h1>Subir material</h1><p><a class="btn" href="#analizar">Analizar procedimientos</a></p><div class="empty">Tu usuario es de solo lectura. Pide al supervisor que te dé permiso de creador de documentos para subir archivos.</div>`;
  const d=X.def||(X.def={etapa:'',queso:'',orig:'Observado en planta'});
  const S=srcList(),fil=S.filter(f=>!X.fil.etapa||f.etapas===X.fil.etapa);
- return `<h1>Subir y armar</h1>
+ if(!a.etapas().length)return `<h1>Subir material</h1><div class="card nxt"><h2>Primero, ¿de qué etapa es?</h2><p>El material se ordena por etapa del proceso (por ejemplo, Recepción o Salado). Nombra la etapa y vuelves aquí a subirlo.</p><div class="row"><button class="p" data-cr="etapa-rapida" data-sig="subir">Nombrar la etapa</button></div></div>`;
+ return `<h1>Subir material</h1>
+ <p class="sm mut" style="margin-top:0">Lo que subas queda guardado como fuente de su etapa y sirve para armar un borrador nuevo. ¿La foto es de un documento que ya existe? <button class="lnk" data-cr="mat-doc">Agrégala directo a su paso</button>, sin crear otro. ¿Es el manual de una máquina? Súbelo en su ficha, en <a href="#maquinas">Máquinas</a>.</p>
  <section aria-labelledby="h-up"><h2 id="h-up">1. Sube tu material</h2>
  <div class="dz" id="dz"><div class="dzi" aria-hidden="true"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg></div><div class="big2">Arrastra aquí tus archivos</div><p class="mut">Fotos, PDF, Word y notas de texto. Puedes soltar varios a la vez. Cada archivo puede pesar hasta 4 MB (las fotos se reducen solas).</p>
  <div class="row" style="justify-content:center"><button class="p" data-xa="pick">Elegir archivos</button><button data-xa="cam">Tomar foto</button><button data-xa="note">Escribir una nota</button></div>
@@ -150,7 +152,7 @@ function vSubir(){
   <ul class="q" aria-label="Archivos por subir">${X.q.map(qItem).join('')}</ul>
   <div class="row"><button class="p" data-xa="upload" ${X.busy?'disabled':''}>${X.busy?'Subiendo…':'Subir '+X.q.length+' archivo'+(X.q.length>1?'s':'')}</button><button data-xa="clear" ${X.busy?'disabled':''}>Vaciar lista</button></div>`:''}
  </section>
- <section aria-labelledby="h-gen"><h2 id="h-gen">2. Arma el borrador del manual</h2>${genPanel(S)}</section>
+ <section aria-labelledby="h-gen"><h2 id="h-gen">2. Arma un borrador nuevo con ese material</h2>${genPanel(S)}</section>
  <section aria-labelledby="h-src"><div class="row" style="justify-content:space-between"><h2 id="h-src" style="margin:0">Lo que ya subiste (${fil.length})</h2><label style="margin:0;min-width:220px"><span class="sr">Filtrar por etapa</span><select data-xs="etapa">${opt(etOpts(),X.fil.etapa,'Todas las etapas')}</select></label></div>
  ${fil.length?fil.map(srcRow).join(''):'<div class="empty" style="margin-top:12px">Todavía no hay archivos. Arrastra los primeros arriba.</div>'}</section>`;
 }
@@ -282,18 +284,23 @@ async function generate(){
 }
 async function createFrom(ms){
  const a=A(),g=X.gen;
+ if(X.creando)return;X.creando=true; // doble clic o reintento: un solo borrador
  try{
   const texts=await loadTexts();
   const {doc,stats}=buildDraft(g,ms,texts);
-  const code=(a.codeFor||a.nextCode)(g.etapa,g.tipo||'POEV');
-  doc.actualizado=a.today();
-  if(!await a.write('poev/'+code,doc))return;
+  doc.actualizado=a.today();doc.idc=g.idc||(g.idc=a.rid()+a.rid());
+  const C=a.parecidosA?a.parecidosA(doc):[];
+  if(C.length){const r=await a.avisoParecidos(doc,C,{nota:'Lo que subiste queda guardado como fuentes de la etapa: si continúas el existente, ábrelo en el editor y usa esas fotos y textos ahí.'});
+   if(r!=='otro'){if(r==='existente')a.closeModal();return}}
+  const code=await a.crearDoc(a.codigoNuevo(g.etapa,g.tipo||'POEV',C),doc);
+  if(!code)return;
   a.closeModal();
   a.EVT('doc_nuevo',{codigo:code,...doc});
   a.toast(`Borrador ${code} listo: ${stats.pasos} pasos, ${stats.params} parámetros por confirmar, ${stats.pend} avisos`);
   X.gen={etapa:g.etapa,tipo:g.tipo,titulo:'',quesos:[],nl:false};
   location.hash='poev-'+code.toLowerCase();
  }catch(e){a.toast('No se pudo armar el borrador: '+(e.message||e))}
+ finally{X.creando=false}
 }
 function modalNote(t,body){A().modal(t,body)}
 
@@ -359,15 +366,15 @@ function prefsWire(box){if(!box)return;
 }
 window.PREFS={html:prefsHTML,wire:prefsWire};
 function say(t){const s=$('#sr');if(s){s.textContent='';setTimeout(()=>s.textContent=t,30)}}
-addEventListener('hashchange',()=>setTimeout(()=>{const m=$('#main');if(m&&!document.querySelector('#modal .box,#modal2 .box,dialog[open]')){m.focus({preventScroll:true});say(document.title)}},60));
+/* al cambiar de pantalla el foco pasa al contenido, salvo que en esos 60 ms algo más lo haya tomado (un cuadro de diálogo
+   abierto o un campo que la app enfocó a propósito, p. ej. «Ir al campo»): antes se lo quitaba y lo que se escribía se perdía */
+addEventListener('hashchange',()=>{const antes=document.activeElement;setTimeout(()=>{const m=$('#main'),ae=document.activeElement;if(!m||$('#modal').innerHTML||$('#modal2').innerHTML)return;if(ae&&ae!==antes&&ae!==document.body&&ae!==m)return;m.focus({preventScroll:true});say(document.title)},60)});
 /* foco dentro de los cuadros de diálogo */
 let lastFocus=null;
 new MutationObserver(()=>{
  const md=$('#modal2')&&$('#modal2').firstChild?$('#modal2'):$('#modal');const box=md&&md.querySelector('.box');
- if(box&&!box.dataset.ft){box.dataset.ft='1';box.tabIndex=-1;if(!lastFocus)lastFocus=document.activeElement;if(!box.contains(document.activeElement)){
-   const f=box.querySelector('input:not([type=hidden]),select,textarea')||box.querySelector('button');
-   (f||box).focus({preventScroll:true});
- }}
+ if(box&&!box.dataset.ft){box.dataset.ft='1';box.tabIndex=-1;if(!lastFocus)lastFocus=document.activeElement;setTimeout(()=>{if(!document.contains(box))return;const ya=document.activeElement;if(ya&&ya!==box&&box.contains(ya))return; // si la persona ya está en un campo del cuadro, no se le mueve (en equipos lentos el temporizador llega tarde)
+  const f=box.querySelector('input:not([type=hidden]),select,textarea')||box.querySelector('button');(f||box).focus()},30)}
  if(!$('#modal').firstChild&&!$('#modal2').firstChild&&lastFocus){const l=lastFocus;lastFocus=null;if(document.contains(l))l.focus()}
 }).observe(document.documentElement,{childList:true,subtree:true});
 document.addEventListener('keydown',e=>{
@@ -375,5 +382,5 @@ document.addEventListener('keydown',e=>{
  const f=[...box.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled])')].filter(x=>x.offsetParent);if(!f.length)return;
  const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
 });
-window.XTRA={readText,shrink,rolName};
+window.XTRA={readText,shrink,rolName,etapaPorDefecto:et=>{X.def={...(X.def||{etapa:'',queso:'',orig:'Observado en planta'}),etapa:et};X.gen.etapa=et}};
 })();

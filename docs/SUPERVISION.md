@@ -2,8 +2,10 @@
 
 ## Preparar la práctica
 
-1. Inicia sesión con la cuenta administradora de tu empresa. En **Mi cuenta → Usuarios** crea una cuenta individual con el permiso **Supervisión** y cambio de contraseña obligatorio. Entrega la clave inicial por un canal privado. La cuenta consume un cupo interno.
-2. En **Supervisión → Asignaciones y permisos** busca la cuenta recién creada, selecciona tu usuario como autor y guarda. Cada supervisor tiene un autor a la vez. Para retirar el acceso, selecciona **Sin acceso**. Los cambios de rol también quitan las asignaciones.
+El perfil **Supervisor** administra la empresa completa. Elige **Supervisión de práctica** para limitar el acceso a un solo autor.
+
+1. Inicia sesión con la cuenta administradora de tu empresa. En **Mi cuenta → Usuarios** crea una cuenta individual con el permiso **Supervisión de práctica** y cambio de contraseña obligatorio. Entrega la clave inicial por un canal privado. La cuenta consume un cupo interno.
+2. En **Supervisión de práctica → Asignaciones y permisos** busca la cuenta recién creada, selecciona tu usuario como autor y guarda. Cada supervisor tiene un autor a la vez. Para retirar el acceso, selecciona **Sin acceso**. Los cambios de rol también quitan las asignaciones.
 3. Deja **Crear productos propios** desactivado para una revisión sin edición. Si lo activas, la supervisora puede guardar borradores POEV propios con título, etapa, pasos y puntos clave desde su panel. El editor especializado y los catálogos de la empresa quedan fuera de ese permiso. Si el autor trabaja como editor, el administrador puede delegarle el control de este interruptor.
 4. Los productos nuevos registran al creador. Para los documentos clásicos y multirrubro anteriores a la instalación, abre cada ficha en Supervisión, selecciona al autor y usa **Asignar autor**. La asignación se bloquea al iniciar el historial de la ficha. Las tareas de otras pantallas y los archivos no asociados quedan fuera de la bandeja.
 5. Mantén un administrador de confianza. Este perfil conserva la administración de usuarios y asignaciones de toda la empresa. Si se requiere independencia entre la administración y el autor, usa cuentas separadas.

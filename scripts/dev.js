@@ -44,7 +44,7 @@ async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = tr
     }
     await sql.transaction(consultasSemilla(sql,id,paquete('municipal')));
   }
-  const RUTAS = { '/api/supervision': require('../api/supervision'), '/api/multirubro': require('../api/multirubro'), '/api/auth': A.auth, '/api/db': A.db, '/api/audit': A.audit, '/api/blob': A.blob, '/api/supersuite/ordenes': A.ordenes };
+  const RUTAS = { '/api/supervision': require('../api/supervision'), '/api/multirubro': require('../api/multirubro'), '/api/auth': A.auth, '/api/db': A.db, '/api/audit': A.audit, '/api/blob': A.blob, '/api/supersuite/ordenes': A.ordenes, '/api/revision': A.revision, '/api/equipo': A.equipo };
 
   const srv = http.createServer(async (req, res) => {
     try {
@@ -76,7 +76,7 @@ async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = tr
   });
   await new Promise(ok => srv.listen(puerto, '127.0.0.1', ok));
   const url = 'http://localhost:' + srv.address().port;
-  if (!silencioso) console.log(`Kairoth local en ${url}\nBase en memoria con datos ficticios. Contraseña de todos los usuarios: ${CLAVE}\nUsuarios: demo.admin, demo.editor, demo.lector · vacia.admin · ver.admin, ver.aprobador, ver.editor${multirubro?' · daf.admin, daf.editor, daf.validador':''}`);
+  if (!silencioso) console.log(`Kairoth local en ${url}\nBase en memoria con datos ficticios. Contraseña de todos los usuarios: ${CLAVE}\nUsuarios: demo.admin, demo.editor, demo.lector · vacia.admin · ver.admin, ver.aprobador, ver.editor · eq.supervisora, eq.ana, eq.bruno${multirubro?' · daf.admin, daf.editor, daf.validador':''}`);
   return { url, srv, A, cerrar: async () => { await new Promise(ok => srv.close(ok)); await db.close(); } };
 }
 

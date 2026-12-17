@@ -33,11 +33,15 @@ async function cambiarEstado(page, to, campos = {}) {
   await page.waitForFunction(([c, t]) => (APP.S().poev[c] || {}).estado === t, [COD, to]);
 }
 
-test('sin documentos: «Crear mi primer borrador»', opc, async () => {
+test('sin documentos: «¿Qué quieres documentar?» con tres caminos y sin indicadores en cero (fase 2.1)', opc, async () => {
   const { page, ctx } = await entrar(E, 'vacia.admin');
-  assert.match(await ultimo(page), /Crear mi primer borrador/);
-  assert.equal(await page.locator('.start .ult [data-act="nuevo"]').count(), 1);
-  assert.match(await texto(page, '.nxt'), /Crear la primera etapa/);
+  const t = await texto(page, '.nxt');
+  assert.match(t, /¿Qué quieres documentar\?/);
+  assert.equal(await page.locator('.nxt [data-cr="rapido"]').innerText(), 'Registrar mi primera operación');
+  assert.equal(await page.locator('.nxt', { hasText: 'Ya tengo fotos o un manual' }).count(), 1);
+  assert.equal(await page.locator('.nxt [data-demo="entrar"]').innerText(), 'Ver un ejemplo');
+  assert.equal(await page.locator('.kpis, .start').count(), 0, 'una empresa vacía no muestra indicadores en cero ni la lista de primeros pasos');
+  assert.match(await texto(page, '#main'), /datos de la empresa/, 'los datos administrativos quedan para después');
   await ctx.close();
 });
 
@@ -68,16 +72,18 @@ test('listo para enviar → en revisión: el editor consulta, el aprobador abre 
   await ed.page.waitForSelector('.start .ult');
   const u = await ultimo(ed.page);
   assert.match(u, /Consultar estado y responsable/);
-  assert.match(u, /Revisa Revisora Ficticia; aprueba un aprobador o el administrador/);
+  assert.match(u, /Revisa Revisora Ficticia; aprueba un aprobador o el supervisor/);
   assert.match(u, /porque es tuyo/);
   assert.equal(await ed.page.locator(`#bv-c optgroup[label="Míos"] option[value="${COD}"]`).count(), 1);
   await sinAtajos(ed.page);
   await ed.ctx.close();
 
+  // fase 2.1: el lector entra a «Consulta» (buscar lo vigente) y ve que hay uno en revisión, sin botones para editar
   const lec = await entrar(E, 'demo.lector');
-  assert.match(await ultimo(lec.page), /Consultar estado y responsable/);
-  assert.match(await ultimo(lec.page), /Tu usuario es de consulta/);
-  assert.equal(await lec.page.locator('.start [data-act], .nxt [data-act]').count(), 0);
+  const tl = await texto(lec.page, '.nxt');
+  assert.match(tl, /Buscar procedimiento vigente/);
+  assert.match(tl, /1 en revisión\. Tu usuario es de consulta/);
+  assert.equal(await lec.page.locator('.nxt [data-act], .nxt [data-cr]').count(), 0);
   await lec.ctx.close();
 
   const ad = await entrar(E, 'demo.admin');
@@ -92,13 +98,26 @@ test('listo para enviar → en revisión: el editor consulta, el aprobador abre 
 
 test('devuelto con observaciones: el editor ve la observación y qué hacer', opc, async () => {
   const ad = await entrar(E, 'demo.admin');
-  await cambiarEstado(ad.page, 'Borrador', { fc: 'Falta la foto de la prensa' });
+  await ad.page.goto(E.url + '/#poev-' + COD.toLowerCase());
+  await ad.page.click('.doc-actions [data-sv="devolver"]');
+  await ad.page.fill('#svo-0', 'Falta la foto de la prensa');
+  await ad.page.click('[data-sv="nota-ok"]');
+  await ad.page.waitForFunction(c => (APP.S().poev[c] || {}).estado === 'Borrador', COD);
   await ad.ctx.close();
   const ed = await entrar(E, 'demo.editor');
   const u = await ultimo(ed.page);
   assert.match(u, /Corregir lo observado y volver a enviar/);
-  assert.match(u, /Observación: «Falta la foto de la prensa»/);
+  assert.match(u, /Observación: «Falta la foto de la prensa» \(demo\.admin\)/);
   assert.match(await texto(ed.page, '.nxt'), new RegExp('Corregir lo observado en ' + COD));
+  // en el documento: la observación, con el botón para marcarla corregida
+  await ed.page.goto(E.url + '/#poev-' + COD.toLowerCase());
+  await ed.page.waitForSelector('.sv-doc .ob');
+  assert.match(await texto(ed.page, '.sv-doc'), /1 observación por corregir.*Falta la foto de la prensa/);
+  await ed.page.click('.sv-doc [data-sv="responder"]');
+  await ed.page.fill('#svr', 'Agregué la foto.');
+  await ed.page.click('[data-sv="responder-ok"]');
+  await ed.page.waitForFunction(c => APP.S().poev[c].revisiones[0].obs[0].estado === 'corregida', COD);
+  await ed.page.waitForSelector('.sv-doc .ob-c');
   await ed.ctx.close();
 });
 

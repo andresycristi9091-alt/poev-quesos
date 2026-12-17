@@ -21,8 +21,12 @@ function evs(){const a=A();if(CACHE&&CACHE.t===a.S().poev)return CACHE.m;const m
 const ev=p=>evs().get(p.codigo)||A().EVAL(p);
 const ctxDe=p=>{const a=A();return{secciones:a.secciones(a.tipoDe(p)),tablas:a.tablas()}};
 
-/* devuelto con observaciones: la última línea del historial es «… → Borrador» (solo pasa al devolver desde revisión) */
-function devuelto(p){if((p.estado||'Borrador')!=='Borrador')return null;const c=(p.cambios||[]).at(-1);if(!c||!/→ Borrador$/.test(String(c.desc||'')))return null;
+/* devuelto con observaciones: la devolución registrada por el supervisor (public/revisiones.js); en documentos antiguos,
+   la última línea del historial «… → Borrador» */
+function devuelto(p){if((p.estado||'Borrador')!=='Borrador')return null;
+  const RV=window.Revisiones,r=RV&&RV.devolucion(p);
+  if(r){const ab=RV.pendientes(p),o=(ab[0]||{}).o||(r.obs||[])[0];return{motivo:r.comentario||(o&&o.texto)||'',resp:r.usr||'',fecha:String(r.ts||'').slice(0,10),n:ab.length}}
+  if(RV&&RV.rondas(p).length)return null;const c=(p.cambios||[]).at(-1);if(!c||!/→ Borrador$/.test(String(c.desc||'')))return null;
   const m=String(c.desc).replace(/\s*→ Borrador$/,'').trim();return{motivo:m&&m!=='Borrador'?m:'',resp:c.resp||'',fecha:c.fecha||''}}
 /* mío: lo envié a revisión, aparezco en su historial o lo elaboré */
 function mio(p){const n=(A().me()||{}).name||'';if(!n)return false;return(p.envioRevision&&p.envioRevision.usr===n)||(p.cambios||[]).some(c=>c&&c.resp===n)||((p.firmas||{}).elaboro||{}).n===n}
@@ -51,7 +55,7 @@ function ultimoPaso(){const a=A(),L=a.activos(),apr=L.filter(p=>p.estado==='Apro
   else if(elegido.r===2){t='Revisar requisitos y enviar a revisión';b=`<a class="btn p sm" href="${docH(p.codigo)}">Revisar requisitos y enviar a revisión</a>`}
   else if(elegido.r===3){t='Continuar el borrador y ver qué falta';b=`<a class="btn p sm" href="${docH(p.codigo)}">Continuar el borrador y ver qué falta</a>`}
   else{const ps=a.secciones(a.tipoDe(p)).find(s=>s.tabla==='pasos');t='Crear mi primer borrador';b=`<button class="p sm" data-act="ircampo" data-c="${esc(p.codigo)}" data-a="es-${esc(sk(ps?ps.id:'pasos'))}" data-volver id="bv-go">Crear mi primer borrador</button>`}
-  const quien=st==='En revisión'?` ${rev?`Revisa <b>${esc(rev)}</b>; `:''}aprueba un aprobador o el administrador${a.canAprob?' (tú puedes)':''}.`:'';
+  const quien=st==='En revisión'?` ${rev?`Revisa <b>${esc(rev)}</b>; `:''}aprueba un aprobador o el supervisor${a.canAprob?' (tú puedes)':''}.`:'';
   const d=`<b>${esc(p.codigo)}</b> · ${esc(p.titulo||'(sin título)')}${dv&&dv.motivo?`<br>Observación: «${esc(dv.motivo)}»${dv.resp?` (${esc(dv.resp)})`:''}`:''}.${quien}<br><span class="mut">Elegido ${man?'por ti':`porque es ${elegido.mio?'tuyo':'del equipo'} y está ${CRIT[elegido.r]}`}. Criterio: primero lo que está en revisión, luego lo devuelto, lo listo para enviar, los borradores con contenido y al final los sin iniciar; a igualdad, los tuyos y el actualizado más reciente.</span>`;
   const mios=C.filter(c=>c.mio),eq=C.filter(c=>!c.mio),opt=c=>`<option value="${esc(c.p.codigo)}" ${c.p===p?'selected':''}>${esc(c.p.codigo)} · ${esc((c.p.titulo||'').slice(0,40))} · ${CRIT[c.r]}</option>`;
   const sel=C.length>1?`<label for="bv-c" class="sm" style="margin:8px 0 2px">Elegir otro documento</label><select id="bv-c" data-in="cand">${mios.length?`<optgroup label="Míos">${mios.map(opt).join('')}</optgroup>`:''}${eq.length?`<optgroup label="Del equipo">${eq.map(opt).join('')}</optgroup>`:''}</select>`:'';
@@ -61,7 +65,7 @@ function bienvenida(){const a=A(),E=a.etapas(),L=a.poevs(),pr=pref();if(pr.contr
   const pasos=a.canW?[...(a.isAdmin?[['#empresa','Datos de la empresa','Logo y firmantes de los documentos',!!a.S().config.empresa]]:[]),['#procesos','Etapas del proceso','Las etapas que vas a levantar',E.length>0],['#subir','Primer documento','Sube material o crea un documento',L.length>0]]:[];
   const li=pasos.map(([href,t,d,ok])=>`<li class="${ok?'ok':''}"><a href="${href}"><i aria-hidden="true">${ok?'✓':''}</i><span><b>${t}</b>${ok?'<span class="sr"> (listo)</span>':''}<small>${d}</small></span></a></li>`).join('');
   const ult=`<li class="ult ${u.ok?'ok':''}"><div class="bv-u"><i aria-hidden="true">${u.ok?'✓':''}</i><span><b>${u.ok?'Primera aprobación':'Último paso'}: ${esc(u.t)}</b>${u.ok?'<span class="sr"> (listo)</span>':''}<small>${u.d}</small>${u.sel||''}<span class="row" style="margin-top:8px">${u.btn}</span></span></div></li>`;
-  return`<section class="card start" aria-labelledby="st-h"><div class="row" style="justify-content:space-between"><h2 id="st-h" style="margin:0">Primeros pasos</h2>${u.ok?'':'<button class="sm" data-in="contraer" title="Puedes volver a mostrarla al final de Inicio">Contraer</button>'}</div><ol style="margin-top:12px">${li}${ult}</ol><p class="sm mut" style="margin:10px 0 0">Ningún atajo aprueba un documento: la aprobación se hace dentro del documento, con firma electrónica, por un aprobador o el administrador.</p></section>`}
+  return`<section class="card start" aria-labelledby="st-h"><div class="row" style="justify-content:space-between"><h2 id="st-h" style="margin:0">Primeros pasos</h2>${u.ok?'':'<button class="sm" data-in="contraer" title="Puedes volver a mostrarla al final de Inicio">Contraer</button>'}</div><ol style="margin-top:12px">${li}${ult}</ol><p class="sm mut" style="margin:10px 0 0">Ningún atajo aprueba un documento: la aprobación se hace dentro del documento, con firma electrónica, por un aprobador o el supervisor.</p></section>`}
 
 /* ---------- próxima acción ---------- */
 /* primera tarea de un documento: primero lo que falta escribir (pasos, criterios, datos, fuentes, secciones) y al final
@@ -71,18 +75,19 @@ const pr_=o=>{const i=PRIO.indexOf(o.regla);return i<0?PRIO.length:i};
 function primeraFalta(p){const e=ev(p),L=[...e.enviar,...e.aprobar.filter(o=>!e.enviar.includes(o))];
   return L.sort((x,y)=>pr_(x)-pr_(y)||(x.donde.tipo==='paso'?x.donde.i:99)-(y.donde.tipo==='paso'?y.donde.i:99))[0]||null}
 function proxima(){const a=A(),L=a.activos(),rev=L.filter(p=>p.estado==='En revisión');
-  const card=(t,d,btn,extra)=>`<section class="card nxt" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Próxima acción</p><h2 id="nx-h">${t}</h2><p style="margin:.2em 0 .6em">${d}</p><div class="row">${btn}</div>${extra?`<p class="sm mut" style="margin:10px 0 0">${extra}</p>`:''}</section>`;
+  const card=(t,d,btn,extra,eb)=>`<section class="card nxt" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">${eb||'Próxima acción'}</p><h2 id="nx-h">${t}</h2><p style="margin:.2em 0 .6em">${d}</p><div class="row">${btn}</div>${extra?`<p class="sm mut" style="margin:10px 0 0">${extra}</p>`:''}</section>`;
   if(!a.canW){const ap=L.filter(p=>p.estado==='Aprobado').length;
-    return card(ap?'Consultar los documentos vigentes':'Aún no hay documentos vigentes',ap?`Hay ${ap} ${plq(ap,'documento aprobado','documentos aprobados')} para usar en planta.`:'Cuando se apruebe un documento lo verás aquí.',ap?`<a class="btn p" href="${a.rutaDocs({estado:'Aprobado'})}">Ver documentos vigentes</a>`:'',rev.length?`${rev.length} en revisión. Tu usuario es de consulta: lo completa quien edita y lo aprueba un aprobador o el administrador.`:'')}
+    return card(ap?'Consultar los documentos vigentes':'Aún no hay documentos vigentes',ap?`Hay ${ap} ${plq(ap,'documento aprobado','documentos aprobados')} para usar en planta.`:'Cuando se apruebe un documento lo verás aquí.',ap?`<a class="btn p" href="${a.rutaDocs({estado:'Aprobado'})}">Ver documentos vigentes</a>`:'',rev.length?`${rev.length} en revisión. Tu usuario es de consulta: lo completa quien edita y lo aprueba un aprobador o el supervisor.`:'')}
   if(a.canAprob&&rev.length){const p=rev[0];return card(`Revisar ${esc(p.codigo)} · ${esc(p.titulo||'')}`,`Está en revisión${p.envioRevision&&p.envioRevision.usr?`, enviado por ${esc(p.envioRevision.usr)}`:''}. Ábrelo para ver lo que falta y, si corresponde, aprobarlo con tu firma.`,`<a class="btn p" href="${docH(p.codigo)}" id="nx-go">Abrir la revisión</a>`,rev.length>1?`Y ${rev.length-1} más en revisión: <a href="${a.rutaDocs({estado:'En revisión'})}">ver todos</a>.`:'')}
   const dv=L.filter(p=>devuelto(p)).sort((x,y)=>mio(y)-mio(x));
   if(dv.length){const p=dv[0],d=devuelto(p);return card(`Corregir lo observado en ${esc(p.codigo)}`,`${esc(p.titulo||'')} volvió a borrador${d.motivo?` con la observación «${esc(d.motivo)}»`:''}${d.resp?` (${esc(d.resp)})`:''}.`,`<a class="btn p" href="${docH(p.codigo)}" id="nx-go">Ver lo observado</a>`,'')}
   const ls=L.filter(p=>(p.estado||'Borrador')==='Borrador'&&captura(p)==='completo');
   if(ls.length){const p=ls[0];return card(`Enviar a revisión ${esc(p.codigo)}`,`${esc(p.titulo||'')}: nada impide aprobarlo. Revisa los requisitos y envíalo a revisión.`,`<a class="btn p" href="${docH(p.codigo)}" id="nx-go">Revisar requisitos y enviar</a>`,ls.length>1?`Hay ${ls.length} documentos listos para enviar.`:'')}
-  const enc_=L.filter(p=>(p.estado||'Borrador')==='Borrador'&&captura(p)==='captura');
-  if(enc_.length){const p=enc_[0],o=primeraFalta(p),e=ev(p),nf=(p.pasos||[]).filter(s=>!s.foto).length,et=a.etName(p.etapa)||p.etapa||'el documento';
+  // continuar donde quedé: primero lo mío y lo último que se tocó; a igualdad, el orden del proceso
+  const enc_=L.filter(p=>(p.estado||'Borrador')==='Borrador'&&captura(p)==='captura').sort((x,y)=>(mio(y)-mio(x))||String(y.actualizado||'').localeCompare(String(x.actualizado||''))||a.etOrd(x.etapa)-a.etOrd(y.etapa)||x.codigo.localeCompare(y.codigo));
+  if(enc_.length){const p=enc_[0],o=primeraFalta(p),e=ev(p),nf=(p.pasos||[]).filter(s=>!s.foto).length,et=p.titulo||a.etName(p.etapa)||p.etapa||'el documento';
     return card(`Continuar ${esc(et)}`,`<b>${esc(p.codigo)}</b> · ${o?esc(o.motivo):'Faltan datos'}.`,o?`<button class="p" data-act="ircampo" data-c="${esc(p.codigo)}" data-k="${esc(o.donde.campo||'')}" data-a="${esc(o.donde.ancla||'')}" data-volver id="nx-go">${esc(o.accion)}</button><a class="btn" href="${docH(p.codigo)}">Ver todo lo que falta (${e.aprobar.length})</a>`:`<a class="btn p" href="${docH(p.codigo)}" id="nx-go">Ver qué falta</a>`,
-      [nf?`También ${plq(nf,'falta','faltan')} ${nf} ${plq(nf,'foto','fotos')} en este documento: <a href="#pendientes?tipo=fotos">ver pasos sin foto</a>.`:'',rev.length?`${rev.length} en revisión, a la espera de un aprobador.`:''].filter(Boolean).join(' '))}
+      [nf?`También ${plq(nf,'falta','faltan')} ${nf} ${plq(nf,'foto','fotos')} en este documento: <a href="#pendientes?tipo=fotos">ver pasos sin foto</a>.`:'',rev.length?`${rev.length} en revisión, a la espera de un aprobador.`:''].filter(Boolean).join(' '),mio(p)?'Continuar donde quedé':'Continuar el trabajo del equipo')}
   const vac=L.filter(p=>(p.estado||'Borrador')==='Borrador'&&captura(p)==='sin');
   if(vac.length){const p=vac[0],ps=a.secciones(a.tipoDe(p)).find(s=>s.tabla==='pasos');
     return card(`Levantar ${esc(a.etName(p.etapa)||p.codigo)}`,`<b>${esc(p.codigo)}</b> todavía no tiene contenido. Sube el material que exista o empieza a escribir los pasos.`,`<button class="p" data-act="ircampo" data-c="${esc(p.codigo)}" data-a="es-${esc(sk(ps?ps.id:'pasos'))}" data-volver id="nx-go">Empezar el borrador</button><a class="btn" href="#subir">Subir material</a>`,vac.length>1?`Quedan ${vac.length} documentos sin iniciar.`:'')}
@@ -105,38 +110,104 @@ function mapa(){const a=A(),E=a.etapas(),L=a.activos();if(!E.length&&!L.length)r
   ${sinE.length?`<p class="sm">${sinE.length} ${plq(sinE.length,'documento sin etapa','documentos sin etapa')}: <a href="#manuales">ver en Documentos</a>.</p>`:''}`}
 
 /* ---------- Inicio ---------- */
-function vInicio(){CACHE=null;
-  const a=A(),L=a.poevs(),Act=a.activos(),emp=a.EMP(),cnt={};a.ESTADOS.forEach(e=>cnt[e]=0);L.forEach(p=>cnt[p.estado||'Borrador']++);
-  const cap={sin:0,captura:0,completo:0};Act.filter(p=>p.estado!=='Aprobado').forEach(p=>cap[captura(p)]++);
-  const bor=Act.filter(p=>(p.estado||'Borrador')==='Borrador'),borSin=bor.filter(p=>captura(p)==='sin').length;
+/* tres situaciones: documentar en terreno, revisar y autorizar, consultar lo vigente. La vista solo ordena lo que se ve
+   primero: no crea roles ni da permisos (cada acción sigue validándose en el servidor) */
+const VIS={documentar:'Documentar',revisar:'Revisar',consultar:'Consultar'};
+const vistas=()=>{const a=A();return[a.canW&&'documentar',a.canAprob&&'revisar','consultar'].filter(Boolean)};
+function vistaActual(){const a=A(),V=vistas(),pr=pref();if(pr.vista&&V.includes(pr.vista))return pr.vista;
+  if(!a.canW)return'consultar';if(a.canAprob&&!a.isAdmin&&a.activos().some(p=>p.estado==='En revisión'))return'revisar';return'documentar'}
+function selector(v){const V=vistas();if(V.length<2)return'';
+  return`<div class="vsel" role="group" aria-labelledby="vs-l"><span id="vs-l" class="sm"><b>Ver Inicio para</b></span>${V.map(k=>`<button class="sm ${k===v?'on':''}" data-in="vista" data-v="${k}" aria-pressed="${k===v}">${VIS[k]}</button>`).join('')}<span class="sm mut">Solo cambia lo que ves primero: tus permisos son los mismos.</span></div>`}
+
+/* empresa sin documentos: una pregunta y tres caminos; los datos administrativos quedan para después */
+function vacia(){const a=A(),E=a.etapas();
+  return`<section class="card nxt hero" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Empecemos</p><h2 id="nx-h">¿Qué quieres documentar?</h2>
+  <p style="margin:.2em 0 .8em">Parte por una operación que se hace hoy en la planta. Guardas el primer avance en un minuto y completas el resto después.</p>
+  <div class="row hro"><button class="p" data-cr="rapido" id="nx-go">Registrar mi primera operación</button><button data-cr="${E.length?'mat-nuevo':'etapa-rapida'}" data-sig="subir">Ya tengo fotos o un manual</button>${window.KDEMO?'':'<button data-demo="entrar">Ver un ejemplo</button>'}</div>
+  <p class="sm mut" style="margin:10px 0 0">${window.KDEMO?'Estás en la demostración: practica aquí sin miedo.':'«Ver un ejemplo» abre una quesería ficticia para practicar. No suma registros, aprobaciones ni indicadores a tu empresa.'}</p></section>`}
+function despues(){const a=A();if(!a.isAdmin)return'';
+  return`<p class="sm mut">Más adelante, cuando quieras imprimir o aprobar: <a href="#empresa">datos de la empresa</a> (logo y firmantes) y <a href="#ajustes">configuración</a>. No hacen falta para empezar.</p>`}
+
+/* acciones rápidas de quien documenta: los accesos de siempre, en un solo lugar y debajo de la próxima acción */
+function acciones(){
+  return`<section class="acc" aria-labelledby="ac-h"><h2 id="ac-h" class="sm">Acciones rápidas</h2><div class="accg">
+  <button data-cr="abrir" aria-haspopup="dialog">Crear o registrar</button><a class="btn" href="#subir">Subir material</a><button data-act="nuevo">+ Nuevo documento</button><a class="btn" href="#nuevo-proceso">Ingresar proceso</a><button data-in="buscar">Buscar</button></div></section>`}
+
+/* mis pendientes: primero lo mío; lo del equipo, plegado */
+function misPendientes(){const R=filas(),M=R.filter(r=>mio(r[0])),O=R.filter(r=>!mio(r[0]));
+  return`<section class="card" aria-labelledby="mp-h"><h2 id="mp-h">Mis pendientes</h2>${M.length?lista(M):`<p class="mut">${O.length?'No tienes pendientes a tu nombre.':'Nada pendiente.'}</p>`}
+  ${O.length?`<details class="pde" ${M.length?'':'open'}><summary>Pendientes del equipo (${O.length})</summary>${lista(O)}</details>`:''}</section>`}
+
+function admin(){const a=A();if(!a.isAdmin)return'';
+  return`<section class="card" aria-labelledby="ad-h"><h2 id="ad-h">Administración</h2><p class="sm mut" style="margin-top:0">Datos de la empresa, formato y respaldos. Las acciones que borran datos están aparte, en Más.</p><div class="row"><a class="btn sm" href="#empresa">Datos de la empresa</a><a class="btn sm" href="#ajustes">Configuración</a><a class="btn sm" href="#respaldo">Respaldo</a>${a.canAprob?'<a class="btn sm" href="#auditoria">Auditoría</a>':''}</div></section>`}
+
+/* consulta: lo vigente primero */
+const esVigente=p=>p.estado==='Aprobado'||!!(p.vigente&&+p.vigente.v&&p.estado!=='Obsoleto'); // con un borrador nuevo en preparación sigue rigiendo la versión aprobada
+function consulta(){const a=A(),L=a.activos(),V=L.filter(esVigente).sort((x,y)=>a.etOrd(x.etapa)-a.etOrd(y.etapa)||x.codigo.localeCompare(y.codigo)),rev=L.filter(p=>p.estado==='En revisión'),n=V.length;
+  return`<section class="card nxt" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Consulta</p><h2 id="nx-h">Buscar procedimiento vigente</h2>
+  <p style="margin:.2em 0 .6em">${n?`Hay ${n} ${plq(n,'documento vigente','documentos vigentes')}: son los aprobados que rigen hoy en la planta.`:'Aún no hay documentos vigentes. Cuando se apruebe uno, lo encontrarás aquí.'}</p>
+  <form class="row" role="search" data-in="buscarv"><label for="in-q" class="sr">Buscar por nombre, código, máquina, etapa o producto</label><input id="in-q" type="search" autocomplete="off" placeholder="Nombre, código, máquina, etapa o producto" style="flex:1 1 220px;width:auto"><button class="p" id="nx-go">Buscar</button></form>
+  ${n?`<p class="sm" style="margin:8px 0 0"><a href="${a.rutaDocs({estado:'Aprobado'})}">Ver documentos vigentes en la lista completa</a></p>`:''}
+  ${rev.length&&!a.canAprob?`<p class="sm mut" style="margin:10px 0 0">${rev.length} en revisión. ${a.canW?'Lo aprueba un aprobador o el supervisor.':'Tu usuario es de consulta: lo completa quien edita y lo aprueba un aprobador o el administrador.'}</p>`:''}
+  ${(a.me()||{}).role==='validador'?`<p class="sm" style="margin:10px 0 0">Para revisar y validar procedimientos importados: <a href="#analizar">Procedimientos importados</a> (también en Procesos).</p>`:''}</section>
+  ${n?`<section class="card" aria-labelledby="vg-h"><h2 id="vg-h">Documentos vigentes</h2><ul class="tl">${V.slice(0,12).map(p=>`<li><a href="${docH(p.codigo)}"><b>${esc(p.codigo)}</b> ${esc(p.titulo||'')}</a><span>${esc(a.tipoNom(a.tipoDe(p)))} · ${esc(a.etName(p.etapa)||p.etapa||'Sin etapa')} · versión ${p.estado==='Aprobado'?+p.version||1:+p.vigente.v}${p.estado!=='Aprobado'?' (hay otra en preparación)':''}${p.fechaAprob?' · aprobada el '+esc(a.fmtD(p.fechaAprob)):''}</span></li>`).join('')}</ul>${n>12?`<p class="sm"><a href="${a.rutaDocs({estado:'Aprobado'})}">Ver los ${n}</a></p>`:''}</section>`:''}`}
+
+/* revisión: lo que espera mi firma */
+function revision(){const a=A(),rev=a.activos().filter(p=>p.estado==='En revisión');
+  return`<section class="card nxt" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Revisión</p><h2 id="nx-h">Documentos que debo revisar</h2>
+  ${rev.length?`<p style="margin:.2em 0 .6em">${rev.length} ${plq(rev.length,'documento espera','documentos esperan')} revisión. Ábrelo para ver lo que falta y, si corresponde, aprobarlo con tu firma.</p><ul class="tl">${rev.map((p,i)=>`<li><a href="${docH(p.codigo)}"><b>${esc(p.codigo)}</b> ${esc(p.titulo||'')}</a><span>${p.envioRevision&&p.envioRevision.usr?'Enviado por '+esc(p.envioRevision.usr):'En revisión'} · ${+p.version?'versión '+(+p.version):'primera versión'}</span><span class="tlb"><a class="btn sm ${i?'':'p'}" href="${docH(p.codigo)}" ${i?'':'id="nx-go"'}>Abrir la revisión</a></span></li>`).join('')}</ul>`
+  :`<p style="margin:.2em 0 .6em">No hay documentos esperando revisión.</p><div class="row"><a class="btn" href="${a.rutaDocs({estado:'Aprobado'})}" id="nx-go">Ver documentos vigentes</a></div>`}</section>`}
+
+/* demostración: tareas reales para practicar */
+function practica(){const a=A(),rec=a.S().poev['POEV-REC-001'];
+  return`<section class="card prc" aria-labelledby="pr-h"><h2 id="pr-h">Practica estas tareas</h2><ol>
+  ${rec?`<li>Completa el paso que falta en <a href="#poev-poev-rec-001">Recepción de leche</a>.</li>`:''}
+  <li>Agrega una foto a un borrador sin crear otro documento: <button class="lnk" data-cr="mat-doc">Agregar una foto</button></li>
+  <li>Mira cómo se avisa un duplicado: registra «Pasteurización de la leche» en la etapa Pasteurización. <button class="lnk" data-cr="rapido">Probar</button></li>
+  <li>Consulta la ficha vigente: <a href="#buscar?vig=1&q=pasteurizacion">buscar «pasteurización»</a>.</li></ol>
+  <p class="sm mut" style="margin:0">Nada de esto se guarda ni cuenta en tu empresa. Cuando termines, usa «Volver a mi empresa».</p></section>`}
+
+/* guía de 1 minuto: no bloquea; se omite y se vuelve a abrir desde Más → Ayuda */
+function guiaCard(){if(pref().guia)return'';
+  return`<section class="card gq" aria-labelledby="gq-h"><div><h2 id="gq-h">¿Primera vez en Kairoth?</h2><p class="sm" style="margin:2px 0 0">Una guía de 1 minuto te muestra dónde está cada cosa. Puedes omitirla y verla después en Más → Ayuda.</p></div><div class="row"><button class="sm" data-in="guia">Ver la guía</button><button class="sm" data-in="guia-no">Omitir</button></div></section>`}
+
+function indicadores(){const a=A(),L=a.poevs(),Act=a.activos(),cnt={};a.ESTADOS.forEach(e=>cnt[e]=0);L.forEach(p=>cnt[p.estado||'Borrador']++);
   const conDatos=Act.map(p=>[p,ev(p).cuenta.pend]).filter(x=>x[1]),datos=conDatos.reduce((s,x)=>s+x[1],0);
   const ps=Act.flatMap(p=>p.pasos||[]),conFoto=ps.filter(x=>x.foto).length;
-  const tot=Act.length||1,seg=(n,v,c)=>`<span style="width:${v/tot*100}%;background:${c}" title="${n}: ${v}"></span>`,lg=(n,v,c)=>`<span><i style="background:${c}"></i>${n} ${v}</span>`;
   const kpi=(href,lbl,val,sub,aria)=>`<a class="card kpi-a" href="${href}" aria-label="${aria}"><span>${lbl}</span><b>${val}</b>${sub?`<small>${sub}</small>`:''}</a>`;
-  const kp=`<div class="kpis">
+  return`<div class="kpis">
    ${kpi(a.rutaDocs({estado:'Aprobado'}),'Documentos aprobados',`${cnt['Aprobado']}<small> de ${Act.length}</small>`,'Ver la lista',`Documentos aprobados: ${cnt['Aprobado']} de ${Act.length}. Ver la lista`)}
    ${kpi(a.rutaDocs({estado:'En revisión'}),'En revisión',String(cnt['En revisión']),'Ver la lista',`En revisión: ${cnt['En revisión']}. Ver la lista`)}
    ${kpi('#pendientes?tipo=datos','Datos por validar',`<span class="${datos?'pc':''}">${datos}</span>`,datos?`en ${conDatos.length} ${plq(conDatos.length,'documento','documentos')} · Ver cuáles`:'Nada por validar',`Datos por validar: ${datos} en ${conDatos.length} ${plq(conDatos.length,'documento','documentos')}. Ver cuáles`)}
    ${kpi('#pendientes?tipo=fotos','Pasos con foto',ps.length?`${conFoto}<small> de ${ps.length}</small>`:'–',ps.length?(ps.length-conFoto?'Ver pasos sin foto':'Todos tienen foto'):'Aún no hay pasos registrados',ps.length?`Pasos con foto: ${conFoto} de ${ps.length}. Ver pasos sin foto`:'Aún no hay pasos registrados')}
-  </div>`;
-  const pr=pref();
-  return`<div class="pgh"><div><p class="eyebrow">${esc(emp.nombre||'Kairoth')}</p><h1>Inicio</h1></div>${a.canW?'<div class="row"><a class="btn" href="#nuevo-proceso">Ingresar proceso</a><button class="p" data-act="nuevo">+ Nuevo documento</button></div>':''}</div>
-  ${bienvenida()}
-  ${proxima()}
-  ${kp}
-  <div class="metro"><div class="mh"><div><h2>Etapas del proceso</h2><p>Cada fila lleva a la etapa o a sus documentos.</p></div>
+  </div>`}
+function avance(){const a=A(),L=a.poevs(),Act=a.activos(),cnt={};a.ESTADOS.forEach(e=>cnt[e]=0);L.forEach(p=>cnt[p.estado||'Borrador']++);
+  const cap={sin:0,captura:0,completo:0};Act.filter(p=>p.estado!=='Aprobado').forEach(p=>cap[captura(p)]++);
+  const bor=Act.filter(p=>(p.estado||'Borrador')==='Borrador'),borSin=bor.filter(p=>captura(p)==='sin').length;
+  const tot=Act.length||1,seg=(n,v,c)=>`<span style="width:${v/tot*100}%;background:${c}" title="${n}: ${v}"></span>`,lg=(n,v,c)=>`<span><i style="background:${c}"></i>${n} ${v}</span>`;
+  if(!Act.length)return`<div class="metro"><div class="mh"><div><h2>Etapas del proceso</h2><p>Cada fila lleva a la etapa.</p></div></div>${mapa()}</div>`;
+  return`<div class="metro"><div class="mh"><div><h2>Etapas del proceso</h2><p>Cada fila lleva a la etapa o a sus documentos.</p></div>
    <div class="mbar"><div class="estd"><b>Estado documental</b> <span class="sm">(aprobación)</span><div class="bar">${seg('Aprobados',cnt['Aprobado'],'var(--ok)')}${seg('En revisión',cnt['En revisión'],'var(--val)')}${seg('Borradores',bor.length,'var(--y)')}</div>
    <div class="lgd">${lg('Aprobados',cnt['Aprobado'],'var(--ok)')}${lg('En revisión',cnt['En revisión'],'var(--val)')}${lg('Borradores',bor.length,'var(--y)')}</div>
    ${borSin?`<p class="sm" style="margin:4px 0 0">Los ${bor.length} borradores incluyen ${borSin} sin iniciar (creados en la carga inicial, todavía sin contenido).</p>`:''}</div>
    <div class="estd"><b>Avance de captura</b> <span class="sm">(contenido de los ${Act.length-cnt['Aprobado']} no aprobados)</span><div class="bar">${seg('Completos',cap.completo,'#4cc38a')}${seg('En captura',cap.captura,'var(--y)')}${seg('Sin iniciar',cap.sin,'#9aa7b2')}</div>
    <div class="lgd">${lg('Completos: nada impide aprobar',cap.completo,'#4cc38a')}${lg('En captura',cap.captura,'var(--y)')}${lg('Sin iniciar',cap.sin,'#9aa7b2')}</div>
    <p class="sm" style="margin:4px 0 0">Mide el contenido, no la aprobación: un documento completo puede seguir en borrador.</p></div></div></div>
-  ${mapa()}</div>
-  <div class="dash"><section class="card"><h2>Qué falta hacer</h2>${falta()}</section>${(window.XHOMES||[]).map(f=>a.safe(f)).join('')}</div>
-  ${pr.contraida?'<p class="sm"><button class="sm" data-in="mostrar">Mostrar otra vez la bienvenida</button></p>':''}`}
+  ${mapa()}</div>`}
 
-/* lo que falta: una fila por documento, con el botón que lleva a la primera tarea */
-function falta(){const a=A(),L=a.activos(),rows=[];
+function vInicio(){CACHE=null;
+  const a=A(),emp=a.EMP(),v=vistaActual(),L=a.activos(),E=a.etapas(),pr=pref();
+  const head=`<div class="pgh"><div><p class="eyebrow">${esc(emp.nombre||'Kairoth')}</p><h1>Inicio</h1></div></div>${selector(v)}`;
+  const demo=window.KDEMO?practica():'',extra=(window.XHOMES||[]).map(f=>a.safe(f)).join(''),otra=pr.contraida&&v==='documentar'&&L.length?'<p class="sm"><button class="sm" data-in="mostrar">Mostrar otra vez la bienvenida</button></p>':'';
+  if(v==='consultar')return`${head}${consulta()}${demo}${guiaCard()}${E.length?avance():''}${extra?`<div class="dash">${extra}</div>`:''}`;
+  if(v==='revisar')return`${head}${revision()}${demo}${guiaCard()}${L.length?indicadores()+avance():''}${admin()}`;
+  if(!L.length)return`${head}${vacia()}${demo}${guiaCard()}${E.length?avance():''}${despues()}`;
+  return`${head}${proxima()}${acciones()}${demo}${guiaCard()}${bienvenida()}
+  <div class="dash">${misPendientes()}${extra}</div>
+  ${indicadores()}${avance()}${admin()}${otra}`}
+
+/* filas pendientes: una por documento, con el botón que lleva a la primera tarea */
+function filas(){const a=A(),L=a.activos(),rows=[];
   L.filter(p=>p.estado==='En revisión').forEach(p=>rows.push([p,a.canAprob?'Por aprobar':'Espera aprobación de un aprobador',`<a class="btn sm" href="${docH(p.codigo)}">${a.canAprob?'Abrir la revisión':'Ver estado'}</a>`]));
   L.filter(p=>(p.estado||'Borrador')==='Borrador'&&captura(p)!=='sin').forEach(p=>{const e=ev(p),o=primeraFalta(p),nf=(p.pasos||[]).filter(s=>!s.foto).length,dv=devuelto(p);
     const t=[dv?'Devuelto con observaciones':'',e.aprobar.length?`${e.aprobar.length} ${plq(e.aprobar.length,'impide','impiden')} aprobar`:'Listo para enviar',e.cuenta.pend?`<span class="pc">${e.cuenta.pend} ${plq(e.cuenta.pend,'dato','datos')} por validar</span>`:'',nf?`${nf} ${plq(nf,'paso','pasos')} sin foto`:''].filter(Boolean).join(' · ');
@@ -144,8 +215,10 @@ function falta(){const a=A(),L=a.activos(),rows=[];
     rows.push([p,t,b])});
   const vac=L.filter(p=>(p.estado||'Borrador')==='Borrador'&&captura(p)==='sin');
   if(vac.length){const p=vac[0];rows.push([p,`Sin iniciar${vac.length>1?` (y ${vac.length-1} más sin iniciar)`:''}`,a.canW?`<a class="btn sm" href="#subir">Subir material</a>`:''])}
-  if(!rows.length)return'<p class="mut">Nada pendiente.</p>';
+  return rows}
+function lista(rows){if(!rows.length)return'<p class="mut">Nada pendiente.</p>';
   return`<ul class="tl">${rows.slice(0,10).map(([p,t,b])=>`<li><a href="${docH(p.codigo)}"><b>${esc(p.codigo)}</b> ${esc(p.titulo||'')}</a><span>${t}</span>${b?`<span class="tlb">${b}</span>`:''}</li>`).join('')}</ul>${rows.length>10?`<p class="sm mut">y ${rows.length-10} más en <a href="#manuales">Documentos</a>.</p>`:''}`}
+const falta=()=>lista(filas());
 
 /* ---------- Pendientes: datos por validar y pasos sin foto ---------- */
 function vPendientes(){CACHE=null;
@@ -165,11 +238,44 @@ function vPendientes(){CACHE=null;
   <div class="row" role="navigation" aria-label="Tipo de pendiente">${tab('datos','Datos por validar',nd)}${tab('fotos','Pasos sin foto',sf.length)}</div>
   <p class="sm mut">${a.canW?'Cada botón abre el campo exacto. Al guardar vuelves a esta lista, en el mismo lugar.':'Tu usuario es de consulta: «Ver dónde» muestra el lugar; lo completa quien edita.'}</p>${body}`}
 
-document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-in]');if(!b||b.tagName==='SELECT')return;
-  if(b.dataset.in==='contraer'){setPref({contraida:true});A().render();A().toast('Bienvenida contraída. Puedes mostrarla otra vez al final de Inicio.')}
-  if(b.dataset.in==='mostrar'){setPref({contraida:false});A().render()}});
+/* ---------- guía de 1 minuto ---------- */
+/* no es modal: señala cada lugar, se recorre con el teclado, Esc la cierra y el foco vuelve a donde estaba */
+const visible=el=>!!(el&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
+const nav=()=>[document.getElementById('tabs'),document.getElementById('bot')].find(visible);
+function pasosGuia(){const a=A();return[
+  ['.nxt','Lo primero que tienes que hacer','Inicio muestra arriba lo que sigue: qué documento, qué le falta y el botón para hacerlo.'],
+  a.canW&&['[data-cr=abrir]','Crear o registrar','Una sola entrada para documentar una operación, registrar una máquina, sumar fotos o incorporar una línea nueva. Antes de crear, avisa si ya existe algo parecido.'],
+  ['#gsb','Buscar','Busca por nombre, código, máquina, etapa o producto, con o sin tildes. También con la tecla / o Ctrl+K.'],
+  [nav,'Menú principal','Procesos ordena las etapas de la planta; Máquinas guarda la ficha y los manuales de cada equipo; Documentos reúne los procedimientos y su estado.'],
+  ['a[href="#mas"]','Ayuda','En Más → Ayuda vuelves a ver esta guía, practicas en la demostración y encuentras el glosario con las palabras de Kairoth.']].filter(Boolean)}
+const G={i:0,vuelta:null};
+function blanco(sel){if(typeof sel==='function')return sel();return[...document.querySelectorAll(sel)].find(visible)||null}
+function guiaPintar(){const P=pasosGuia(),[sel,t,d]=P[G.i];document.querySelectorAll('.tour-on').forEach(x=>x.classList.remove('tour-on'));
+  const el=blanco(sel);if(el){el.classList.add('tour-on');el.scrollIntoView({block:'center',behavior:'smooth'})}
+  let w=document.getElementById('tour');if(!w){w=document.createElement('section');w.id='tour';w.setAttribute('role','region');w.setAttribute('aria-labelledby','tour-h');document.body.appendChild(w)}
+  w.innerHTML=`<p class="eyebrow" style="margin:0">Guía · ${G.i+1} de ${P.length}</p><h2 id="tour-h" tabindex="-1">${esc(t)}</h2><p>${esc(d)}</p><div class="row">${G.i?'<button class="sm" data-in="tour-ant">Anterior</button>':''}${G.i<P.length-1?'<button class="p sm" data-in="tour-sig">Siguiente</button>':'<button class="p sm" data-in="tour-fin">Terminar</button>'}<button class="sm" data-in="tour-fin" aria-label="Cerrar la guía">Cerrar</button></div>`;
+  w.querySelector('h2').focus()}
+function guia(){G.vuelta=document.activeElement;G.i=0;
+  if((location.hash||'#inicio')!=='#inicio'){location.hash='inicio';setTimeout(guiaPintar,120)}else guiaPintar()}
+function guiaFin(){document.querySelectorAll('.tour-on').forEach(x=>x.classList.remove('tour-on'));const w=document.getElementById('tour');if(w)w.remove();
+  setPref({guia:'vista'});if(document.querySelector('.gq'))A().render();
+  const v=G.vuelta;G.vuelta=null;if(v&&document.contains(v)&&v!==document.body)v.focus();else{const h=document.querySelector('#main h1');if(h){h.tabIndex=-1;h.focus()}}}
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&document.getElementById('tour')&&!document.querySelector('#modal .modal,#modal2 .modal'))guiaFin()});
+addEventListener('hashchange',()=>{if(document.getElementById('tour')&&(location.hash||'#inicio')!=='#inicio')guiaFin()});
+
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-in]');if(!b||b.tagName==='SELECT'||b.tagName==='FORM')return;const k=b.dataset.in;
+  if(k==='contraer'){setPref({contraida:true});A().render();A().toast('Bienvenida contraída. Puedes mostrarla otra vez al final de Inicio.')}
+  if(k==='mostrar'){setPref({contraida:false});A().render()}
+  if(k==='vista'){setPref({vista:b.dataset.v});A().render();const n=document.querySelector(`[data-in=vista][data-v="${b.dataset.v}"]`);if(n)n.focus()}
+  if(k==='buscar'){if(window.BUSCAR)BUSCAR.abrir()}
+  if(k==='guia')guia();
+  if(k==='glosario'){const g=document.getElementById('gl-h');if(g){g.scrollIntoView({block:'start'});g.focus()}}
+  if(k==='guia-no'){setPref({guia:'omitida'});A().render();A().toast('Guía omitida. Puedes verla cuando quieras en Más → Ayuda.');const m=document.getElementById('main');if(m)m.focus()}
+  if(k==='tour-sig'){G.i++;guiaPintar()}if(k==='tour-ant'){G.i--;guiaPintar()}if(k==='tour-fin')guiaFin()});
+document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||f.dataset.in!=='buscarv')return;e.preventDefault();
+  const q=(f.querySelector('input')||{}).value||'';location.hash='buscar?vig=1'+(q.trim()?'&q='+enc(q.trim()):'')});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.in==='cand'){setPref({cand:t.value});A().render();const s=document.getElementById('bv-c');if(s)s.focus()}});
 
 window.XV=Object.assign(window.XV||{},{inicio:vInicio,pendientes:vPendientes});
-window.INICIO={candidatos,devuelto,mio,captura,proxima,ultimoPaso};
+window.INICIO={candidatos,devuelto,mio,captura,proxima,ultimoPaso,guia,vistaActual};
 })();

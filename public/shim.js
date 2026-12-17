@@ -4,8 +4,8 @@
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=(t&&t.rows[0]&&t.rows[0].cells[i]&&t.rows[0].cells[i].textContent)||''}}).observe(document,{childList:true,subtree:true});
 try{const f=localStorage.getItem('poev.fs'),t=localStorage.getItem('poev.th');if(f)document.documentElement.style.setProperty('--fs',f);if(t)document.documentElement.dataset.theme=t}catch(e){}
 
-const ROLES={supervisor:'Supervisión',admin:'Administrador',aprobador:'Aprobador',editor:'Editor',validador:'Validador / Operador',lector:'Solo lectura'};
-const ROLDESC={supervisor:'Solo revisa al autor asignado. Creación propia opcional en Supervisión.',admin:'Todo, incluida la configuración y los usuarios',aprobador:'Edita y además aprueba o retira documentos',editor:'Crea y edita borradores, procesos y fuentes',validador:'Revisa hallazgos y valida procedimientos',lector:'Solo consulta (operadores en planta)'};
+const ROLES={supervisor:'Supervisión de práctica',admin:'Supervisor',aprobador:'Aprobador',editor:'Creador de documentos',validador:'Validador / Operador',lector:'Solo lectura'};
+const ROLDESC={supervisor:'Solo revisa al autor asignado. Creación propia opcional.',admin:'Supervisa al equipo: ve los tableros y el avance de cada persona, aprueba o devuelve documentos con observaciones, asigna responsables y plazos, evalúa el desempeño y es el único que cambia los datos de la empresa, la configuración y los usuarios',aprobador:'Revisa, aprueba o devuelve documentos con observaciones y sigue el avance del equipo; no cambia la configuración',editor:'Crea y edita sus documentos, procesos y fuentes, corrige lo que observa el supervisor y envía a revisión',validador:'Revisa hallazgos y valida procedimientos',lector:'Solo consulta (operadores en planta)'};
 const J=async(url,opt)=>{let r;try{r=await fetch(url,{credentials:'same-origin',...opt})}catch(x){const e=new Error('Sin conexión con el servidor');e.offline=true;throw e}let d=null;try{d=await r.json()}catch(e){}if(!r.ok){const e=new Error((d&&d.error)||('Error '+r.status));e.status=r.status;if(d&&d.conflict)e.conflict=d.conflict;throw e}return d};
 const post=(url,b)=>J(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 const esc=window.escapeHTML=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -14,11 +14,30 @@ let ME=null,OFF=false,BRAND=null;
    cuenta u otra empresa, el servidor rechaza los pedidos de esta (401) y se recarga con la cuenta actual, en vez de leer o
    guardar datos de una empresa en la otra. Va en TODO pedido a /api de esta app, también en los fetch directos de otros archivos. */
 const sesionId=()=>ME&&ME.empresa&&ME.empresa.id&&ME.name?ME.empresa.id+':'+encodeURIComponent(ME.name):null;
+/* ---------- Demostración (fase 2.3) ----------
+   Espacio de práctica aislado, solo en esta pestaña: los datos de ejemplo (public/demo.js) viven en la memoria del navegador y
+   nada se lee ni se guarda en el servidor. Doble resguardo: (1) los pedidos a /api que escriben o leen datos se responden aquí
+   mismo, sin salir del navegador; (2) la sesión de la pestaña pasa a ser «~demostracion:<usuario>», que no corresponde a
+   ninguna empresa: si algún pedido saliera, el servidor lo rechazaría (401) en vez de tocar la empresa real.
+   No suma registros, aprobaciones, auditoría ni indicadores de la empresa. Se sale con «Volver a mi empresa». */
+const DEMO=(()=>{try{return sessionStorage.getItem('kairoth.demo')==='1'}catch(e){return false}})();
+window.KDEMO=DEMO;
+const DEMO_EMP='~demostracion',DBLOB=new Map();let dseq=0;
+const jsonR=(o,st)=>new Response(JSON.stringify(o),{status:st||200,headers:{'Content-Type':'application/json'}});
+async function demoApi(u,init){const m=((init&&init.method)||'GET').toUpperCase(),p=u.pathname;
+  if(p==='/api/blob'&&m==='POST'){const b=init&&init.body instanceof Blob?init.body:new Blob([init&&init.body||''],{type:'application/octet-stream'});const id='demo-'+(++dseq)+'-'+Math.random().toString(36).slice(2,8);DBLOB.set(id,{b,url:URL.createObjectURL(b)});return jsonR({id})}
+  if(p==='/api/blob'&&m==='GET')return jsonR({total:0,usados:0,sinUso:[],archivos:0});
+  if(p==='/api/blob'&&m==='DELETE')return jsonR({ok:true,borrados:0});
+  if(p==='/api/audit'&&m==='POST')return jsonR({ok:true});
+  return jsonR({error:'En la demostración no se lee ni se guarda nada en el servidor'},403)}
 {const f0=window.fetch.bind(window);window.fetch=(input,init)=>{try{const sid=sesionId(),u=new URL(typeof input==='string'||input instanceof URL?String(input):input.url,location.href);
+  if(DEMO&&u.origin===location.origin){
+    if(u.pathname.startsWith('/api/')&&u.pathname!=='/api/auth')return demoApi(u,init);
+    if(u.pathname.startsWith('/_blob/')){const id=decodeURIComponent(u.pathname.split('/').pop()),x=DBLOB.get(id);return Promise.resolve(x?new Response(x.b):new Response('',{status:404}))}}
   if(sid&&u.origin===location.origin&&u.pathname.startsWith('/api/')){const h=new Headers((init&&init.headers)||(typeof input!=='string'&&input.headers)||undefined);h.set('X-Kairoth-Sesion',sid);init={...(init||{}),headers:h}}}catch(e){}
   return f0(input,init)}}
 /* URL de un archivo: lleva la empresa, así la caché del navegador nunca mezcla archivos de dos empresas */
-window.blobUrl=id=>id?'/_blob/'+(ME&&ME.empresa&&ME.empresa.id?encodeURIComponent(ME.empresa.id)+'/':'')+encodeURIComponent(id):'';
+window.blobUrl=id=>!id?'':DEMO?(DBLOB.has(id)?DBLOB.get(id).url:(window.KDEMO_FOTOS&&KDEMO_FOTOS[id])||''):'/_blob/'+(ME&&ME.empresa&&ME.empresa.id?encodeURIComponent(ME.empresa.id)+'/':'')+encodeURIComponent(id);
 
 /* ---------- copia local (IndexedDB) para consultar sin conexión ---------- */
 const IDB={
@@ -173,7 +192,7 @@ function cambioObligatorio(){return new Promise(res=>{
   const d=document.createElement('div');d.id='lg';
   d.innerHTML=`<div class="lgw">
    <div class="lgb"><picture><source media="(max-width:860px)" srcset="/marca/kairoth-horizontal.svg"><img class="lgv" src="/marca/kairoth-vertical.svg" alt="Kairoth · Estandarización y eficiencia operativa" width="300" height="274"></picture><div class="rule"></div><p class="tag2">Tu contraseña es tu <em>firma electrónica</em>: solo tú debes conocerla.</p></div>
-   <form aria-labelledby="cot" novalidate><p class="eb">Primer ingreso</p><h1 id="cot">Crea tu contraseña personal</h1><p class="lead">Hola, <b>${esc(ME.name)}</b>. La contraseña con que entraste la puso el administrador: cámbiala por una que solo tú conozcas para poder seguir.</p>
+   <form aria-labelledby="cot" novalidate><p class="eb">Primer ingreso</p><h1 id="cot">Crea tu contraseña personal</h1><p class="lead">Hola, <b>${esc(ME.name)}</b>. La contraseña con que entraste la puso el supervisor: cámbiala por una que solo tú conozcas para poder seguir.</p>
    <input type="text" name="username" autocomplete="username" value="${esc(ME.name)}" hidden>
    ${pwField({id:'ca',label:'Contraseña que te entregaron',ac:'current-password'})}
    ${pwField({id:'cn',label:'Nueva contraseña (mínimo 8)',ac:'new-password',meter:true,gen:true,min:8})}
@@ -195,7 +214,7 @@ function cambioObligatorio(){return new Promise(res=>{
     catch(x){er.textContent=x.message;bt.disabled=false}};
 })}
 
-async function salir(){try{await post('/api/auth',{action:'logout'})}catch(e){}try{if(navigator.credentials&&navigator.credentials.preventSilentAccess)await navigator.credentials.preventSilentAccess()}catch(e){}await IDB.clear();try{localStorage.removeItem('poev.me');sessionStorage.removeItem('poev.me')}catch(e){}location.reload()}
+async function salir(){try{sessionStorage.removeItem('kairoth.demo')}catch(e){}try{await post('/api/auth',{action:'logout'})}catch(e){}try{if(navigator.credentials&&navigator.credentials.preventSilentAccess)await navigator.credentials.preventSilentAccess()}catch(e){}await IDB.clear();try{localStorage.removeItem('poev.me');sessionStorage.removeItem('poev.me')}catch(e){}location.reload()}
 
 /* ---------- Mi cuenta ---------- */
 function userMenu(){
@@ -206,6 +225,9 @@ function userMenu(){
 function cerrarCuenta(){const m=document.querySelector('.um'),bg=document.querySelector('.umbg');if(m)m.remove();if(bg)bg.remove();const b=document.getElementById('ub');if(b)b.focus()}
 function abrirCuenta(){
   if(document.querySelector('.um')){cerrarCuenta();return}
+  if(DEMO){const bg=document.createElement('div');bg.className='umbg';bg.onclick=cerrarCuenta;const m=document.createElement('div');m.className='um';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','umt');m.tabIndex=-1;
+    m.innerHTML=`<div class="umh"><span class="av lg" aria-hidden="true">${esc(ini(ME.name))}</span><div><p class="eb">Demostración</p><b id="umt">${esc(ME.name)}</b><span class="rl">Practicas como editor · nada se guarda</span></div><button type="button" id="cl" aria-label="Cerrar el panel">✕</button></div><section><p>Estás en <b>${esc(ME.empresa.nombre)}</b>, un ejemplo ficticio. Lo que hagas aquí no se guarda en ${esc((ME.real&&ME.real.nombre)||'tu empresa')} ni cuenta en sus indicadores, y se borra al salir.</p><div class="acts"><button type="button" class="p" data-demo="salir">Volver a mi empresa</button></div></section>`;
+    document.body.append(bg,m);m.querySelector('#cl').onclick=cerrarCuenta;m.focus();return}
   const bg=document.createElement('div');bg.className='umbg';bg.onclick=cerrarCuenta;
   const m=document.createElement('div');m.className='um';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','umt');m.tabIndex=-1;
   const recordado=cuentas.has(ME.name),admin=ME.role==='admin'&&!OFF;
@@ -279,27 +301,32 @@ function usuariosAdmin(m,msg){
 
 /* ---------- base de datos con sincronización incremental ---------- */
 const TOP=window.coleccionesActivas=Object.freeze(['etapas','quesos','poev','fuentes','config','maquinas']);
-const subs=new Map(),CACHE={},VER={};let timer=null,kick=null,T=0,lastFull=0,busy=null,saveT=null,sig={};
+const subs=new Map(),CACHE={},VER={},DVERS={};let timer=null,kick=null,T=0,lastFull=0,busy=null,saveT=null,sig={};
 TOP.forEach(c=>{CACHE[c]={};VER[c]={}});
 const emit=(c,force)=>{const j=JSON.stringify(CACHE[c]);if(force||sig[c]!==j){sig[c]=j;(subs.get(c)||[]).forEach(f=>f.ok(CACHE[c]))}};
-const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>IDB.put('cache',{t:T,at:Date.now(),user:ME&&ME.name,d:CACHE,v:VER}),800)};
+const persist=()=>{if(DEMO)return;clearTimeout(saveT);saveT=setTimeout(()=>IDB.put('cache',{t:T,at:Date.now(),user:ME&&ME.name,d:CACHE,v:VER}),800)};
 async function sync(force){
-  if(busy)return busy;
+  if(DEMO)return new Set();
+  /* después de guardar ('w') no sirve la consulta que ya iba en camino (pudo leer antes del cambio): se espera y se consulta otra vez */
+  if(busy){if(force!=='w')return busy;const prev=busy;try{await prev}catch(e){}if(busy&&busy!==prev)return busy}
   busy=(async()=>{
     const full=force==='full'||!T||Date.now()-lastFull>30*60e3;
-    const d=await J('/api/db?cols='+TOP.join(',')+(full?'':'&since='+T));
+    const d=await J('/api/db?cols='+TOP.join(',')+(full?'':'&since='+T),{headers:{'X-Kairoth-Donde':donde()}});
     const touched=new Set();
+    /* nunca se vuelve a una versión anterior a la que ya se tiene (p. ej. lo recién guardado, si la respuesta salió antes) */
     for(const c of TOP){
       const ch=(d.d||{})[c]||{},vs=(d.v||{})[c]||{},dl=(d.del||{})[c]||[];
-      if(full){CACHE[c]=ch;VER[c]=vs;touched.add(c);continue}
-      for(const id in ch){CACHE[c][id]=ch[id];VER[c][id]=vs[id];touched.add(c)}
-      for(const id of dl){if(id in CACHE[c]){delete CACHE[c][id];delete VER[c][id];touched.add(c)}}
+      if(full){for(const id in CACHE[c]){const mia=VER[c][id]||0;if(mia>(vs[id]||0)&&(id in ch||mia>d.t)){ch[id]=CACHE[c][id];vs[id]=mia}}CACHE[c]=ch;VER[c]=vs;touched.add(c);continue}
+      for(const id in ch){if(VER[c][id]>(vs[id]||0))continue;CACHE[c][id]=ch[id];VER[c][id]=vs[id];touched.add(c)}
+      for(const id of dl){if(id in CACHE[c]&&!(VER[c][id]>d.t)){delete CACHE[c][id];delete VER[c][id];touched.add(c)}}
     }
     T=d.t;if(full)lastFull=Date.now();
     return touched;
   })();
   try{return await busy}finally{busy=null}
 }
+/* presencia: en qué pantalla está esta persona (o qué documento edita). Lo ve solo quien supervisa; nunca datos del documento */
+const donde=()=>{let d='';try{d=window.kDonde?window.kDonde():''}catch(e){}if(!d)d=(location.hash||'#inicio').slice(1).split('?')[0]||'inicio';return String(d).replace(/[^A-Za-z0-9._:%-]/g,'').slice(0,80)};
 async function poll(force){
   if(document.hidden&&!force)return;
   try{const touched=await sync(force);
@@ -321,14 +348,19 @@ function local(path,op,data){
 }
 const db={
   collection(p){return{
-    async get(){const {d}=await J('/api/db?cols='+encodeURIComponent(p));return snap(d[p])},
+    async get(){if(DEMO)return snap(structuredClone(CACHE[p]||DVERS[p]||{}));const {d}=await J('/api/db?cols='+encodeURIComponent(p));return snap(d[p])},
     onSnapshot(ok,err){const a=subs.get(p)||[];const f={ok:(o,fc)=>ok(snap(o,fc)),err};a.push(f);subs.set(p,a);
+      if(DEMO){f.ok(CACHE[p]||{});return()=>{a.splice(a.indexOf(f),1)}}
       if(OFF)f.ok(CACHE[p]||{});else{if(T&&CACHE[p])f.ok(CACHE[p],true);clearTimeout(kick);kick=setTimeout(()=>poll(true),0)}
       if(!timer){timer=setInterval(()=>poll(false),6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll(false)});addEventListener('online',()=>poll(false))}
       return()=>{a.splice(a.indexOf(f),1)}}
   }},
   /* set(data,{base,force}) y update(data,{base}): base = versión que se abrió para editar; si otro guardó después, el servidor responde 409 */
   doc(path){const w=async(op,data,o)=>{
+      if(DEMO){const s=String(path).split('/');if(s.length===2&&VER[s[0]]){const cur=VER[s[0]][s[1]]||0;
+          if(o&&o.base!=null&&cur>o.base&&!o.force){const e=new Error('Otra persona guardó cambios en este documento mientras lo editabas');e.status=409;e.conflict={usr:'',at:null};throw e}
+          if(op==='delete')delete VER[s[0]][s[1]];else VER[s[0]][s[1]]=cur+1}
+        local(path,op,data);return{ok:true,v:s.length===2&&VER[s[0]]?VER[s[0]][s[1]]:1}}
       if(OFF){const e=new Error('Sin conexión: no se puede guardar ahora');e.offline=true;throw e}
       const b={op,path,data};if(o&&o.base!=null)b.base=o.base;if(o&&o.force)b.force=true;if(o&&o.restore)b.restore=true;
       const r=await post('/api/db',b);
@@ -336,13 +368,17 @@ const db={
       local(path,op,data);poll('w');return r};
     return{set:(d,o)=>w('set',d,o),update:(d,o)=>w('update',d,o),delete:()=>w('delete')}},
   ver(path){const s=String(path).split('/');return s.length===2&&VER[s[0]]?VER[s[0]][s[1]]||0:0},
-  get offline(){return OFF}
+  /* trae lo último del servidor ahora (p. ej. tras un conflicto al crear, o tras observar o asignar por /api/revision).
+     Con 'w' no se conforma con una consulta que ya iba en camino: espera y consulta otra vez */
+  async refrescar(){if(DEMO||OFF)return;try{await poll('w')}catch(e){}},
+  get offline(){return OFF},
+  get demo(){return DEMO}
 };
-const assets={async upload(blob){if(OFF)throw new Error('Sin conexión: no se pueden subir fotos ahora');const r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':blob.type||'image/jpeg'},body:blob});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'Error al subir');return{id:d.id}},
+const assets={async upload(blob){if(DEMO){const id='demo-'+(++dseq)+'-'+Math.random().toString(36).slice(2,8);DBLOB.set(id,{b:blob,url:URL.createObjectURL(blob)});return{id}}if(OFF)throw new Error('Sin conexión: no se pueden subir fotos ahora');const r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':blob.type||'image/jpeg'},body:blob});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'Error al subir');return{id:d.id}},
   async restore(id,blob){const r=await fetch('/api/blob?id='+encodeURIComponent(id),{method:'POST',credentials:'same-origin',headers:{'Content-Type':blob.type||'application/octet-stream'},body:blob});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'Error al restaurar '+id);return d}};
 const dl={async save({filename,data}){const b=data instanceof Blob?data:new Blob([data],{type:/\.html$/.test(filename)?'text/html':/\.json$/.test(filename)?'application/json':/\.csv$/.test(filename)?'text/csv':'text/plain'});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=filename;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000)}};
-const audit={async doc(path,limit){return (await J('/api/audit?doc='+encodeURIComponent(path)+'&limit='+(limit||50))).rows},
-  async list(q){const p=new URLSearchParams();for(const k in q||{})if(q[k]!=null&&q[k]!=='')p.set(k,q[k]);return J('/api/audit?'+p)}};
+const audit={async doc(path,limit){if(DEMO)return[];return (await J('/api/audit?doc='+encodeURIComponent(path)+'&limit='+(limit||50))).rows},
+  async list(q){if(DEMO)return{rows:[]};const p=new URLSearchParams();for(const k in q||{})if(q[k]!=null&&q[k]!=='')p.set(k,q[k]);return J('/api/audit?'+p)}};
 
 /* Arranque: con red valida la sesión; sin red abre la última copia guardada en este equipo (solo consulta) */
 async function arranque(){
@@ -350,6 +386,7 @@ async function arranque(){
   let info;
   try{info=await J('/api/auth')}
   catch(e){
+    if(DEMO){try{sessionStorage.removeItem('kairoth.demo')}catch(x){}location.reload();return new Promise(()=>{})} // sin red no se entra a la demostración: se abre lo normal
     if(!e.offline)throw e;
     let me=null;try{me=JSON.parse(localStorage.getItem('poev.me')||sessionStorage.getItem('poev.me')||'null')}catch(x){}
     const c=await IDB.get('cache');
@@ -359,16 +396,32 @@ async function arranque(){
     addEventListener('online',()=>location.reload());userMenu();return;
   }
   BRAND=info.brand;
+  if(DEMO){
+    if(!info.user||info.user.cambiar){try{sessionStorage.removeItem('kairoth.demo')}catch(e){}location.reload();return new Promise(()=>{})}
+    ME={...info.user,role:'editor',real:info.user.empresa,empresa:{id:DEMO_EMP,nombre:'Quesería de Ejemplo (demostración)'},demo:true};
+    if(!window.KDEMO_DATOS)await new Promise(r=>{const x=document.createElement('script');x.src='/demo.js';x.onload=x.onerror=r;document.head.appendChild(x)}); // los datos de ejemplo se cargan solo al practicar
+    const D=window.KDEMO_DATOS?window.KDEMO_DATOS():{};
+    for(const k of TOP){CACHE[k]=D[k]||{};VER[k]={};for(const id of Object.keys(CACHE[k]))VER[k][id]=1}
+    Object.assign(DVERS,D.versiones||{});T=1;userMenu();demoBanner();return;
+  }
   if(!info.user){await IDB.clear();await loginUI(info);info=await J('/api/auth')}
   ME=info.user;
   if(ME.cambiar){await cambioObligatorio();info=await J('/api/auth');ME=info.user}
-  try{const j=JSON.stringify(ME);if(ME.rm===false){localStorage.removeItem('poev.me');sessionStorage.setItem('poev.me',j)}else{localStorage.setItem('poev.me',j);sessionStorage.removeItem('poev.me')}}catch(e){}
+  if(DEMO)return;try{const j=JSON.stringify(ME);if(ME.rm===false){localStorage.removeItem('poev.me');sessionStorage.setItem('poev.me',j)}else{localStorage.setItem('poev.me',j);sessionStorage.removeItem('poev.me')}}catch(e){}
   if(cuentas.has(ME.name))cuentas.save(ME.name,ME.role); // actualiza permiso y fecha del usuario recordado
   if(ME.role==='supervisor'){await IDB.clear();userMenu();return}
   const c=await IDB.get('cache');
   if(c&&c.user===ME.name&&c.t){T=c.t;lastFull=Date.now()-25*60e3;for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}}else if(c)await IDB.clear();
   userMenu();
 }
+/* aviso permanente mientras se practica, con el camino de vuelta */
+function demoBanner(){if(document.getElementById('demob'))return;const b=document.createElement('div');b.id='demob';b.setAttribute('role','region');b.setAttribute('aria-label','Demostración');
+  b.innerHTML=`<span><b>Demostración · Quesería de Ejemplo.</b> Practica tranquilo: nada de lo que hagas aquí se guarda en ${esc((ME.real&&ME.real.nombre)||'tu empresa')} ni cuenta en sus indicadores, y se borra al salir.</span><button type="button" class="sm" data-demo="salir">Volver a mi empresa</button>`;
+  document.body.prepend(b);document.body.classList.add('demo')}
+window.DEMO={get activa(){return DEMO},
+  entrar(){try{sessionStorage.setItem('kairoth.demo','1')}catch(e){return}location.hash='#inicio';location.reload()},
+  salir(){try{sessionStorage.removeItem('kairoth.demo')}catch(e){}location.hash='#inicio';location.reload()}};
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-demo]');if(!b)return;e.preventDefault();if(b.dataset.demo==='salir')window.DEMO.salir();else if(b.dataset.demo==='entrar')window.DEMO.entrar()});
 let ready=null;
 window.claude={async use(n){
   if(!ready)ready=arranque();
@@ -382,7 +435,7 @@ window.claude={async use(n){
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
 /* versión nueva: el service worker se actualiza solo; se avisa para recargar (útil en tablets que quedan abiertas todo el turno) */
-const APPV='2026.12.6';
+const APPV='2026.12.7';
 if('serviceWorker'in navigator)addEventListener('load',()=>{
   const had=!!navigator.serviceWorker.controller;let last=Date.now(),shown=false;
   navigator.serviceWorker.register('/sw.js').then(r=>{const up=()=>{if(Date.now()-last<6e5)return;last=Date.now();r.update().catch(()=>{})};setInterval(up,36e5);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()})}).catch(()=>{});

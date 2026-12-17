@@ -33,7 +33,7 @@ window.supervision=function(me){
       <label><input type="checkbox" ${x.crear?'checked':''}> Crear productos propios</label>${btn('permiso','Guardar permiso',x.supervisor)}</div>`).join('');
     const supervisores=panel.usuarios.filter(x=>x.role==='supervisor');
     return `<details class="card" ${supervisores.length&&!panel.links.length?'open':''}><summary>Asignaciones y permisos</summary>
-      <p>Crea la cuenta en Mi cuenta → Usuarios con el permiso Supervisión. Elige a quién puede revisar. La creación propia es opcional.</p>
+      <p>Crea la cuenta en Mi cuenta → Usuarios con el permiso Supervisión de práctica. Elige a quién puede revisar. La creación propia es opcional.</p>
       ${supervisores.map(x=>{
         const v=panel.links.find(l=>l.supervisor===x.id);
         return `<div class="sv-line sv-row"><b>${h(x.name)}</b><label>Autor <select>${opt(0,'Sin acceso',!v)}${autores(v?.autor)}</select></label>
@@ -248,7 +248,7 @@ window.supervision=function(me){
       const p=await consulta();if(g!==generacion||busy)return;
       panel=p;
       const cantidad=p.lista.filter(nuevo).length;
-      if(entrada)entrada.textContent='Supervisión'+(cantidad?' · '+cantidad+' nuevas':'');
+      if(entrada)entrada.textContent='Supervisión de práctica'+(cantidad?' · '+cantidad+' nuevas':'');
       if(!abierta())return;
       const actual=p.lista.find(x=>x.clave===clave);
       if(clave && !actual)return abrir();
@@ -269,7 +269,7 @@ window.supervision=function(me){
     document.querySelector('#main').replaceChildren(root);abrir();
   }else{
     document.body.append(root);
-    const bar=document.createElement('div');bar.id='sv-entry';bar.innerHTML=btn('inicio','Supervisión');
+    const bar=document.createElement('div');bar.id='sv-entry';bar.innerHTML=btn('inicio','Supervisión de práctica');
     document.querySelector('header.top').after(bar);
     entrada=bar.firstElementChild;entrada.onclick=()=>{root.showModal();abrir()};
     novedades();
