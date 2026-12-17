@@ -10,7 +10,7 @@ function sinBasePreview() {
 sinBasePreview.transaction=sinBasePreview;
 const preview=process.env.VERCEL_ENV==='preview';
 const destino=preview?process.env.KAIROTH_PREVIEW_DATABASE_URL:process.env.DATABASE_URL;
-const sql=preview && (!destino || !process.env.KAIROTH_PREVIEW_AUTH_SECRET)?sinBasePreview:neon(destino);
+const sql=preview && (!destino || !process.env.KAIROTH_PREVIEW_AUTH_SECRET || destino===process.env.DATABASE_URL)?sinBasePreview:neon(destino);
 const SECRET = (preview ? process.env.KAIROTH_PREVIEW_AUTH_SECRET : process.env.AUTH_SECRET) || '';
 const ROLES = ['admin', 'aprobador', 'editor', 'validador', 'lector'];
 const DAYS = 30, HOURS_SHORT = 12; // sesión recordada: 30 días deslizantes · sin recordar: 12 h y se borra al cerrar el navegador

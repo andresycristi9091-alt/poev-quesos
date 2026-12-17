@@ -6,7 +6,7 @@ const A=()=>window.APP,$=s=>document.querySelector(s),esc=window.escapeHTML,enc=
 const nz=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 const SKIP=new Set(['foto','diagrama','blob','logo','firmas','cambios','aprobacion','retiro','envioRevision','niveles','nivV','induccion','sub','mime','creada','orden']);
 function textos(o,out=[],d=0){if(d>5||o==null)return out;if(typeof o==='string'){if(o.trim())out.push(o)}else if(typeof o==='number'){}else if(Array.isArray(o))o.forEach(x=>textos(x,out,d+1));else if(typeof o==='object')for(const [k,v] of Object.entries(o))if(!SKIP.has(k))textos(v,out,d+1);return out}
-const TIPOS=[['doc','Documentos'],['etapa','Procesos'],['prod','Productos'],['fuente','Fuentes']];
+const TIPOS=[['doc','Documentos'],['etapa','Procesos'],['prod','Productos'],['fuente','Fuentes'],['universal','Procedimientos importados']];
 let IDX=null,IREF=[];
 function index(){
   const a=A(),S=a.S(),ref=['poev','etapas','quesos','fuentes'].map(c=>S[c]);   // cada sincronización reemplaza la colección: se reindexa solo si cambió
@@ -34,11 +34,26 @@ function frag(s,w){const n=nz(s);let i=-1,len=0;for(const t of w){const j=n.inde
   if(i<0)return esc(s.slice(0,110));const a=Math.max(0,i-45),b=Math.min(s.length,i+len+65);
   return(a?'…':'')+esc(s.slice(a,i))+'<mark>'+esc(s.slice(i,i+len))+'</mark>'+esc(s.slice(i+len,b))+(b<s.length?'…':'')}
 function hl(s,w){const n=nz(s);let i=-1,len=0;for(const t of w){const j=n.indexOf(t);if(j>=0){i=j;len=t.length;break}}return i<0?esc(s):esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+len))+'</mark>'+esc(s.slice(i+len))}
-let Q='',SEL=0;
+let Q='',SEL=0,temporizador=null,remotos=[];
+function buscarMultirubro() {
+  clearTimeout(temporizador);
+  remotos=[];
+  const consulta=Q.trim();
+  if (!consulta || !window.MRUI) return;
+  temporizador=setTimeout(async()=>{
+    try {
+      const r=await window.MRUI.api(null,'?solo=1&buscar='+enc(consulta));
+      if (Q.trim()!==consulta || !$('#gsr')) return;
+      remotos=(r.procesos||[]).map(p=>({t:'universal',href:'#analizar-'+enc(p.id),tit:p.codigo+' · '+p.nombre,
+        sub:[p.estado,p.etapa].filter(Boolean).join(' · '),w:nz(consulta).split(/\s+/)}));
+      pintar();
+    } catch { /* Si el módulo está apagado o sin conexión, se conserva la búsqueda histórica. */ }
+  },220);
+}
 function pintar(){
   const el=$('#gsr');if(!el)return;
   if(!Q.trim()){el.innerHTML=`<p class="mut sm" style="margin:10px 2px">Escribe parte de un código (POEV-B-001), un título, una palabra de un paso, el nombre de un producto o de una fuente. No importan las tildes ni las mayúsculas.</p>`;return}
-  const R=buscar(Q);SEL=Math.min(SEL,Math.max(0,R.length-1));
+  const R=buscar(Q).concat(remotos);SEL=Math.min(SEL,Math.max(0,R.length-1));
   if(!R.length){el.innerHTML=`<p class="mut" style="margin:10px 2px">Sin resultados para «${esc(Q)}».</p>`;return}
   let i=0;const gr=TIPOS.map(([t,n])=>{const G=R.filter(x=>x.t===t).slice(0,t==='doc'?12:6);if(!G.length)return'';const tot=R.filter(x=>x.t===t).length;
     return`<h3 class="gsh">${n} <span class="mut sm">${tot}</span></h3>`+G.map(x=>`<a class="gsi${i===SEL?' on':''}" href="${x.href}" data-gi="${i++}" role="option" aria-selected="${i-1===SEL}"><b>${hl(x.tit,x.w)}</b><span class="sm mut">${esc(x.sub)}</span>${x.hit?`<span class="sm gsf">${frag(x.hit,x.w)}</span>`:''}</a>`).join('')}).join('');
@@ -48,10 +63,10 @@ function pintar(){
 function abrir(){
   const a=A();if(!a||$('#modal').innerHTML||$('#modal2').innerHTML)return;
   a.modal('Buscar en toda la app',`<input id="gsq" type="search" autocomplete="off" placeholder="Código, título, paso, producto…" aria-label="Buscar" aria-controls="gsr" value="${esc(Q)}"><div id="gsr" class="gsr"></div><p class="sm mut" style="margin:10px 2px 0">↑ ↓ para moverse · Enter para abrir · Esc para cerrar</p>`,'','#modal2','gsbox');
-  pintar();setTimeout(()=>{const i=$('#gsq');if(i){i.focus();i.select()}},40);
+  buscarMultirubro();pintar();setTimeout(()=>{const i=$('#gsq');if(i){i.focus();i.select()}},40);
 }
 function cerrar(){A().closeModal('#modal2')}
-document.addEventListener('input',e=>{if(e.target.id!=='gsq')return;Q=e.target.value;SEL=0;pintar()});
+document.addEventListener('input',e=>{if(e.target.id!=='gsq')return;Q=e.target.value;SEL=0;buscarMultirubro();pintar()});
 document.addEventListener('keydown',e=>{
   const t=e.target,typing=t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable);
   if((e.key==='k'||e.key==='K')&&(e.ctrlKey||e.metaKey)){e.preventDefault();abrir();return}

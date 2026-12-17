@@ -1,5 +1,6 @@
 const L = require('./_lib');
 const { catalogos, ErrorMultirubro } = require('../lib/multirubro/catalogos');
+const { control } = require('../lib/multirubro/control');
 const { acceso } = require('../lib/multirubro/repositorio');
 const { crearIA,enriquecer } = require('../lib/multirubro/ia');
 const P = require('../lib/multirubro/paquetes');
@@ -11,10 +12,11 @@ module.exports = async (req,res) => {
     await L.ensure();
     const usuario = await L.me(req);
     if (!usuario) throw new ErrorMultirubro(401, 'Vuelve a iniciar sesión.');
-    const [tabla] = await L.sql`select to_regclass('mr_paquetes') is not null disponible`;
+    const [tabla] = await L.sql`select to_regclass('mr_eventos') is not null disponible`;
     if (!tabla.disponible) throw new ErrorMultirubro(503, 'El módulo multirubro aún no está habilitado.');
     const catalogo = catalogos(L.sql,usuario.e);
     const repo = acceso(L.sql,usuario);
+    const documentos=control(L.sql,usuario);
     const q = req.query || {};
     const config=await repo.ajustes();
     function exigir(modulo) {
@@ -23,7 +25,10 @@ module.exports = async (req,res) => {
     if (req.method === 'GET') {
       if (q.proceso) {
         exigir('procesos');
-        const fila = await repo.obtener(q.proceso);
+        let fila = await repo.obtener(q.proceso);
+        if (q.historial) { exigir('control');return res.json(await documentos.historial(fila.id)); }
+        if (q.version) { exigir('control');return res.json({fila:await documentos.version(fila.id,Number(q.version))}); }
+        if (q.vigente==='1') fila=await documentos.version(fila.id,fila.vigente);
         if (['pdf','docx'].includes(q.formato)) {
           exigir('salidas');
           const {dto,pdf,word}=require('../lib/multirubro/exportar');
@@ -37,8 +42,9 @@ module.exports = async (req,res) => {
               const b=bytes.find(x=>x.id===id);if (b) fotos[paso]=Buffer.from(b.bytes,'base64');
             }
           }
-          const plantilla=P.publicos().some(p=>p.id===fila.modelo.proceso.rubro) ? P.paquete(fila.modelo.proceso.rubro).tipos.find(x=>x.codigo===fila.tipo) : null;
-          const doc=dto(fila,usuario.en,null,plantilla);
+          const firmas=fila.firmas || (fila.estado==='Aprobado' ? (await documentos.version(fila.id,fila.version)).firmas : null);
+          const plantilla=firmas?.plantilla || P.plantilla(config,fila.modelo.proceso.rubro,fila.tipo);
+          const doc=dto(fila,usuario.en,firmas,plantilla);
           const formato=q.formato;
           const contenido=await (formato==='pdf'?pdf(doc,fotos):word(doc,fotos));
           res.setHeader('Content-Type',formato==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
@@ -48,12 +54,13 @@ module.exports = async (req,res) => {
         return res.json({ fila,ind:indicadores(fila.modelo) });
       }
       if (q.analisis) { exigir('procesos');return res.json({analisis:await repo.verAnalisis(q.analisis)}); }
+      if (q.solo==='1') return res.json({procesos:P.modulo(config,'procesos')?await repo.listar(q.buscar,12):[]});
       const paquetes=P.publicos().filter(p=>P.permitido(config,p.id));
       return res.json({catalogos:await catalogo.listar(),procesos:P.modulo(config,'procesos')?await repo.listar(q.buscar):[],config,paquetes});
     }
     if (req.method !== 'POST') throw new ErrorMultirubro(405, 'Método no permitido.');
     const body = await L.body(req);
-    if (['catalogo','ajustes','rubro'].includes(body.accion)) {
+    if (['catalogo','ajustes','rubro','plantilla'].includes(body.accion)) {
       if (!L.isAdmin(usuario) || usuario.cambiar) throw new ErrorMultirubro(403,'Solo la administración puede cambiar estos ajustes.');
       if (body.accion === 'rubro') {
         const p=P.paquete(body.rubro);
@@ -61,6 +68,12 @@ module.exports = async (req,res) => {
         await L.sql.transaction(P.consultasSemilla(L.sql,usuario.e,p));
         await L.audit(req,usuario,'activar_rubro','multirubro',p.id,{version:p.version});
         return res.json({ config:await repo.ajustes(),catalogos:await catalogo.listar() });
+      }
+      if (body.accion==='plantilla') {
+        if (!P.permitido(config,body.rubro)) throw new ErrorMultirubro(403,'El rubro no está habilitado en la licencia.');
+        const fila=await repo.guardarPlantilla(body);
+        await L.audit(req,usuario,'plantilla','multirubro',body.rubro+'/'+body.tipo);
+        return res.json({config:fila});
       }
       if (body.accion === 'ajustes') {
         if (body.ia!=='desactivada') exigir('ia');
@@ -73,6 +86,11 @@ module.exports = async (req,res) => {
       return res.json({ fila });
     }
     exigir('procesos');
+    if (body.accion==='transicion') {
+      exigir('control');
+      const cambio=await documentos.transicion(body.id,body.revision,body.destino,body.comentario);
+      return res.json({cambio});
+    }
     if (!L.canWrite(usuario)) throw new ErrorMultirubro(403,'Se requieren permisos de edición.');
     if (body.accion === 'analizar') {
       if (body.asistencia===true) exigir('ia');

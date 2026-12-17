@@ -9,6 +9,16 @@ const ID = /^[A-Za-z0-9_.~-]{1,100}$/;
    Multiempresa: cada archivo es de una empresa (emp) y solo la ve, sube, restaura o libera esa empresa. */
 const GRACIA = 30;
 const num = x => Number(x) || 0;
+async function referenciasMultirubro(e) {
+  const [t]=await L.sql`select to_regclass('mr_versiones') is not null listo`;
+  if (!t.listo) return '';
+  const [r]=await L.sql`select coalesce(string_agg(b,' '),'') ids from (
+    select blob b from mr_analisis where emp=${e} and blob is not null
+    union all select (modelo#>'{proceso,metadatos_rubro,fotos_por_paso}')::text from mr_procesos where emp=${e}
+    union all select (modelo#>'{proceso,metadatos_rubro,fotos_por_paso}')::text from mr_versiones where emp=${e}
+  ) usados`;
+  return r.ids;
+}
 async function estado(res, u) {
   await L.ensure();
   const e = u.e;
@@ -17,9 +27,10 @@ async function estado(res, u) {
   const [at] = await L.sql`select count(*)::int n, min(at) desde, coalesce(sum(pg_column_size(a.*)), 0)::bigint b from audit a where a.emp = ${e}`;
   const dk = await L.sql`select case when col = 'poev' then 'poev' when col like 'poev/%/versiones' then 'versiones' else 'otros' end k, count(*)::int n from docs where emp = ${e} group by 1`;
   const [bl] = await L.sql`select count(*)::int n, coalesce(sum(octet_length(data)), 0)::bigint b from blobs where emp = ${e}`;
+  const multirubro=await referenciasMultirubro(e);
   const su = await L.sql`with t as (select coalesce(string_agg(data::text, ' '), '') s from docs where emp = ${e})
     select b.id, b.mime, octet_length(b.data)::bigint bytes, b.creado, (b.creado < now() - make_interval(days => ${GRACIA})) borrable
-    from blobs b cross join t where b.emp = ${e} and strpos(t.s, b.id) = 0 order by b.creado nulls first, b.id`;
+    from blobs b cross join t where b.emp = ${e} and strpos(t.s, b.id) = 0 and strpos(${multirubro},b.id)=0 order by b.creado nulls first, b.id`;
   const docs = { poev: 0, versiones: 0, otros: 0 }; for (const x of dk) docs[x.k] = x.n;
   const L2 = su.map(x => ({ id: x.id, mime: x.mime, bytes: num(x.bytes), creado: x.creado, borrable: !!x.borrable }));
   const B = L2.filter(x => x.borrable);
@@ -36,8 +47,9 @@ async function liberar(req, res, u) {
   const ids = [...new Set((Array.isArray(b.ids) ? b.ids : []).map(String).filter(x => ID.test(x)))].slice(0, 2000);
   if (!ids.length) return res.status(400).json({ error: 'No hay archivos para liberar' });
   // el servidor vuelve a comprobar, en la misma instrucción, que sigan sin uso y sean antiguos: nunca borra uno en uso
+  const multirubro=await referenciasMultirubro(u.e);
   const r = await L.sql`with t as (select coalesce(string_agg(data::text, ' '), '') s from docs where emp = ${u.e})
-    delete from blobs b using t where b.emp = ${u.e} and b.id = any(${ids}) and strpos(t.s, b.id) = 0 and b.creado < now() - make_interval(days => ${GRACIA})
+    delete from blobs b using t where b.emp = ${u.e} and b.id = any(${ids}) and strpos(t.s, b.id) = 0 and strpos(${multirubro},b.id)=0 and b.creado < now() - make_interval(days => ${GRACIA})
     returning b.id, octet_length(b.data)::bigint bytes`;
   const bytes = r.reduce((a, x) => a + num(x.bytes), 0);
   if (r.length) await L.audit(req, u, 'purge', 'blobs', null, { n: r.length, bytes, ids: r.slice(0, 200).map(x => x.id) });

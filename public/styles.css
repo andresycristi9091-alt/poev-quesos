@@ -590,3 +590,5 @@ pre.txt{white-space:pre-wrap;max-height:60vh;overflow:auto;font-size:.85rem}
 #mr-mermaid svg{min-width:260px;max-height:60vh}
 @media print{body.mr-imprimir>*:not(#modal){display:none!important}body.mr-imprimir #modal{position:static!important}
 body.mr-imprimir #modal button,body.mr-imprimir #modal details{display:none!important}}
+.mr-pendiente{border-inline-start:3px solid #b87912!important}
+#modal .box:has(#mr-lienzo),#modal .box:has(#mr-mermaid){width:min(1360px,96vw);max-width:none}

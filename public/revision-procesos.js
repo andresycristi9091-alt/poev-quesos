@@ -7,7 +7,11 @@
   const s = { datos:null,analisis:null,fila:null,ind:null,proceso:null,buscar:'',error:'',cargando:false,procesos:[] };
 
   const rubros=()=>Object.fromEntries((s.datos?.paquetes||[]).map(p=>[p.id,p.nombre]));
-  function render() { if (location.hash === '#analizar') A().render(); }
+  const rubrosEditar=actual=>{
+    const r=rubros();
+    return actual && actual!==P && !(actual in r)?{[actual]:actual,...r}:r;
+  };
+  function render() { if (location.hash.startsWith('#analizar')) A().render(); }
   async function ejecutar(f) {
     if (s.cargando) return;
     s.cargando = true; s.error = '';
@@ -26,10 +30,11 @@
   }
   const opciones = (tipo) => Object.fromEntries((s.datos?.catalogos || [])
     .filter(c=>c.clase===tipo && !c.archivado).map(c=>[c.codigo,`${c.codigo} · ${c.nombre}`]));
+  const marca = valor => s.fila && (valor==null || valor==='' || valor===P) ? ' class="mr-pendiente"' : '';
   const input = (label, nombre, valor, extra = '') => campo(label,
-    `<input name="${nombre}" value="${h(valor ?? '')}" ${extra}>`);
-  const combo = (label,nombre,vals,actual) => campo(label,`<select name="${nombre}">${select(vals,actual || '')}</select>`);
-  const text = (label,nombre,valor) => campo(label,`<textarea name="${nombre}" rows="2">${h(valor || '')}</textarea>`);
+    `<input${marca(valor)} name="${nombre}" value="${h(valor ?? '')}" ${extra}>`);
+  const combo = (label,nombre,vals,actual) => campo(label,`<select${marca(actual)} name="${nombre}">${select(vals,actual || '')}</select>`);
+  const text = (label,nombre,valor) => campo(label,`<textarea${marca(valor)} name="${nombre}" rows="2">${h(valor || '')}</textarea>`);
   const simplificar = x => String(x || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
   const etapas = () => ({ '':'Asignar después', ...opciones('etapa') });
   const tipo = () => ({ '':'Seleccionar', FP:'Ficha de procedimiento', ...opciones('tipo') });
@@ -126,7 +131,7 @@
       <div class="mr-revision"><div><form data-mr-form="guardar" class="mr-panel">
         <fieldset class="card mr-panel" ${editar?'':'disabled'}><legend>Datos del proceso</legend>
           ${datosProceso.map(([l,k])=>text(l,'proceso.'+k,p[k])).join('')}
-          ${combo('Rubro','proceso.rubro',rubros(),p.rubro)}
+          ${combo('Rubro','proceso.rubro',rubrosEditar(p.rubro),p.rubro)}
           ${combo('Etapa','proceso.area_etapa',etapas(),p.area_etapa)}
           ${input('Plazo total', 'total.valor', p.plazo_total.valor, 'type="number" min="0" step="any"')}
           ${combo('Unidad de plazo','total.unidad',unidades,p.plazo_total.unidad)}
@@ -153,8 +158,11 @@
         ${s.analisis ? original(s.analisis,s.analisis.candidatos.find(c=>c.indice===row.candidato)?.bloques) : ''}
       </div>`;
   }
-  function vista() {
-    if (!s.datos && !s.error) cargar();
+  function vista(id) {
+    if (id && id!==s.fila?.id && !s.cargando && s.proceso!==id) {
+      s.proceso=id;
+      queueMicrotask(()=>ejecutar(async()=>{if(!s.datos)await recargar();await abrir(id);}));
+    } else if (!id && !s.datos && !s.error) cargar();
     return `<div id="mr-area"><p class="sm"><a href="#procesos">← Procesos</a></p><h1>Análisis de procedimientos</h1>
       <p class="sm" data-mr-estado role="status">${s.cargando ? 'Procesando…' : ''}</p>
       ${s.error ? `<p class="warn" role="alert">${h(s.error)}</p>` : ''}
@@ -230,7 +238,10 @@
   document.addEventListener('click',event=>{
     const b=event.target.closest('button');
     if (!b) return;
-    if (b.hasAttribute('data-mr-volver')) { s.fila=null;s.analisis=null;s.error='';cargar();render(); }
+    if (b.hasAttribute('data-mr-volver')) {
+      s.fila=null;s.analisis=null;s.proceso=null;s.error='';cargar();
+      if(location.hash!=='#analizar')location.hash='#analizar';else render();
+    }
     if (b.hasAttribute('data-mr-abrir')) ejecutar(()=>abrir(b.dataset.mrAbrir));
     if (b.hasAttribute('data-mr-reintentar')) cargar();
     if (b.hasAttribute('data-mr-sugerir')) {

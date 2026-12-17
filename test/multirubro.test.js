@@ -139,3 +139,60 @@ test('una orden firmada de alta instala el paquete clínico y luego aplica una l
   assert.equal((await L.accesos(empresa)).max,8);
   assert.deepEqual((await acceso(sql,{e:empresa}).ajustes()).licencia.modulos,['procesos','control']);
 });
+
+test('el flujo distingue validación y firma, archiva versiones y mantiene vigente la anterior',async t=>{
+  const {db,sql}=await montar();t.after(()=>db.close());
+  await cargarApi().L.ensure();await migrar(sql,'up');
+  await sql`insert into empresas(id,nombre) values('control','Control')`;
+  const {control}=require('../lib/multirubro/control');
+  const permisos=rol=>control(sql,{e:'control',n:rol,r:rol});
+  const autor=acceso(sql,{e:'control'}), editor=permisos('editor'), validador=permisos('validador'), aprobador=permisos('aprobador');
+  await catalogos(sql,'control').guardar({clase:'etapa',codigo:'ADQ',nombre:'Adquisiciones'});
+  const blob=(await crearDAF()).toString('base64');
+  await sql`insert into blobs(emp,id,mime,data) values('control','demo123','application/octet-stream',decode(${blob},'base64'))`;
+  const a=await autor.analizar({nombre:'DAF.docx',blob:'demo123'});
+  const [row]=await autor.confirmar(a.id,[{indice:0,tipo:'FP',etapa:'ADQ',rubro:'municipal',productos:[],nombre:'Compra Ágil'}]);
+  const id=row.id;
+  await assert.rejects(editor.transicion(id,0,'Aprobado'),{status:403});
+  const p=await autor.obtener(id);
+  p.modelo.proceso.objetivo='Gestionar solicitudes.';p.modelo.proceso.alcance='Compras ágiles.';
+  await autor.guardar(id,0,p.modelo);
+  await editor.transicion(id,1,'En validación','Revisar con operador');
+  await assert.rejects(editor.transicion(id,2,'En revisión'),{status:403});
+  await validador.transicion(id,2,'En revisión');
+  await assert.rejects(validador.transicion(id,3,'Aprobado'),{status:403});
+  const aprobado=await aprobador.transicion(id,3,'Aprobado');
+  assert.equal(aprobado.vigente,1);
+  const [primera]= (await aprobador.historial(id)).versiones;
+  assert.equal(primera.firmas.valido,'validador');assert.equal(primera.firmas.aprobo,'aprobador');
+  const nueva=await editor.transicion(id,4,'Borrador');
+  assert.equal(nueva.version,2);assert.equal(nueva.vigente,1);
+  assert.equal((await aprobador.version(id,1)).modelo.proceso.version,'1');
+  assert.equal((await aprobador.historial(id)).eventos.length,4);
+  assert.equal((await autor.obtener(id)).modelo.proceso.version,'2');
+});
+
+test('lee hojas XLSX, respeta celdas Word combinadas y mapea CSV de los siete rubros',async()=>{
+  const Zip=require('../public/vendor/jszip-3.10.1.min.js');
+  const wb=new Zip();
+  wb.file('xl/workbook.xml','<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Compras" sheetId="1" r:id="rId1"/></sheets></workbook>');
+  wb.file('xl/_rels/workbook.xml.rels','<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>');
+  wb.file('xl/worksheets/sheet1.xml','<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>Paso</t></is></c><c r="B1" t="inlineStr"><is><t>Actividad</t></is></c></row><row r="2"><c r="A2"><v>1</v></c><c r="B2" t="inlineStr"><is><t>Publicar</t></is></c></row></sheetData></worksheet>');
+  const x=await interpretar('Tabla.xlsx',await wb.generateAsync({type:'nodebuffer'}));
+  assert.equal(x.bloques[0].ubicacion,'Hoja Compras');
+  assert.equal(candidatos(x)[0].modelo.pasos[0].actividad,'Publicar');
+  const z=new Zip();
+  z.file('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:tbl>'+
+    '<w:tr><w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Encabezado</w:t></w:r></w:p></w:tc></w:tr>'+
+    '<w:tr><w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>Responsable</w:t></w:r></w:p></w:tc></w:tr>'+
+    '<w:tr><w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc></w:tr></w:tbl></w:body></w:document>');
+  const w=await interpretar('Combinado.docx',await z.generateAsync({type:'nodebuffer'}));
+  assert.deepEqual(w.bloques[0].filas,[['Encabezado','Encabezado'],['Responsable'],['Responsable']]);
+  const ejemplos={generico:'Sistema de gestión de calidad',alimentos:'Pasteurización',municipal:'Compra Ágil',
+    clinico:'Preanalítica',logistica:'Inventario',manufactura:'Ensamblaje',servicios:'Mesa de ayuda'};
+  for (const [rubro,titulo] of Object.entries(ejemplos)) {
+    const csv=await interpretar(titulo+'.csv',Buffer.from('Paso;Actividad;Responsable;Plazo\n1;Registrar solicitud;Operador;1 día hábil'));
+    assert.equal(candidatos(csv)[0].rubro,rubro);
+    assert.equal(candidatos(csv)[0].modelo.pasos[0].plazo.valor,1);
+  }
+});

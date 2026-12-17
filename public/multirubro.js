@@ -54,6 +54,25 @@
         <div><button class="p">Guardar ajustes</button></div>
       </form></section>`;
   }
+  function plantillas() {
+    if (!S.datos.config || !A().isAdmin) return '';
+    const rs=S.datos.paquetes||[];
+    if (!rs.length) return '';
+    const rubro=S.rubroPlantilla||rs[0].id;
+    const tipos={FP:'Ficha de procedimiento',...Object.fromEntries(S.datos.catalogos.filter(x=>x.clase==='tipo'&&!x.archivado).map(x=>[x.codigo,x.nombre]))};
+    const tipo=S.tipoPlantilla||'FP';
+    const valores=S.datos.config.plantillas?.[rubro+'/'+tipo];
+    return `<details class="card"><summary>Plantillas de documentos del rubro</summary>
+      <form data-mr-plantilla class="mr-panel">
+        ${campo('Rubro',`<select name="rubro" data-mr-editar-plantilla="rubro">${select(Object.fromEntries(rs.map(p=>[p.id,p.nombre])),rubro)}</select>`)}
+        ${campo('Tipo de documento',`<select name="tipo" data-mr-editar-plantilla="tipo">${select(tipos,tipo)}</select>`)}
+        ${campo('Nombre de la plantilla',`<input name="nombre" required value="${h(valores?.nombre||tipos[tipo])}">`)}
+        ${campo('Secciones, una clave por línea',`<textarea name="secciones" rows="5" required>${h(valores?.secciones.join('\n')||'objetivo\nalcance\ndescripcion\nresponsable\nplazo')}</textarea>`)}
+        ${campo('Secciones obligatorias, una clave por línea',`<textarea name="obligatorias" rows="2">${h(valores?.obligatorias.join('\n')??'objetivo\nalcance')}</textarea>`)}
+        <p class="sm mut">Puedes usar objetivo, alcance, descripcion, responsable, normativa, entradas, salidas, plazo, acceso, disposicion_final, cpat, id_oae, epp, parametros o claves de metadatos.</p>
+        <div><button class="p">Guardar plantilla</button></div>
+      </form></details>`;
+  }
   function vista() {
     if (!S.datos && !S.error) cargar();
     const datos = S.datos?.catalogos || [];
@@ -67,15 +86,32 @@
       <section class="card"><h2>${clases[S.filtro]}</h2>
         ${datos.filter(x => x.clase === S.filtro).map(x => admin ? formulario(S.filtro,x) :
           `<p>${h(x.codigo)} · ${h(x.nombre)} ${x.archivado ? ' (archivado)' : ''}</p>`).join('') || '<p class="mut">Todavía no hay registros.</p>'}
-      </section>${activarRubros()}${asistencia()}`}`;
+      </section>${activarRubros()}${plantillas()}${asistencia()}`}`;
   }
   document.addEventListener('change', event => {
+    if (event.target.matches('[data-mr-editar-plantilla]')) {
+      const f=event.target.form;
+      S.rubroPlantilla=f.elements.rubro.value;S.tipoPlantilla=f.elements.tipo.value;
+      A().render(); document.querySelector('[data-mr-plantilla]')?.closest('details')?.setAttribute('open','');
+    }
     if (event.target.matches('[data-mr-tipo]')) { S.filtro = event.target.value; A().render(); }
   });
   document.addEventListener('click', event => {
     if (event.target.closest('[data-mr-recargar]')) cargar();
   });
   document.addEventListener('submit', async event => {
+    if (event.target.matches('[data-mr-plantilla]')) {
+      event.preventDefault();
+      const form=event.target, b=form.querySelector('button');b.disabled=true;
+      const d=Object.fromEntries(new FormData(form));
+      for (const k of ['secciones','obligatorias']) d[k]=d[k].split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+      try {
+        S.datos.config=(await api({accion:'plantilla',...d})).config; A().toast('Plantilla guardada'); A().render();
+        document.querySelector('[data-mr-plantilla]')?.closest('details')?.setAttribute('open','');
+      } catch (error) { A().toast(error.message); }
+      finally { b.disabled=false; }
+      return;
+    }
     if (event.target.matches('[data-mr-rubro]')) {
       event.preventDefault();
       const form=event.target, b=form.querySelector('button');b.disabled=true;

@@ -127,7 +127,7 @@ async function move(id,d){
 }
 function delForm(id){
  const a=A(),ds=a.activos().concat(a.poevs().filter(p=>p.estado==='Obsoleto')).filter(p=>p.etapa===id),others=a.etapas().filter(x=>x.id!==id);
- a.modal('¿Borrar la etapa '+id+'?',`<p>Se borra la etapa y su levantamiento (SIPOC, actividades). ${ds.length?`Tiene <b>${ds.length}</b> documento(s): elige a qué etapa moverlos.`:'No tiene documentos.'}</p>${ds.length?`<label for="pmv">Mover sus documentos a</label><select id="pmv"><option value="">Dejarlos con el código ${esc(id)} (sin etapa)</option>${others.map(x=>`<option value="${esc(x.id)}">${esc(x.id+' · '+x.nombre)}</option>`).join('')}</select>`:''}<p class="row"><button class="d" data-pa="borrar-ok" data-id="${esc(id)}">Sí, borrar</button><button data-act="cerrar" data-m="#modal">No</button></p>`);
+ a.modal('¿Borrar la etapa '+id+'?',`<p>Se borra la etapa y su levantamiento (SIPOC, actividades). Si conserva documentos asociados, archívala desde Catálogos y rubros. ${ds.length?`Tiene <b>${ds.length}</b> documento(s): elige a qué etapa moverlos.`:'No tiene documentos.'}</p>${ds.length?`<label for="pmv">Mover sus documentos a</label><select id="pmv"><option value="">Dejarlos con el código ${esc(id)} (sin etapa)</option>${others.map(x=>`<option value="${esc(x.id)}">${esc(x.id+' · '+x.nombre)}</option>`).join('')}</select>`:''}<p class="row"><button class="d" data-pa="borrar-ok" data-id="${esc(id)}">Sí, borrar</button><button data-act="cerrar" data-m="#modal">No</button></p>`);
 }
 async function delOk(id){
  const a=A(),to=a.val('pmv');

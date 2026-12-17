@@ -33,6 +33,8 @@
   }
   const disponible=r => A().canW && ['Borrador','En validación'].includes(r.estado);
   function controles(r) {
+    const l=R.estado.datos?.config.licencia;
+    if (l && !l.modulos.includes('salidas')) return '';
     const adjunto = r.tipo==='POEV' && disponible(r) ? '<button data-mr-salida="foto">Agregar foto a un paso</button>' : '';
     return `<div class="row mr-salidas"><button data-mr-salida="bpmn">${disponible(r)?'Editar BPMN':'Ver BPMN'}</button>
       <button data-mr-salida="mermaid">Ver flujo simple</button>
@@ -197,7 +199,15 @@
         const x=d.get('foto');
         if (!x?.size || !['image/png','image/jpeg'].includes(x.type)) throw new Error('Selecciona una foto JPEG o PNG.');
         if (x.size>4000000) throw new Error('La foto supera los 4 MB.');
-        (meta.fotos_por_paso??={})[d.get('paso')]=(await A().assets.upload(x)).id;
+        const bitmap=await createImageBitmap(x);
+        const escala=Math.min(1,1500/Math.max(bitmap.width,bitmap.height));
+        const canvas=document.createElement('canvas');
+        canvas.width=Math.max(1,Math.round(escala*bitmap.width));canvas.height=Math.max(1,Math.round(escala*bitmap.height));
+        const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
+        const foto=await new Promise(ok=>canvas.toBlob(ok,'image/jpeg',0.8));
+        if (!foto || foto.size>=1000000) throw new Error('Usa una imagen más pequeña para el paso.');
+        (meta.fotos_por_paso??={})[d.get('paso')]=(await A().assets.upload(foto)).id;
       }
       await guardar(m);A().toast('Cambios guardados');
     } catch (error) { A().toast(error.message); }
