@@ -64,38 +64,50 @@ function sync(){if(!ED)return;document.querySelectorAll('#ped [data-pk]').forEac
 function openForm(id){
  const a=A(),E=a.S().etapas||{};EDid=id||null;
  ED=id?structuredClone({...E[id],id}):{id:'',nombre:'',descripcion:'',orden:Math.max(0,...Object.values(E).map(x=>+x.orden||0))+1,tipo:'principal',lev:'Por levantar',actividades:[]};
- ED.newId=ED.id;if(!Array.isArray(ED.actividades))ED.actividades=[];if(!ED.tipo)ED.tipo=isApoyo({...ED,id:ED.id})?'apoyo':'principal';
- a.modal(id?'Editar etapa '+id:'Nueva etapa','<div id="ped"></div>','<button class="p" data-pa="guardar">Guardar</button>');draw();
+ ED.newId=ED.id;CODED=!!id;ABIERTOS=new Set(id&&(ED.actividades||[]).length?['act']:[]);if(!Array.isArray(ED.actividades))ED.actividades=[];if(!ED.tipo)ED.tipo=isApoyo({...ED,id:ED.id})?'apoyo':'principal';
+ a.modal(id?'Editar etapa '+id:'Nueva etapa','<div id="ped"></div>','<button class="p" data-pa="guardar">'+(id?'Guardar':'Crear etapa')+'</button>');draw();
+ if(!id)setTimeout(()=>{const n=document.getElementById(pid('nombre'));if(n)n.focus()},40);
 }
-const pin=(k,v,l,t)=>t==='ta'?`<label>${esc(l)}</label><textarea data-pk="${k}">${esc(v)}</textarea>`:`<label>${esc(l)}</label><input data-pk="${k}" value="${esc(v)}" ${t==='date'?'type="date"':t==='num'?'type="number" step="any"':''}>`;
+const pid=k=>'pe-'+String(k).replace(/[^a-z0-9]/gi,'-');
+const pin=(k,v,l,t,req,ex)=>{const lb=`<label for="${pid(k)}">${esc(l)}${req?' <span class="req" aria-hidden="true">*</span>':''}</label>`,rq=req?' required aria-required="true"':'',dx=ex||'';
+ return t==='ta'?`${lb}<textarea id="${pid(k)}" data-pk="${k}"${rq}${dx}>${esc(v)}</textarea>`:`${lb}<input id="${pid(k)}" data-pk="${k}" value="${esc(v)}" ${t==='date'?'type="date"':t==='num'?'type="number" step="any"':''}${rq}${dx}>`};
+// Grupos plegables de la ficha: se recuerdan abiertos mientras se edita (draw() redibuja todo)
+let ABIERTOS=new Set(),CODED=false;
+const grupo=(k,titulo,resumen,cuerpo)=>`<details class="pgr" data-pg="${k}" ${ABIERTOS.has(k)?'open':''}><summary><b>${titulo}</b>${resumen?` <span class="sm mut">${resumen}</span>`:''}</summary><div class="pgr-c">${cuerpo}</div></details>`;
+const lleno=v=>v!=null&&String(v).trim()!=='';
 function draw(){
  const a=A(),el=$('#ped');if(!el)return;const all=a.etapas().filter(x=>x.id!==EDid),auto=!Array.isArray(ED.sig),TT=window.FLOW?FLOW.TACT:[['act','Actividad']];
- el.innerHTML=`<fieldset><legend>Identificación</legend><div class="row" style="flex-wrap:nowrap;align-items:end"><div style="flex:1">${pin('newId',ED.newId,'Código (2 a 6 letras/números)')}</div><div style="flex:3">${pin('nombre',ED.nombre,'Nombre de la etapa')}</div><div style="flex:1">${pin('orden',ED.orden,'Orden','num')}</div></div>
+ const nuevo=!EDid,levK=['resp','fechaLev','participantes','equipos','obs'],nLev=levK.filter(k=>lleno(ED[k])).length,nSip=['proveedores','entradas','salidas','clientes'].filter(k=>lleno(ED[k])).length,nAct=ED.actividades.filter(x=>lleno(x.desc)).length;
+ el.innerHTML=`<p class="sm mut">${nuevo?'Solo el nombre es obligatorio. El código y el orden se proponen solos y puedes cambiarlos.':'Los campos con <span aria-hidden="true">*</span><span class="sr">asterisco</span> son obligatorios.'} El resto de la ficha se puede completar después.</p>
+ <fieldset class="pid"><legend>Identificación</legend>${pin('nombre',ED.nombre,'Nombre de la etapa',null,true,' autocomplete="off" placeholder="Ej.: Envasado"')}
+ <div class="row pid-r"><div>${pin('newId',ED.newId,'Código',null,true,' maxlength="6" autocomplete="off" aria-describedby="pe-cod-h" style="text-transform:uppercase"')}</div><div>${pin('orden',ED.orden,'Orden en el flujo','num')}</div></div>
+ <p class="sm mut" id="pe-cod-h">De 2 a 6 letras o números. Se usa en los códigos de documento, por ejemplo POEV-<span id="pe-cx">${esc(String(ED.newId||'').toUpperCase()||'…')}</span>-001.</p>
  ${EDid?'<p class="sm mut">Si cambias el código, se actualizan los documentos, fuentes, productos y otras etapas que lo usan (los códigos de documento no cambian).</p>':''}
- ${pin('descripcion',ED.descripcion,'Descripción','ta')}
- <div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label>Tipo</label><select data-pk="tipo"><option value="principal" ${ED.tipo!=='apoyo'?'selected':''}>Etapa principal (flujo del producto)</option><option value="apoyo" ${ED.tipo==='apoyo'?'selected':''}>Proceso de apoyo (transversal)</option></select></div><div style="flex:1"><label>Estado del levantamiento</label><select data-pk="lev">${LEVS.map(l=>`<option ${levE(ED)===l?'selected':''}>${l}</option>`).join('')}</select></div></div></fieldset>
- <fieldset><legend>Levantamiento</legend><div class="row" style="flex-wrap:nowrap"><div style="flex:1">${pin('resp',ED.resp,'Responsable del proceso')}</div><div style="flex:1">${pin('fechaLev',ED.fechaLev,'Fecha de levantamiento','date')}</div></div>${pin('participantes',ED.participantes,'Entrevistados / participantes')}${pin('equipos',ED.equipos,'Equipos (uno por línea)','ta')}${pin('obs',ED.obs,'Riesgos y observaciones','ta')}
+ <div class="row pid-r"><div><label for="pe-tipo">Tipo</label><select id="pe-tipo" data-pk="tipo"><option value="principal" ${ED.tipo!=='apoyo'?'selected':''}>Etapa principal (flujo del producto)</option><option value="apoyo" ${ED.tipo==='apoyo'?'selected':''}>Proceso de apoyo (transversal)</option></select></div><div><label for="pe-lev">Estado del levantamiento</label><select id="pe-lev" data-pk="lev">${LEVS.map(l=>`<option ${levE(ED)===l?'selected':''}>${l}</option>`).join('')}</select></div></div>
+ ${pin('descripcion',ED.descripcion,'Descripción','ta')}</fieldset>
+ ${grupo('lev','Levantamiento',`${nLev} de 5 datos`,`<div class="row" style="flex-wrap:nowrap"><div style="flex:1">${pin('resp',ED.resp,'Responsable del proceso')}</div><div style="flex:1">${pin('fechaLev',ED.fechaLev,'Fecha de levantamiento','date')}</div></div>${pin('participantes',ED.participantes,'Entrevistados / participantes')}${pin('equipos',ED.equipos,'Equipos (uno por línea)','ta')}${pin('obs',ED.obs,'Riesgos y observaciones','ta')}
  ${efields().map(f=>{const v=(ED.extra||{})[f.k];return f.t==='chk'?`<label class="ck"><input type="checkbox" data-pk="extra.${f.k}" ${v?'checked':''}> ${esc(f.l)}</label>`:f.t==='opt'?`<label>${esc(f.l)}</label><select data-pk="extra.${f.k}"><option value=""></option>${String(f.o||'').split('|').map(x=>x.trim()).filter(Boolean).map(o=>`<option ${v===o?'selected':''}>${esc(o)}</option>`).join('')}</select>`:pin('extra.'+f.k,v,f.l,f.t)}).join('')}
- <p class="sm mut">¿Te falta un dato? Agrega campos a las etapas en Más → Configuración → Campos.</p></fieldset>
- <fieldset><legend>SIPOC (uno por línea)</legend><div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px">${pin('proveedores',ED.proveedores,'Proveedores (quién entrega)','ta')}${pin('entradas',ED.entradas,'Entradas (qué llega)','ta')}${pin('salidas',ED.salidas,'Salidas (qué sale)','ta')}${pin('clientes',ED.clientes,'Clientes (quién recibe)','ta')}</div></fieldset>
- <fieldset><legend>Actividades en orden</legend><p class="sm mut">Una fila por actividad. Las decisiones se escriben como pregunta (¿La acidez está en rango?) y se dibujan como rombo: «Sí» sigue a la próxima actividad; en «Si no» escribe qué se hace y a qué actividad vuelve.</p>
+ <p class="sm mut">¿Te falta un dato? Agrega campos a las etapas en Más → Configuración → Campos.</p>`)}
+ ${grupo('sipoc','SIPOC',`${nSip} de 4 · uno por línea`,`<div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px">${pin('proveedores',ED.proveedores,'Proveedores (quién entrega)','ta')}${pin('entradas',ED.entradas,'Entradas (qué llega)','ta')}${pin('salidas',ED.salidas,'Salidas (qué sale)','ta')}${pin('clientes',ED.clientes,'Clientes (quién recibe)','ta')}</div>`)}
+ ${grupo('act','Actividades en orden',nAct?(nAct===1?'1 actividad':nAct+' actividades'):'sin actividades',`<p class="sm mut">Una fila por actividad. Las decisiones se escriben como pregunta (¿La acidez está en rango?) y se dibujan como rombo: «Sí» sigue a la próxima actividad; en «Si no» escribe qué se hace y a qué actividad vuelve.</p>
  <div class="et">${ED.actividades.map((x,i)=>`<div class="r"><div><b>${i+1}.</b> <select data-pk="actividades.${i}.tipo" aria-label="Tipo de actividad ${i+1}">${TT.map(t=>`<option value="${t[0]}" ${(x.tipo||'act')===t[0]?'selected':''}>${esc(t[1])}</option>`).join('')}</select></div>
   <input data-pk="actividades.${i}.desc" value="${esc(x.desc)}" placeholder="Qué se hace" aria-label="Actividad ${i+1}"><input data-pk="actividades.${i}.resp" value="${esc(x.resp)}" placeholder="Quién" aria-label="Responsable ${i+1}"><input data-pk="actividades.${i}.tiempo" value="${esc(x.tiempo)}" placeholder="Tiempo (min)" inputmode="decimal" aria-label="Tiempo ${i+1}">
   <label class="ck"><input type="checkbox" data-pk="actividades.${i}.pcc" ${x.pcc?'checked':''}> ★ Punto crítico</label><label class="ck"><input type="checkbox" data-pk="actividades.${i}.riesgo" ${x.riesgo?'checked':''}> ⚠ Riesgo</label>
   ${(x.tipo==='dec')?`<input data-pk="actividades.${i}.no" value="${esc(x.no)}" placeholder="Si no: qué se hace" aria-label="Si no ${i+1}"><input data-pk="actividades.${i}.vuelve" value="${esc(x.vuelve)}" placeholder="Vuelve a la actividad N°" inputmode="numeric" aria-label="Vuelve a ${i+1}">`:''}
   <div class="row" style="gap:4px"><button class="sm" data-pa="amv" data-i="${i}" data-d="-1" ${i?'':'disabled'} aria-label="Subir">↑</button><button class="sm" data-pa="amv" data-i="${i}" data-d="1" ${i<ED.actividades.length-1?'':'disabled'} aria-label="Bajar">↓</button><button class="x sm" data-pa="adel" data-i="${i}" aria-label="Borrar actividad ${i+1}">✕</button></div></div>`).join('')}</div>
  <div class="row" style="margin-top:8px"><button class="sm" data-pa="aadd">+ Actividad</button><button class="sm" data-pa="aadd" data-t="dec">+ Decisión (¿…?)</button><button class="sm" data-pa="aadd" data-t="insp">+ Control</button><button class="sm" data-pa="aadd" data-t="doc">+ Registro</button></div>
- ${window.FLOW&&ED.actividades.some(x=>x.desc)?`<details style="margin-top:10px"><summary class="sm"><b>Vista previa del diagrama</b></summary><div class="flowbox" style="max-height:400px">${a.safe(FLOW.etapaSVG,ED)}</div><button class="sm" data-pa="prev">Actualizar vista</button></details>`:''}</fieldset>
- <fieldset><legend>Siguiente etapa en el flujo</legend><label class="ck"><input type="checkbox" data-psauto ${auto?'checked':''}> Automático: la siguiente etapa principal por orden</label>
- <div class="row" ${auto?'hidden':''} id="psig">${all.map(x=>`<label class="ck"><input type="checkbox" data-psig="${esc(x.id)}" ${(ED.sig||[]).includes(x.id)?'checked':''}> ${esc(x.id+' · '+x.nombre)}</label>`).join('')}</div><p class="sm mut">Desmarca «Automático» para indicar a mano a qué etapa(s) sigue (por ejemplo, si el flujo se divide según el producto). Sin ninguna marcada, es el fin del flujo.</p></fieldset>
- <p><button class="p" data-pa="guardar">Guardar</button></p>`;
+ ${window.FLOW&&ED.actividades.some(x=>x.desc)?`<details class="pv" style="margin-top:10px"><summary class="sm"><b>Vista previa del diagrama</b></summary><div class="flowbox" style="max-height:400px">${a.safe(FLOW.etapaSVG,ED)}</div><button class="sm" data-pa="prev">Actualizar vista</button></details>`:''}`)}
+ ${grupo('sig','Siguiente etapa en el flujo',auto?'automática':((ED.sig||[]).length?(ED.sig||[]).join(', '):'fin del flujo'),`<label class="ck"><input type="checkbox" data-psauto ${auto?'checked':''}> Automático: la siguiente etapa principal por orden</label>
+ <div class="row" ${auto?'hidden':''} id="psig">${all.map(x=>`<label class="ck"><input type="checkbox" data-psig="${esc(x.id)}" ${(ED.sig||[]).includes(x.id)?'checked':''}> ${esc(x.id+' · '+x.nombre)}</label>`).join('')}</div><p class="sm mut">Desmarca «Automático» para indicar a mano a qué etapa(s) sigue (por ejemplo, si el flujo se divide según el producto). Sin ninguna marcada, es el fin del flujo.</p>`)}
+ <p><button class="p" data-pa="guardar">${EDid?'Guardar':'Crear etapa'}</button></p>`;
 }
 async function save(){
  sync();const a=A(),E=a.S().etapas||{},nid=String(ED.newId||'').trim().toUpperCase(),old=EDid;
- if(!/^[A-Z0-9]{2,6}$/.test(nid)){a.toast('Código de 2 a 6 letras o números');return}
- if(!String(ED.nombre||'').trim()){a.toast('Falta el nombre');return}
- if(nid!==old&&E[nid]){a.toast('Ya existe la etapa '+nid);return}
- const d={...ED};delete d.id;delete d.newId;d.orden=+d.orden||0;d.actividades=(d.actividades||[]).filter(x=>Object.values(x).some(v=>typeof v==='string'&&v.trim()));
+ const mal=(m,k)=>{a.toast(m);const f=document.getElementById(pid(k));if(f){f.setAttribute('aria-invalid','true');f.focus()}};
+ if(!String(ED.nombre||'').trim())return mal('Escribe el nombre de la etapa','nombre');
+ if(!/^[A-Z0-9]{2,6}$/.test(nid))return mal('El código debe tener de 2 a 6 letras o números, sin espacios','newId');
+ if(nid!==old&&E[nid])return mal('Ya existe la etapa '+nid+' · '+(E[nid].nombre||'')+'. Elige otro código','newId');
+ const d={...ED};delete d.id;delete d.newId;d.orden=+d.orden||0;d.actividades=(d.actividades||[]).filter(x=>Object.entries(x).some(([k,v])=>k!=='tipo'&&typeof v==='string'&&v.trim()));
  const wasLev=old?levE(E[old]):'',becomes=['Levantado','Validado'].includes(levE(d))&&!['Levantado','Validado'].includes(wasLev);
  document.querySelectorAll('[data-pa=guardar]').forEach(b=>b.disabled=true);
  if(!await a.write('etapas/'+nid,d)){document.querySelectorAll('[data-pa=guardar]').forEach(b=>b.disabled=false);return}
@@ -166,8 +178,14 @@ document.addEventListener('click',async ev=>{
  if(k==='aadd'){sync();ED.actividades.push({tipo:b.dataset.t||'act',desc:''});draw();const r=document.querySelectorAll('#ped [data-pk$=".desc"]');if(r.length)r[r.length-1].focus();return}
  if(k==='adel'){sync();ED.actividades.splice(+b.dataset.i,1);draw();return}
  if(k==='amv'){sync();const i=+b.dataset.i,j=i+(+b.dataset.d);[ED.actividades[i],ED.actividades[j]]=[ED.actividades[j],ED.actividades[i]];draw();return}
- if(k==='prev'){sync();draw();const d=document.querySelector('#ped details');if(d)d.open=true;return}
+ if(k==='prev'){sync();draw();const d=document.querySelector('#ped details.pv');if(d)d.open=true;return}
 });
+document.addEventListener('input',ev=>{const t=ev.target;if(!t.closest||!t.closest('#ped'))return;
+ if(t.dataset.pk==='newId'){CODED=true;t.removeAttribute('aria-invalid')}
+ if(t.dataset.pk==='nombre'){t.removeAttribute('aria-invalid');if(!EDid&&!CODED&&window.ETAPA){const c=document.getElementById(pid('newId'));if(c){c.value=ETAPA.sugerir(t.value);if(ED)ED.newId=c.value}}}
+ if(t.dataset.pk==='newId'||t.dataset.pk==='nombre'){const c=document.getElementById(pid('newId')),x=document.getElementById('pe-cx');if(c&&x)x.textContent=c.value.trim().toUpperCase()||'…'}
+});
+document.addEventListener('toggle',ev=>{const d=ev.target;if(d&&d.matches&&d.matches('#ped details.pgr')){if(d.open)ABIERTOS.add(d.dataset.pg);else ABIERTOS.delete(d.dataset.pg)}},true);
 document.addEventListener('change',ev=>{const t=ev.target;
  if(t.dataset.pl!=null&&!t.closest('#ped')){setLev(t.dataset.pl,t.value);return}
  if(t.matches&&t.matches('#ped [data-psauto]')){const s=$('#psig');if(s)s.hidden=t.checked;return}

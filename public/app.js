@@ -135,8 +135,9 @@ function render(){
   /* en Documentos la dirección manda: sin filtros en la dirección, lista sin filtros (al volver atrás o desde el menú) */
   if(r==='manuales'){F.etapa=q.get('etapa')||'';F.estado=q.get('estado')||'';F.tipo=q.get('tipo')||'';F.queso=q.get('producto')||'';F.q=q.get('q')||'';F.nl=q.get('nl')==='1'}
   document.body.classList.toggle('tm',r.startsWith('entrenar-'));
-  const nv=NAV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${t}"><b aria-hidden="true">${i}</b><span aria-hidden="true">${t}</span></a>`).join('');
-  $('#bot').innerHTML=nv;$('#tabs').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" class="${k===top?'on':''}">${t}</a>`).join('');
+  /* barra lateral, panel del menú, barra inferior y ruta de la cabecera: public/navegacion.js */
+  if(window.NAVEG)try{NAVEG.dibujar(r)}catch(e){console.error(e)}
+  else{$('#bot').innerHTML=NAV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${t}"><b aria-hidden="true">${i}</b><span aria-hidden="true">${t}</span></a>`).join('')}
   const m=$('#main');let html='';
   try{
     if(r.startsWith('poev-'))html=vPoev(r.slice(5).toUpperCase());

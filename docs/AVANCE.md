@@ -114,4 +114,29 @@ Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Primera ent
 
 **Cambios que la auditoría pedía y que modifican pruebas anteriores:** «sin documentos: Crear mi primer borrador» y «empresa sin pasos» esperaban la bienvenida y los indicadores en cero; ahora verifican la tarjeta única y la ausencia de indicadores.
 
-**Pendiente (segunda y tercera entrega de la auditoría):** barra lateral y barra inferior, «Capturar» unificado con «Por clasificar», Nueva etapa simplificada, editor por grupos, diagramas, ajustes y la prueba comparativa con cinco personas.
+**Pendiente tras la primera entrega:** se cubre en la sección siguiente (segunda entrega); la tercera sigue pendiente.
+
+## Auditoría de experiencia · segunda entrega (17-12-2026)
+
+Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Segunda entrega»: lateral y barra inferior, Capturar con rutas que conservan el contexto y Nueva etapa simplificada. Las direcciones y los permisos no cambian. Sin cambios de esquema. Probado en desarrollo con datos ficticios a 1366, 1024 y 390 px; no se ha probado con personas.
+
+| Punto de la auditoría | Cambio | Archivos | Evidencia |
+|---|---|---|---|
+| Lateral de 224 px plegable a 64 px desde 1200 px, que recuerda la preferencia | Capturar arriba, Trabajo diario, Documentos, Ayuda y Administración. «Plegar menú» deja solo íconos (con nombre accesible y título) y se guarda en el equipo. La sección actual queda marcada (`aria-current`) | `public/navegacion.js`, `public/styles.css`, `public/index.html` | `test-e2e/segunda-entrega.test.js` (mide 224 y 64 px, recarga) |
+| Panel superpuesto entre 768 y 1199 px | Botón «Menú» en la cabecera; el panel lleva los nombres, recibe el foco, lo encierra mientras está abierto y lo devuelve al cerrar (Escape, fuera o al elegir) | `public/navegacion.js` | `segunda-entrega.test.js` (1024 px) |
+| Barra inferior bajo 768 px | Inicio, Procesos, Capturar, Documentos y Menú. Para consulta, Máquinas en lugar de Capturar | `public/navegacion.js`, `public/app.js` | `segunda-entrega.test.js` (390 px, editor y lector) |
+| Cabecera compacta | Empresa, ruta («Máquinas › Envasadora 1»), Buscar y cuenta; la ruta se oculta bajo 600 px | `public/navegacion.js`, `public/styles.css` | Capturas a 1366, 1024 y 390 px |
+| Pendientes visibles, solo lo accionable | Cantidad junto a Pendientes en el lateral, solo para quien puede resolver (datos y fotos por completar) | `public/inicio.js` (`cuentaPendientes`), `public/navegacion.js` | Inspección |
+| Administración con destino según permiso | Configuración, Auditoría (quien aprueba), Respaldo, Estado del sistema (administración) y «Gestión de datos» para borrar (quien edita) | `public/navegacion.js` | `segunda-entrega.test.js` (el lector no ve Auditoría ni Gestión de datos) |
+| Capturar unificado | `#capturar`: Foto (botón principal), Nota, Archivo o Manual de la máquina, Analizar. Cada opción dice qué admite, qué se guarda y si algo va a IA externa | `public/capturar.js`, `public/maquinas.js` | `segunda-entrega.test.js` |
+| Capturar con la máquina elegida | Desde una máquina, `#capturar?maquina=ID` y su etapa; desde una etapa o un documento, `#capturar?etapa=COD`, que llega a Subir y armar con la etapa elegida. Subir cuenta como Capturar en el lateral | `public/navegacion.js`, `public/capturar.js`, `public/extra.js` | `segunda-entrega.test.js` |
+| Nueva etapa: nombre, código y orden sugeridos, grupos plegados, obligatorios marcados, etiquetas unidas | El nombre va primero y recibe el foco; el código se propone mientras no se edite a mano, con la vista POEV-COD-001; Levantamiento, SIPOC, Actividades y Siguiente etapa plegados con resumen y recordados al redibujar; cada `label` con su `for`; el campo que falta queda marcado y con el foco | `public/procesos.js`, `public/styles.css` | `segunda-entrega.test.js` |
+| Editor y diagramas pliegan la navegación general | En diagramas y capacitación el lateral queda en 64 px sin cambiar la preferencia. El editor de documentos queda para la tercera entrega (editor por grupos) | `public/navegacion.js` | `segunda-entrega.test.js` |
+
+**Corrección encontrada al probar:** al guardar una etapa, una fila de actividad vacía se guardaba igual porque su tipo («act») contaba como contenido. Ahora se descarta.
+
+**Pruebas:** `npm test` 55 de 55. Suite de navegador completa (`node --test --test-concurrency=1 test-e2e/*.test.js`): 37 de 37, 6 nuevas.
+
+**Caché:** el service worker pasó a `kairoth-v22` e incluye `navegacion.js` y `capturar.js`.
+
+**Pendiente (tercera entrega de la auditoría):** editor por grupos, diagramas, ajustes y la prueba comparativa con cinco personas.

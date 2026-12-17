@@ -3,7 +3,14 @@
 Detalle de lo que hace la plataforma, pantalla por pantalla. Para instalar y operar, ver el [README](../README.md); para habilitar empresas, [`IMPLEMENTACION.md`](IMPLEMENTACION.md) y [`SUPERSUITE.md`](SUPERSUITE.md).
 
 ## Navegación
-Seis secciones: **Inicio**, **Procesos**, **Máquinas**, **Subir**, **Documentos** y **Más**. Arriba están **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**. En el celular las secciones quedan en una barra inferior.
+- **Cabecera compacta**: empresa, la ruta en que estás (por ejemplo «Máquinas › Envasadora 1»), **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**.
+- **Lateral** (desde 1200 px de ancho): **Capturar** arriba y luego cuatro grupos: *Trabajo diario* (Inicio, Pendientes con la cantidad que puedes resolver, Procesos, Máquinas, Documentos), *Documentos* (Lista maestra, Fuentes), *Ayuda* (Guía de redacción) y *Administración* (Configuración, Auditoría, Respaldo, Estado del sistema y Gestión de datos, según tus permisos). Mide 224 px y se pliega a 64 px solo con íconos con «Plegar menú»; cada equipo recuerda la preferencia. En los diagramas y la capacitación se pliega solo, sin cambiar la preferencia.
+- **Entre 768 y 1199 px**: el botón **Menú** de la cabecera abre el mismo lateral superpuesto, con nombres. El foco entra al panel; Escape, tocar fuera o elegir una sección lo cierran y el foco vuelve al botón.
+- **En el celular** (menos de 768 px): barra inferior con **Inicio**, **Procesos**, **Capturar**, **Documentos** y **Menú** (que abre el panel). Para un usuario de consulta, Capturar se reemplaza por Máquinas.
+- Las direcciones de siempre siguen funcionando (`#mas`, `#subir`, `#borrar`, etc.) y los permisos no cambian: el lateral solo muestra lo que cada perfil ya podía abrir.
+
+## Capturar
+Una sola entrada (`#capturar`) para **Foto**, **Nota**, **Archivo** (o **Manual de la máquina**) y **Analizar procedimientos**. Cada opción dice antes de elegir qué admite (formatos y límite de 4 MB), qué se guarda (el original se conserva y nunca se edita) y si algo se envía a una IA externa (solo en Analizar, si la organización lo habilitó y se marca en esa carga; el consentimiento sigue aparte). Abierto desde una máquina viene con esa máquina y su etapa elegidas (`#capturar?maquina=…`); desde una etapa o un documento, con su etapa (`#capturar?etapa=…`), que pasa también a Subir y armar. Abajo, «Anotar en una máquina» deja anotar en otra con un toque. Un usuario de consulta ve a quién pedir permiso.
 
 Una dirección que no existe muestra «No encontramos esta página» con enlaces a Inicio, Procesos y Documentos (antes mostraba Inicio sin avisar). «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla.
 
@@ -38,6 +45,7 @@ Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en 
 
 ## Procesos
 - Cada etapa se levanta con su ficha: SIPOC, actividades, decisiones, responsables, equipos y riesgos.
+- **Nueva etapa**: pide primero el nombre (lo único obligatorio, marcado con *) y propone el código y el orden, que se pueden cambiar; el código muestra cómo quedará en los documentos (POEV-COD-001). Levantamiento, SIPOC, Actividades y Siguiente etapa vienen plegados, con un resumen de lo completado («2 de 5 datos», «3 actividades»), y quedan abiertos mientras se edita. Cada etiqueta está unida a su campo; si falta un dato, el campo queda marcado y recibe el foco.
 - Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo; orden, nombre y «siguiente etapa» editables.
 - **Ingresar nuevo proceso**: si aún no hay etapas, viene elegida «Crear una etapa nueva». La marca «nueva línea» viene sin marcar y explica su efecto. «Cancelar» vuelve a la pantalla de origen. Es un asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica). Cada proceso tiene una hoja de ruta: fotos, contenido, validación y aprobación.
 

@@ -182,6 +182,11 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   if(b.dataset.in==='mostrar'){setPref({contraida:false});A().render()}});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.in==='cand'){setPref({cand:t.value});A().render();const s=document.getElementById('bv-c');if(s)s.focus()}});
 
+/* cuántos pendientes hay en total (los mismos de la pantalla Pendientes), para el contador de la navegación */
+let CP=null;
+function cuentaPendientes(){const a=A(),t=a.S().poev;if(CP&&CP.t===t)return CP.c;const L=a.activos();
+  const c={datos:L.reduce((n,p)=>n+window.Evaluacion.marcas(p,ctxDe(p)).length,0),fotos:L.flatMap(p=>p.pasos||[]).filter(x=>!x.foto).length};CP={t,c};return c}
+
 window.XV=Object.assign(window.XV||{},{inicio:vInicio,pendientes:vPendientes});
-window.INICIO={candidatos,devuelto,mio,captura,proxima,ultimoPaso};
+window.INICIO={candidatos,devuelto,mio,captura,proxima,ultimoPaso,cuentaPendientes};
 })();

@@ -138,8 +138,10 @@ function vSubir(){
  const a=A(),W=a.canW&&a.assets;
  if(!W)return `<h1>Subir y armar</h1><p><a class="btn" href="#analizar">Analizar procedimientos</a></p><div class="empty">Tu usuario es de solo lectura. Pide a la persona administradora que te dé permiso de editor para subir archivos.</div>`;
  const d=X.def||(X.def={etapa:'',queso:'',orig:'Observado en planta'});
+ /* desde Capturar con una etapa (#subir?etapa=ENV): se propone para lo que aún no tiene etapa, una vez por dirección */
+ const qe=a.qp().get('etapa')||'';if(qe&&a.S().etapas[qe]&&X.ctxEt!==qe){X.ctxEt=qe;if(!d.etapa)d.etapa=qe;if(!X.gen.etapa)X.gen.etapa=qe;X.q.forEach(i=>{if(!i.etapa)i.etapa=qe})}
  const S=srcList(),fil=S.filter(f=>!X.fil.etapa||f.etapas===X.fil.etapa);
- return `<h1>Subir y armar</h1>
+ return `<p class="sm"><a href="${qe?'#capturar?etapa='+encodeURIComponent(qe):'#capturar'}">← Capturar</a></p><h1>Subir y armar</h1>
  <section aria-labelledby="h-up"><h2 id="h-up">1. Sube tu material</h2>
  <div class="dz" id="dz"><div class="dzi" aria-hidden="true"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg></div><div class="big2">Arrastra aquí tus archivos</div><p class="mut">Fotos, PDF, Word y notas de texto. Puedes soltar varios a la vez. Cada archivo puede pesar hasta 4 MB (las fotos se reducen solas).</p>
  <div class="row" style="justify-content:center"><button class="p" data-xa="pick">Elegir archivos</button><button data-xa="cam">Tomar foto</button><button data-xa="note">Escribir una nota</button></div>
@@ -313,6 +315,7 @@ document.addEventListener('click',async e=>{
  if(k==='gen'){generate();return}
  if(k==='gen-empty'){createFrom([]);return}
  if(k==='note'){
+  if(b.dataset.et&&a.S().etapas[b.dataset.et])X.note.etapa=b.dataset.et;
   const n=X.note;a.modal('Escribir una nota','<p class="sm mut">Sirve para entrevistas o datos que alguien te dicta. Si usas títulos como «Objetivo:», «Procedimiento:» o «Parámetros:» y pasos numerados (1. 2. 3.), el borrador se arma mejor.</p><label for="nt">Texto</label><textarea id="nt" style="min-height:180px"></textarea><label for="ne">Etapa *</label><select id="ne">'+etSel(n.etapa,'Elegir etapa…')+'</select><label for="nq">Producto</label><select id="nq">'+opt(qOpts(),n.queso,'No sé / ninguno')+'</select><label for="no">Origen</label><select id="no">'+opt(ORIGS.map(o=>[o,o]),n.orig)+'</select><label for="nd">Título corto</label><input id="nd" placeholder="Ej.: Entrevista a operador de tina"><p class="row"><button class="p" data-xa="note-ok">Guardar nota</button></p>');
   return;
  }
