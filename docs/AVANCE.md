@@ -139,4 +139,30 @@ Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Segunda ent
 
 **Caché:** el service worker pasó a `kairoth-v22` e incluye `navegacion.js` y `capturar.js`.
 
-**Pendiente (tercera entrega de la auditoría):** editor por grupos, diagramas, ajustes y la prueba comparativa con cinco personas.
+**Pendiente tras la segunda entrega:** se cubre en la sección siguiente (tercera entrega), salvo la prueba con personas.
+
+## Auditoría de experiencia · tercera entrega (17-12-2026)
+
+Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Tercera entrega»: reorganizar el editor, los diagramas y los ajustes, y comprobar que un documento existente conserva todas sus secciones, adjuntos, origen, historial y criterios de aprobación. Sin cambios de esquema, permisos ni direcciones. Probado en desarrollo con datos ficticios; no se ha probado con personas.
+
+| Punto de la auditoría | Cambio | Archivos | Evidencia |
+|---|---|---|---|
+| Editor: 24 secciones seguidas | Cinco grupos plegables (Identificación, Preparación y seguridad, Paso a paso, Evidencia y validación, Revisión y firmas) con resumen en cada encabezado; el índice va por los mismos grupos. Lo abierto se recuerda al redibujar. Una sección propia de la empresa va al grupo de la anterior (o al indicado con `grupo`). A 1366 px el editor de POEV-REC-001 bajó de 11 687 a 2 561 px de alto | `public/app.js`, `public/styles.css` | `test-e2e/tercera-entrega.test.js` |
+| «2 de 17 obligatorias» confuso al empezar | El avance separa completadas, **de plantilla por revisar** (responsables y EPP iguales a la plantilla) y por completar. La métrica y las reglas de aprobación no cambian | `public/app.js` | `tercera-entrega.test.js` (documento nuevo) |
+| Ir al siguiente pendiente | Botón en el índice (y en «Secciones» en el teléfono): abre el grupo y lleva a la próxima sección por completar o que impide aprobar, después de la última usada | `public/app.js` | `tercera-entrega.test.js` |
+| Diagrama sin pasos ocupa la vista amplia | Sin preferencia guardada, el diagrama en vivo aparece solo cuando hay pasos (al agregar el primero) o cuando se pide | `public/app.js` | `tercera-entrega.test.js` |
+| Tira horizontal de secciones en el teléfono | Botón «Secciones» que abre el índice con nombres completos; elegir una cierra el índice y abre su grupo | `public/app.js`, `public/styles.css` | `tercera-entrega.test.js` (390 px) |
+| Guardar siempre accesible | Ya estaba en la cabecera fija del editor; en el teléfono los botones se compactan | `public/styles.css` | Capturas |
+| El documento conserva todo | Se abrió y guardó sin cambios cada documento editable de la demo con el código anterior (`1dfc632`) y con el nuevo: lo guardado y la evaluación (impide enviar, impide aprobar, secciones) resultaron idénticos en los 7. POEV-EST-001 y POEV-MOL-001 no se guardan en ninguna de las dos versiones porque su etapa ya no existe (se corrige en «Etapas por verificar»). La prueba automática exige que un segundo guardado no cambie nada | — | Comparación manual y `tercera-entrega.test.js` |
+| Diagramas sin etapas | «Aún no hay etapas» con «+ Crear etapa», sin pestañas, barra ni paquete; lo mismo en la tabla SIPOC | `public/flujos.js`, `public/procesos.js` | `tercera-entrega.test.js` |
+| BPMN caía a otra fila a 1024 px | SVG, PNG y BPMN agrupados en «Exportar» (menú que se cierra con Escape o fuera); Ajustar y Pantalla completa siguen a la vista y la barra cabe en una fila | `public/flujos.js`, `public/styles.css` | `tercera-entrega.test.js` |
+| Explicar SIPOC | Al abrirlo, los cinco conceptos con una línea cada uno | `public/flujos.js`, `public/procesos.js` | `tercera-entrega.test.js` |
+| Configuración: siete pestañas, Plantillas fuera de vista a 1024 px | Índice por tema (Empresa, Documentos, Datos, Más) a la izquierda; bajo 1100 px, selector «Ajuste» con los mismos temas. «General» se llama ahora «Mapa y límites» | `public/ajustes.js`, `public/styles.css` | `tercera-entrega.test.js` |
+| Secciones de 5782 px de alto | Filas plegables con resumen (título, contenido, marcas) y «Abrir todas / Plegar todas»; a 1024 × 768 px mide unos 2 200 px | `public/ajustes.js` | `tercera-entrega.test.js` |
+| Guardado persistente y «Cambios sin guardar» frente a «Guardado» | Barra fija al pie (sobre la barra inferior en el teléfono) con el estado; «Descartar cambios» solo se activa con cambios | `public/ajustes.js`, `public/styles.css` | `tercera-entrega.test.js` |
+
+**Pruebas:** `npm test` 55 de 55. Suite de navegador completa: 44 pruebas, 7 nuevas. La corrida completa dio 42 de 44: fallaron dos pruebas de `bienvenida.test.js` por el tiempo de espera de `cambiarEstado`, el fallo intermitente ya conocido; esa prueba sola pasó 5 de 5 en la segunda corrida.
+
+**Caché:** el service worker pasó a `kairoth-v23`.
+
+**Pendiente:** la prueba comparativa con cinco personas (sección «Prueba comparativa sugerida» de la auditoría). Ninguna de las tres entregas se ha probado con personas, en un teléfono físico ni con lector de pantalla.
