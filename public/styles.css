@@ -436,6 +436,9 @@ main:focus-visible{outline:none}
 .metro .mh{display:grid;gap:16px 28px;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);align-items:end;margin-bottom:14px}
 .metro .mh h2{color:#fff;margin:0}.metro .mh p{margin:4px 0 0;color:var(--navymut);font-size:.92rem}
 .metro .mbar{color:#d7dcea;font-size:.92rem}.metro .mbar .bar{margin:8px 0}
+/* enlaces sobre el panel azul: blancos y subrayados (antes #2B4C9B sobre #0E1A3A, contraste 2,13 a 1) */
+.metro a:where(:not(.btn)){color:#fff;text-decoration:underline;text-underline-offset:3px}
+.metro a:focus-visible{outline:3px solid var(--gold);outline-offset:2px;border-radius:4px}
 .lgd{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.85rem}.lgd i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
 @media(max-width:760px){.metro .mh{grid-template-columns:minmax(0,1fr)}.metro{border-radius:18px;padding:22px 14px 16px}}
 .dash{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));margin:18px 0;align-items:start}
@@ -658,3 +661,31 @@ a.btn.on{background:var(--steel);color:#fff;border-color:var(--steel)}
 /* foco visible sobre azul marino y enlaces de las etapas con área táctil de 44 px en pantallas chicas */
 .metro :focus-visible{outline-color:var(--gold)}
 @media(max-width:760px){.etl a{display:inline-flex;align-items:center;min-height:44px}}
+
+/* ---------- auditoría de experiencia · primera entrega ---------- */
+/* crear etapa sin salir de la pantalla (public/etapa-rapida.js) */
+.er-aviso{border:1.5px dashed var(--gold);background:var(--soft);border-radius:12px;padding:12px 14px;margin:8px 0 12px}
+.er-aviso p{margin:0 0 8px}
+.er-voc{background:var(--soft);border-radius:12px;padding:10px 14px;margin:0 0 12px;font-size:.9rem}
+.er-voc dl{display:grid;grid-template-columns:max-content 1fr;gap:2px 12px;margin:6px 0 0}.er-voc dt{font-weight:700}.er-voc dd{margin:0;color:var(--mut)}
+.er-cod{flex-wrap:nowrap;align-items:end}.er-cod>div:first-child{flex:1}.er-cod>div:last-child{flex:0 0 9rem}
+@media(max-width:420px){.er-cod{flex-wrap:wrap}.er-cod>div{flex:1 1 100%!important}}
+fieldset.wet,fieldset.wnl{border:0;padding:0;margin:12px 0 0}fieldset.wet legend,fieldset.wnl legend{font-weight:700;padding:0;margin-bottom:4px}
+/* Inicio sin documentos: una tarjeta, un botón principal */
+.arranque .emp-p{list-style:none;margin:16px 0 0;padding:0;display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.arranque .emp-p li{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px}
+.arranque .emp-p li.on{border-color:var(--gold)}
+.arranque .emp-p i{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-style:normal;font-weight:800;font-size:.8rem}
+.arranque .emp-p .ok i{background:var(--ok);border-color:var(--ok);color:#fff}.arranque .emp-p .ok b{color:var(--mut)}
+.arranque .emp-p b{display:block}.arranque .emp-p small{display:block;color:var(--mut);font-size:.85rem;margin-top:2px}
+/* Documentos: búsqueda a la vista, filtros en filas completas (no se recortan) y plegables en pantallas angostas */
+.fbar{margin:14px 0 8px}.fbar input{width:100%}
+.fbox{margin:0}
+.fbox>summary{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;background:var(--surf);font-weight:700;cursor:pointer;list-style:none}
+.fbox>summary::-webkit-details-marker{display:none}
+.fbox>summary::after{content:"▾";font-size:.8em}.fbox[open]>summary::after{content:"▴"}
+.fbox .fcnt:not(:empty){background:var(--gold);color:var(--navy);border-radius:999px;padding:1px 8px;font-size:.8rem}
+.filters.fsel{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));margin:8px 0}
+.filters.fsel select{width:100%;min-width:0}
+@media(min-width:820px){.fbox>summary{display:none}.filters.fsel{margin-top:0}}
+.lib0 h2{margin:0 0 6px;font-size:1.2rem}.lib0 p{margin:0 0 12px}

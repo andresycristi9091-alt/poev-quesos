@@ -10,6 +10,7 @@ Una dirección que no existe muestra «No encontramos esta página» con enlaces
 Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en *Mi cuenta → Preferencias*, junto con el tamaño del texto y el tema (automático, claro u oscuro). Estas preferencias se guardan en cada equipo.
 
 ## Inicio
+- **Empresa sin documentos** (quien puede editar): una sola tarjeta «Para empezar» con un único botón principal. Sin etapas, «Crear primera etapa» abre el formulario corto ahí mismo; con etapas, «Crear el primer documento» pide tipo, etapa y título. «Registrar una nota» queda como alternativa (se anota sin clasificar). No se muestran indicadores en cero, barras vacías ni «Nada pendiente».
 - **Primeros pasos**: datos de la empresa, etapas y primer documento. El **último paso depende del estado real** del documento elegido y de los permisos: «Crear mi primer borrador», «Continuar el borrador y ver qué falta», «Revisar requisitos y enviar a revisión», «Consultar estado y responsable» (en revisión, sin permiso de aprobar), «Abrir la revisión de esta versión» (con permiso), «Corregir lo observado y volver a enviar» (devuelto con observaciones) y, tras la primera aprobación, «Ver documento vigente» y «Contraer la bienvenida». Se muestra por qué se eligió ese documento (criterio visible) y se puede elegir otro, separados en «Míos» y «Del equipo». Ningún atajo aprueba: la aprobación se hace dentro del documento, con firma.
 - **Próxima acción** (arriba del mapa): la tarea concreta siguiente, con su botón. Ej.: «Continuar Recepción de leche e insumos · El paso 2 todavía no indica qué se hace · [Completar paso 2]». El botón abre el campo exacto; al guardar se vuelve a Inicio y la tarea se reemplaza por la siguiente.
 - **Indicadores que llevan a su tarea**: «Documentos aprobados» y «En revisión» abren la lista filtrada; «Datos por validar» abre Pendientes agrupado por documento; «Pasos con foto» abre «Pasos sin foto». Sin pasos se lee «Aún no hay pasos registrados».
@@ -38,7 +39,7 @@ Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en 
 ## Procesos
 - Cada etapa se levanta con su ficha: SIPOC, actividades, decisiones, responsables, equipos y riesgos.
 - Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo; orden, nombre y «siguiente etapa» editables.
-- **Ingresar nuevo proceso**: asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica). Cada proceso tiene una hoja de ruta: fotos, contenido, validación y aprobación.
+- **Ingresar nuevo proceso**: si aún no hay etapas, viene elegida «Crear una etapa nueva». La marca «nueva línea» viene sin marcar y explica su efecto. «Cancelar» vuelve a la pantalla de origen. Es un asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica). Cada proceso tiene una hoja de ruta: fotos, contenido, validación y aprobación.
 
 ## Diagramas
 - Se dibujan solos (SVG, sin internet): mapa general, uno por producto, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC.
@@ -60,10 +61,14 @@ Una ficha por máquina (`#maquinas`), en cuatro pasos:
 - **Sacar información**: el manual, el informe del cruce, el diagrama en PNG, SVG o BPMN para Bizagi, la planilla de lo anotado para Excel y un resumen para copiar.
 
 ## Subir y armar
-Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se reducen solas). Al elegir una etapa, la app arma un borrador con todas las secciones del manual y marca lo que falta como `[PENDIENTE DE VALIDACIÓN]`. No inventa datos ni usa IA externa.
+Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se reducen solas). Si aún no hay etapas lo dice en el mismo lugar y permite crearla sin salir: la etapa nueva queda elegida en lo que no tenía etapa y se conservan los archivos, el título y el tipo. Al elegir una etapa, la app arma un borrador con todas las secciones del manual y marca lo que falta como `[PENDIENTE DE VALIDACIÓN]`. No inventa datos ni usa IA externa.
 
 ## Documentos
-- Lista con búsqueda y filtros por etapa, producto, tipo y estado, agrupada por etapa.
+- **Crear etapa sin salir de la pantalla**: todo selector de etapa (Nuevo documento, editor, Subir y armar, notas) ofrece «+ Crear etapa…». Pide el nombre y propone un código único y el orden, ambos editables. La primera vez muestra el ejemplo de vocabulario (proceso, etapa, máquina, documento).
+- **Nuevo documento** pide antes del editor solo tipo, etapa y título, y muestra el código que tendrá.
+- Lista con búsqueda a la vista y filtros por etapa, producto, tipo y estado, agrupada por etapa. Los filtros ocupan filas completas y no se recortan; en pantallas angostas se pliegan en «Filtros» con la cantidad activa.
+- Biblioteca vacía («Aún no hay documentos · Crea tu primer documento») distinta de «Sin resultados · Limpiar filtros».
+- «Imprimir fichas de estación» genera una ficha imprimible por cada documento que se ve en la lista.
 - La dirección guarda los filtros (`#manuales?estado=Aprobado`, `#manuales?etapa=REC`): al volver desde un documento se conservan.
 - **Requisitos del documento** (evaluación común, la misma en la ficha, el editor, el diagrama, la lista, Inicio y el servidor): tres grupos separados, «Impide enviar a revisión», «Impide aprobar» y «Sugerencias». Cada fila dice dónde (sección o paso), por qué y trae el botón que abre ese campo. Las cifras tienen nombre: «Secciones con contenido: 4 de 17 obligatorias» (las automáticas no se cuentan) y «Pasos con foto: 0 de 4».
 - **«No aplica»**: se marca sección por sección, viendo antes el efecto; el procedimiento paso a paso y las secciones «siempre» no lo admiten; queda registrado quién y cuándo.

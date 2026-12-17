@@ -63,6 +63,19 @@ function bienvenida(){const a=A(),E=a.etapas(),L=a.poevs(),pr=pref();if(pr.contr
   const ult=`<li class="ult ${u.ok?'ok':''}"><div class="bv-u"><i aria-hidden="true">${u.ok?'✓':''}</i><span><b>${u.ok?'Primera aprobación':'Último paso'}: ${esc(u.t)}</b>${u.ok?'<span class="sr"> (listo)</span>':''}<small>${u.d}</small>${u.sel||''}<span class="row" style="margin-top:8px">${u.btn}</span></span></div></li>`;
   return`<section class="card start" aria-labelledby="st-h"><div class="row" style="justify-content:space-between"><h2 id="st-h" style="margin:0">Primeros pasos</h2>${u.ok?'':'<button class="sm" data-in="contraer" title="Puedes volver a mostrarla al final de Inicio">Contraer</button>'}</div><ol style="margin-top:12px">${li}${ult}</ol><p class="sm mut" style="margin:10px 0 0">Ningún atajo aprueba un documento: la aprobación se hace dentro del documento, con firma electrónica, por un aprobador o el administrador.</p></section>`}
 
+/* ---------- empezar: Inicio sin documentos (auditoría de experiencia, primera entrega) ----------
+   «Primeros pasos» y «Próxima acción» se unen en una sola tarjeta con un único botón principal: sin etapas, «Crear
+   primera etapa» abre el formulario corto (public/etapa-rapida.js) sin salir de Inicio; con etapas, «Crear el primer
+   documento» pide tipo, etapa y título. «Registrar una nota» queda como alternativa: se anota sin clasificar. */
+function empezar(){const a=A(),E=a.etapas(),emp=!!a.S().config.empresa,sinEt=!E.length;
+  const paso=(ok,t,d,on)=>`<li class="${ok?'ok':on?'on':''}"${on?' aria-current="step"':''}><i aria-hidden="true">${ok?'✓':''}</i><span><b>${t}</b>${ok?'<span class="sr"> (listo)</span>':''}<small>${d}</small></span></li>`;
+  const pasos=`<ol class="emp-p" aria-label="Pasos para empezar">${paso(!sinEt,'Crear la primera etapa','Una parte del flujo, por ejemplo «Envasado».',sinEt)}${paso(false,'Armar el primer borrador','Tipo, etapa y título. El resto se completa en el editor.',!sinEt)}${paso(false,'Revisar y aprobar','Lo aprueba un aprobador o el administrador, con firma electrónica.',false)}</ol>`;
+  const t=sinEt?'Crea la primera etapa':'Crea el primer documento',d=sinEt?'Las etapas ordenan el proceso y sus documentos. Con la primera ya puedes armar tu primer borrador.':`Ya tienes ${E.length} ${plq(E.length,'etapa','etapas')}. Ahora arma el primer borrador: solo se pide el tipo, la etapa y el título.`;
+  const btn=sinEt?'<button class="p" data-etapa-nueva id="nx-go">Crear primera etapa</button>':'<button class="p" data-act="nuevo" id="nx-go">Crear el primer documento</button>';
+  return`<section class="card nxt arranque" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Para empezar</p><h2 id="nx-h">${t}</h2><p style="margin:.2em 0 .8em">${d}</p>
+  <div class="row">${btn}<button data-mq="anotar" data-id="" title="Escribe o fotografía lo que ves. Queda por ordenar y decides después a qué etapa o máquina va.">Registrar una nota</button></div>
+  ${pasos}${a.isAdmin&&!emp?'<p class="sm" style="margin:10px 0 0">También puedes <a href="#empresa">completar los datos de la empresa</a> (logo y firmantes de los documentos).</p>':''}</section>`}
+
 /* ---------- próxima acción ---------- */
 /* primera tarea de un documento: primero lo que falta escribir (pasos, criterios, datos, fuentes, secciones) y al final
    lo que solo requiere que un responsable confirme («Autorizado»); dentro de cada regla, en el orden del documento */
@@ -95,7 +108,7 @@ function filaEtapa(e,ds,i){const a=A(),ap=ds.filter(p=>p.estado==='Aprobado').le
   const lbl=a.canW&&sigue?'Continuar levantamiento':'Ver levantamiento';
   return`<li class="etr"><span class="etn" aria-hidden="true">${i}</span><div class="etb"><b class="etnm">${esc(e.nombre||e.id)}</b><span class="etmeta"><span class="chip ${LEVC[lev]||'lv0'}">${esc(lev)}</span> <span>${esc(e.id)} · ${ds.length?`${ds.length} ${plq(ds.length,'documento','documentos')} · ${ap} ${plq(ap,'aprobado','aprobados')}`:'sin documentos'}</span></span>
   <span class="etl"><a href="${a.rutaEtapa(e.id)}" aria-label="${lbl}: ${esc(e.nombre||e.id)}">${lbl}</a>${ds.length?`<a href="${a.rutaDocsEtapa(e.id)}" aria-label="Ver documentos de la etapa ${esc(e.nombre||e.id)}">Ver documentos de la etapa</a>`:''}</span></div></li>`}
-function mapa(){const a=A(),E=a.etapas(),L=a.activos();if(!E.length&&!L.length)return`<p>Aún no hay etapas. ${a.canW?'<a href="#procesos">Crear la primera</a>':''}</p>`;
+function mapa(){const a=A(),E=a.etapas(),L=a.activos();if(!E.length&&!L.length)return`<p>Aún no hay etapas.${a.canW?' <a href="#procesos">Ir a Procesos para crear la primera</a>':''}</p>`;
   const pri=E.filter(e=>!esApoyo(e)),apo=E.filter(esApoyo),fila=(e,i)=>filaEtapa(e,L.filter(p=>p.etapa===e.id),i);
   const hu={};L.forEach(p=>{if(p.etapa&&!a.S().etapas[p.etapa])(hu[p.etapa]=hu[p.etapa]||[]).push(p)});const sinE=L.filter(p=>!p.etapa);
   const hl=Object.entries(hu).map(([c,ds])=>`<li class="etr etv"><span class="etn" aria-hidden="true">?</span><div class="etb"><b class="etnm">${esc(c)}</b><span class="etmeta">${a.canW?'<span class="chip etvc">Etapa por verificar</span> ':''}<span>${ds.length} ${plq(ds.length,'documento','documentos')}: ${ds.map(p=>esc(p.codigo)).join(', ')}</span></span><span class="etl"><a href="${a.rutaDocsEtapa(c)}">Ver documentos</a>${a.canW?`<button class="sm" data-act="etverif" data-et="${esc(c)}">Revisar y reasignar</button>`:''}</span></div></li>`).join('');
@@ -106,7 +119,7 @@ function mapa(){const a=A(),E=a.etapas(),L=a.activos();if(!E.length&&!L.length)r
 
 /* ---------- Inicio ---------- */
 function vInicio(){CACHE=null;
-  const a=A(),L=a.poevs(),Act=a.activos(),emp=a.EMP(),cnt={};a.ESTADOS.forEach(e=>cnt[e]=0);L.forEach(p=>cnt[p.estado||'Borrador']++);
+  const a=A(),L=a.poevs(),Act=a.activos(),emp=a.EMP(),cnt={},vacia=!Act.length,inicial=vacia&&a.canW;a.ESTADOS.forEach(e=>cnt[e]=0);L.forEach(p=>cnt[p.estado||'Borrador']++);
   const cap={sin:0,captura:0,completo:0};Act.filter(p=>p.estado!=='Aprobado').forEach(p=>cap[captura(p)]++);
   const bor=Act.filter(p=>(p.estado||'Borrador')==='Borrador'),borSin=bor.filter(p=>captura(p)==='sin').length;
   const conDatos=Act.map(p=>[p,ev(p).cuenta.pend]).filter(x=>x[1]),datos=conDatos.reduce((s,x)=>s+x[1],0);
@@ -120,19 +133,18 @@ function vInicio(){CACHE=null;
    ${kpi('#pendientes?tipo=fotos','Pasos con foto',ps.length?`${conFoto}<small> de ${ps.length}</small>`:'–',ps.length?(ps.length-conFoto?'Ver pasos sin foto':'Todos tienen foto'):'Aún no hay pasos registrados',ps.length?`Pasos con foto: ${conFoto} de ${ps.length}. Ver pasos sin foto`:'Aún no hay pasos registrados')}
   </div>`;
   const pr=pref();
-  return`<div class="pgh"><div><p class="eyebrow">${esc(emp.nombre||'Kairoth')}</p><h1>Inicio</h1></div>${a.canW?'<div class="row"><a class="btn" href="#nuevo-proceso">Ingresar proceso</a><button class="p" data-act="nuevo">+ Nuevo documento</button></div>':''}</div>
-  ${bienvenida()}
-  ${proxima()}
-  ${kp}
-  <div class="metro"><div class="mh"><div><h2>Etapas del proceso</h2><p>Cada fila lleva a la etapa o a sus documentos.</p></div>
-   <div class="mbar"><div class="estd"><b>Estado documental</b> <span class="sm">(aprobación)</span><div class="bar">${seg('Aprobados',cnt['Aprobado'],'var(--ok)')}${seg('En revisión',cnt['En revisión'],'var(--val)')}${seg('Borradores',bor.length,'var(--y)')}</div>
+  return`<div class="pgh"><div><p class="eyebrow">${esc(emp.nombre||'Kairoth')}</p><h1>Inicio</h1></div>${a.canW&&!inicial?'<div class="row"><a class="btn" href="#nuevo-proceso">Ingresar proceso</a><button class="p" data-act="nuevo">+ Nuevo documento</button></div>':''}</div>
+  ${inicial?empezar():bienvenida()+proxima()}
+  ${vacia?'':kp}
+  ${inicial&&!a.etapas().length?'':`<div class="metro"><div class="mh"><div><h2>Etapas del proceso</h2><p>Cada fila lleva a la etapa o a sus documentos.</p></div>
+   ${vacia?'':`<div class="mbar"><div class="estd"><b>Estado documental</b> <span class="sm">(aprobación)</span><div class="bar">${seg('Aprobados',cnt['Aprobado'],'var(--ok)')}${seg('En revisión',cnt['En revisión'],'var(--val)')}${seg('Borradores',bor.length,'var(--y)')}</div>
    <div class="lgd">${lg('Aprobados',cnt['Aprobado'],'var(--ok)')}${lg('En revisión',cnt['En revisión'],'var(--val)')}${lg('Borradores',bor.length,'var(--y)')}</div>
    ${borSin?`<p class="sm" style="margin:4px 0 0">Los ${bor.length} borradores incluyen ${borSin} sin iniciar (creados en la carga inicial, todavía sin contenido).</p>`:''}</div>
    <div class="estd"><b>Avance de captura</b> <span class="sm">(contenido de los ${Act.length-cnt['Aprobado']} no aprobados)</span><div class="bar">${seg('Completos',cap.completo,'#4cc38a')}${seg('En captura',cap.captura,'var(--y)')}${seg('Sin iniciar',cap.sin,'#9aa7b2')}</div>
    <div class="lgd">${lg('Completos: nada impide aprobar',cap.completo,'#4cc38a')}${lg('En captura',cap.captura,'var(--y)')}${lg('Sin iniciar',cap.sin,'#9aa7b2')}</div>
-   <p class="sm" style="margin:4px 0 0">Mide el contenido, no la aprobación: un documento completo puede seguir en borrador.</p></div></div></div>
-  ${mapa()}</div>
-  <div class="dash"><section class="card"><h2>Qué falta hacer</h2>${falta()}</section>${(window.XHOMES||[]).map(f=>a.safe(f)).join('')}</div>
+   <p class="sm" style="margin:4px 0 0">Mide el contenido, no la aprobación: un documento completo puede seguir en borrador.</p></div></div>`}</div>
+  ${mapa()}</div>`}
+  ${(()=>{const xh=(window.XHOMES||[]).map(f=>a.safe(f)).join('');return vacia?(xh?`<div class="dash">${xh}</div>`:''):`<div class="dash"><section class="card"><h2>Qué falta hacer</h2>${falta()}</section>${xh}</div>`})()}
   ${pr.contraida?'<p class="sm"><button class="sm" data-in="mostrar">Mostrar otra vez la bienvenida</button></p>':''}`}
 
 /* lo que falta: una fila por documento, con el botón que lleva a la primera tarea */

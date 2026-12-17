@@ -33,11 +33,16 @@ async function cambiarEstado(page, to, campos = {}) {
   await page.waitForFunction(([c, t]) => (APP.S().poev[c] || {}).estado === t, [COD, to]);
 }
 
-test('sin documentos: «Crear mi primer borrador»', opc, async () => {
+test('sin documentos ni etapas: una sola tarjeta con un único botón principal «Crear primera etapa»', opc, async () => {
   const { page, ctx } = await entrar(E, 'vacia.admin');
-  assert.match(await ultimo(page), /Crear mi primer borrador/);
-  assert.equal(await page.locator('.start .ult [data-act="nuevo"]').count(), 1);
-  assert.match(await texto(page, '.nxt'), /Crear la primera etapa/);
+  // «Primeros pasos» y «Próxima acción» se unieron (auditoría de experiencia, primera entrega)
+  assert.equal(await page.locator('.start').count(), 0);
+  assert.equal(await page.locator('.nxt').count(), 1);
+  assert.match(await texto(page, '.nxt'), /Crea la primera etapa/);
+  assert.equal(await page.locator('#main button.p, #main a.btn.p').count(), 1, 'un solo botón principal en Inicio');
+  assert.equal(await page.locator('#nx-go').innerText(), 'Crear primera etapa');
+  assert.match(await texto(page, '.nxt'), /Registrar una nota/);
+  await sinAtajos(page);
   await ctx.close();
 });
 

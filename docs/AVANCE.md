@@ -90,3 +90,28 @@ Las tres pruebas fallan con el código anterior y pasan con el corregido.
 
 1. Piloto con cinco personas, datos ficticios y una sesión en celular, sobre las tareas «Navegación», «Estandarización» y «Seguimiento» de la tabla 10/10. Registrar tiempos, intentos y dudas sin inventar resultados.
 2. Fase 2 · «Hacer que el primer uso se explique solo» (2.1 Inicio adaptado a cada persona, 2.2 una entrada común para crear sin duplicar, 2.3 navegación, búsqueda y ayuda).
+
+## Auditoría de experiencia · primera entrega (17-12-2026)
+
+Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Primera entrega». Se hizo con la navegación actual: sin barra lateral, sin «Capturar» unificado y sin cambios de permisos ni de direcciones. Sin cambios de esquema. Probado en desarrollo con datos ficticios; no se ha probado con personas.
+
+| Punto de la auditoría | Cambio | Archivos | Evidencia |
+|---|---|---|---|
+| Inicio sin datos: tres caminos compiten y dice «Nada pendiente» | Para quien edita y aún no tiene documentos, «Primeros pasos» y «Próxima acción» se unen en una tarjeta «Para empezar» con un único botón principal: «Crear primera etapa» (abre el formulario ahí mismo) y, con etapas, «Crear el primer documento». «Registrar una nota» queda como alternativa (Anotar, por ordenar). Sin indicadores en cero, barras vacías ni «Qué falta hacer». La ayuda de la pantalla se adapta | `public/inicio.js`, `public/extra.js` | `test-e2e/bienvenida.test.js`, `test-e2e/indicadores.test.js`, `test-e2e/primera-entrega.test.js` |
+| Etapa vacía en Nuevo documento | Antes del editor se piden solo tipo, etapa y título, con el código que tendrá. El selector ofrece «+ Crear etapa…»; si no hay etapas lo dice con un botón. Con una sola etapa, viene elegida | `public/app.js`, `public/etapa-rapida.js` | `primera-entrega.test.js` (crear, cancelar y conservar el título) |
+| Etapa vacía en Subir y armar | «Aún no hay etapas. Crea una para organizar este material» en el mismo lugar, con botón. Todos los selectores de etapa ofrecen «+ Crear etapa…». La etapa nueva se asigna a lo que no tenía etapa; los archivos de la lista, el título y el tipo se conservan | `public/extra.js`, `public/etapa-rapida.js` | `primera-entrega.test.js` |
+| Etapa vacía en Ingresar proceso | Sin etapas viene elegida «Crear una etapa nueva» y la otra opción queda deshabilitada con la razón. «Nueva línea» viene sin marcar y explica su efecto (marca y filtro en Documentos). «Cancelar» y el enlace superior vuelven a la pantalla de origen | `public/pro.js` | `primera-entrega.test.js` |
+| Enlace #2B4C9B sobre #0E1A3A (2,13 a 1) | Enlaces del panel azul en blanco subrayado, con foco visible; en la empresa vacía la repetición desaparece | `public/styles.css`, `public/inicio.js` | `primera-entrega.test.js` (color calculado) |
+| Filtros recortados a 390 y 1024 px | Búsqueda en una fila propia; filtros en filas completas que no se recortan; en pantallas angostas se pliegan en «Filtros» con la cantidad activa | `public/app.js`, `public/styles.css` | `primera-entrega.test.js` (mide el texto de cada selector; detecta el diseño anterior) |
+| Biblioteca vacía decía «no hay coincidencias» | Tres casos: «Aún no hay documentos · Crea tu primer documento» (sin buscador ni filtros), «Sin resultados · Limpiar filtros» y «todos obsoletos» | `public/app.js` | `primera-entrega.test.js` |
+| «Fichas de la lista» poco claro | Ahora «Imprimir fichas de estación», con explicación. Además se corrigió un defecto: buscaba filas `a.card` que la lista ya no usa (`a.drow`), por lo que siempre decía «No hay documentos para imprimir» | `public/pro.js` | Inspección y `primera-entrega.test.js` (filas presentes) |
+
+**Formulario común «Crear etapa»** (`public/etapa-rapida.js`): pide el nombre y propone un código único (2 a 6 letras o números) y el orden, ambos editables. Se abre encima de la pantalla, así no se pierde lo elegido. La primera vez muestra el ejemplo de vocabulario de la auditoría (proceso, etapa, máquina, documento). Un usuario de consulta recibe a quién pedir la etapa. El resto de la ficha (SIPOC, actividades) sigue en Procesos.
+
+**Pruebas:** `npm test` 55 de 55. `npm run test:e2e` 31 pruebas (6 nuevas); una corrida completa dio 31 de 31. Hay fallos intermitentes previos a estos cambios: en `bienvenida.test.js` el cambio de estado a veces no llega a tiempo, y «Pasos con foto» a veces no abre el selector de archivos. Se comprobó corriendo la suite sobre el código original (`9f38873`): falló en las mismas pruebas.
+
+**Caché:** el service worker pasó a `kairoth-v21` e incluye `etapa-rapida.js`.
+
+**Cambios que la auditoría pedía y que modifican pruebas anteriores:** «sin documentos: Crear mi primer borrador» y «empresa sin pasos» esperaban la bienvenida y los indicadores en cero; ahora verifican la tarjeta única y la ausencia de indicadores.
+
+**Pendiente (segunda y tercera entrega de la auditoría):** barra lateral y barra inferior, «Capturar» unificado con «Por clasificar», Nueva etapa simplificada, editor por grupos, diagramas, ajustes y la prueba comparativa con cinco personas.

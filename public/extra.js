@@ -39,7 +39,7 @@ const HELP={
 const helpKey=r=>r.startsWith('maquina-')?'maquina':r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;
 const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){return true}};
 function XAFTER(r,m){
- const H=helpOn()&&HELP[helpKey(r)],pre=H?`<aside class="intro" aria-label="Ayuda de esta pantalla"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><p>${esc(H)}</p><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></aside>`:'';
+ const H=helpOn()&&(r==='inicio'&&A().canW&&!A().activos().length?'Empieza aquí: crea la primera etapa y luego tu primer borrador. Para encontrar cualquier cosa usa Buscar (tecla /).':HELP[helpKey(r)]),pre=H?`<aside class="intro" aria-label="Ayuda de esta pantalla"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><p>${esc(H)}</p><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></aside>`:'';
  if(pre)m.insertAdjacentHTML('afterbegin',pre);
  const T={inicio:'Inicio',pendientes:'Pendientes',subir:'Subir y armar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Guía',respaldo:'Respaldo',procesos:'Procesos',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
  document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):'Manuales'))+' · Kairoth';
@@ -116,6 +116,8 @@ function paint(it){const e=document.getElementById('qi'+it.id);if(!e)return;e.cl
 /* ---------- vista Subir y armar ---------- */
 function opt(list,sel,first){return (first!=null?`<option value="">${esc(first)}</option>`:'')+list.map(([v,t])=>`<option value="${esc(v)}" ${sel===v?'selected':''}>${esc(t)}</option>`).join('')}
 function etOpts(){return A().etapas().map(e=>[e.id,e.id+' · '+e.nombre])}
+/* selector de etapa con «+ Crear etapa…» al final (public/etapa-rapida.js): se crea sin salir de la pantalla */
+function etSel(sel,first){return opt(etOpts(),sel,first)+(window.ETAPA?ETAPA.opcion():'')}
 function qOpts(){return [...A().quesos().map(q=>[q.id,q.nombre]),['TOD','Todos los productos']]}
 function srcList(){return Object.entries(A().S().fuentes).map(([id,f])=>({id,...f})).filter(f=>f.blob||f.rol).sort((a,b)=>b.id.localeCompare(a.id))}
 function qItem(it){
@@ -124,7 +126,7 @@ function qItem(it){
  <div class="nm">${esc(it.name)} <span class="mut sm">· ${sizeTxt(it.file.size)}</span></div>
  <div class="tg">
   <label><span>Qué es</span><select data-xf="rol" data-id="${it.id}">${opt(ROLES,it.rol)}</select></label>
-  <label><span>Etapa *</span><select data-xf="etapa" data-id="${it.id}" required>${opt(etOpts(),it.etapa,'Elegir etapa…')}</select></label>
+  <label><span>Etapa *</span><select data-xf="etapa" data-id="${it.id}" required>${etSel(it.etapa,'Elegir etapa…')}</select></label>
   <label><span>Producto</span><select data-xf="queso" data-id="${it.id}">${opt(qOpts(),it.queso,'No sé / ninguno')}</select></label>
   <label><span>Origen del dato</span><select data-xf="orig" data-id="${it.id}">${opt(ORIGS.map(o=>[o,o==='Autorizado'?'Autorizado (manual oficial)':'Observado en planta']),it.orig)}</select></label>
   <label style="grid-column:1/-1"><span>${it.rol==='paso'?'¿Qué acción muestra? (queda como el paso)':'Descripción corta (opcional)'}</span><input data-xf="desc" data-id="${it.id}" value="${esc(it.desc)}" placeholder="${it.rol==='paso'?'Ej.: Abrir la válvula de entrada':'Ej.: Manual del fabricante de la tina'}"></label>
@@ -143,7 +145,7 @@ function vSubir(){
  <div class="row" style="justify-content:center"><button class="p" data-xa="pick">Elegir archivos</button><button data-xa="cam">Tomar foto</button><button data-xa="note">Escribir una nota</button></div>
  <input id="xf" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,.md,.csv,.xlsx" hidden><input id="xcam" type="file" accept="image/*" capture="environment" hidden></div>
  ${X.q.length?`<div class="bulk"><b>Aplicar a todos los archivos de la lista</b><div class="tg row" style="margin-top:6px;align-items:end">
-   <label style="margin:0;flex:1 1 180px"><span class="sm">Etapa</span><select data-xd="etapa">${opt(etOpts(),d.etapa,'Elegir etapa…')}</select></label>
+   <label style="margin:0;flex:1 1 180px"><span class="sm">Etapa</span><select data-xd="etapa">${etSel(d.etapa,'Elegir etapa…')}</select></label>
    <label style="margin:0;flex:1 1 160px"><span class="sm">Producto</span><select data-xd="queso">${opt(qOpts(),d.queso,'No sé / ninguno')}</select></label>
    <label style="margin:0;flex:1 1 180px"><span class="sm">Origen</span><select data-xd="orig">${opt(ORIGS.map(o=>[o,o]),d.orig)}</select></label>
    <button data-xa="applyall">Aplicar a todos</button></div></div>
@@ -165,18 +167,19 @@ function matching(g){
  return S.filter(f=>f.etapas===g.etapa&&f.estado!=='obsoleto'&&(!g.quesos.length||!f.quesos||f.quesos==='TOD'||g.quesos.includes(f.quesos)));
 }
 function genPanel(S){
- const g=X.gen,a=A();
+ const g=X.gen,a=A(),sinEt=!a.etapas().length;
  const ms=g.etapa?matching(g):[];
  const cnt=r=>ms.filter(f=>f.rol===r).length;
  return `<div class="gen"><p style="margin-top:0">Elige la etapa y la app arma un <b>borrador</b> con todas sus secciones usando lo que subiste. Lo que no encuentre queda marcado como <span class="pc">[PENDIENTE DE VALIDACIÓN]</span> y nada se aprueba solo.</p>
+ ${sinEt?`<div class="er-aviso" id="gen-sinet" role="note"><p><b>Aún no hay etapas.</b> Crea una para organizar este material. Tus archivos, el título y el tipo se conservan.</p><button class="p" data-etapa-nueva data-para="select[data-xg='etapa']">+ Crear etapa</button></div>`:''}
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))">
-  <label>Etapa *<select data-xg="etapa">${opt(etOpts(),g.etapa,'Elegir etapa…')}</select></label>
+  <label>Etapa *<select data-xg="etapa" aria-describedby="${sinEt?'gen-sinet':''}">${etSel(g.etapa,sinEt?'Aún no hay etapas':'Elegir etapa…')}</select></label>
   <label>Tipo de documento<select data-xg="tipo">${opt(a.TIPOS,g.tipo)}</select></label>
   <label style="grid-column:1/-1">Título del documento<input data-xg="titulo" value="${esc(g.titulo)}" placeholder="Ej.: Carga de materia prima en la mezcladora"></label></div>
  <fieldset style="margin-top:12px"><legend>Productos a los que aplica</legend><div class="row">${[...a.quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-xq="${esc(q.id)}" ${g.quesos.includes(q.id)?'checked':''}> ${esc(q.nombre)}</label>`).join('')}</div></fieldset>
  <label class="ck"><input type="checkbox" data-xg="nl" ${g.nl?'checked':''}> Es una estación de la nueva línea (prioridad)</label>
  ${g.etapa?`<div class="sum" aria-live="polite"><span>${ms.length} archivo${ms.length===1?'':'s'} de esta etapa</span><span>${cnt('paso')} foto${cnt('paso')===1?'':'s'} de pasos</span><span>${cnt('manual')+cnt('nota')} documento${cnt('manual')+cnt('nota')===1?'':'s'}/nota${cnt('manual')+cnt('nota')===1?'':'s'}</span><span>${cnt('diagrama')} diagrama${cnt('diagrama')===1?'':'s'}</span></div>`:''}
- <div class="row"><button class="p" data-xa="gen" ${g.etapa&&g.titulo.trim()?'':'disabled'}>Armar borrador</button>${g.etapa&&!g.titulo.trim()?'<span class="sm mut">Escribe el título para continuar.</span>':''}${!g.etapa?'<span class="sm mut">Elige una etapa para continuar.</span>':''}</div>
+ <div class="row"><button class="p" data-xa="gen" ${g.etapa&&g.titulo.trim()?'':'disabled'}>Armar borrador</button>${g.etapa&&!g.titulo.trim()?'<span class="sm mut">Escribe el título para continuar.</span>':''}${!g.etapa?`<span class="sm mut">${sinEt?'Crea la primera etapa para continuar.':'Elige una etapa para continuar.'}</span>`:''}</div>
  <p class="sm mut" style="margin-bottom:0">Quedará en estado Borrador v0. Después lo revisas en el editor, lo validas con el operador y recién ahí se envía a revisión.</p></div>`;
 }
 
@@ -310,7 +313,7 @@ document.addEventListener('click',async e=>{
  if(k==='gen'){generate();return}
  if(k==='gen-empty'){createFrom([]);return}
  if(k==='note'){
-  const n=X.note;a.modal('Escribir una nota','<p class="sm mut">Sirve para entrevistas o datos que alguien te dicta. Si usas títulos como «Objetivo:», «Procedimiento:» o «Parámetros:» y pasos numerados (1. 2. 3.), el borrador se arma mejor.</p><label for="nt">Texto</label><textarea id="nt" style="min-height:180px"></textarea><label for="ne">Etapa *</label><select id="ne">'+opt(etOpts(),n.etapa,'Elegir etapa…')+'</select><label for="nq">Producto</label><select id="nq">'+opt(qOpts(),n.queso,'No sé / ninguno')+'</select><label for="no">Origen</label><select id="no">'+opt(ORIGS.map(o=>[o,o]),n.orig)+'</select><label for="nd">Título corto</label><input id="nd" placeholder="Ej.: Entrevista a operador de tina"><p class="row"><button class="p" data-xa="note-ok">Guardar nota</button></p>');
+  const n=X.note;a.modal('Escribir una nota','<p class="sm mut">Sirve para entrevistas o datos que alguien te dicta. Si usas títulos como «Objetivo:», «Procedimiento:» o «Parámetros:» y pasos numerados (1. 2. 3.), el borrador se arma mejor.</p><label for="nt">Texto</label><textarea id="nt" style="min-height:180px"></textarea><label for="ne">Etapa *</label><select id="ne">'+etSel(n.etapa,'Elegir etapa…')+'</select><label for="nq">Producto</label><select id="nq">'+opt(qOpts(),n.queso,'No sé / ninguno')+'</select><label for="no">Origen</label><select id="no">'+opt(ORIGS.map(o=>[o,o]),n.orig)+'</select><label for="nd">Título corto</label><input id="nd" placeholder="Ej.: Entrevista a operador de tina"><p class="row"><button class="p" data-xa="note-ok">Guardar nota</button></p>');
   return;
  }
  if(k==='note-ok'){
@@ -321,11 +324,17 @@ document.addEventListener('click',async e=>{
   return;
  }
  if(k==='vtxt'){const T=await loadTexts();a.modal('Texto leído de '+id,`<p class="sm mut">Así lo leyó la app. Si faltan partes (tablas, imágenes), cópialas a mano en el documento.</p><pre class="txt">${esc((T[id]||{}).texto||'(vacío)')}</pre>`);return}
- if(k==='etq'){const f=a.S().fuentes[id];if(!f)return;a.modal('Etiquetas de '+id,`<label for="te">Etapa</label><select id="te">${opt(etOpts(),f.etapas,'Elegir etapa…')}</select><label for="tq">Producto</label><select id="tq">${opt(qOpts(),f.quesos,'No sé / ninguno')}</select><label for="tr">Qué es</label><select id="tr">${opt(ROLES,f.rol)}</select><label for="to">Origen</label><select id="to">${opt(ORIGS.map(o=>[o,o]),f.orig)}</select><label for="td">Descripción</label><input id="td" value="${esc(f.desc||'')}"><label for="tp">N.º de paso</label><input id="tp" inputmode="numeric" value="${esc(f.paso||'')}"><p class="row"><button class="p" data-xa="etq-ok" data-id="${esc(id)}">Guardar</button></p>`);return}
+ if(k==='etq'){const f=a.S().fuentes[id];if(!f)return;a.modal('Etiquetas de '+id,`<label for="te">Etapa</label><select id="te">${etSel(f.etapas,'Elegir etapa…')}</select><label for="tq">Producto</label><select id="tq">${opt(qOpts(),f.quesos,'No sé / ninguno')}</select><label for="tr">Qué es</label><select id="tr">${opt(ROLES,f.rol)}</select><label for="to">Origen</label><select id="to">${opt(ORIGS.map(o=>[o,o]),f.orig)}</select><label for="td">Descripción</label><input id="td" value="${esc(f.desc||'')}"><label for="tp">N.º de paso</label><input id="tp" inputmode="numeric" value="${esc(f.paso||'')}"><p class="row"><button class="p" data-xa="etq-ok" data-id="${esc(id)}">Guardar</button></p>`);return}
  if(k==='etq-ok'){const o=a.val('to');if(await a.write('fuentes/'+id,{etapas:a.val('te'),quesos:a.val('tq'),rol:a.val('tr'),orig:o,estado:o==='Autorizado'?'vigente':'por revisar',desc:a.val('td'),paso:a.val('tp'),tipo:rolName(a.val('tr'))},true)){a.closeModal();a.toast('Etiquetas guardadas')}return}
  if(k==='fdel'){a.modal('¿Quitar '+id+'?','<p>La fuente deja de usarse en los borradores nuevos. Los manuales que ya la citan no cambian.</p><p class="row"><button class="d" data-xa="fdel-ok" data-id="'+esc(id)+'">Sí, quitar</button><button data-act="cerrar" data-m="#modal">No</button></p>');return}
  if(k==='fdel-ok'){if(await a.del('fuentes/'+id)){await a.del('textos/'+id);X.texts=null;a.closeModal();a.toast('Fuente quitada')}return}
 });
+/* etapa creada desde cualquier selector (public/etapa-rapida.js): se asigna a lo que todavía no tenía etapa en
+   Subir y armar, sin tocar lo ya elegido. Los archivos de la lista, el título y el tipo del borrador se conservan. */
+document.addEventListener('kairoth:etapa-creada',e=>{const id=e.detail&&e.detail.id;if(!id)return;
+ if(!X.gen.etapa)X.gen.etapa=id;if(X.def&&!X.def.etapa)X.def.etapa=id;if(!X.note.etapa)X.note.etapa=id;X.q.forEach(i=>{if(!i.etapa&&i.st!=='ok')i.etapa=id});
+ const ne=document.getElementById('ne');if(ne&&!ne.value){if(![...ne.options].some(o=>o.value===id))ne.insertBefore(new Option(id+' · '+e.detail.nombre,id),ne.lastElementChild);ne.value=id}
+ if(A().cur()==='subir')A().render()});
 document.addEventListener('change',e=>{
  const t=e.target,a=A&&A();
  if(t.id==='xf'||t.id==='xcam'){addFiles([...t.files]);t.value='';return}

@@ -76,13 +76,13 @@ test('Aprobados y En revisión abren la lista filtrada; al volver se conserva el
   await kpi(page, 0).click();
   await page.waitForSelector('#list');
   assert.equal(await page.locator('#fst').inputValue(), 'Aprobado');
-  assert.match(await texto(page, '#list'), /No hay documentos con estos filtros/);
+  assert.match(await texto(page, '#list'), /Sin resultados/);
   // «Documentos» sin filtros en la dirección (menú o volver atrás) muestra la lista completa y no reescribe el historial
   await page.evaluate(() => { location.hash = '#manuales' });
   await page.waitForFunction(() => location.hash === '#manuales' && document.querySelector('#fst') && document.querySelector('#fst').value === '');
   await page.waitForTimeout(200);
   assert.equal(new URL(page.url()).hash, '#manuales');
-  assert.doesNotMatch(await texto(page, '#list'), /No hay documentos con estos filtros/);
+  assert.doesNotMatch(await texto(page, '#list'), /Sin resultados/);
   await page.goBack();
   await page.waitForFunction(() => location.hash === '#manuales?estado=Aprobado' && document.querySelector('#fst').value === 'Aprobado');
   await page.goForward();
@@ -112,12 +112,13 @@ test('lector: «Ver dónde» lleva a la sección o fila exacta del documento com
   await ctx.close();
 });
 
-test('empresa sin pasos: «Aún no hay pasos registrados» y ningún número indefinido', opc, async () => {
+test('empresa sin documentos: Inicio no muestra indicadores 0 de 0; Pendientes dice «Aún no hay pasos registrados»', opc, async () => {
   const { page, ctx } = await entrar(E, 'vacia.admin');
   const t = await texto(page, '#main');
-  assert.match(await kpi(page, 3).innerText(), /Aún no hay pasos registrados/);
-  assert.doesNotMatch(t, /undefined|NaN/);
-  await kpi(page, 3).click();
+  // auditoría de experiencia (primera entrega): sin documentos no hay indicadores en cero que leer
+  assert.equal(await page.locator('.kpis').count(), 0);
+  assert.doesNotMatch(t, /undefined|NaN|0 de 0/);
+  await page.goto(E.url + '/#pendientes?tipo=fotos');
   await page.waitForSelector('h1:has-text("Pasos sin foto")');
   assert.match(await texto(page, '#main'), /Aún no hay pasos registrados/);
   await ctx.close();

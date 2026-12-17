@@ -328,7 +328,11 @@ function vProceso(id){
 /* ---------- asistente de ingreso ---------- */
 const TPL=[['POEV','op','{n}: operación paso a paso',1],['CHK','chk','Checklist de puesta en marcha: {n}',1],['LYM','lim','Limpieza y sanitización: {n}',1],['MAQ','maq','Manual de operación del equipo: {n}',0],['FT','ft','Ficha técnica: {n}',0]];
 let W=null;
-function wReset(){W={step:1,nombre:'',desc:'',etapa:'',nueva:false,etId:'',etNom:'',quesos:[],nl:true,docs:TPL.map(([tipo,k,t,on])=>({tipo,k,t,on:!!on,ed:false,tit:''}))}}
+/* pantalla desde la que se abrió el asistente: «Cancelar» vuelve ahí (antes llevaba siempre a Puesta en marcha) */
+let ORIGEN='#puesta';
+addEventListener('hashchange',e=>{const nh=location.hash.replace(/\?.*$/,''),oh=(e.oldURL||'').replace(/^[^#]*/,'');if(nh==='#nuevo-proceso'&&oh&&!oh.startsWith('#nuevo-proceso')){ORIGEN=oh;if(W)W.origen=oh}});
+const origenNom=h=>{const r=String(h||'').slice(1).replace(/\?.*$/,'');return r==='inicio'||!r?'Inicio':r==='puesta'||r.startsWith('puesta-')?'Puesta en marcha':r==='procesos'||r.startsWith('proceso-')?'Procesos':r==='manuales'?'Documentos':'la pantalla anterior'};
+function wReset(){W={step:1,nombre:'',desc:'',etapa:'',nueva:!A().etapas().length,etId:'',etNom:'',quesos:[],nl:false,origen:ORIGEN,docs:TPL.map(([tipo,k,t,on])=>({tipo,k,t,on:!!on,ed:false,tit:''}))}}
 function wTitles(){W.docs.forEach(d=>{if(!d.ed&&d.t)d.tit=d.t.replace('{n}',W.nombre.trim()||'…')})}
 function wEtapa(){return W.nueva?W.etId.toUpperCase():W.etapa}
 function codesPreview(){const a=A(),S=a.S(),used={},out=[];
@@ -340,25 +344,26 @@ function wErr(){const a=A();if(W.step===1){if(!W.nombre.trim())return'Escribe el
  if(W.step===2&&!W.docs.some(d=>d.on&&d.tit.trim()))return'Elige al menos un documento';return''}
 function vNuevo(){
  const a=A();if(!a.canW)return '<h1>Ingresar nuevo proceso</h1><div class="empty">Tu usuario es de solo lectura.</div>';
- if(!W)wReset();wTitles();
+ if(!W)wReset();wTitles();const sinEt=!a.etapas().length;if(sinEt)W.nueva=true;
  const steps=['El proceso','Documentos estándar','Confirmar'];
  let b='';
  if(W.step===1)b=`<div class="card"><label for="wn">¿Cómo se llama el proceso que entra a la planta? *</label><input id="wn" data-w="nombre" value="${esc(W.nombre)}" placeholder="Ej.: Línea de producto fresco, Nueva prensa neumática, Nueva envasadora">
  <label for="wd">Descripción breve</label><input id="wd" data-w="desc" value="${esc(W.desc)}" placeholder="Qué cambia: nuevo equipo, nueva variedad, nueva línea…">
- <label>Etapa del flujo del proceso *</label><div class="seg"><label class="ck"><input type="radio" name="wet" data-w="nueva" value="0" ${W.nueva?'':'checked'}> Una etapa existente</label><label class="ck"><input type="radio" name="wet" data-w="nueva" value="1" ${W.nueva?'checked':''}> Crear una etapa nueva</label></div>
- ${W.nueva?`<div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label for="wi">Código (2 a 4 letras)</label><input id="wi" data-w="etId" maxlength="4" value="${esc(W.etId)}" style="text-transform:uppercase" placeholder="AHU"></div><div style="flex:3"><label for="wen">Nombre de la etapa</label><input id="wen" data-w="etNom" value="${esc(W.etNom)}" placeholder="Ahumado"></div></div>`:`<select data-w="etapa" aria-label="Etapa"><option value="">Elegir etapa…</option>${a.etapas().map(e=>`<option value="${esc(e.id)}" ${W.etapa===e.id?'selected':''}>${esc(e.id+' · '+e.nombre)}</option>`).join('')}</select>`}
+ <fieldset class="wet"><legend>Etapa del flujo del proceso *</legend><div class="seg"><label class="ck"><input type="radio" name="wet" data-w="nueva" value="0" ${W.nueva?'':'checked'} ${sinEt?'disabled aria-describedby="wet-h"':''}> Una etapa existente</label><label class="ck"><input type="radio" name="wet" data-w="nueva" value="1" ${W.nueva?'checked':''}> Crear una etapa nueva</label></div>${sinEt?'<p class="sm mut" id="wet-h" style="margin:0">Aún no hay etapas: esta será la primera. Una etapa es una parte del flujo, por ejemplo «Envasado».</p>':''}
+ ${W.nueva?`<div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label for="wi">Código (2 a 4 letras)</label><input id="wi" data-w="etId" maxlength="4" value="${esc(W.etId)}" style="text-transform:uppercase" placeholder="AHU"></div><div style="flex:3"><label for="wen">Nombre de la etapa</label><input id="wen" data-w="etNom" value="${esc(W.etNom)}" placeholder="Ahumado"></div></div></fieldset>`:`<select data-w="etapa" aria-label="Etapa"><option value="">Elegir etapa…</option>${a.etapas().map(e=>`<option value="${esc(e.id)}" ${W.etapa===e.id?'selected':''}>${esc(e.id+' · '+e.nombre)}</option>`).join('')}</select></fieldset>`}
  <label>Productos a los que aplica</label><div class="row">${[...a.quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-wq="${esc(q.id)}" ${W.quesos.includes(q.id)?'checked':''}> ${esc(q.nombre)}</label>`).join('')}</div>
- <label class="ck"><input type="checkbox" data-w="nl" ${W.nl?'checked':''}> Es parte de la nueva línea (prioridad en capacitación)</label></div>`;
+ <fieldset class="wnl"><legend>¿Es parte de la nueva línea?</legend><p class="sm mut" id="wnl-h" style="margin:0 0 4px">Marca esta opción solo si lo sabes. Los documentos llevan la marca «Nueva línea» y en Documentos se pueden filtrar con «Solo estaciones de la nueva línea», para capacitar primero en ellos. Se puede cambiar después en cada documento.</p>
+ <label class="ck"><input type="checkbox" data-w="nl" aria-describedby="wnl-h" ${W.nl?'checked':''}> Sí, es parte de la nueva línea</label></fieldset></div>`;
  else if(W.step===2)b=`<p class="mut">Estos son los documentos que la planta usa como estándar para cada proceso. Todos nacen con la misma estructura de secciones, como borrador, para completarlos con fotos y datos con fuente.</p>
  <div class="wdocs">${W.docs.map((d,i)=>`<div class="wd ${d.on?'on':''}"><label class="ck"><input type="checkbox" data-wd="${i}" ${d.on?'checked':''}> <span class="chip">${esc(d.tipo)}</span></label><div style="flex:1"><input data-wt="${i}" value="${esc(d.tit)}" aria-label="Título del documento ${i+1}" ${d.on?'':'disabled'}><div class="sm mut">${esc(a.tipoNom(d.tipo))}</div></div>${d.k==='x'?`<button class="x sm" data-pa="wdel" data-i="${i}" aria-label="Quitar">✕</button>`:''}</div>`).join('')}</div>
  <div class="row" style="margin-top:10px"><select id="wnt" style="width:auto">${a.TIPOS.map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join('')}</select><button data-pa="wadd">+ Agregar otro documento</button></div>`;
- else{const C=codesPreview();b=`<div class="card"><h3 style="margin-top:0">${esc(W.nombre)}</h3><p class="mut" style="margin-top:0">${W.nueva?`Etapa nueva <b>${esc(W.etId.toUpperCase())} · ${esc(W.etNom)}</b>`:esc(W.etapa+' · '+a.etName(W.etapa))}${W.quesos.length?' · '+W.quesos.map(q=>q==='TOD'?'Todos':a.qName(q)).map(esc).join(', '):''}${W.nl?' · Nueva línea':''}</p>
+ else{const C=codesPreview();b=`<div class="card"><h3 style="margin-top:0">${esc(W.nombre)}</h3><p class="mut" style="margin-top:0">${W.nueva?`Etapa nueva <b>${esc(W.etId.toUpperCase())} · ${esc(W.etNom)}</b>`:esc(W.etapa+' · '+a.etName(W.etapa))}${W.quesos.length?' · '+W.quesos.map(q=>q==='TOD'?'Todos':a.qName(q)).map(esc).join(', '):''}${W.nl?' · Nueva línea (prioridad)':' · Sin marca de nueva línea'}</p>
  ${a.tbl(['Código que se crea','Documento','Tipo'],C.map(d=>[`<b>${esc(d.codigo)}</b>`,esc(d.tit),esc(a.tipoNom(d.tipo))]))}</div>
  <div class="card" style="margin-top:14px"><h3 style="margin-top:0">Qué pasa después</h3><ol class="sm" style="margin:0;padding-left:20px"><li>Cada documento queda como <b>Borrador v0</b> con las secciones estándar y los firmantes de la empresa.</li><li>En <b>Subir y armar</b> cargas fotos, manuales y notas de la etapa; o completas cada documento en el editor.</li><li>La hoja de ruta del proceso te muestra qué falta en cada documento y quién debe actuar.</li><li>Una vez aprobado, el personal aprende con el <b>Modo capacitación</b> y la <b>ficha de estación</b>, y se evalúa.</li></ol></div>`}
  const err=wErr();
- return `<p class="sm"><a href="#puesta">← Puesta en marcha</a></p><h1>Ingresar nuevo proceso</h1>
+ return `<p class="sm"><a href="${esc(W.origen||'#puesta')}" data-pa="wcancel">← ${esc(origenNom(W.origen))}</a></p><h1>Ingresar nuevo proceso</h1>
  <ol class="wz" aria-label="Pasos del asistente">${steps.map((t,i)=>`<li class="${i+1===W.step?'on':i+1<W.step?'ok':''}" ${i+1===W.step?'aria-current="step"':''}><span>${i+1<W.step?'✔':i+1}</span>${esc(t)}</li>`).join('')}</ol>
- ${b}<div class="row wnav">${W.step>1?'<button data-pa="wprev">← Atrás</button>':'<a class="btn" href="#puesta">Cancelar</a>'}<span style="flex:1"></span><span class="sm mut" id="werr">${W.step<3?esc(err):''}</span>${W.step<3?`<button class="p" data-pa="wnext" ${err?'disabled':''}>Siguiente →</button>`:`<button class="p" data-pa="wcreate">Crear proceso y ${codesPreview().length} documentos</button>`}</div>`;
+ ${b}<div class="row wnav">${W.step>1?'<button data-pa="wprev">← Atrás</button>':`<a class="btn" href="${esc(W.origen||'#puesta')}" data-pa="wcancel">Cancelar</a>`}<span style="flex:1"></span><span class="sm mut" id="werr">${W.step<3?esc(err):''}</span>${W.step<3?`<button class="p" data-pa="wnext" ${err?'disabled':''}>Siguiente →</button>`:`<button class="p" data-pa="wcreate">Crear proceso y ${codesPreview().length} documentos</button>`}</div>`;
 }
 async function wCreate(){
  const a=A(),S=a.S(),C=codesPreview(),id=slug(W.nombre),btn=$('[data-pa=wcreate]');if(btn)btn.disabled=true;
@@ -417,11 +422,11 @@ async function empOk(){const a=A(),d={...(a.S().config.empresa||{})};['nombre','
 
 /* ================= eventos ================= */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b)return;const k=b.dataset.pa,a=A();
- const M={wnext:()=>{if(!wErr()){W.step++;a.render();scrollTo(0,0)}},wprev:()=>{W.step--;a.render()},wcreate:wCreate,
+ const M={wcancel:()=>{const o=(W&&W.origen)||'#puesta';W=null;location.hash=o},wnext:()=>{if(!wErr()){W.step++;a.render();scrollTo(0,0)}},wprev:()=>{W.step--;a.render()},wcreate:wCreate,
   wadd:()=>{W.docs.push({tipo:a.val('wnt')||'POEV',k:'x',t:'',on:true,ed:true,tit:''});a.render();const l=document.querySelectorAll('[data-wt]');l[l.length-1]?.focus()},wdel:()=>{W.docs.splice(+b.dataset.i,1);a.render()},
   adddoc:()=>addDocToProc(b.dataset.id),'adddoc-ok':()=>addDocOk(b.dataset.id),fichas:()=>fichas(docsOf(b.dataset.id).map(p=>p.codigo)),
   'dup-ok':()=>dupOk(b.dataset.c),logo:pickLogo,'logo-del':()=>{LOGO='';a.render()},'emp-ok':empOk,
-  lote:()=>fichas([...document.querySelectorAll('#list a.card')].map(x=>x.getAttribute('href').slice(6).toUpperCase()))};
+  lote:()=>fichas([...document.querySelectorAll('#list a.drow')].map(x=>x.getAttribute('href').slice(6).toUpperCase()))};
  if(M[k]){e.preventDefault();M[k]()}});
 function wField(t){if(!W)return false;if(t.dataset.w){const k=t.dataset.w;W[k]=t.type==='checkbox'?t.checked:k==='nueva'?t.value==='1':t.value;return k}
  if(t.dataset.wq){const s=new Set(W.quesos);t.checked?s.add(t.dataset.wq):s.delete(t.dataset.wq);W.quesos=[...s];return'q'}
@@ -435,7 +440,7 @@ const prevAfter=window.XAFTER;
 window.XAFTER=function(r,m){
  if(prevAfter)prevAfter(r,m);const a=A();
  if(r.startsWith('entrenar-')){document.title='Capacitación · '+r.slice(9).toUpperCase();const i=m.querySelector('.intro');if(i)i.remove();return}
- if(r==='manuales'&&a.dl){const ac=m.querySelector('.pgh>.row');if(ac)ac.insertAdjacentHTML('afterbegin','<button data-pa="lote" title="Imprime la ficha de estación de cada documento de la lista">Fichas de la lista</button>')}
+ if(r==='manuales'&&a.dl&&a.poevs().length){const ac=m.querySelector('.pgh>.row');if(ac)ac.insertAdjacentHTML('afterbegin','<button data-pa="lote" aria-describedby="lote-h" title="Genera una ficha de estación imprimible (PDF) por cada documento que se ve en la lista, con su código QR de capacitación">Imprimir fichas de estación</button><span class="sr" id="lote-h">Genera una ficha de estación imprimible por cada documento que se ve ahora en la lista, según los filtros aplicados.</span>')}
  if(r==='puesta'||r.startsWith('puesta-'))document.title=(r==='puesta'?'Puesta en marcha':'Proceso nuevo')+' · Kairoth';
  if(r==='nuevo-proceso')document.title='Nuevo proceso · Kairoth';
  if(r==='empresa')document.title='Empresa · Kairoth';
