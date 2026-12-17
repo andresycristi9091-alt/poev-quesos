@@ -1,31 +1,48 @@
-/* Búsqueda global: documentos, procesos, productos y fuentes.
-   Se abre con el botón de la barra superior, con la tecla «/» o con Ctrl/⌘ + K. */
+/* Búsqueda global: documentos, procesos (etapas), máquinas, productos y fuentes.
+   Se abre con el botón de la barra superior, con la tecla «/» o con Ctrl/⌘ + K. La página #buscar?q=…&tipo=…&vig=1
+   guarda la búsqueda en la dirección: al abrir un resultado y volver atrás, la búsqueda y sus filtros siguen ahí.
+   Busca por nombre, código, máquina, etapa, producto y estado, sin importar tildes ni mayúsculas; en consulta
+   (solo lectura o «Solo vigentes») lo aprobado y vigente va primero. */
 (()=>{
 const A=()=>window.APP,$=s=>document.querySelector(s),esc=window.escapeHTML,enc=encodeURIComponent;
 /* normaliza: minúsculas y sin tildes, para que «valvula» encuentre «Válvula» */
-const nz=s=>String(s??'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
-const SKIP=new Set(['foto','diagrama','blob','logo','firmas','cambios','aprobacion','retiro','envioRevision','niveles','nivV','induccion','sub','mime','creada','orden']);
+const nz=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const SKIP=new Set(['foto','diagrama','blob','logo','firmas','cambios','aprobacion','retiro','envioRevision','niveles','nivV','induccion','sub','mime','creada','orden','idc','vigente']);
 function textos(o,out=[],d=0){if(d>5||o==null)return out;if(typeof o==='string'){if(o.trim())out.push(o)}else if(typeof o==='number'){}else if(Array.isArray(o))o.forEach(x=>textos(x,out,d+1));else if(typeof o==='object')for(const [k,v] of Object.entries(o))if(!SKIP.has(k))textos(v,out,d+1);return out}
-const TIPOS=[['doc','Documentos'],['etapa','Procesos'],['prod','Productos'],['fuente','Fuentes'],['universal','Procedimientos importados']];
+const TIPOS=[['doc','Documentos'],['etapa','Procesos'],['maq','Máquinas'],['prod','Productos'],['fuente','Fuentes'],['universal','Procedimientos importados']];
+/* vigencia en palabras: qué rige hoy en planta */
+function vigencia(p){const st=p.estado||'Borrador',v=+p.version||0,vv=p.vigente&&+p.vigente.v;
+  if(st==='Aprobado')return{txt:'Vigente · versión '+(v||1),cls:'st-Aprobado',vig:true};
+  if(st==='Obsoleto')return{txt:'Obsoleto · no se usa',cls:'st-Obsoleto',vig:false};
+  if(vv)return{txt:'Vigente · versión '+vv+' (hay una versión '+v+' '+st.toLowerCase()+' en preparación)',cls:'st-Aprobado',vig:true}; // en planta sigue rigiendo la aprobada
+  return{txt:st+' · '+(v?'versión '+v:'sin versión aprobada')+' · todavía no rige',cls:st==='En revisión'?'st-En':'st-Borrador',vig:false}}
 let IDX=null,IREF=[];
 function index(){
-  const a=A(),S=a.S(),ref=['poev','etapas','quesos','fuentes'].map(c=>S[c]);   // cada sincronización reemplaza la colección: se reindexa solo si cambió
+  const a=A(),S=a.S(),ref=['poev','etapas','quesos','fuentes','maquinas'].map(c=>S[c]);   // cada sincronización reemplaza la colección: se reindexa solo si cambió
   if(IDX&&ref.every((r,i)=>r===IREF[i]))return IDX;
-  const L=[];
-  for(const p of a.poevs())L.push({t:'doc',href:'#poev-'+p.codigo.toLowerCase(),tit:p.codigo+' · '+(p.titulo||'(sin título)'),sub:[p.estado||'Borrador','v'+(p.version||0),p.etapa?p.etapa+' '+a.etName(p.etapa):''].filter(Boolean).join(' · '),key:nz(p.codigo+' '+p.titulo),body:textos(p),obs:p.estado==='Obsoleto'});
-  for(const e of a.etapas())L.push({t:'etapa',href:'#proceso-'+enc(e.id),tit:e.id+' · '+(e.nombre||''),sub:'Levantamiento: '+(e.lev||'Por levantar'),key:nz(e.id+' '+e.nombre),body:textos(e)});
-  for(const q of a.quesos())L.push({t:'prod',href:'#quesos',tit:q.nombre||q.id,sub:'Producto · '+q.id,key:nz(q.id+' '+q.nombre),body:textos(q)});
-  for(const [id,f] of Object.entries(S.fuentes||{}))L.push({t:'fuente',href:'#fuentes',tit:id+' · '+(f.titulo||f.archivo||''),sub:[f.tipo,f.estado,f.etapas].filter(Boolean).join(' · ')||'Fuente',key:nz(id+' '+f.titulo+' '+(f.archivo||'')),body:textos({desc:f.desc,etapas:f.etapas,por:f.por,tipo:f.tipo})});
+  const L=[],tipoCorto=t=>String(a.tipoNom(t)||t).split(' · ')[0];
+  for(const p of a.poevs()){const vg=vigencia(p),tp=a.tipoDe(p),et=p.etapa?a.etName(p.etapa):'',prods=(p.quesos||[]).map(q=>q==='TOD'?'Todos los productos':a.qName(q));
+    L.push({t:'doc',href:'#poev-'+p.codigo.toLowerCase(),tit:p.codigo+' · '+(p.titulo||'(sin título)'),chips:[tipoCorto(tp),vg],ctx:[p.etapa?p.etapa+' '+et:'Sin etapa',prods.length?prods.join(', '):''].filter(Boolean).join(' · '),
+      key:nz([p.codigo,p.titulo,p.etapa,et,tp,a.tipoNom(tp),p.estado||'Borrador',vg.vig?'vigente':'',...prods].join(' ')),body:textos(p),obs:p.estado==='Obsoleto',vig:vg.vig})}
+  for(const e of a.etapas())L.push({t:'etapa',href:'#proceso-'+enc(e.id),tit:e.id+' · '+(e.nombre||''),chips:['Etapa'],ctx:'Levantamiento: '+(e.lev||'Por levantar'),key:nz(e.id+' '+e.nombre),body:textos(e)});
+  for(const [id,m] of Object.entries(S.maquinas||{})){if(id[0]==='_'||!m)continue;const et=m.etapa?m.etapa+' '+a.etName(m.etapa):'';
+    L.push({t:'maq',href:'#maquina-'+enc(id),tit:m.nombre||id,chips:['Máquina'],ctx:[[m.marca,m.modelo].filter(Boolean).join(' '),et?'Etapa '+et:'Sin etapa',m.poev?'Manual '+m.poev:''].filter(Boolean).join(' · '),
+      key:nz([id,m.nombre,m.marca,m.modelo,m.serie,m.ubicacion,et].join(' ')),body:textos({funcion:m.funcion,ubicacion:m.ubicacion})})}
+  for(const q of a.quesos())L.push({t:'prod',href:'#quesos',tit:q.nombre||q.id,chips:['Producto'],ctx:'Código '+q.id,key:nz(q.id+' '+q.nombre),body:textos(q)});
+  for(const [id,f] of Object.entries(S.fuentes||{}))L.push({t:'fuente',href:'#fuentes',tit:id+' · '+(f.titulo||f.archivo||''),chips:['Fuente'],ctx:[f.tipo,f.estado,f.etapas?'Etapa '+f.etapas+' '+a.etName(f.etapas):''].filter(Boolean).join(' · '),key:nz(id+' '+f.titulo+' '+(f.archivo||'')+' '+(f.etapas||'')),body:textos({desc:f.desc,etapas:f.etapas,por:f.por,tipo:f.tipo})});
   L.forEach(x=>{x.nb=x.body.map(nz)});
   IDX=L;IREF=ref;return L;
 }
-/* puntaje: coincidencia en código/título pesa más que en el contenido; todas las palabras deben aparecer */
-function buscar(q){
-  const w=nz(q).split(/\s+/).filter(Boolean);if(!w.length)return[];
+const consulta=()=>!A().canW;
+/* puntaje: coincidencia en nombre, código, etapa, producto o estado pesa más que en el contenido; todas las palabras deben aparecer.
+   Con «Solo vigentes» quedan solo los aprobados; en consulta, lo vigente sube y lo obsoleto baja. */
+function buscar(q,o={}){
+  const w=nz(q).split(/\s+/).filter(Boolean),pri=o.vig||consulta();if(!w.length&&!o.vig)return[];
   const out=[];
-  for(const x of index()){let sc=0,ok=true,hit='';
+  for(const x of index()){if(o.tipo&&x.t!==o.tipo)continue;if(o.vig&&x.t==='doc'&&!x.vig)continue;if(o.vig&&!o.tipo&&x.t!=='doc'&&!w.length)continue;
+    let sc=0,ok=true,hit='';
     for(const t of w){if(x.key.includes(t)){sc+=x.key.startsWith(t)?12:8}else{const i=x.nb.findIndex(s=>s.includes(t));if(i<0){ok=false;break}sc+=2;if(!hit)hit=x.body[i]}}
-    if(!ok)continue;if(x.obs)sc-=3;out.push({...x,sc,hit,w});
+    if(!ok)continue;if(x.obs)sc-=pri?8:3;if(pri&&x.vig)sc+=6;out.push({...x,sc,hit,w});
   }
   return out.sort((a,b)=>b.sc-a.sc||a.tit.localeCompare(b.tit));
 }
@@ -34,39 +51,65 @@ function frag(s,w){const n=nz(s);let i=-1,len=0;for(const t of w){const j=n.inde
   if(i<0)return esc(s.slice(0,110));const a=Math.max(0,i-45),b=Math.min(s.length,i+len+65);
   return(a?'…':'')+esc(s.slice(a,i))+'<mark>'+esc(s.slice(i,i+len))+'</mark>'+esc(s.slice(i+len,b))+(b<s.length?'…':'')}
 function hl(s,w){const n=nz(s);let i=-1,len=0;for(const t of w){const j=n.indexOf(t);if(j>=0){i=j;len=t.length;break}}return i<0?esc(s):esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+len))+'</mark>'+esc(s.slice(i+len))}
-let Q='',SEL=0,temporizador=null,remotos=[];
-function buscarMultirubro() {
-  clearTimeout(temporizador);
-  remotos=[];
-  const consulta=Q.trim();
-  if (!consulta || !window.MRUI) return;
-  temporizador=setTimeout(async()=>{
-    try {
-      const r=await window.MRUI.api(null,'?solo=1&buscar='+enc(consulta));
-      if (Q.trim()!==consulta || !$('#gsr')) return;
-      remotos=(r.procesos||[]).map(p=>({t:'universal',href:'#analizar-'+enc(p.id),tit:p.codigo+' · '+p.nombre,
-        sub:[p.estado,p.etapa].filter(Boolean).join(' · '),w:nz(consulta).split(/\s+/)}));
-      pintar();
-    } catch { /* Si el módulo está apagado o sin conexión, se conserva la búsqueda histórica. */ }
-  },220);
-}
+const chip=c=>typeof c==='string'?`<span class="chip">${esc(c)}</span>`:`<span class="chip ${c.cls}">${esc(c.txt)}</span>`;
+const item=(x,i,sel,modal)=>`<a class="gsi${modal&&i===sel?' on':''}" href="${x.href}" ${modal?`data-gi="${i}" role="option" aria-selected="${i===sel}"`:''}><b>${hl(x.tit,x.w)}</b><span class="gsc">${x.chips.map(chip).join('')}<span class="sm mut">${esc(x.ctx||'')}</span></span>${x.hit?`<span class="sm gsf">${frag(x.hit,x.w)}</span>`:''}</a>`;
+function grupos(R,lim,sel,modal){let i=0;return TIPOS.map(([t,n])=>{const T=R.filter(x=>x.t===t),G=T.slice(0,t==='doc'?lim:Math.ceil(lim/2));if(!G.length)return'';
+  return`<h3 class="gsh">${n} <span class="mut sm">${T.length}</span></h3>`+G.map(x=>item(x,i++,sel,modal)).join('')+(T.length>G.length&&modal?`<p class="sm mut" style="margin:4px 2px">y ${T.length-G.length} más: Enter en «Ver todos los resultados».</p>`:'')}).join('')}
+
+/* procedimientos importados (módulo multirubro): se piden al servidor aparte y se suman cuando llegan.
+   Si el módulo está apagado, sin conexión o en la demostración, queda la búsqueda local. No cuentan como vigentes. */
+const REM={q:null,R:[],t:null,cb:null};
+function remotos(q,o={}){if(o.vig||(o.tipo&&o.tipo!=='universal'))return[];return REM.q===String(q||'').trim()?REM.R:[]}
+function pedirRemotos(q,listo){const c=String(q||'').trim();REM.cb=listo; // avisa a la vista que pidió último (diálogo o página), aunque el pedido ya esté en curso
+  if(REM.q===c)return;clearTimeout(REM.t);REM.q=c;REM.R=[];if(!c||!window.MRUI)return;
+  REM.t=setTimeout(async()=>{try{const r=await window.MRUI.api(null,'?solo=1&buscar='+enc(c));if(REM.q!==c)return;const w=nz(c).split(/\s+/).filter(Boolean);
+    REM.R=(r.procesos||[]).map(p=>({t:'universal',href:'#analizar-'+enc(p.id),tit:p.codigo+' · '+p.nombre,chips:['Procedimiento importado'],ctx:[p.estado,p.etapa].filter(Boolean).join(' · '),w,sc:0}));
+    if(REM.R.length&&REM.cb)REM.cb()}catch(e){/* se conserva la búsqueda local */}},220)}
+
+/* ---------- diálogo rápido ---------- */
+let Q='',SEL=0;
 function pintar(){
   const el=$('#gsr');if(!el)return;
-  if(!Q.trim()){el.innerHTML=`<p class="mut sm" style="margin:10px 2px">Escribe parte de un código (POEV-B-001), un título, una palabra de un paso, el nombre de un producto o de una fuente. No importan las tildes ni las mayúsculas.</p>`;return}
-  const R=buscar(Q).concat(remotos);SEL=Math.min(SEL,Math.max(0,R.length-1));
+  if(!Q.trim()){el.innerHTML=`<p class="mut sm" style="margin:10px 2px">Escribe parte de un nombre, un código (POEV-REC-001), una máquina, una etapa, un producto o un estado como «vigente». No importan las tildes ni las mayúsculas.</p>`;return}
+  const R=buscar(Q).concat(remotos(Q));SEL=Math.min(SEL,Math.max(0,R.length-1));
   if(!R.length){el.innerHTML=`<p class="mut" style="margin:10px 2px">Sin resultados para «${esc(Q)}».</p>`;return}
-  let i=0;const gr=TIPOS.map(([t,n])=>{const G=R.filter(x=>x.t===t).slice(0,t==='doc'?12:6);if(!G.length)return'';const tot=R.filter(x=>x.t===t).length;
-    return`<h3 class="gsh">${n} <span class="mut sm">${tot}</span></h3>`+G.map(x=>`<a class="gsi${i===SEL?' on':''}" href="${x.href}" data-gi="${i++}" role="option" aria-selected="${i-1===SEL}"><b>${hl(x.tit,x.w)}</b><span class="sm mut">${esc(x.sub)}</span>${x.hit?`<span class="sm gsf">${frag(x.hit,x.w)}</span>`:''}</a>`).join('')}).join('');
-  el.innerHTML=`<div role="listbox" aria-label="Resultados">${gr}</div>`;
+  el.innerHTML=`<div role="listbox" aria-label="Resultados">${grupos(R,12,SEL,true)}</div><p class="sm" style="margin:10px 2px 0"><a href="#buscar?q=${enc(Q)}" data-gall>Ver todos los resultados con filtros</a></p>`;
   const s=$('#gsr').querySelector('.gsi.on');if(s)s.scrollIntoView({block:'nearest'});
 }
 function abrir(){
   const a=A();if(!a||$('#modal').innerHTML||$('#modal2').innerHTML)return;
-  a.modal('Buscar en toda la app',`<input id="gsq" type="search" autocomplete="off" placeholder="Código, título, paso, producto…" aria-label="Buscar" aria-controls="gsr" value="${esc(Q)}"><div id="gsr" class="gsr"></div><p class="sm mut" style="margin:10px 2px 0">↑ ↓ para moverse · Enter para abrir · Esc para cerrar</p>`,'','#modal2','gsbox');
-  buscarMultirubro();pintar();setTimeout(()=>{const i=$('#gsq');if(i){i.focus();i.select()}},40);
+  a.modal('Buscar en toda la app',`<input id="gsq" type="search" autocomplete="off" placeholder="Nombre, código, máquina, etapa, producto…" aria-label="Buscar" aria-controls="gsr" value="${esc(Q)}"><div id="gsr" class="gsr"></div><p class="sm mut" style="margin:10px 2px 0">↑ ↓ para moverse · Enter para abrir · Esc para cerrar</p>`,'','#modal2','gsbox');
+  pedirRemotos(Q,pintar);pintar();setTimeout(()=>{const i=$('#gsq');if(i){i.focus();i.select()}},40);
 }
 function cerrar(){A().closeModal('#modal2')}
-document.addEventListener('input',e=>{if(e.target.id!=='gsq')return;Q=e.target.value;SEL=0;buscarMultirubro();pintar()});
+/* al salir del diálogo hacia un resultado se deja la búsqueda como paso anterior: «atrás» vuelve a ella */
+function ir(href){const a=A();cerrar();if(Q.trim()&&!href.startsWith('#buscar'))a.rutaApilar('#buscar?q='+enc(Q.trim()));if(location.hash===href)a.render();else location.hash=href}
+
+/* ---------- página de resultados ---------- */
+const P={t:null};
+function params(){const q=A().qp();return{q:q.get('q')||'',tipo:TIPOS.some(([t])=>t===q.get('tipo'))?q.get('tipo'):'',vig:q.get('vig')==='1'}}
+function hashDe(o){const u=new URLSearchParams();if(o.q)u.set('q',o.q);if(o.tipo)u.set('tipo',o.tipo);if(o.vig)u.set('vig','1');const s=u.toString();return'#buscar'+(s?'?'+s:'')}
+function resultados(o){
+  if(!o.q.trim()&&!o.vig)return`<p class="mut">Escribe lo que buscas: nombre, código, máquina, etapa, producto o estado. También puedes marcar «Solo vigentes» para ver lo que rige hoy en planta.</p>`;
+  const R=buscar(o.q,o).concat(remotos(o.q,o));
+  if(!R.length)return`<div class="empty">${o.vig?'No hay documentos vigentes':'Sin resultados'}${o.q?` para «${esc(o.q)}»`:''}${o.tipo?' en '+esc(TIPOS.find(([t])=>t===o.tipo)[1].toLowerCase()):''}.${o.vig||o.tipo?' Prueba quitando los filtros.':''}</div>`;
+  return`<p class="sm mut" style="margin:0 0 6px">${R.length} ${R.length===1?'resultado':'resultados'}${o.vig?' vigentes':''}. ${consulta()||o.vig?'Lo aprobado y vigente aparece primero.':''}</p><div class="gsr gsp">${grupos(R,Infinity,-1,false)}</div>`}
+const repintar=()=>{const r=$('#bsr'),o=params();if(r&&o.q.trim()===REM.q)r.innerHTML=resultados(o)};
+function vBuscar(){const o=params();pedirRemotos(o.q,repintar);
+  return`<h1 id="bs-h" tabindex="-1">Buscar</h1>
+  <form role="search" class="row" data-bs><label for="bsq" class="sr">Buscar por nombre, código, máquina, etapa, producto o estado</label><input id="bsq" type="search" autocomplete="off" value="${esc(o.q)}" placeholder="Nombre, código, máquina, etapa o producto" style="flex:1 1 260px;width:auto"><button class="p">Buscar</button></form>
+  <div class="row bsf" role="group" aria-label="Filtrar resultados">${[['','Todo'],...TIPOS].map(([t,n])=>`<button type="button" class="sm ${t===o.tipo?'on':''}" data-bt="${t}" aria-pressed="${t===o.tipo}">${n}</button>`).join('')}<label class="ck"><input type="checkbox" data-bv ${o.vig?'checked':''}> Solo vigentes</label></div>
+  <div id="bsr" aria-live="polite">${resultados(o)}</div>`}
+function actualizar(o){const a=A();a.rutaReemplazar(hashDe(o));pedirRemotos(o.q,repintar);const r=$('#bsr');if(r)r.innerHTML=resultados(o);
+  document.querySelectorAll('[data-bt]').forEach(b=>{const on=b.dataset.bt===o.tipo;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)})}
+
+document.addEventListener('input',e=>{
+  if(e.target.id==='gsq'){Q=e.target.value;SEL=0;pedirRemotos(Q,pintar);pintar();return}
+  if(e.target.id==='bsq'){clearTimeout(P.t);const v=e.target.value;P.t=setTimeout(()=>{if(A().cur()!=='buscar')return;Q=v;actualizar({...params(),q:v})},180)}});
+/* al salir de la página de resultados se descarta lo que quedaba por actualizar: nunca reescribe la dirección de otra pantalla */
+addEventListener('hashchange',()=>clearTimeout(P.t));
+document.addEventListener('submit',e=>{if(!e.target.matches||!e.target.matches('form[data-bs]'))return;e.preventDefault();const v=$('#bsq').value;Q=v;clearTimeout(P.t);actualizar({...params(),q:v})});
+document.addEventListener('change',e=>{if(e.target.matches&&e.target.matches('[data-bv]')){actualizar({...params(),q:($('#bsq')||{}).value||'',vig:e.target.checked})}});
 document.addEventListener('keydown',e=>{
   const t=e.target,typing=t&&(/INPUT|TEXTAREA|SELECT/.test(t.tagName)||t.isContentEditable);
   if((e.key==='k'||e.key==='K')&&(e.ctrlKey||e.metaKey)){e.preventDefault();abrir();return}
@@ -74,11 +117,13 @@ document.addEventListener('keydown',e=>{
   if(t&&t.id==='gsq'){const n=document.querySelectorAll('#gsr .gsi').length;
     if(e.key==='ArrowDown'&&n){e.preventDefault();SEL=(SEL+1)%n;pintar()}
     else if(e.key==='ArrowUp'&&n){e.preventDefault();SEL=(SEL-1+n)%n;pintar()}
-    else if(e.key==='Enter'){e.preventDefault();const s=document.querySelector('#gsr .gsi.on')||document.querySelector('#gsr .gsi');if(s){cerrar();location.hash=s.getAttribute('href')}}}
+    else if(e.key==='Enter'){e.preventDefault();const s=document.querySelector('#gsr .gsi.on')||document.querySelector('#gsr .gsi');if(s)ir(s.getAttribute('href'))}}
 });
 document.addEventListener('click',e=>{
   if(e.target.closest('#gsb')){abrir();return}
-  const r=e.target.closest('#gsr .gsi');if(r){e.preventDefault();const href=r.getAttribute('href');cerrar();if(location.hash===href)A().render();else location.hash=href}
+  const r=e.target.closest('#gsr .gsi,#gsr [data-gall]');if(r&&r.closest('#modal2')){e.preventDefault();ir(r.getAttribute('href'));return}
+  const f=e.target.closest('[data-bt]');if(f){actualizar({...params(),q:($('#bsq')||{}).value||'',tipo:f.dataset.bt})}
 });
-window.BUSCAR={buscar,abrir};
+window.XV=Object.assign(window.XV||{},{buscar:vBuscar});
+window.BUSCAR={buscar,abrir,vigencia};
 })();

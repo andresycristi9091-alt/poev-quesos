@@ -2,12 +2,15 @@ const L = require('./_lib');
 const SS = require('./_supersuite');
 const { estructura } = require('../public/secciones');
 const EV = require('../public/evaluacion');
+const RV = require('../public/revisiones');
 /* Documentos tipo Firestore: ruta "col/id" o "poev/CODIGO/versiones/vN".
    Reglas de control documental (se aplican aquí, en el servidor; la app solo las refleja):
    - lector: solo lee.
    - editor: crea y edita borradores.
    - aprobador: además aprueba o deja obsoletos documentos (firma electrónica con su usuario y hora del servidor).
-   - admin: todo, incluida la configuración del sistema y borrar documentos ya controlados.
+   - admin (en la app, «Supervisor»): todo, incluida la configuración del sistema y borrar documentos ya controlados.
+   - Supervisión: las observaciones de revisión (revisiones), el responsable (asignado) y el plazo de un documento los escribe
+     solo api/revision.js con sus reglas; aquí se conservan tal como están aunque la app mande otra copia.
    Cada escritura queda en la tabla audit (quién, cuándo, qué cambió).
    Multiempresa: TODA consulta lleva `emp = u.e` (la empresa del usuario de la sesión); nunca se lee ni escribe otra empresa. */
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
@@ -102,8 +105,10 @@ module.exports = async (req, res) => {
   L.nocache(res);
   try {
     await L.ensure();
-    const u = await L.me(req); if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
-    if (req.method === 'GET') { SS.presencia(u.e, u.id); return await get(req, res, u); }
+    const u = await L.me(req);
+    if (u?.r==='supervisor') return res.status(403).json({error:'Usa el panel de supervisión.'});
+    if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
+    if (req.method === 'GET') { SS.presencia(u.e, u.id); const pr = L.presencia(u, req.headers && req.headers['x-kairoth-donde']); await get(req, res, u); return await pr; }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
     if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
     const b = await L.body(req);
@@ -114,7 +119,7 @@ module.exports = async (req, res) => {
     if (op !== 'delete' && (!data || typeof data !== 'object' || Array.isArray(data))) return res.status(400).json({ error: 'Datos inválidos' });
     if (data && JSON.stringify(data).length > MAX) return res.status(413).json({ error: 'El documento es demasiado grande (máx. 1,5 MB). Usa fotos en vez de texto pegado muy largo.' });
 
-    const cur = (await L.sql`select data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = ${col} and id = ${id}`)[0];
+    const cur = (await L.sql`select data, updated_at::text marca, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = ${col} and id = ${id}`)[0];
     const old = cur ? cur.data || {} : null;
     if (col === 'etapas' && op === 'delete') {
       const [instalado]=await L.sql`select to_regclass('mr_procesos') is not null listo`;
@@ -128,20 +133,47 @@ module.exports = async (req, res) => {
     }
 
     /* --- permisos --- */
-    if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.isAdmin(u)) return res.status(403).json({ error: 'Solo el administrador puede cambiar la configuración del sistema' });
+    if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.isAdmin(u)) return res.status(403).json({ error: 'Solo el supervisor puede cambiar ' + (id === 'empresa' ? 'los datos de la empresa' : 'la configuración del sistema') });
     const restore = !!b.restore && L.isAdmin(u); // restaurar respaldo o mover un documento: conserva todo tal como viene
     if (HISTORICAS.includes(col) && !(restore && op === 'set'))
       return res.status(403).json({ error: 'Solo se pueden recuperar registros históricos desde un respaldo' });
     // El archivo de versiones lo escribe solo el servidor (al aprobar y al abrir una versión nueva): nadie más puede alterarlo
     if (P.top === 'versiones' && !L.isAdmin(u)) return res.status(403).json({ error: 'Las versiones archivadas no se pueden modificar: el servidor las guarda al aprobar' });
     let neu = op === 'delete' ? null : op === 'update' ? { ...(old || {}), ...data } : data;
+    if(col==='poev' && (!neu||neu.estado==='Obsoleto') &&
+      (await L.sql`select 1 from sv_productos where emp=${u.e} and clave=${'poev/'+id} and token is not null`).length)
+      return res.status(409).json({error:'Retira primero la publicación en Supervisión.'});
+    const asignado = (col==='poev' || P.top==='versiones') &&
+      await require('./_supervision').protegido(L.sql,u,'poev/'+(P.code||id));
+    if (asignado && (P.top==='versiones' || asignado.autor!==u.id || restore || !neu ||
+        (neu.estado||'Borrador')!=='Borrador' || (old?.estado==='Aprobado' && neu.estado!=='Borrador')))
+      return res.status(403).json({error:'Producto protegido. Envía y revisa desde Supervisión.'});
+    if (col==='poev' && !old && neu && (neu.estado||'Borrador')!=='Borrador' &&
+        (await L.sql`select 1 from sv_vinculos where emp=${u.e} and autor=${u.id}`).length)
+      return res.status(403).json({error:'Crea un borrador y envíalo desde Supervisión.'});
     let snap = null, retirar = null, previo = null;
+    if (col === 'poev' && neu && !restore) {
+      // Supervisión: observaciones, responsable y plazo los escribe api/revision.js. Al crear, el responsable es quien crea
+      // (o la persona del equipo indicada) y no se traen observaciones de otro documento.
+      const fijo = {};
+      if (old) for (const k of ['revisiones', 'asignado', 'plazo']) fijo[k] = old[k] == null ? null : old[k];
+      else {
+        const pedido = String(neu.asignado || '').trim();
+        const real = pedido ? (await L.sql`select name from users where emp = ${u.e} and lower(name) = lower(${pedido})`)[0] : null;
+        fijo.revisiones = null; fijo.asignado = real ? real.name : u.n;
+        fijo.plazo = L.canApprove(u) && RV.FECHA.test(String(neu.plazo || '')) ? neu.plazo : null;
+      }
+      neu = { ...neu, ...fijo };
+      if (op === 'update') data = { ...data, ...fijo };
+      else { data = { ...data, ...fijo }; for (const k of Object.keys(fijo)) if (data[k] === null) delete data[k]; }
+      for (const k of Object.keys(fijo)) if (neu[k] === null) delete neu[k];
+    }
     if (col === 'poev') {
       const was = old ? old.estado || 'Borrador' : null, est = neu ? neu.estado || 'Borrador' : null;
       if (neu && est !== was && (est === 'Aprobado' || est === 'Obsoleto') && !L.canApprove(u))
-        return res.status(403).json({ error: 'Solo un aprobador o el administrador puede ' + (est === 'Aprobado' ? 'aprobar' : 'dejar obsoleto') + ' un documento' });
+        return res.status(403).json({ error: 'Solo un aprobador o el supervisor puede ' + (est === 'Aprobado' ? 'aprobar' : 'dejar obsoleto') + ' un documento' });
       if (op === 'delete' && old && ((was && was !== 'Borrador') || (+old.version || 0) > 0) && !L.isAdmin(u))
-        return res.status(403).json({ error: 'Solo el administrador puede borrar un documento que ya fue revisado o aprobado' });
+        return res.status(403).json({ error: 'Solo el supervisor puede borrar un documento que ya fue revisado o aprobado' });
       if (neu && !restore) {
         // Un documento aprobado u obsoleto no se cambia en el lugar: se abre una versión nueva (la anterior queda archivada)
         if ((was === 'Aprobado' || was === 'Obsoleto') && est === was && !L.isAdmin(u)) {
@@ -172,7 +204,22 @@ module.exports = async (req, res) => {
 
     if (previo) await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + previo.version}, ${JSON.stringify(previo)}::jsonb, now()) on conflict(emp, col, id) do nothing`;
     let v = null;
-    if (op === 'set') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
+    if (col==='poev') {
+      const ops=[];
+      if (!old && neu) ops.push(L.sql`insert into sv_productos(emp,clave,autor) values(${u.e},${'poev/'+id},${u.id})`);
+      if (old && !neu) ops.push(L.sql`with protegido as (select id from docs where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur.marca} for update)
+        select 1/count(*) from protegido`,L.sql`delete from sv_productos where emp=${u.e} and clave=${'poev/'+id} and ronda=0 and token is null`);
+      const escritura=!neu
+        ? L.sql`delete from docs where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur?.marca||null} returning 0 v`
+        : !cur
+          ? L.sql`insert into docs(emp,col,id,data) values(${u.e},'poev',${id},${JSON.stringify(data)}::jsonb) returning floor(extract(epoch from updated_at)*1000)::bigint v`
+          : L.sql`update docs set data=${JSON.stringify(op==='update'?{...old,...data}:data)}::jsonb,updated_at=clock_timestamp()
+              where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur.marca} returning floor(extract(epoch from updated_at)*1000)::bigint v`;
+      const [row]=(await L.sql.transaction([...ops,escritura])).at(-1);
+      if(!row && cur) return res.status(409).json({error:'El producto cambió. Vuelve a abrirlo.'});
+      v=neu?row.v:null;
+    }
+    else if (op === 'set') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
     else if (op === 'update') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = docs.data || excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
     else await L.sql`delete from docs where emp = ${u.e} and col = ${col} and id = ${id}`;
     if (snap) await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + snap.version}, ${JSON.stringify(snap)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now()`;
@@ -183,5 +230,11 @@ module.exports = async (req, res) => {
     if (old && neu && (old.estado || '') !== (neu.estado || '')) info.de = old.estado || 'Borrador';
     await L.audit(req, u, op === 'delete' ? 'delete' : old ? 'update' : 'create', col, id, info);
     res.json({ ok: true, v: v == null ? null : Number(v), stamp: snap ? neu.aprobacion : undefined });
-  } catch (e) { L.fail(res, e); }
+  } catch (e) {
+    if(e.code==='22012') return res.status(409).json({error:'El producto cambió.'});
+    if(e.code==='23505') return res.status(409).json({error:'Código ocupado. Recarga la ficha.'});
+    L.fail(res, e);
+  }
 };
+
+module.exports.firma=firma;

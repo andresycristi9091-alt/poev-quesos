@@ -22,7 +22,7 @@ function opcion({id,t,d,fmt,orig,ia,btn}){return`<li class="cpo" aria-labelledby
  <dl class="cpo-d"><dt>Admite</dt><dd>${fmt}</dd><dt>Se guarda</dt><dd>${orig}</dd><dt>IA externa</dt><dd>${ia}</dd></dl><div class="row">${btn}</div></li>`}
 
 function vCapturar(){const a=A(),S=a.S(),c=ctx();
- if(!a.canW)return`<h1>Capturar</h1><div class="empty">Tu usuario es de consulta: no puede agregar fotos, notas ni archivos. Pide a la persona administradora permiso de editor.</div>`;
+ if(!a.canW)return`<h1>Capturar</h1><div class="empty">Tu usuario es de consulta: no puede agregar fotos, notas ni archivos. Pide al supervisor permiso de creador de documentos.</div>`;
  const M=maquinas(),mq=c.maq?S.maquinas[c.maq]:null,et=c.et?S.etapas[c.et]:null;
  const volver=mq?`<a href="#maquina-${enc(c.maq)}">← ${esc(mq.nombre||c.maq)}</a>`:et?`<a href="#proceso-${enc(c.et)}">← Etapa ${esc(c.et)} · ${esc(et.nombre||'')}</a>`:'';
  const para=mq?`la máquina <b>${esc(mq.nombre||c.maq)}</b>`:et?`la etapa <b>${esc(c.et)} · ${esc(et.nombre||'')}</b>`:'<b>nada en particular</b>: lo anotado queda por ordenar y decides después a qué máquina o etapa va';

@@ -4,7 +4,7 @@ Detalle de lo que hace la plataforma, pantalla por pantalla. Para instalar y ope
 
 ## Navegación
 - **Cabecera compacta**: empresa, la ruta en que estás (por ejemplo «Máquinas › Envasadora 1»), **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**.
-- **Lateral** (desde 1200 px de ancho): **Capturar** arriba y luego cuatro grupos: *Trabajo diario* (Inicio, Pendientes con la cantidad que puedes resolver, Procesos, Máquinas, Documentos), *Documentos* (Lista maestra, Fuentes), *Ayuda* (Guía de redacción) y *Administración* (Configuración, Auditoría, Respaldo, Estado del sistema y Gestión de datos, según tus permisos). Mide 224 px y se pliega a 64 px solo con íconos con «Plegar menú»; cada equipo recuerda la preferencia. En los diagramas y la capacitación se pliega solo, sin cambiar la preferencia.
+- **Lateral** (desde 1200 px de ancho): **Capturar** arriba y luego cuatro grupos: *Trabajo diario* (Inicio, **Supervisión** —quien aprueba o supervisa— o **Mi trabajo** —quien crea documentos— con un número cuando hay algo que atender, Pendientes con la cantidad que puedes resolver, Procesos, Máquinas, Documentos), *Documentos* (Tablero, Lista maestra, Fuentes), *Ayuda* (Ayuda y guía) y *Administración* (Configuración, Auditoría, Respaldo, Estado del sistema y Gestión de datos, según tus permisos). Mide 224 px y se pliega a 64 px solo con íconos con «Plegar menú»; cada equipo recuerda la preferencia. En los diagramas y la capacitación se pliega solo, sin cambiar la preferencia.
 - **Entre 768 y 1199 px**: el botón **Menú** de la cabecera abre el mismo lateral superpuesto, con nombres. El foco entra al panel; Escape, tocar fuera o elegir una sección lo cierran y el foco vuelve al botón.
 - **En el celular** (menos de 768 px): barra inferior con **Inicio**, **Procesos**, **Capturar**, **Documentos** y **Menú** (que abre el panel). Para un usuario de consulta, Capturar se reemplaza por Máquinas.
 - Las direcciones de siempre siguen funcionando (`#mas`, `#subir`, `#borrar`, etc.) y los permisos no cambian: el lateral solo muestra lo que cada perfil ya podía abrir.
@@ -40,8 +40,8 @@ Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en 
 - Ver u ocultar la contraseña, aviso de Bloq Mayús, medidor de seguridad y confirmación al crear o cambiar una clave.
 - «Recordar mi usuario en este equipo» (solo nombres, nunca contraseñas) y ofrecimiento de guardar la contraseña en el gestor del navegador.
 - «Mantener la sesión iniciada» (30 días) o sesión que se cierra con el navegador, para equipos compartidos.
-- En *Mi cuenta*: ingreso anterior, cerrar la sesión en los demás equipos y, para el administrador, crear usuarios y dar claves nuevas.
-- Contraseñas de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes. Quien recibe una clave del administrador debe cambiarla al entrar; hasta entonces es solo lectura.
+- En *Mi cuenta*: ingreso anterior, cerrar la sesión en los demás equipos y, para el supervisor, crear usuarios y dar claves nuevas.
+- Contraseñas de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes. Quien recibe una clave del supervisor debe cambiarla al entrar; hasta entonces es solo lectura.
 
 ## Procesos
 - Cada etapa se levanta con su ficha: SIPOC, actividades, decisiones, responsables, equipos y riesgos.
@@ -93,19 +93,30 @@ Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se red
 
 ## Control documental
 - **Lista maestra**: versión vigente, estado, aprobador, firma electrónica y revisión periódica (cada N meses, con aviso previo). Exporta a Excel y se imprime en PDF.
-- **Aprobación con firma electrónica**: solo *aprobador* y *administrador* aprueban o dejan obsoleto; el servidor registra usuario y hora y archiva la versión aprobada. **El servidor rechaza aprobar** si la evaluación común encuentra algo que impide aprobar (y responde la lista).
+- **Aprobación con firma electrónica**: solo *aprobador* y *supervisor* aprueban o dejan obsoleto; el servidor registra usuario y hora y archiva la versión aprobada. **El servidor rechaza aprobar** si la evaluación común encuentra algo que impide aprobar (y responde la lista).
 - **El servidor es dueño del control documental**: número de versión, fecha de aprobación, firmas y archivo de versiones los pone el servidor. Un documento aprobado u obsoleto no se modifica en el lugar: se crea una **nueva versión**. Las versiones archivadas no se pueden alterar.
 - **Versión vigente**: mientras se prepara la v2, en planta rige la v1 aprobada. El borrador lo avisa, la lista dice «rige v1» y el modo capacitación (y el QR) enseña la v1. Al aprobar la v2, la v1 queda obsoleta.
 - **Comparar versiones** («Qué cambia»): sección por sección, qué se agregó, quitó o modificó respecto de la versión anterior. Quien aprueba ve exactamente qué cambia antes de firmar.
 - **Edición simultánea segura**: si otra persona guardó mientras editabas, se avisa quién y cuándo, y se elige entre revisar primero o guardar igual.
 
+## Supervisión y equipo
+Permisos: **Supervisor** (todo, incluidos los datos de la empresa, la configuración, los usuarios y las evaluaciones), **Aprobador**, **Creador de documentos** y **Solo lectura**. La app muestra a cada uno solo lo que puede hacer: quien crea documentos ve la configuración en modo lectura y no ve los botones de aprobar ni de devolver.
+- **Supervisión** (`#supervision`): indicadores que llevan a su lista (por revisar, devueltos, correcciones por verificar, vencidos, aprobados y % aprobado a la primera, en línea); **bandeja de revisión** con antigüedad y plazo; **correcciones por verificar**; **equipo** con quién está en línea y en qué pantalla, su avance, plazos vencidos, observaciones abiertas y un semáforo que dice qué mirar y por qué; **estado de los documentos** por etapa; **actividad del equipo** de los últimos 14 días (con tabla).
+- **Devolver con observaciones**: en vez de rechazar, quien revisa devuelve el documento con una lista de observaciones. Cada una tiene tipo (falta, corregir, mejorar o sugerencia) y lugar (sección o paso); «Agregar lo que falta según la evaluación» las propone solas. También se puede comentar sin devolver o dejar una nota al aprobar.
+- **Quien elabora lo ve donde trabaja**: en el documento, en el editor (con «Ir al campo») y en *Mi trabajo*. Marca cada observación como corregida con una respuesta; quien supervisa la verifica o la reabre. Las rondas anteriores quedan como historial.
+- **Responsable y plazo**: quien supervisa asigna a cada documento una persona y una fecha (botones de 3, 7 y 14 días). Los documentos vencidos o por vencer se destacan. Quien crea documentos puede tomar uno que no tiene responsable.
+- **Tablero** (`#tablero`, o «Tablero» en Documentos): columnas Por iniciar, En elaboración, Devuelto, En revisión y Aprobado, con filtros por persona, etapa y tipo, y una vista por proceso. Las tarjetas se arrastran (o se usa «Mover…» con teclado y en el celular); cada movimiento pide lo que corresponde (enviar a revisión, devolver con observaciones o aprobar con firma) y respeta los permisos.
+- **Ficha de cada persona** (`#persona-NOMBRE`): su avance, lo que tiene por corregir, su tablero, la retroalimentación recibida, su actividad de 30 días y las evaluaciones.
+- **Evaluaciones**: solo el supervisor registra una evaluación (calidad, plazos, autonomía y colaboración, de 1 a 5, con comentario) y decide si la persona la ve. Cada una guarda los indicadores de ese momento.
+- **En línea**: la app abierta en los últimos 75 segundos. La pantalla en que está cada persona solo la ve quien supervisa; nunca la dirección IP.
+
 ## Más
-- **Lista maestra**, **Fuentes** (de dónde sale cada dato, F-001…) y **Guía** de redacción (editable por el administrador).
+- **Lista maestra**, **Fuentes** (de dónde sale cada dato, F-001…) y **Guía** de redacción (editable por el supervisor).
 - **Configuración** por temas: *Empresa* (empresa y formato; mapa y límites), *Documentos* (tipos, secciones, plantillas) y *Datos* (tablas y columnas, campos de fichas). En escritorio el índice va a la izquierda; bajo 1100 px es un selector «Ajuste». Las filas de Secciones, Tablas y Campos se pliegan con un resumen (título, contenido y marcas) y se pueden abrir o plegar todas. La barra de guardado queda fija al pie y dice **Cambios sin guardar** o **Guardado**. Se exporta, importa o restablece en *Respaldo*.
-- **Respaldo**: completo (ZIP con datos y archivos) o solo datos (JSON). El administrador restaura cualquiera de los dos.
+- **Respaldo**: completo (ZIP con datos y archivos) o solo datos (JSON). El supervisor restaura cualquiera de los dos.
 - **Auditoría**: el servidor anota cada creación, cambio, aprobación, borrado, subida, ingreso, intento fallido y cambio de usuarios. Filtros y descarga CSV. Los errores de la app en los navegadores quedan como «Errores de la app».
-- **Borrar datos**: procesos, documentos con sus versiones, etapas, productos y fuentes, con confirmación escrita. Un editor solo borra borradores que nunca se aprobaron.
-- **Estado del sistema** (administrador): espacio usado, accesos y archivos sin uso. «Liberar espacio» borra solo los que llevan más de 30 días sin uso.
+- **Borrar datos**: procesos, documentos con sus versiones, etapas, productos y fuentes, con confirmación escrita. Un creador de documentos solo borra borradores que nunca se aprobaron.
+- **Estado del sistema** (supervisor): espacio usado, accesos y archivos sin uso. «Liberar espacio» borra solo los que llevan más de 30 días sin uso.
 
 ## Uso sin conexión y actualizaciones
 - Cada equipo descarga solo lo que cambió y guarda una copia local: si se corta la red en planta, se siguen consultando los documentos en modo lectura.

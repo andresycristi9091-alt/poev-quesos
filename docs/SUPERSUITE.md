@@ -1,6 +1,6 @@
 # Kairoth en el ecosistema Aether: la Supersuite como habilitante
 
-Kairoth es un producto de Aether. Una sola instalación (www.kairoth.online) atiende a **varias empresas**: cada una ve solo sus documentos, procesos, fotos, configuración y auditoría, y tiene **como máximo 3 accesos** (usuarios).
+Kairoth es un producto de Aether. Una sola instalación (www.kairoth.online) atiende a **varias empresas**: cada una ve solo sus documentos, procesos, fotos, configuración y auditoría, y tiene un cupo de **3 usuarios por defecto**, ampliable por orden firmada.
 
 Igual que en Aether, **Kairoth no tiene superusuarios ni pantalla de plataforma**. Crear una empresa y su primer acceso, suspenderla, reactivarla, ajustar su tope de accesos o recuperar el acceso de su administrador son **órdenes firmadas que manda la Supersuite**. Dentro de cada empresa, su administrador crea y administra a sus propios usuarios hasta completar el tope.
 
@@ -13,6 +13,7 @@ Igual que en Aether, **Kairoth no tiene superusuarios ni pantalla de plataforma*
 | `SUPERSUITE_WEBHOOK_SECRET` | Sí, para recibir órdenes | Secreto compartido con la Supersuite para firmar las órdenes. Sin ella, `/api/supersuite/ordenes` responde 503 y no se puede crear ninguna empresa. Generarlo con `openssl rand -base64 48`. |
 | `SUPERSUITE_URL` | No | Dirección de la Supersuite para la telemetría (fichas de empresa, eventos y presencia). |
 | `SUPERSUITE_KEY` | No | Llave de ingesta de Kairoth en la Supersuite (cabecera `X-Api-Key`). Sin `SUPERSUITE_URL` y `SUPERSUITE_KEY` la telemetría no hace nada. |
+| `KAIROTH_MAX_ACCESOS` | No | Máximo configurable para órdenes de cupos. Admite entre 3 y 100000, por defecto 3. Las empresas existentes mantienen su cupo hasta recibir una orden. |
 | `KAIROTH_URL` | No | Dirección pública para armar los enlaces de activación (por ejemplo `https://www.kairoth.online`). Si falta, se usa el dominio por el que llegó la orden. |
 
 En la Supersuite, Kairoth se registra como un proyecto más del ecosistema con:
@@ -46,8 +47,8 @@ Todas las órdenes son **idempotentes**: si la confirmación se pierde y la Supe
 | `tipo` | `clienteId` | `datos` | Qué hace |
 |---|---|---|---|
 | `ping` | — | — | Comprueba la conexión. Responde la versión de Kairoth. |
-| `empresa.crear` | — | `razonSocial` (o `nombre`); usuario del administrador en `usuario`, `adminUsuario`, `correoDueno`, `adminCorreo` o `nombreDueno`; opcionales `rut`, `usuariosMax` (1 a 3, por omisión 3) y `adminClave` | Crea la empresa y su administrador. **Sin `adminClave`** la respuesta trae `enlaceActivacion` (un solo uso, vence en 7 días) para que la persona cree su contraseña. **Con `adminClave`** entra con esa clave y debe cambiarla en el primer ingreso (hasta entonces es solo lectura). Responde `datos.empresaId` (por ejemplo `emp_1a2b3c4d5e`), que es el `clienteId` de las demás órdenes. Si la misma orden llega de nuevo y el administrador aún no activa su cuenta, responde un enlace nuevo. |
-| `limites.ajustar` | empresa | `usuariosMax` (1 a 3) | Cambia el tope de accesos. No baja de los usuarios que ya tiene la empresa: primero su administrador debe borrar alguno. No existe «sin tope». |
+| `empresa.crear` | — | `razonSocial` (o `nombre`); usuario del administrador en `usuario`, `adminUsuario`, `correoDueno`, `adminCorreo` o `nombreDueno`; opcionales `rut`, `usuariosMax` (1 a `KAIROTH_MAX_ACCESOS`, por omisión 3) y `adminClave` | Crea la empresa y su administrador. **Sin `adminClave`** la respuesta trae `enlaceActivacion` (un solo uso, vence en 7 días) para que la persona cree su contraseña. **Con `adminClave`** entra con esa clave y debe cambiarla en el primer ingreso (hasta entonces es solo lectura). Responde `datos.empresaId` (por ejemplo `emp_1a2b3c4d5e`), que es el `clienteId` de las demás órdenes. Si la misma orden llega de nuevo y el administrador aún no activa su cuenta, responde un enlace nuevo. |
+| `limites.ajustar` | empresa | `usuariosMax` (1 a `KAIROTH_MAX_ACCESOS`) | Cambia el tope de accesos. No baja de los usuarios que ya tiene la empresa: primero su administrador debe borrar alguno. No existe «sin tope». |
 | `cuenta.suspender` | empresa | `motivo` (opcional) | Sus usuarios pierden el acceso en segundos (como máximo 15; al entrar ven «El acceso de tu empresa a Kairoth está suspendido»). No se borra nada. |
 | `cuenta.reactivar` | empresa | — | Devuelve el acceso con todo como estaba. |
 | `sesiones.cerrar` | empresa | `usuario` (opcional) | Cierra las sesiones de toda la empresa o de un usuario: deben volver a entrar. |

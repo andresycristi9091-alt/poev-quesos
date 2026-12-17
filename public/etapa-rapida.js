@@ -26,7 +26,7 @@ let CB=null,editado=false;
 function abrir(o={}){
   const a=A();CB=o.alCrear||null;editado=false;
   if(!a.canW){const emp=(a.EMP()||{}).nombre;
-    a.modal('Crear etapa',`<p>Tu usuario es de consulta y no puede crear etapas.</p><p>Pide a la persona administradora${emp?` de <b>${esc(emp)}</b>`:''} que cree la etapa en <b>Procesos</b> o que te dé permiso de editor.</p><p class="row"><button data-act="cerrar" data-m="#modal2">Entendido</button></p>`,'','#modal2');return}
+    a.modal('Crear etapa',`<p>Tu usuario es de consulta y no puede crear etapas.</p><p>Pide al supervisor${emp?` de <b>${esc(emp)}</b>`:''} que cree la etapa en <b>Procesos</b> o que te dé permiso de editor.</p><p class="row"><button data-act="cerrar" data-m="#modal2">Entendido</button></p>`,'','#modal2');return}
   const primera=!Object.keys(etapasS()).length;
   a.modal('Crear etapa',`<form id="er-f" novalidate>
    ${primera?`<div class="er-voc" role="note"><b>Cómo se ordena Kairoth</b><dl><dt>Proceso</dt><dd>El trabajo completo. Ej.: elaboración de queso.</dd><dt>Etapa</dt><dd>Una parte del flujo. Ej.: envasado.</dd><dt>Máquina</dt><dd>El equipo. Ej.: envasadora 1.</dd><dt>Documento</dt><dd>Explica una tarea. Ej.: cambio de bobina.</dd></dl></div>`:''}

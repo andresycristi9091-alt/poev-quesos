@@ -97,7 +97,7 @@ function vAjustes(){
  if(!C.dirty)C.d=null;
  const b={general:tGeneral,empresa:()=>window.XV.empresa(true),tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant}[C.tab]||tGeneral;
  const act=TEMAS.flatMap(([,L])=>L).find(x=>x[0]===C.tab)||TEMAS[0][1][1];
- return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1>${A().isAdmin?'':'<p class="rec" role="note">Solo el <b>administrador</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
+ return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1>${A().isAdmin?'':'<p class="rec" role="note">Solo el <b>supervisor</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
  <div class="cfgl"><nav class="cfgx" aria-label="Temas de configuración">${TEMAS.map(([t,L])=>`<div class="cfgg"><b class="cfgh">${esc(t)}</b>${L.map(([k,l,d])=>`<button type="button" data-ct="${k}" class="${C.tab===k?'on':''}" ${C.tab===k?'aria-current="page"':''}><span>${esc(l)}</span><small>${esc(d)}</small></button>`).join('')}</div>`).join('')}
   <div class="cfgg"><b class="cfgh">Más</b><a href="#multirubro">Catálogos y rubros</a><a href="#respaldo">Respaldo de la configuración</a></div></nav>
  <div class="cfgm"><div class="cfgsel"><label for="cfgsel">Ajuste</label><select id="cfgsel">${TEMAS.map(([t,L])=>`<optgroup label="${esc(t)}">${L.map(([k,l])=>`<option value="${k}" ${C.tab===k?'selected':''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select><p class="sm"><a href="#multirubro">Catálogos y rubros</a> · <a href="#respaldo">Respaldo de la configuración</a></p></div>

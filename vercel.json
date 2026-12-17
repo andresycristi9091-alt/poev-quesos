@@ -2,6 +2,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "public",
   "functions": {
+    "api/supervision.js": { "includeFiles": "{paquetes,migrations}/**" },
     "api/multirubro.js": { "includeFiles": "{paquetes,migrations}/**", "maxDuration": 120 },
     "api/supersuite/ordenes.js": { "includeFiles": "{paquetes,migrations}/**" }
   },

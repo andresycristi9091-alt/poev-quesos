@@ -19,6 +19,7 @@ module.exports = async (req,res) => {
     }
     const usuario = await L.me(req);
     if (!usuario) throw new ErrorMultirubro(401, 'Vuelve a iniciar sesión.');
+    if (usuario.r==='supervisor') throw new ErrorMultirubro(403,'Usa el panel de supervisión.');
     if (req.method === 'GET' && q.respaldo === '1') {
       if (!q.coleccion) return res.json({colecciones:tabla.disponible ? R.colecciones : []});
       if (!tabla.disponible) throw new ErrorMultirubro(503, 'El respaldo multirubro no está disponible.');
@@ -98,6 +99,14 @@ module.exports = async (req,res) => {
       const fila = await catalogo.guardar(body);
       await L.audit(req, usuario, 'catalogo', 'multirubro', fila.codigo, { clase: fila.clase, archivado: fila.archivado });
       return res.json({ fila });
+    }
+    if (['transicion','guardar'].includes(body.accion)) {
+      if(body.destino==='Obsoleto' && (await L.sql`select 1 from sv_productos where emp=${usuario.e}
+        and clave=${'mr/'+String(body.id).toLowerCase()} and token is not null`).length)
+        throw new ErrorMultirubro(409,'Retira primero la publicación en Supervisión.');
+      const p=await require('./_supervision').protegido(L.sql,usuario,'mr/'+String(body.id).toLowerCase());
+      if(p && (p.autor!==usuario.id || (body.accion==='transicion' && body.destino!=='Borrador')))
+        throw new ErrorMultirubro(403,'Producto asignado. Usa Supervisión para revisarlo.');
     }
     if (body.accion==='transicion') {
       exigir('control');

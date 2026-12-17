@@ -6,7 +6,7 @@ const esc=window.escapeHTML;
 const SYM={'★':['b1','Punto crítico de calidad / inocuidad'],'⚠':['b2','Riesgo de seguridad'],'✋':['b3','Punto clave de habilidad']};
 const badges=s=>[...String(s||'')].filter(c=>SYM[c]).map(c=>`<span class="sb ${SYM[c][0]}" title="${esc(SYM[c][1])}">${c}</span>`).join('');
 const stripSym=s=>String(s||'').replace(/[★⚠✋]/g,'').trim();
-const trainURL=code=>location.origin+'/#entrenar-'+code.toLowerCase();
+const trainURL=code=>window.urlPublicada?.(code)||location.origin+'/#entrenar-'+code.toLowerCase();
 const isAprob=p=>p.estado==='Aprobado';
 
 /* ================= estilos compartidos entre la app y la impresión ================= */
@@ -296,7 +296,9 @@ document.addEventListener('pointerup',e=>{if(!sx0)return;const dx=e.clientX-sx0[
 /* ================= procesos ================= */
 const slug=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'proceso';
 const procs=()=>((A().S().config.procesos||{}).items)||{};
-const docsOf=id=>A().poevs().filter(p=>p.proceso===id&&p.estado!=='Obsoleto');
+/* documentos del proceso: los creados para él (proceso===id) y los existentes que se eligió usar al ingresarlo (lista «usa»; no se
+   les cambia nada, así que borrar el proceso nunca los borra) */
+const docsOf=id=>{const u=new Set((procs()[id]||{}).usa||[]);return A().poevs().filter(p=>(p.proceso===id||u.has(p.codigo))&&p.estado!=='Obsoleto')};
 function nextStep(p){const a=A(),q=a.calidad(p),pr=a.progreso(p),ps=p.pasos||[];
  if(a.vacio(p))return['Levantar información','#subir','Sube fotos, manuales o notas y arma el borrador'];
  if(p.estado==='Borrador'&&!q.ok){const nf=ps.filter(s=>!s.foto).length;return['Completar borrador','#poev-'+p.codigo.toLowerCase(),[q.vacias.length&&q.vacias.length+' secciones obligatorias vacías',q.pend&&q.pend+' pendientes',nf&&nf+' pasos sin foto',q.noAut.length&&q.noAut.length+' datos sin autorizar'].filter(Boolean).join(' · ')||(q.ev.aprobar.length+' cosas impiden aprobar')]}
@@ -332,7 +334,7 @@ let W=null;
 let ORIGEN='#puesta';
 addEventListener('hashchange',e=>{const nh=location.hash.replace(/\?.*$/,''),oh=(e.oldURL||'').replace(/^[^#]*/,'');if(nh==='#nuevo-proceso'&&oh&&!oh.startsWith('#nuevo-proceso')){ORIGEN=oh;if(W)W.origen=oh}});
 const origenNom=h=>{const r=String(h||'').slice(1).replace(/\?.*$/,'');return r==='inicio'||!r?'Inicio':r==='puesta'||r.startsWith('puesta-')?'Puesta en marcha':r==='procesos'||r.startsWith('proceso-')?'Procesos':r==='manuales'?'Documentos':'la pantalla anterior'};
-function wReset(){W={step:1,nombre:'',desc:'',etapa:'',nueva:!A().etapas().length,etId:'',etNom:'',quesos:[],nl:false,origen:ORIGEN,docs:TPL.map(([tipo,k,t,on])=>({tipo,k,t,on:!!on,ed:false,tit:''}))}}
+function wReset(){W={step:1,nombre:'',desc:'',etapa:'',nueva:!A().etapas().length,nAuto:!A().etapas().length,etId:'',etNom:'',quesos:[],nl:false,origen:ORIGEN,docs:TPL.map(([tipo,k,t,on])=>({tipo,k,t,on:!!on,ed:false,tit:''}))}}
 function wTitles(){W.docs.forEach(d=>{if(!d.ed&&d.t)d.tit=d.t.replace('{n}',W.nombre.trim()||'…')})}
 function wEtapa(){return W.nueva?W.etId.toUpperCase():W.etapa}
 function codesPreview(){const a=A(),S=a.S(),used={},out=[];
@@ -344,7 +346,7 @@ function wErr(){const a=A();if(W.step===1){if(!W.nombre.trim())return'Escribe el
  if(W.step===2&&!W.docs.some(d=>d.on&&d.tit.trim()))return'Elige al menos un documento';return''}
 function vNuevo(){
  const a=A();if(!a.canW)return '<h1>Ingresar nuevo proceso</h1><div class="empty">Tu usuario es de solo lectura.</div>';
- if(!W)wReset();wTitles();const sinEt=!a.etapas().length;if(sinEt)W.nueva=true;
+ if(!W)wReset();wTitles();const sinEt=!a.etapas().length;if(sinEt)W.nueva=true;else if(W.nAuto){W.nueva=false;W.nAuto=false} /* la etapa nueva venía elegida porque aún no cargaban las etapas */
  const steps=['El proceso','Documentos estándar','Confirmar'];
  let b='';
  if(W.step===1)b=`<div class="card"><label for="wn">¿Cómo se llama el proceso que entra a la planta? *</label><input id="wn" data-w="nombre" value="${esc(W.nombre)}" placeholder="Ej.: Línea de producto fresco, Nueva prensa neumática, Nueva envasadora">
@@ -366,27 +368,42 @@ function vNuevo(){
  ${b}<div class="row wnav">${W.step>1?'<button data-pa="wprev">← Atrás</button>':`<a class="btn" href="${esc(W.origen||'#puesta')}" data-pa="wcancel">Cancelar</a>`}<span style="flex:1"></span><span class="sm mut" id="werr">${W.step<3?esc(err):''}</span>${W.step<3?`<button class="p" data-pa="wnext" ${err?'disabled':''}>Siguiente →</button>`:`<button class="p" data-pa="wcreate">Crear proceso y ${codesPreview().length} documentos</button>`}</div>`;
 }
 async function wCreate(){
- const a=A(),S=a.S(),C=codesPreview(),id=slug(W.nombre),btn=$('[data-pa=wcreate]');if(btn)btn.disabled=true;
+ const a=A(),S=a.S(),C=codesPreview(),id=slug(W.nombre),btn=$('[data-pa=wcreate]');if(W.creando)return;W.creando=true;if(btn)btn.disabled=true;
+ const fin=()=>{if(W)W.creando=false;if(btn)btn.disabled=false};
+ W.idc=W.idc||a.rid()+a.rid(); // mismo identificador en cada reintento: lo que ya se creó no se duplica
+ /* antes de escribir nada: cada documento que se parezca a uno existente se confirma uno por uno */
+ const saltar=new Set(),usa=new Map();
+ for(const [i,d] of C.entries()){const n={...a.blankDoc(d.etapa,d.tipo),titulo:d.tit.trim(),quesos:W.quesos.slice()};
+  const P=a.parecidosA(n).filter(x=>!String((S.poev[x.codigo]||{}).idc||'').startsWith(W.idc));
+  if(!P.length||W.idc&&Object.values(S.poev).some(p=>p&&p.idc===W.idc+'-'+i))continue;
+  const r=await a.avisoParecidos(n,P,{lote:true,alElegir:c=>usa.set(i,c),nota:`Documento ${i+1} de ${C.length} del proceso «${esc(W.nombre.trim())}». Si usas el existente, este no se crea y el resto sigue igual.`});
+  if(r===null){fin();return}if(r==='existente')saltar.add(i)}
  try{
   if(W.nueva){const et=W.etId.toUpperCase(),ord=Math.max(0,...Object.values(S.etapas).map(e=>+e.orden||0))+1;if(!await a.write('etapas/'+et,{orden:ord,nombre:W.etNom.trim(),descripcion:W.desc.trim()||W.nombre.trim()}))throw new Error('etapa');a.EVT('etapa_nueva',{id:et,nombre:W.etNom.trim()})}
-  for(const d of C){const doc=a.blankDoc(d.etapa,d.tipo);Object.assign(doc,{titulo:d.tit.trim(),quesos:W.quesos.slice(),nuevaLinea:W.nl,proceso:id,actualizado:a.today()});doc.cambios=[{v:0,fecha:a.today(),desc:`Creación del documento (ingreso del proceso «${W.nombre.trim()}»)`,resp:a.yo()}];
+  for(const [i,d] of C.entries()){if(saltar.has(i))continue;const doc=a.blankDoc(d.etapa,d.tipo);doc.idc=W.idc+'-'+i;Object.assign(doc,{titulo:d.tit.trim(),quesos:W.quesos.slice(),nuevaLinea:W.nl,proceso:id,actualizado:a.today()});doc.cambios=[{v:0,fecha:a.today(),desc:`Creación del documento (ingreso del proceso «${W.nombre.trim()}»)`,resp:a.yo()}];
    doc.pendientes='1. Levantar el procedimiento en terreno con el operador (fotos de cada paso).\n2. Registrar las fuentes (manual del fabricante, ficha técnica) y citar su código en cada dato técnico.\n3. Completar parámetros con valor, rango y acción si está fuera de rango.';
-   if(!await a.write('poev/'+d.codigo,doc))throw new Error(d.codigo);a.EVT('doc_nuevo',{codigo:d.codigo,...doc})}
-  const items={...procs(),[id]:{nombre:W.nombre.trim(),desc:W.desc.trim(),etapa:wEtapa(),quesos:W.quesos.slice(),creado:a.today(),resp:a.yo()}};
+   const ya=Object.keys(a.S().poev).find(c=>(a.S().poev[c]||{}).idc===doc.idc);if(ya)continue;
+   const code=await a.crearDoc(d.codigo,doc);if(!code)throw new Error(d.codigo);a.EVT('doc_nuevo',{codigo:code,...doc})}
+  const U=[...new Set([...saltar].map(i=>usa.get(i)).filter(Boolean))];
+  const items={...procs(),[id]:{nombre:W.nombre.trim(),desc:W.desc.trim(),etapa:wEtapa(),quesos:W.quesos.slice(),creado:a.today(),resp:a.yo(),...(U.length?{usa:U}:{})}};
   if(!await a.write('config/procesos',{items}))throw new Error('proceso');
-  a.toast(`Proceso ingresado: ${C.length} documentos en borrador`);W=null;location.hash='puesta-'+encodeURIComponent(id);
- }catch(e){if(btn)btn.disabled=false;a.toast('No se pudo completar ('+(e.message||e)+'). Lo creado hasta ahora quedó guardado.')}
+  a.toast(`Proceso ingresado: ${C.length-saltar.size} documento${C.length-saltar.size===1?'':'s'} en borrador`+(saltar.size?` y ${saltar.size} que ya existía${saltar.size===1?'':'n'} (queda${saltar.size===1?'':'n'} en la lista del proceso)`:''));W=null;location.hash='puesta-'+encodeURIComponent(id);
+ }catch(e){fin();a.toast('No se pudo completar ('+(e.message||e)+'). Lo creado hasta ahora quedó guardado: si vuelves a intentarlo, no se duplica.')}
 }
+/* un identificador por cuadro abierto: un doble clic o un reintento en el mismo cuadro crean un solo borrador */
+const DLG={idc:''};
 function addDocToProc(id){
- const a=A(),pr=procs()[id];
+ const a=A(),pr=procs()[id];DLG.idc=a.rid()+a.rid();
  a.modal('Agregar documento al proceso',`<label for="pdt">Tipo</label><select id="pdt">${a.TIPOS.map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join('')}</select><label for="pdn">Título</label><input id="pdn" placeholder="${esc(pr.nombre)}: …"><p class="row"><button class="p" data-pa="adddoc-ok" data-id="${esc(id)}">Crear borrador</button></p>`);
 }
 async function addDocOk(id){const a=A(),pr=procs()[id],t=a.val('pdn'),tp=a.val('pdt');if(!t){a.toast('Escribe el título');return}
- const code=a.nextCode(pr.etapa,tp),doc=a.blankDoc(pr.etapa,tp);Object.assign(doc,{titulo:t,quesos:pr.quesos||[],nuevaLinea:true,proceso:id,actualizado:a.today()});
- if(await a.write('poev/'+code,doc)){a.closeModal();a.toast('Creado '+code);a.EVT('doc_nuevo',{codigo:code,...doc})}}
+ const doc=a.blankDoc(pr.etapa,tp);Object.assign(doc,{titulo:t,quesos:pr.quesos||[],nuevaLinea:true,proceso:id,actualizado:a.today(),idc:DLG.idc});
+ const C=a.parecidosA(doc);if(C.length){const r=await a.avisoParecidos(doc,C);if(r!=='otro'){if(r==='existente')a.closeModal();return}}
+ const code=await a.crearDoc(a.nextCode(pr.etapa,tp),doc);
+ if(code){a.closeModal();a.toast('Creado '+code);a.EVT('doc_nuevo',{codigo:code,...doc})}}
 
 /* ---------- duplicar documento como base ---------- */
-function duplicar(code){const a=A(),p=a.S().poev[code];
+function duplicar(code){const a=A(),p=a.S().poev[code];DLG.idc=a.rid()+a.rid();
  a.modal('Duplicar '+code+' como base',`<p class="sm mut">Crea un borrador nuevo con la misma estructura y contenido, para estandarizar un proceso parecido. Revisa y ajusta todo antes de aprobarlo.</p>
  <label for="dt">Título del documento nuevo</label><input id="dt" value="${esc(p.titulo)} (copia)"><label for="de">Etapa</label><select id="de">${a.etapas().map(e=>`<option value="${esc(e.id)}" ${e.id===p.etapa?'selected':''}>${esc(e.id+' · '+e.nombre)}</option>`).join('')}</select>
  <label class="ck"><input type="checkbox" id="dfo" checked> Copiar también las fotos</label><label class="ck"><input type="checkbox" id="dpa" checked> Copiar parámetros y valores (quedan marcados para validar)</label>
@@ -395,10 +412,11 @@ async function dupOk(code){
  const a=A(),src=structuredClone(a.S().poev[code]),t=a.val('dt'),et=a.val('de');if(!t){a.toast('Escribe el título');return}
  const tp=a.tipoDe(src),nc=a.nextCode(et,tp),base=a.blankDoc(et,tp),fo=$('#dfo').checked,pa=$('#dpa').checked;
  const d={...src,titulo:t,etapa:et,version:0,estado:'Borrador',firmas:base.firmas,actualizado:a.today(),cambios:[{v:0,fecha:a.today(),desc:`Creado a partir de ${code} v${src.version||0}`,resp:a.yo()}]};
- delete d.fechaAprob;if(!fo){(d.pasos||[]).forEach(s=>s.foto='');(d.anexos||[]).forEach(x=>x.foto='');d.diagrama=''}
+ delete d.fechaAprob;delete d.revisiones;delete d.asignado;delete d.plazo;delete d.envioRevision;delete d.aprobacion;delete d.vigente;if(!fo){(d.pasos||[]).forEach(s=>s.foto='');(d.anexos||[]).forEach(x=>x.foto='');d.diagrama=''}
  if(!pa){d.parametros=[];d.pq=[]}else d.parametros=(d.parametros||[]).map(r=>({...r,origen:''}));
  d.pendientes=[`Copiado desde ${code}: confirmar que cada paso, parámetro y foto aplica a este documento.`,src.pendientes||''].filter(Boolean).join('\n');
- if(await a.write('poev/'+nc,d)){a.closeModal();a.toast('Borrador '+nc+' creado');a.EVT('doc_nuevo',{codigo:nc,...d});location.hash='poev-'+nc.toLowerCase()}}
+ delete d.vigente;d.idc=DLG.idc;const c2=await a.crearDoc(nc,d); // copia pedida a propósito: sin aviso de parecidos; el identificador del cuadro hace que un doble clic cree un solo borrador
+ if(c2){a.closeModal();a.toast('Borrador '+c2+' creado');a.EVT('doc_nuevo',{codigo:c2,...d});location.hash='poev-'+c2.toLowerCase()}}
 
 /* ================= empresa y formato ================= */
 let LOGO=null;
@@ -411,7 +429,7 @@ function vEmpresa(enAjustes=false){
  <label>Logo</label><div class="lgbox">${lg?`<img src="${a.img(lg)}" alt="Logo actual">`:'<span class="nl">SIN LOGO</span>'}</div>${a.isAdmin&&a.assets?`<div class="row" style="margin-top:8px"><button class="sm" data-pa="logo">${lg?'Cambiar logo':'Subir logo'}</button>${lg?'<button class="x sm" data-pa="logo-del">Quitar</button>':''}</div><p class="sm mut">PNG o JPG con fondo blanco o transparente. Se ajusta solo.</p>`:''}
  ${f('pie','Nota al pie de cada página','Copia impresa no controlada…')}</fieldset></div>
  <div>${pair('elabN','elabC','Elabora (por defecto)','Vacío = la persona que crea el documento')}${pair('revN','revC','Revisa (calidad / supervisión)')}${pair('aprobN','aprobC','Aprueba (personal autorizado)')}</div></div>
- ${a.isAdmin?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">Solo el administrador puede cambiar estos datos.</p>'}
+ ${a.isAdmin?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">Solo el supervisor puede cambiar estos datos.</p>'}
  <section><h2>Vista previa del encabezado</h2><div class="sheet" style="padding:12px;border-radius:8px">${docHead({codigo:'POEV-PRO-001',titulo:'Carga de materia prima en la mezcladora',tipo:'POEV',version:1,estado:'Aprobado',actualizado:a.today(),firmas:{aprobo:{f:a.today()}}},srcLive)}</div></section>`;
 }
 async function pickLogo(){const a=A(),i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const file=i.files[0];if(!file)return;
@@ -428,7 +446,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!
   'dup-ok':()=>dupOk(b.dataset.c),logo:pickLogo,'logo-del':()=>{LOGO='';a.render()},'emp-ok':empOk,
   lote:()=>fichas([...document.querySelectorAll('#list a.drow')].map(x=>x.getAttribute('href').slice(6).toUpperCase()))};
  if(M[k]){e.preventDefault();M[k]()}});
-function wField(t){if(!W)return false;if(t.dataset.w){const k=t.dataset.w;W[k]=t.type==='checkbox'?t.checked:k==='nueva'?t.value==='1':t.value;return k}
+function wField(t){if(!W)return false;if(t.dataset.w){const k=t.dataset.w;W[k]=t.type==='checkbox'?t.checked:k==='nueva'?t.value==='1':t.value;if(k==='nueva')W.nAuto=false;return k}
  if(t.dataset.wq){const s=new Set(W.quesos);t.checked?s.add(t.dataset.wq):s.delete(t.dataset.wq);W.quesos=[...s];return'q'}
  if(t.dataset.wd!=null){W.docs[+t.dataset.wd].on=t.checked;return'd'}
  if(t.dataset.wt!=null){const d=W.docs[+t.dataset.wt];d.tit=t.value;d.ed=true;return't'}return false}

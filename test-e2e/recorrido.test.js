@@ -36,6 +36,40 @@ test('la etapa se abre por su identificador desde Inicio, enlace directo, recarg
   await ctx.close();
 });
 
+test('el foco va al contenido o al primer campo del cuadro, sin quitárselo al campo que ya se eligió', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.editor');
+  // sin diálogo: el foco pasa al contenido, como siempre
+  await page.evaluate(() => { location.hash = '#manuales' });
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'main');
+  // diálogo abierto apenas cambia la pantalla (antes, 60 ms después el foco saltaba al contenido y lo escrito se perdía)
+  const foco = await page.evaluate(async () => {
+    const llego = new Promise(r => addEventListener('hashchange', r, { once: true }));
+    location.hash = '#inicio'; await llego;
+    APP.modal('Prueba de foco', '<label for="t-foco">Campo</label><input id="t-foco">');
+    document.getElementById('t-foco').focus();
+    await new Promise(r => setTimeout(r, 200));
+    return document.activeElement.id;
+  });
+  assert.equal(foco, 't-foco');
+  await page.keyboard.type('Revisora Ficticia');
+  assert.equal(await page.inputValue('#t-foco'), 'Revisora Ficticia');
+  await page.evaluate(() => APP.closeModal());
+  // al abrir un cuadro el foco va a su primer campo, salvo que ya esté dentro (antes, 30 ms después volvía al primero)
+  const foco2 = await page.evaluate(async () => {
+    APP.modal('Prueba de foco', '<label for="t-uno">Uno</label><input id="t-uno"><label for="t-dos">Dos</label><input id="t-dos">');
+    document.getElementById('t-dos').focus();
+    await new Promise(r => setTimeout(r, 200));
+    return document.activeElement.id;
+  });
+  assert.equal(foco2, 't-dos');
+  await page.evaluate(() => APP.closeModal());
+  await page.evaluate(() => APP.modal('Prueba de foco', '<label for="t-tres">Tres</label><input id="t-tres">'));
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 't-tres');
+  await page.evaluate(() => APP.closeModal());
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
 test('una dirección desconocida ya no muestra Inicio en silencio; una etapa retirada se explica', opc, async () => {
   const { page, ctx } = await entrar(E, 'demo.admin', '#no-existe');
   assert.match(await texto(page, '#main'), /No encontramos esta página/);
@@ -44,10 +78,14 @@ test('una dirección desconocida ya no muestra Inicio en silencio; una etapa ret
   const t = await texto(page, '#main');
   assert.match(t, /POEV-EST-001/);
   assert.match(t, /Volver a Procesos/);
-  // «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla
+  // «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla. Se carga la página completa: tras un cambio
+  // de dirección dentro de la app, el foco pasa solo al contenido a los 60 ms y, si llega tarde, se cruza con la tecla Tab
+  await page.goto('about:blank');
   await page.goto(E.url + '/#procesos');
   await page.waitForSelector('h1:has-text("Procesos")');
+  await page.waitForFunction(() => window.APP && window.APP.ready && Object.keys(window.APP.ready).length >= window.coleccionesActivas.length);
   await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement.matches('a.skip')),true);
   await page.keyboard.press('Enter');
   assert.equal(new URL(page.url()).hash, '#procesos');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
@@ -82,12 +120,15 @@ test('Inicio → Continuar Recepción → completar el paso 2 → vuelve a Inici
 test('con la carga lenta, el enlace directo a la etapa dice «Cargando» y luego la abre (nunca «no existe»)', opc, async () => {
   const { page, ctx } = await entrar(E, 'demo.admin', '#procesos');
   // segunda pestaña sin copia local y con la base demorada 2,5 s
-  const p2 = await ctx.newPage();
+  // Compartir solo la sesión. Dos pestañas en el mismo contexto comparten IndexedDB.
+  const limpio = await E.nav.newContext({storageState:await ctx.storageState()});
+  const p2 = await limpio.newPage();
   await p2.route('**/api/db**', r => setTimeout(() => r.continue().catch(() => {}), 2500));
   await p2.goto(E.url + '/#proceso-REC');
   await p2.waitForSelector('text=Cargando la etapa REC', { timeout: 5000 });
   assert.doesNotMatch(await texto(p2, '#main'), /no está en Procesos|No existe/);
   await p2.waitForSelector('h1:has-text("Recepción de leche e insumos")', { timeout: 15000 });
+  await limpio.close();
   await page.close();
   await ctx.close();
 });
@@ -104,7 +145,7 @@ test('el lector ve el estado sin botones para editar ni aprobar', opc, async () 
 
 test('las pantallas existentes siguen abriendo sin errores (prueba de humo)', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'demo.admin');
-  const rutas = ['inicio', 'pendientes?tipo=datos', 'pendientes?tipo=fotos', 'procesos', 'proceso-REC', 'sipoc', 'diagramas', 'quesos', 'maquinas', 'subir', 'manuales', 'manuales?etapa=REC', 'poev-poev-rec-001', 'entrenar-poev-pas-001', 'maestra', 'mas', 'fuentes', 'guia', 'respaldo', 'ajustes', 'empresa', 'auditoria', 'puesta', 'nuevo-proceso', 'borrar', 'sistema'];
+  const rutas = ['inicio', 'pendientes?tipo=datos', 'pendientes?tipo=fotos', 'procesos', 'proceso-REC', 'sipoc', 'diagramas', 'quesos', 'maquinas', 'subir', 'manuales', 'manuales?etapa=REC', 'poev-poev-rec-001', 'entrenar-poev-pas-001', 'maestra', 'mas', 'fuentes', 'guia', 'respaldo', 'ajustes', 'empresa', 'auditoria', 'puesta', 'nuevo-proceso', 'borrar', 'sistema', 'buscar', 'buscar?q=recepcion&vig=1'];
   for (const r of rutas) {
     await page.goto(E.url + '/#' + r);
     await page.waitForTimeout(250);
@@ -120,6 +161,37 @@ test('las pantallas existentes siguen abriendo sin errores (prueba de humo)', op
     // el diagrama usa las mismas categorías que los requisitos del documento
     if (t === 'flujo') assert.match(await texto(page, '.rev summary'), /[1-9]\d* impiden? aprobar/);
   }
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
+test('lo recién guardado no vuelve atrás cuando llega tarde una sincronización que salió antes de guardar', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.admin');
+  const cod = 'POEV-PAS-001';
+  // un primer cambio: queda dentro de la ventana que el servidor reenvía en cada consulta de cambios
+  await page.evaluate(c => APP.db.doc('poev/' + c).update({ titulo: 'Título uno' }), cod);
+  await page.waitForFunction(c => APP.S().poev[c].titulo === 'Título uno', cod);
+  // la próxima consulta de cambios se lee en el servidor ahora (con «Título uno»), pero su respuesta se entrega después
+  let leida, soltar, n = 0;
+  const yaLeida = new Promise(r => { leida = r }), suelta = new Promise(r => { soltar = r });
+  await page.route(/\/api\/db\?cols=.*since=/, async route => {
+    if (n++) return route.continue();
+    const resp = await route.fetch(); leida(); await suelta; await route.fulfill({ response: resp });
+  });
+  await page.evaluate(() => { APP.db.refrescar() });
+  await yaLeida;
+  // se guarda otro cambio mientras esa respuesta vieja viene en camino
+  await page.evaluate(c => APP.db.doc('poev/' + c).update({ titulo: 'Título dos' }), cod);
+  assert.equal(await page.evaluate(c => APP.S().poev[c].titulo, cod), 'Título dos');
+  await page.evaluate(c => { window.__volvio = false; window.__vigia = setInterval(() => { if (APP.S().poev[c].titulo !== 'Título dos') window.__volvio = true }, 5) }, cod);
+  soltar();
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.__volvio), false, 'la pantalla no debe volver a «Título uno»');
+  assert.ok(n >= 2, 'después de guardar se consulta de nuevo, sin quedarse con la respuesta que ya venía en camino');
+  await page.unroute(/\/api\/db\?cols=.*since=/);
+  const otra = await entrar(E, 'demo.editor');
+  assert.equal(await otra.page.evaluate(c => APP.S().poev[c].titulo, cod), 'Título dos');
+  await otra.ctx.close();
   assert.deepEqual(errores, []);
   await ctx.close();
 });

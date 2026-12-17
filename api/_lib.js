@@ -12,10 +12,11 @@ const preview=process.env.VERCEL_ENV==='preview';
 const destino=preview?process.env.KAIROTH_PREVIEW_DATABASE_URL:process.env.DATABASE_URL;
 const sql=preview && (!destino || !process.env.KAIROTH_PREVIEW_AUTH_SECRET || destino===process.env.DATABASE_URL)?sinBasePreview:neon(destino);
 const SECRET = (preview ? process.env.KAIROTH_PREVIEW_AUTH_SECRET : process.env.AUTH_SECRET) || '';
-const ROLES = ['admin', 'aprobador', 'editor', 'validador', 'lector'];
+const ROLES = ['supervisor', 'admin', 'aprobador', 'editor', 'validador', 'lector'];
 const DAYS = 30, HOURS_SHORT = 12; // sesión recordada: 30 días deslizantes · sin recordar: 12 h y se borra al cerrar el navegador
 /* Cupo del plan histórico. Las licencias multirubro se asignan desde la Supersuite. */
-const MAX_ACCESOS = 3;
+const limite=Number(process.env.KAIROTH_MAX_ACCESOS);
+const MAX_ACCESOS = Number.isSafeInteger(limite) && limite>=3 && limite<=100000 ? limite : 3;
 const PRINCIPAL = 'principal'; // la planta que ya usaba Kairoth antes de ser multiempresa
 const b64 = b => Buffer.from(b).toString('base64url');
 const J = o => JSON.stringify(o);
@@ -121,7 +122,14 @@ async function opcionales() {
     run('users_emp', () => sql`create index if not exists users_emp on users(emp)`),
     // un nombre de usuario es único en todo Kairoth, sin importar mayúsculas (así se entra sin escribir la empresa)
     run('users_name_lower', () => sql`create unique index if not exists users_name_lower on users(lower(name))`),
-    run('users_act', () => sql`create index if not exists users_act on users(act_hash) where act_hash is not null`)
+    run('users_act', () => sql`create index if not exists users_act on users(act_hash) where act_hash is not null`),
+    // presencia (Supervisión → Equipo): última señal de la app abierta y en qué pantalla está, solo dentro de la empresa
+    run('users_visto', () => sql`alter table users add column if not exists visto timestamptz, add column if not exists donde text`),
+    // evaluaciones del desempeño que registra el supervisor (solo las lee el supervisor y, si las comparte, la persona)
+    run('evaluaciones', async () => {
+      await sql`create table if not exists evaluaciones(id bigserial primary key, emp text not null, usr text not null, autor text not null, periodo text, data jsonb not null default '{}'::jsonb, visible boolean not null default false, creada timestamptz not null default now())`;
+      await sql`create index if not exists evaluaciones_emp_usr on evaluaciones(emp, usr)`;
+    })
   ]);
 }
 
@@ -129,6 +137,7 @@ let ensured = null;
 function ensure() {
   if (!ensured) ensured = (async () => {
     await migrar();
+    await require('./_supervision').instalar(sql);
     // órdenes de la Supersuite ya aplicadas (una reentrega no las repite); nunca guarda enlaces, solo su SHA-256
     await sql`create table if not exists ordenes(id text primary key, tipo text not null, emp text, at timestamptz not null default now(), resultado jsonb not null default '{}'::jsonb)`;
     await opcionales();
@@ -161,14 +170,14 @@ function hashPw(pw) { const salt = crypto.randomBytes(16).toString('hex'); retur
 function checkPw(pw, stored) { const [salt, h] = String(stored || '').split(':'); if (!salt || !h) return false; const x = crypto.scryptSync(pw, salt, 64).toString('hex'); return x.length === h.length && crypto.timingSafeEqual(Buffer.from(x), Buffer.from(h)); }
 function cookie(req, n) { const m = (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(n + '=')); return m ? m.slice(n.length + 1) : null; }
 
-/* La cookie solo dice quién es. El rol, la empresa y la vigencia se leen de la base en cada pedido (caché de 15 s por instancia):
+/* La cookie solo dice quién es. El rol, la empresa y la vigencia se leen de la base en cada pedido:
    si el administrador quita permisos, borra al usuario o le cambia la clave, o la Supersuite suspende la empresa, rige de inmediato.
    u = { id, n: nombre, r: rol, e: id de la empresa, en: nombre de la empresa, exp, sv, rm, cambiar }
    La app manda en cada pedido a /api la sesión con que se abrió la pestaña (X-Kairoth-Sesion: <empresa>:<usuario>). La cookie es
    una sola por navegador: si en otra pestaña se entró con otra cuenta (u otra empresa), esta pestaña no debe leer ni guardar con
    esa sesión. Si no coincide, se responde como sin sesión (401) y la app se recarga con la cuenta actual. */
 const sesionDe = u => u.e + ':' + encodeURIComponent(u.n);
-const cache = new Map();
+
 async function me(req) {
   const u = await meCookie(req);
   const esperada = req && req.headers && req.headers['x-kairoth-sesion'];
@@ -176,29 +185,46 @@ async function me(req) {
 }
 async function meCookie(req) {
   const t = cookie(req, 'poev'), p = verify(t); if (!p) return null;
-  const c = cache.get(t); if (c && c.t > Date.now()) return c.u;
+
   await ensure();
   const r = await sql`select u.id, u.name, u.role, u.sv, u.cambiar, u.emp, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.name = ${p.n}`;
   const x = r[0];
-  const u = x && (x.sv || 0) === (p.v || 0) && x.estado === 'activa'
+  const u = x && Number(x.id)===p.id && (x.sv || 0) === (p.v || 0) && x.estado === 'activa'
     ? { id: Number(x.id), n: x.name, r: ROLES.includes(x.role) ? x.role : 'lector', e: x.emp, en: x.en, exp: p.exp, sv: x.sv || 0, rm: p.rm !== 0, cambiar: !!x.cambiar } : null;
-  if (cache.size > 500) cache.clear();
-  cache.set(t, { u, t: Date.now() + 15000 });
+
   return u;
 }
 /* rm (recordar) = true: cookie persistente de 30 días. rm = false: cookie de sesión (sin Max-Age), vale 12 h como máximo */
 function setSession(res, u, rm = true) {
   const exp = Date.now() + (rm ? DAYS * 864e5 : HOURS_SHORT * 36e5);
-  res.setHeader('Set-Cookie', `poev=${sign({ n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 })}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
+  res.setHeader('Set-Cookie', `poev=${sign({ id:Number(u.id), n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 })}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
 }
 function clearSession(res) { res.setHeader('Set-Cookie', 'poev=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'); }
-function forget() { cache.clear(); }
+function forget() {} // El rol se consulta en cada petición.
 
 /* ---------- permisos ---------- */
 // quien debe cambiar su contraseña (cuenta nueva o clave restablecida) solo puede leer hasta cambiarla
 const canWrite = u => !!u && !u.cambiar && ['admin', 'aprobador', 'editor'].includes(u.r);
 const canApprove = u => !!u && (u.r === 'admin' || u.r === 'aprobador');
 const isAdmin = u => !!u && u.r === 'admin';
+/* El rol interno `admin` es el que la app llama «Supervisor»: aprueba, supervisa al equipo y administra la empresa. */
+const isSupervisor = isAdmin;
+
+/* ---------- presencia ----------
+   La app consulta /api/db cada 6 s mientras está visible y manda en qué pantalla está (X-Kairoth-Donde). Se guarda la
+   última señal de cada usuario (a lo más una escritura cada 20 s por instancia, o al cambiar de pantalla). Solo la ven
+   el supervisor y los aprobadores de la misma empresa. Si las columnas aún no existen, no hace nada. */
+const PRES = new Map();
+const EN_LINEA_S = 75;
+const lugar = d => String(d || '').replace(/[^A-Za-z0-9._:%-]/g, '').slice(0, 80) || null;
+async function presencia(u, donde) {
+  if (!u || !u.id) return;
+  const k = u.e + '|' + u.id, d = lugar(donde), x = PRES.get(k);
+  if (x && x.d === d && Date.now() - x.t < 20000) return;
+  if (PRES.size > 2000) PRES.clear();
+  PRES.set(k, { t: Date.now(), d });
+  try { await sql`update users set visto = now(), donde = ${d} where id = ${u.id} and emp = ${u.e}` } catch (e) { /* columnas por crear */ }
+}
 
 /* ---------- usuarios y contraseñas ---------- */
 const okName = n => n.length >= 2 && n.length <= 60 && !/[\u0000-\u001f<>]/.test(n);
@@ -249,8 +275,8 @@ function fail(res, e) {
   if (e.code==='KAIROTH_PREVIEW_DB' && !res.headersSent) return res.status(503).json({error:e.message});
   const ref = crypto.randomBytes(4).toString('hex');
   console.error('ERR', ref, e);
-  if (!res.headersSent) res.status(500).json({ error: 'Error del servidor (ref. ' + ref + '). Intenta de nuevo; si sigue, avisa al administrador.' });
+  if (!res.headersSent) res.status(500).json({ error: 'Error del servidor (ref. ' + ref + '). Intenta de nuevo; si sigue, avisa al supervisor de tu empresa.' });
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

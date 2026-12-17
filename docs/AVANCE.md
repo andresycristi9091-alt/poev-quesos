@@ -1,7 +1,15 @@
 # Kairoth · Registro de avance de las mejoras
 
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
-Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. La fase 1 se publicó en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción»).
+Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
+
+## Estado al cierre de la fase 2 (17-12-2026)
+
+- **Rama:** `claude/gracious-ptolemy-u880kf`, reiniciada desde `main` después de fusionar la fase 1 luego rebasada sobre el `main` que durante la fase 2 recibió Multirubro (#17, #18) y el aviso de publicación de Vercel (#14), y por último fusionada con `main` para incluir #20 (respaldos de Multirubro). La fase 2 no cambia el servidor (`api/`) ni el esquema de base de datos (no agrega migraciones). Se fusionó en `main` (pull request #21, commit `aeb599a`).
+- **Producción:** publicada en www.kairoth.online el 17-12-2026. Comprobada desde fuera, sin iniciar sesión; falta probarla con un usuario real (ver «Publicación de la fase 2 en producción»).
+- **Fases 0, 1 y 2:** implementadas y probadas automáticamente. **Fases 3 a 6:** pendientes.
+- **Pruebas sobre el código combinado (`main` + fase 2):** `npm test` → 64 de 64 (52 de las fases 0 a 2 + 12 de Multirubro). `npm run test:e2e` → 41 de 41 en tres corridas completas seguidas, después de las correcciones de la revisión automática del pull request #21 (40 de las fases 1 y 2, incluidas la del foco y las 5 de la revisión, + 1 de Multirubro; antes de esa revisión: 36 de 36, también en tres corridas). Las fallas intermitentes que aparecieron en corridas completas tenían dos causas, una de la app y otra de las pruebas, y quedaron corregidas (ver fila T2 y «Pruebas inestables»).
+- **Pendiente de validar con personas:** si alguien nuevo distingue «Registrar una máquina» de «Incorporar una línea», si encuentra cómo sumar una foto a un documento existente y si entiende «vigente» en la búsqueda. No hay resultados con usuarios.
 
 ## Estado al cierre de la fase 1 (17-12-2026)
 
@@ -10,6 +18,38 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
 - **Fases 0 y 1:** implementadas y probadas automáticamente. **Fases 2 a 6:** pendientes.
 - **Pruebas:** `npm test` → 44 de 44 (antes: 36 de 36, sin fallos previos). `npm run test:e2e` → 24 de 24 en Chromium sin ventana (incluye las correcciones de la revisión del pull request).
 - **Pendiente de validar con personas:** todo lo que mide comprensión (tabla «Cómo comprobar si la experiencia se acerca al 10/10» del prompt maestro). No se ha hecho ningún piloto; no hay resultados con usuarios.
+
+## Supervisión, permisos y tablero (rama `claude/supervision-kanban-roles`, 17-12-2026)
+
+- **Estado:** publicado en producción el 17-12-2026 (pull request #22, ver «Supervisión · Publicación en producción»). Se integró antes con lo último de `main` (Multirubro en respaldos y fase 2 «primer uso»). Probado con datos ficticios; falta probarlo con un usuario real.
+- **Qué cambia:** el permiso `admin` se muestra como **Supervisor** y `editor` como **Creador de documentos** (los nombres internos no cambian). Nuevo: pantalla *Supervisión*, devolver con observaciones (con lugar y tipo), corregir → verificar, responsable y plazo por documento, tablero kanban de documentos y procesos, *Mi trabajo*, ficha de cada persona, presencia en línea, actividad y evaluaciones del desempeño. Detalle en `docs/FUNCIONES.md` («Supervisión y equipo») y en la tabla de permisos del README.
+- **Servidor:** `api/revision.js` (única vía para escribir observaciones, responsable y plazo; un guardado normal los conserva), `api/equipo.js` (equipo, actividad y evaluaciones; quien no aprueba solo ve nombre y permiso de los demás y su propia actividad), reglas compartidas en `public/revisiones.js`. Todo filtrado por empresa.
+- **Esquema (se crea solo al iniciar, sin borrar nada):** columnas `users.visto` y `users.donde`, y tabla `evaluaciones`. Revertir el código no exige deshacerlas.
+- **Datos de prueba:** empresa ficticia «Quesería Ficticia Equipo» (`eq.supervisora`, `eq.ana`, `eq.bruno`) con documentos en cada columna, un plazo vencido, observaciones abiertas, corregidas y verificadas, un documento sin responsable y actividad de 14 días.
+- **Fallas intermitentes que ya existían, encontradas al repetir las pruebas (dos de la app y una de una prueba):**
+  - *Lo escrito en un cuadro de diálogo podía perderse o caer en otro campo* (`public/extra.js`), por dos saltos de foco automáticos: 60 ms después de cada cambio de dirección el foco iba al contenido aunque hubiera un diálogo abierto, y 30 ms después de abrir un diálogo volvía a su primer campo aunque ya se estuviera escribiendo en otro (o la app hubiera elegido uno). Ahora cada salto solo ocurre si nada más tomó el foco. Era la causa de «Indica quién revisa» con el revisor ya escrito y de «Faltan revisor y aprobador» con ambos escritos.
+  - *Lo recién guardado volvía atrás hasta 6 s* si una consulta de cambios salió antes de guardar y llegó después. Ahora la app nunca reemplaza un documento por una versión anterior a la que ya tiene, y después de guardar vuelve a consultar en vez de quedarse con la respuesta vieja (`public/shim.js`).
+  - Cada uno de estos tres casos tiene su parte en las pruebas de `test-e2e/recorrido.test.js`, que fallan con el código anterior y pasan con el corregido (no dependen del azar).
+  - *La prueba de la foto de un paso a veces no veía abrirse el selector de archivos*. Medido en el caso que falla: la app sí lo abre (campo conectado, con gesto del usuario y el foco en el botón); era Playwright, que activa su intercepción del selector de forma asíncrona. La prueba ahora empieza a esperarlo antes de abrir el editor (`test-e2e/indicadores.test.js`). La app no cambia.
+- **Pruebas** (después de integrar `main`: `npm test` → 73 de 73; `npm run test:e2e` → 48 de 48 en tres corridas). Antes de integrar: `npm test` → 64 de 64 (9 nuevas en `test/supervision.test.js`: permisos de cada acción, aislamiento entre empresas, que un guardado no borre las observaciones, presencia, evaluaciones y métricas). `npm run test:e2e` → 32 de 32 en cuatro corridas seguidas de toda la serie (5 nuevas en `test-e2e/supervision.test.js` y 2 en `test-e2e/recorrido.test.js`).
+- **Sin probar:** con personas, en Safari de iPhone, con lectores de pantalla y con muchos documentos reales.
+- **Caché de la app:** el service worker pasa a `kairoth-v23` (la fase 2 había dejado `v22`).
+- **Al integrar la fase 2:** las dos ramas habían corregido por separado el salto de foco dentro de los diálogos y la prueba de la foto; quedó la versión de `main` en ambos (más la comprobación de que el cuadro sigue en la página). `db.refrescar()` de la fase 2 usa ahora la consulta que no se conforma con una respuesta vieja. En la demostración, Supervisión y *Mi trabajo* no consultan el servidor (la demostración responde 403 a toda `/api/` salvo el ingreso). Con Supervisión o *Mi trabajo* en el menú, «Subir material» se muestra como «Subir» hasta 1440 px.
+
+## Supervisión · Publicación en producción (17-12-2026)
+
+- **Qué se publicó:** el pull request #22 se fusionó en `main` con «squash» (commit `66ea3bd`, 20:18 UTC). Vercel lo publicó solo, al entrar a `main`: despliegue `dpl_CKzSSoBpGdueAyyv5MxeFXRrkwYb`, listo a las 20:19 UTC. La verificación del repositorio (`verificar`, aviso si Vercel no publica un cambio en `main`) terminó bien a las 20:19 UTC.
+- **Comprobado desde fuera, sin iniciar sesión ni tocar datos:** www.kairoth.online responde y kairoth.online redirige ahí. La página carga `revisiones.js`, `supervision.js` y `parecidos.js` (fase 2). El service worker es `kairoth-v23`. `shim.js` incluye la corrección de la sincronización. `/api/equipo` y `/api/revision` existen y responden 401 sin sesión (no 404 ni error).
+- **Esquema:** las columnas `users.visto` y `users.donde` y la tabla `evaluaciones` se crean solas cuando el servidor arranca. No se miró la base de datos para confirmarlo.
+- **Sin comprobar todavía:**
+  - El uso con un usuario real de la empresa, en computador y en celular, con sus documentos reales.
+  - Dar a alguien el permiso «Creador de documentos», devolverle un documento con una observación y que la vea en *Mi trabajo*.
+  - Ningún piloto con personas.
+- **Recordatorio:** las vistas previas de Vercel usan la misma base de datos que producción: lo que se haga en una vista previa afecta los datos reales.
+- **Cómo revertir:**
+  - En Vercel, volver al despliegue anterior de producción: `dpl_ARXFVe24Trnyv6y7yGKqxkUdC1pC` (commit `aeb599a`, fase 2 sin supervisión).
+  - O `git revert 66ea3bd` en `main`.
+  - Las columnas y la tabla nuevas pueden quedarse: el código anterior no las usa. Las observaciones, responsables y plazos ya guardados quedan dentro de cada documento: el código anterior no los muestra ni los protege (por ejemplo, «Duplicar como base» los copiaría al duplicado). No se probó volver atrás.
 
 ## Fase 0 · Referencia
 
@@ -86,10 +126,124 @@ Las tres pruebas fallan con el código anterior y pasan con el corregido.
 - **No probado:** Safari en iPhone, lectores de pantalla, tema oscuro revisado a ojo, rendimiento con muchas fotos y documentos reales, y la comprensión con personas.
 - **Revertir:** en Vercel, volver al despliegue anterior de producción (`dpl_EK6KMnzhvewU7ozmcr93tmXuU82u`, commit `dc25ab7`), o `git revert 04361dd` en `main`. No hay datos que deshacer: la fase 1 no cambió el esquema.
 
-## Próxima prioridad
+## Próxima prioridad (al cierre de la fase 1)
 
 1. Piloto con cinco personas, datos ficticios y una sesión en celular, sobre las tareas «Navegación», «Estandarización» y «Seguimiento» de la tabla 10/10. Registrar tiempos, intentos y dudas sin inventar resultados.
 2. Fase 2 · «Hacer que el primer uso se explique solo» (2.1 Inicio adaptado a cada persona, 2.2 una entrada común para crear sin duplicar, 2.3 navegación, búsqueda y ayuda).
+
+## Fase 2 · Hacer que el primer uso se explique solo
+
+### Hallazgos
+
+| # | Hallazgo | Causa confirmada | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|---|
+| 2.1a | En una empresa sin datos, Inicio mostraba cuatro indicadores en cero, una lista que partía por «Datos de la empresa» (logo y firmantes) y la próxima acción «Ir a Procesos». No preguntaba qué se quería documentar | Inicio era la misma pantalla para todos y el arranque partía por la configuración | Recuadro «¿Qué quieres documentar?» con tres caminos: **Registrar mi primera operación** (nombre, etapa y primer paso en un formulario; crea la etapa si no existe y guarda un borrador), **Ya tengo fotos o un manual** (pide la etapa y lleva a «Subir material») y **Ver un ejemplo**. Sin indicadores en cero; logo y firmantes quedan como «más adelante, cuando quieras imprimir o aprobar» | `public/inicio.js`, `public/crear.js`, `public/styles.css` | `bienvenida.test.js` · «sin documentos…»; `primer-uso.test.js` · «empresa vacía: registrar la primera operación…»; `indicadores.test.js` · «empresa sin pasos» | Implementado y probado |
+| 2.1b | Con trabajo iniciado no había un lugar para retomar lo propio ni accesos rápidos; «Qué falta hacer» mezclaba lo de todos | Una sola lista para el equipo | «Continuar donde quedé» (prioriza lo propio y lo más reciente), «Mis pendientes» (y «Pendientes del equipo» plegado), «Acciones rápidas» según permisos, avance por etapa y accesos de administración solo para quien administra | `public/inicio.js` | `recorrido.test.js` · «Inicio → Continuar Recepción…»; `primer-uso.test.js` · anchos | Implementado y probado |
+| 2.1c | Quien consulta o revisa veía lo mismo que quien documenta | Inicio no distinguía situaciones | Lector: «Buscar procedimiento vigente» con buscador y lista de vigentes. Aprobador con documentos en revisión: «Documentos que debo revisar». Selector «Ver Inicio para: Documentar / Revisar / Consultar» con el aviso «Solo cambia lo que ves primero: tus permisos son los mismos»; solo ofrece las vistas que el rol puede usar y se recuerda por usuario en el navegador. No crea roles ni permisos | `public/inicio.js` | `primer-uso.test.js` · «Inicio según la situación…» | Implementado y probado |
+| 2.2a | Para crear había cuatro entradas separadas («+ Nuevo documento», «Ingresar proceso», «Subir y armar», Máquinas) sin explicar en qué se diferencian; nada distinguía documentar una máquina de incorporar una línea | Cada función se agregó por su lado | Entrada común **Crear o registrar** (en Inicio y en Documentos) con seis opciones explicadas: documentar una operación existente, incorporar una línea o proceso nuevo, registrar una máquina, agregar fotos, notas o un manual, agregar una etapa al flujo y aprender una operación. Solo la ve quien puede editar; quien solo consulta tiene «Buscar procedimiento vigente» en Inicio y el ejemplo en Ayuda. Las entradas anteriores siguen funcionando | `public/crear.js`, `public/app.js`, `public/inicio.js` | `primer-uso.test.js` · «Crear o registrar explica cada opción y separa máquina de línea nueva» (incluye que el lector no ve la entrada) | Implementado y probado |
+| 2.2b | Se podían crear documentos repetidos | Ninguna de las seis formas de crear (editor, asistente de proceso, subir y armar, máquinas, agregar documento a un proceso, duplicar) revisaba lo existente; el código se calculaba en el navegador y se escribía sin comprobar que estuviera libre (si dos personas creaban a la vez en la misma etapa, la segunda escritura podía reemplazar a la primera); el botón no se bloqueaba mientras se guardaba | Antes de crear se compara nombre, etapa, tipo y productos con lo existente (sin obsoletos) y, si hay algo parecido, se explica por qué: **Continuar existente**, **Ver diferencias** o **Crear otro**. Nunca se une nada solo. La creación es «solo si no existe»: si el código ya está ocupado, el servidor la rechaza y la app usa el siguiente libre. Cada intento lleva una marca propia, de modo que un doble clic o un reintento crean uno solo. Si la etapa tiene el documento vacío de la carga inicial, se llena ese en vez de crear otro. En el asistente, cada documento parecido se pregunta aparte («Usar el existente y no crear este»). Máquinas avisa si ya hay una con el mismo nombre | `public/parecidos.js`, `public/app.js`, `public/extra.js`, `public/pro.js`, `public/maquinas.js` | `test/parecidos.test.js` (8 pruebas); `primer-uso.test.js` · «antes de crear se avisa lo parecido… (una sola vez)»; prueba manual del asistente con «Salado en salmuera» (1 aviso, 2 creados, 1 omitido) | Implementado y probado |
+| 2.2c | Una foto de un documento ya empezado terminaba en un borrador nuevo | «Subir y armar» solo sabía armar borradores nuevos | «Agregar fotos, notas o un manual» → «A un documento que ya existe»: se busca el borrador, se elige el paso (o un paso nuevo al final, o el anexo fotográfico) y se guarda ahí. Si otra persona guardó el documento mientras tanto, no se pisa: se avisa. También enlazado desde «Subir material» («Agrégala directo a su paso») | `public/crear.js`, `public/extra.js` | `primer-uso.test.js` · «una foto se adjunta al paso correcto… sin crear otro» (cuenta los documentos en el servidor antes y después) | Implementado y probado |
+| 2.3a | «Subir» en el menú y «Subir y armar» en la página; el lector veía «Subir» para encontrarse con «Tu usuario es de solo lectura»; no se decía dónde van los manuales de máquina | Nombres puestos en momentos distintos; el menú no miraba permisos | «Subir material» en el menú, el título y la página («Subir» en la barra inferior del celular, con el nombre completo para lectores de pantalla). Oculto para el lector. «Subir material» y Más → Fuentes indican que los manuales de una máquina van en su ficha, en Máquinas; la ficha nombra su primera pestaña «1. Manuales de la máquina» y el formulario explica para qué sirve asociarla a una etapa. Se mantiene el menú superior: con seis secciones cabe en una línea desde 1024 px y bajo 1000 px se acorta; en celular sigue la barra inferior | `public/app.js`, `public/extra.js`, `public/maquinas.js`, `public/styles.css` | `primer-uso.test.js` · lector sin «Subir»; medición del menú a 901, 1024 y 1366 px | Implementado y probado |
+| 2.3b | La búsqueda no encontraba máquinas ni productos dentro de los documentos; no mostraba tipo ni si el documento rige; al cerrarla se perdía lo escrito | El índice solo tenía código y título; la búsqueda era una ventana sin dirección propia | Busca por nombre, código, máquina, etapa, producto y estado, sin importar tildes ni mayúsculas. Cada resultado dice tipo, vigencia («Vigente · versión 1», «Borrador · sin versión aprobada · todavía no rige», «hay una versión nueva en preparación») y contexto (etapa · productos). «Ver todos los resultados con filtros» abre la página Buscar, con filtros por tipo y «Solo vigentes»; la búsqueda queda en la dirección, así que «Atrás» vuelve a ella. En la vista de consulta los vigentes van primero | `public/buscar.js`, `public/app.js` | `primer-uso.test.js` · «la búsqueda encuentra… y conserva el contexto al volver» y «Solo vigentes…» | Implementado y probado |
+| 2.3c | La guía tenía las reglas de redacción, pero no explicaba la app, no había glosario ni un lugar para practicar sin riesgo; «Borrar datos» estaba entre las tarjetas comunes de Más | — | «Ayuda y guía»: **Guía de 1 minuto** (5 pasos, se omite, se recorre con teclado, Esc la cierra y se vuelve a abrir desde Ayuda), **Ver un ejemplo** y **Glosario** (POEV, POE, SIPOC, BPMN, EPP, etapa, levantamiento, dato autorizado y otros), seguidos de las reglas de siempre. En el paso a paso del editor, «Ver un ejemplo de la Guía». «Borrar datos» pasa a un grupo aparte, «Acciones que borran datos» | `public/app.js`, `public/inicio.js`, `public/styles.css` | `primer-uso.test.js` · «guía de 1 minuto…» | Implementado y probado |
+| 2.3d | No había un espacio de práctica | — | «Ver un ejemplo» abre «Quesería de Ejemplo (demostración)» con datos ficticios cargados en el navegador. Todo lo que se haga ahí queda en esa pestaña: ninguna llamada llega al servidor; una franja dice «Estás en un ejemplo» con «Volver a mi empresa». Si alguien forzara el envío, el servidor lo rechaza (401) | `public/demo.js`, `public/shim.js`, `public/index.html`, `public/sw.js` | `primer-uso.test.js` · «la demostración nunca escribe en la empresa real ni llama a su servidor» (ninguna llamada a `/api`, rechazo del servidor y datos del servidor idénticos antes y después) | Implementado y probado |
+| T2 | Lo escrito en un cuadro de diálogo podía quedar en otro campo (por ejemplo, el nombre del aprobador terminaba junto al del revisor y la app respondía «Faltan revisor y aprobador») | Al abrir un cuadro, la app pone el cursor en el primer campo 30 ms después (40 ms en «Crear o registrar»). En un equipo cargado ese temporizador llega tarde y saca a la persona del campo donde ya escribía. Existía desde antes de la fase 1 y lo destaparon las pruebas | El foco inicial ya no se mueve si la persona está en un campo del mismo cuadro. Tras «Guardar» con un dato faltante, el cursor sí va al campo que falta | `public/extra.js`, `public/crear.js` | `primer-uso.test.js` · «el foco automático de un cuadro no saca a la persona del campo…» (falla con el código anterior y pasa con el nuevo); sonda de cambios de estado: 2 de 8 y 3 de 10 vueltas fallidas antes, 0 de 10 después | Corregido y probado |
+| T | Anchos, zoom y tamaño de botones | — | Inicio sin desplazamiento lateral, acción principal visible en la primera pantalla y botones de al menos 44 × 44 px (también los pequeños) | `public/styles.css` | `primer-uso.test.js` · 360, 390, 683 (≈ 1366 al 200 %), 768, 1366 y 1920 px | Probado en Chromium |
+
+### Criterios de aceptación
+
+| Criterio | Cómo se comprobó | Resultado |
+|---|---|---|
+| Una persona nueva distingue cómo documentar una máquina de cómo incorporar una línea | Cada opción de «Crear o registrar» dice qué hace y a dónde lleva; la prueba verifica los textos y que cada una abre su formulario | Probado automáticamente. **Falta comprobarlo con personas** |
+| Puede entrar con una foto y adjuntarla al documento correcto sin crear otro | Prueba de navegador: foto al paso 2 de POEV-REC-001; el servidor tiene la misma cantidad de documentos antes y después y el paso 2 tiene la foto | Probado |
+| Al abandonar una búsqueda y volver, mantiene el contexto | Prueba de navegador: buscar, abrir un resultado, «Atrás» → misma búsqueda y filtros (página y ventana) | Probado |
+| El ejemplo nunca suma registros, aprobaciones o métricas de la empresa real | Prueba de navegador: crear y guardar en el ejemplo; cero llamadas a `/api`; el servidor rechaza la empresa ficticia; los datos de la empresa real son idénticos al salir | Probado |
+
+### Cómo probarlo sin conocimientos técnicos
+
+1. En el equipo de desarrollo, abrir una terminal en la carpeta del proyecto y escribir `npm run dev`. Abrir `http://localhost:5173`.
+2. Entrar como `vacia.admin` (contraseña `Prueba-Local-2026`). Inicio pregunta «¿Qué quieres documentar?». Tocar **Registrar mi primera operación**, escribir por ejemplo «Recepción de leche», el nombre de la etapa («Recepción»), un primer paso y **Guardar y seguir**. Se abre el borrador; al volver a Inicio aparece «Continuar donde quedé».
+3. En Inicio, tocar **Ver un ejemplo**: se abre una quesería ficticia con una franja arriba. Crear o cambiar lo que se quiera y tocar **Volver a mi empresa**: nada de eso aparece en la empresa.
+4. Entrar como `demo.editor`. Tocar **Crear o registrar** → **Agregar fotos, notas o un manual** → **A un documento que ya existe** → POEV-REC-001 → elegir «Paso 2» → elegir una foto → **Guardar en POEV-REC-001**. En Documentos sigue habiendo la misma cantidad de documentos y el paso 2 tiene la foto.
+5. Con el mismo usuario: **Crear o registrar** → **Documentar una operación existente** → Recepción → **Crear un documento nuevo en esta etapa**, escribir «Recepción de leche e insumos» y **Guardar**. Aparece «Ya existe algo parecido» con POEV-REC-001: probar **Ver diferencias**, luego **Continuar existente**. No se crea nada.
+6. Tocar **Buscar** (o la tecla /), escribir «recepcion» sin tilde: aparece el documento con su tipo, vigencia y etapa. Tocar «Ver todos los resultados con filtros», abrir un resultado y volver con la flecha del navegador: la búsqueda sigue ahí.
+7. Entrar como `demo.lector`: Inicio muestra «Buscar procedimiento vigente»; no aparecen «Subir material» ni «Crear o registrar». Entrar como `ver.aprobador`: Inicio muestra «Documentos que debo revisar»; con «Ver Inicio para: Documentar» cambia lo que se ve primero, no lo que se puede hacer.
+8. En **Más → Ayuda y guía**, tocar **Ver la guía de 1 minuto**: avanza con «Siguiente», retrocede con «Anterior» y se cierra con Esc o «Cerrar».
+
+### Comandos y resultados (fase 2)
+
+```bash
+npm test
+```
+52 pruebas, 52 correctas (44 anteriores + 8 de `test/parecidos.test.js`).
+
+```bash
+npm run test:e2e
+```
+34 pruebas, 34 correctas: las 24 anteriores (3 ajustadas porque el Inicio de una empresa vacía y el del lector cambiaron a propósito) y 10 nuevas en `test-e2e/primer-uso.test.js` (después se agregó una 11.ª, la del foco; ver fila T2). Antes de ajustar esas 3, la corrida dio 21 de 24: fallaban exactamente por el diseño nuevo («Crear mi primer borrador» y los indicadores en cero ya no existen en una empresa vacía; el lector ve «Buscar procedimiento vigente»). `CAPTURAS=carpeta npm run test:e2e` guarda también las capturas de Inicio en sus cuatro situaciones y de «Crear o registrar».
+
+**Sobre el código combinado (`main` + fase 2), después de `npm ci`:** `npm test` → 64 de 64; `npm run test:e2e` → 36 de 36, tres corridas completas seguidas sin fallos después de las correcciones de «Pruebas inestables». Incluye el paso `npm run build` que agregó Multirubro.
+
+**Después de la revisión automática del pull request #21:** `npm test` → 64 de 64; `npm run test:e2e` → 41 de 41 en tres corridas completas seguidas (5 pruebas nuevas, ver «Correcciones de la revisión automática del pull request #21»).
+
+**Pruebas inestables (causas encontradas y corregidas):** en varias corridas completas fallaron, de a una a tres por vez, pruebas que solas pasaban: «primera aprobación…», «listo para enviar…» y «devuelto con observaciones…» (`bienvenida`), «empresa vacía: registrar la primera operación…» (`primer-uso`), «Pasos con foto…» (`indicadores`) y «una dirección desconocida…» (`recorrido`). Con sondas que repiten cada recorrido y registran foco, clics, avisos y red se encontraron tres causas:
+1. **De la app (fila T2):** el foco inicial de los cuadros llegaba tarde y movía lo escrito al primer campo. Explicaba los cambios de estado que no se guardaban y el primer paso que no quedaba en el registro rápido. Corregido en la app.
+2. **De la prueba «Pasos con foto»:** la app abría el selector de archivos (la sonda lo registra: Enter → clic → selector), pero la prueba pedía el aviso del selector al mismo tiempo que la tecla, y Playwright a veces lo activaba tarde. Ahora lo pide antes de abrir el editor: 0 fallos en 25 vueltas (antes, 1 en 15 y 1 en 25).
+3. **De la prueba «Saltar al contenido»:** después de cambiar de dirección, la app lleva el foco al contenido a los 60 ms (es lo esperado). Si ese temporizador llegaba después de la tecla Tab de la prueba, el Tab entraba al contenido en vez de al enlace. Ahora la prueba parte de una carga completa de la página.
+
+Las corridas completas posteriores a estas correcciones están en «Estado al cierre de la fase 2».
+
+### Correcciones de la revisión automática del pull request #21
+
+La revisión automática (Codex) dejó seis observaciones. Las seis se comprobaron en el código y eran ciertas. Cada una tiene ahora una prueba en `test-e2e/primer-uso.test.js` que falla con el código anterior y pasa con el corregido (se corrió cada prueba nueva con el código anterior para confirmarlo).
+
+| Observación | Causa | Cambio | Evidencia |
+|---|---|---|---|
+| Una foto podía quedar en un paso que la persona no eligió | El paso se elige por su número. Si otra persona movía o borraba pasos mientras se elegía y la app alcanzaba a recibir ese cambio, se guardaba sobre la versión nueva y el número apuntaba a otro paso | Se guarda contra la versión del documento que se mostró al elegir. Si cambió, no se sube nada: se avisa «Este documento cambió mientras elegías», se muestra la lista al día y la foto sigue elegida. Un paso nuevo o el anexo se suman al final de lo último guardado, como antes | «si otra persona cambia los pasos mientras se elige dónde va la foto…» (antes: la foto no quedaba donde se eligió) |
+| En el asistente de proceso, el documento existente que se elegía usar no quedaba en el proceso | «Usar el existente» solo evitaba crear el nuevo; el proceso lista los documentos creados para él | El proceso guarda qué documentos existentes usa y los muestra junto a los suyos. El documento existente no se modifica, así que borrar el proceso nunca lo borra; el cuadro de borrado lo dice | «al ingresar un proceso, el documento existente que se elige usar queda en la lista del proceso…» |
+| «Duplicar como base» con doble clic creaba dos borradores | Cada clic generaba su propia marca de creación | Una marca por cuadro abierto: los clics del mismo cuadro crean uno solo. Se aplicó también a «+ Documento» de un proceso, que tenía el mismo problema y no estaba en la revisión | «Duplicar como base con doble clic crea un solo borrador» (antes: 2 borradores) |
+| La página Buscar mostraba como máximo 60 documentos (y 30 de cada otro tipo) aunque el total dijera más | Usaba el mismo límite que el diálogo rápido | La página muestra todos; el diálogo rápido sigue mostrando 12 por grupo y «y N más» | «la página de resultados muestra todos los resultados…» (antes: 60 de 65) |
+| Los procedimientos importados que llegaban tarde no aparecían en la página si la búsqueda había empezado en el diálogo | La respuesta avisaba a la vista que la pidió primero (el diálogo, ya cerrado) | Avisa a la última vista que la pidió | «los procedimientos importados que llegan tarde…» (con una respuesta simulada que tarda 600 ms) |
+| Escribir en Buscar y salir enseguida devolvía a Buscar | La actualización de la dirección esperaba 180 ms y se ejecutaba aunque ya se estuviera en otra pantalla | Al cambiar de pantalla se descarta, y solo actúa si se sigue en Buscar | misma prueba de la página de resultados (antes: la dirección volvía a `#buscar?q=…`) |
+
+### Integración con Multirubro (llegó a `main` durante la fase 2)
+
+| Punto de contacto | Qué se hizo | Evidencia |
+|---|---|---|
+| Búsqueda | Los «Procedimientos importados» de Multirubro siguen apareciendo en la búsqueda rápida y ahora también en la página Buscar, como grupo y filtro propios. Se piden al servidor aparte y se suman cuando llegan. No cuentan como vigentes: con «Solo vigentes» no aparecen, porque su estado no es la aprobación de la planta | `test-e2e/multirubro.test.js` (búsqueda «compra agil» en el diálogo); sonda manual con la empresa municipal ficticia: página, filtro, «Solo vigentes» y «Atrás» conservan la búsqueda |
+| Rol «Validador / Operador» | No edita documentos: su Inicio es el de consulta y, además, enlaza «Procedimientos importados», donde está su trabajo. No ve «Crear o registrar». Sin cambios de permisos | Sonda manual con `daf.validador` |
+| «Subir material» para quien no edita | La página conserva el botón «Analizar procedimientos» que agregó Multirubro. El menú no muestra «Subir material» a quien no edita; esos procedimientos también están en Procesos → «Procedimientos importados» | Revisión del código |
+| Caché y archivos | `kairoth-v22` con los archivos de las dos ramas | `public/sw.js` |
+| Respaldos de Multirubro (#20) | Llegó a `main` después del rebase; se fusionó sin cambios de la fase 2 (solo coincidía la versión de la caché) | Pruebas completas sobre la fusión |
+| Dependencias | Multirubro agregó paquetes (`zod`, `bpmn-js` y otros) y un paso `npm run build` antes de las pruebas de navegador. En una copia ya instalada hay que correr `npm ci` | `npm ci` y luego las dos corridas de pruebas |
+
+**Por decidir:** «Analizar procedimientos» de Multirubro es otra forma de traer un manual escrito (Word o PDF) y convertirlo en procesos. «Crear o registrar» todavía no la ofrece. No la agregué para no decidir sobre una función recién incorporada por otra persona. Conviene definir con quien la mantiene si va como séptima opción, dentro de «Agregar fotos, notas o un manual».
+
+### Publicación de la fase 2 en producción (17-12-2026)
+
+- **Qué se publicó:** el pull request #21 se fusionó en `main` con «squash» (commit `aeb599a`), a pedido del responsable del proyecto, después de comprobar que no tenía conflictos, que no quedaban observaciones abiertas y que la vista previa estaba bien. Vercel lo publicó solo, al entrar a `main`: despliegue `dpl_ARXFVe24Trnyv6y7yGKqxkUdC1pC`, listo a las 19:59 UTC, con los dominios kairoth.online y www.kairoth.online (el primero redirige al segundo). La comprobación «verificar» de GitHub (#14) confirmó la publicación.
+- **Comprobado desde fuera, sin iniciar sesión ni tocar datos:** la página carga `parecidos.js` y `crear.js`; `demo.js` responde y se descarga solo al abrir el ejemplo; el service worker es `kairoth-v22`; `buscar.js` y `crear.js` incluyen las correcciones de la revisión automática; la API responde 401 sin sesión (no un error).
+- **Después se publicó #22 encima:** a las 20:19 UTC entró a `main` y se publicó «Supervisión, permisos y tablero» (pull request #22, commit `66ea3bd`, despliegue `dpl_CKzSSoBpGdueAyyv5MxeFXRrkwYb`), que se construyó sobre la fase 2. Comprobado desde fuera a continuación: el service worker pasó a `kairoth-v23`; `crear.js`, `buscar.js` y `parecidos.js` siguen siendo los de la fase 2; `supervision.js` responde; la API sigue respondiendo 401 sin sesión.
+- **Sin comprobar todavía:** el uso con un usuario real de la empresa (en computador y en celular), con sus documentos reales; el ejemplo (demostración) en producción; Safari en iPhone. Ningún piloto con personas.
+- **Volver atrás si hace falta:** como #22 está publicado encima, publicar de nuevo en Vercel el despliegue anterior a la fase 2 (`dpl_DkbATZeisg3VQTqwV8EEHSxAsBNR`, commit `e426b7b`) quitaría también #22. Para quitar solo la fase 2 habría que hacer `git revert aeb599a` en `main` y resolver los choques con #22, que modificó varios de los mismos archivos (por ejemplo `public/app.js`, `public/inicio.js`, `public/extra.js` y `public/shim.js`); no se ha probado. La fase 2 no cambia el servidor ni la base de datos. Los procesos ingresados desde ahora pueden guardar la lista `usa`: si se vuelve atrás, se ignora y esos documentos siguen en Documentos.
+- **Recordatorio:** las vistas previas de Vercel usan la misma base de datos que producción: lo que se haga en una vista previa afecta los datos reales.
+
+### Riesgos y cómo revertir (fase 2)
+
+- **Inicio cambió para todos.** Quien estaba acostumbrado a ver los indicadores arriba ahora ve primero su próxima tarea; los indicadores siguen más abajo. En una empresa vacía no hay indicadores hasta que exista el primer documento.
+- **Avisos de parecidos:** pueden aparecer cuando no corresponde (por ejemplo, dos documentos legítimos con nombres casi iguales en etapas distintas) o no aparecer con nombres muy distintos para lo mismo. Nunca bloquean: «Crear otro» siempre está. Conviene revisar con personas reales si el umbral es razonable.
+- **«Subir material» ya no aparece para el lector** (antes veía la sección y un aviso de solo lectura).
+- **Ejemplo:** funciona solo en la pestaña donde se abrió y se borra al cerrarla. Si el navegador está sin conexión, al salir del ejemplo la página se recarga.
+- **Caché de la app:** `kairoth-v22` (Multirubro había dejado `v21`). Preferencias nuevas en el navegador, en la misma clave de la fase 1 (`kairoth.bienvenida.<empresa>:<usuario>`): vista elegida y si la guía se vio u omitió. El ejemplo usa `sessionStorage` (`kairoth.demo`) y su propio respaldo del editor (`poev.ed.demo`). Se pueden borrar sin efecto.
+- **Sin cambios en el servidor ni en el esquema.** La creación «solo si no existe» usa la comprobación de versión que el servidor ya tenía. Los procesos guardan una lista nueva, `usa`, dentro de su configuración (`config/procesos`): una versión anterior de la app la ignora y el documento existente seguiría en Documentos, solo que no aparecería en la página del proceso.
+- **No probado:** Safari en iPhone, lectores de pantalla reales, zoom real del navegador (se emuló con 683 px de ancho), conexión lenta en el ejemplo y la comprensión con personas.
+- **Revertir:** la fase 2 ya está fusionada y publicada, y #22 se publicó encima (ver «Publicación de la fase 2 en producción»). No hay datos que deshacer.
+
+### Próxima prioridad
+
+1. Probar en producción con un usuario real de la empresa, en computador y en celular, sin crear datos de prueba en la empresa real (para practicar está el ejemplo).
+2. Piloto corto con tres o cinco personas, con datos ficticios y una sesión en celular: «documentar una máquina» frente a «incorporar una línea», «sumar una foto a un documento que ya existe» y «encontrar el procedimiento vigente». Registrar tiempos, intentos y dudas sin inventar resultados.
+3. Fase 3 del prompt maestro.
 
 ## Auditoría de experiencia · primera entrega (17-12-2026)
 
@@ -166,3 +320,19 @@ Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Tercera ent
 **Caché:** el service worker pasó a `kairoth-v23` (`kairoth-v24` al unir los cambios de main).
 
 **Pendiente:** la prueba comparativa con cinco personas (sección «Prueba comparativa sugerida» de la auditoría). Ninguna de las tres entregas se ha probado con personas, en un teléfono físico ni con lector de pantalla.
+
+## Auditoría de experiencia · integración con main (17-12-2026)
+
+Antes de publicar, la rama de las tres entregas se puso al día con main, que ya traía la fase 2 (primer uso), la supervisión con tablero y la supervisión de práctica. Qué se decidió al unir:
+
+- **Inicio sin documentos:** queda la tarjeta de la fase 2, «¿Qué quieres documentar?». La tarjeta «Para empezar» de la primera entrega se quitó porque hacía lo mismo. Sus pruebas se ajustaron.
+- **Navegación:** queda el lateral de la segunda entrega. **Supervisión**, para quien aprueba, o **Mi trabajo**, para quien crea documentos, van bajo Inicio con su número de pendientes, y **Tablero** va en el grupo *Documentos*. En el celular, ese número aparece en «Menú». Las pruebas de supervisión ahora buscan estas entradas en el lateral (`#lat`), porque la cabecera (`#tabs`) muestra la ruta de la pantalla. En la supervisión de práctica abierta por enlace (`sv-only`), el lateral se oculta.
+- **Documentos:** se mantienen los filtros plegables y la biblioteca vacía de la primera entrega. Se suman el selector Lista/Tablero y «Crear o registrar» de main. «+ Nuevo documento» sigue pidiendo primero el tipo, la etapa y el título. «Crear o registrar» abre el editor tal como lo hace en main.
+- **Editor:** los grupos plegables, el índice y «Secciones» de la tercera entrega se combinan con el panel de observaciones de la supervisión (`#edobs`) y con el identificador `idc` de main.
+- **Textos:** se usan los nombres de main: «Subir material», «Ayuda y guía» y «supervisor» en lugar de «administrador».
+- **Corrección:** al entrar directo a `#nuevo-proceso`, «Ingresar proceso» elegía «Crear una etapa nueva» aunque ya hubiera etapas, porque aún no terminaban de cargar. Ahora vuelve a «Una etapa existente» cuando cargan, salvo que la persona ya haya elegido otra opción (`public/pro.js`).
+- **Caché:** el service worker pasa a `kairoth-v25`, con todos los archivos de las dos ramas.
+
+**Pruebas:** `npm test` pasa 74 de 74. La suite de navegador completa pasa 68 de 68.
+
+**Cómo revertir:** en Vercel, vuelve a publicar el despliegue de producción anterior (Deployments → el despliegue anterior → «Promote to Production»). También sirve `git revert -m 1 <commit de la unión>` en main.

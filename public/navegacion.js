@@ -3,7 +3,8 @@
    - Entre 768 y 1199 px: botón «Menú» en la cabecera que abre el mismo panel encima del contenido, con etiquetas.
    - Bajo 768 px: barra inferior de cinco accesos (Inicio, Procesos, Capturar, Documentos y Menú).
    - Cabecera compacta: empresa activa, ruta de la pantalla, búsqueda y cuenta.
-   Las direcciones (#inicio, #manuales, #subir, #mas…) no cambian; los destinos se muestran según el permiso.
+   Las direcciones (#inicio, #manuales, #subir, #mas…) no cambian; los destinos se muestran según el permiso:
+   Supervisión (supervisor y aprobador) o Mi trabajo (quien crea documentos) van bajo Inicio, con lo que espera.
    «Capturar» abre #capturar con el contexto de la pantalla actual (máquina o etapa). */
 (function(){
 const A=()=>window.APP;
@@ -27,10 +28,17 @@ const IC={
  menu:SVG('<path d="M4 6h16M4 12h16M4 18h16"/>'),
  plegar:SVG('<path d="m14 7-5 5 5 5"/><path d="M20 4v16"/>'),
  desplegar:SVG('<path d="m10 7 5 5-5 5"/><path d="M4 4v16"/>'),
- cerrar:SVG('<path d="M6 6l12 12M18 6 6 18"/>')};
+ cerrar:SVG('<path d="M6 6l12 12M18 6 6 18"/>'),
+ supervision:SVG('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'),
+ 'mi-avance':SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h5"/><path d="m14 16 2 2 4-4"/>'),
+ tablero:SVG('<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/>'),
+ buscar:SVG('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')};
 
 /* pantalla → destino de la navegación (para marcar dónde estás) */
 function clave(r){
+ /* Supervisión, Mi trabajo y Tablero (public/supervision.js) */
+ if(r==='supervision'||r.startsWith('persona-'))return A().canAprob?'supervision':'mi-avance';
+ if(r==='mi-avance'||r==='tablero')return r;
  if(r.startsWith('poev-')||r.startsWith('entrenar-')||r==='manuales')return'manuales';
  if(r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['procesos','quesos','diagramas','sipoc','nuevo-proceso'].includes(r))return'procesos';
  if(r.startsWith('maquina-')||r==='maquinas')return'maquinas';
@@ -38,15 +46,15 @@ function clave(r){
  if(r==='editar-guia')return'guia';
  if(['empresa','multirubro'].includes(r))return'ajustes';
  return r||'inicio'}
-const NOMBRE={inicio:'Inicio',pendientes:'Pendientes',procesos:'Procesos',maquinas:'Máquinas',manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Guía de redacción',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'};
+const NOMBRE={inicio:'Inicio',pendientes:'Pendientes',procesos:'Procesos',maquinas:'Máquinas',manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'};
 /* grupo al que pertenece cada destino, para la ruta de la cabecera */
-const GRUPO={maestra:'manuales',fuentes:'manuales',guia:'ayuda',ajustes:'admin',auditoria:'admin',respaldo:'admin',sistema:'admin',borrar:'admin'};
+const GRUPO={maestra:'manuales',fuentes:'manuales',tablero:'manuales',guia:'ayuda',ajustes:'admin',auditoria:'admin',respaldo:'admin',sistema:'admin',borrar:'admin'};
 
 /* destinos según permiso: [clave, href] */
-function destinos(){const a=A(),w=a.canW,ad=a.isAdmin,ap=a.canAprob;
+function destinos(){const a=A(),w=a.canW,ad=a.isAdmin,ap=a.canAprob,sv=equipo();
  return{
-  diario:[['inicio','#inicio'],['pendientes','#pendientes'],['procesos','#procesos'],['maquinas','#maquinas'],['manuales','#manuales']],
-  docs:[['maestra','#maestra'],['fuentes','#fuentes']],
+  diario:[['inicio','#inicio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],['procesos','#procesos'],['maquinas','#maquinas'],['manuales','#manuales']],
+  docs:[...(w||ap?[['tablero','#tablero']]:[]),['maestra','#maestra'],['fuentes','#fuentes']],
   ayuda:[['guia','#guia']],
   admin:[['ajustes','#ajustes'],...(ap?[['auditoria','#auditoria']]:[]),['respaldo','#respaldo'],...(ad?[['sistema','#sistema']]:[]),...(w?[['borrar','#borrar']]:[])]}}
 
@@ -58,14 +66,17 @@ function hrefCapturar(r){const a=A();
  if(r==='capturar')return location.hash;
  return'#capturar'}
 
+/* Supervisión (supervisor y aprobador) o Mi trabajo (quien crea documentos), con lo que espera: [clave, nombre, icono, n, qué] */
+function equipo(){try{return window.SUP&&SUP.nav()||null}catch(e){console.error(e);return null}}
+
 /* solo lo accionable: quien no puede editar no tiene pendientes que resolver */
 function nPend(){const a=A();if(!a.canW||!window.INICIO||!INICIO.cuentaPendientes)return 0;try{const c=INICIO.cuentaPendientes();return c.datos+c.fotos}catch(e){return 0}}
 
 const PK='kairoth.lat.plegado';
 const plegado=()=>{try{return localStorage.getItem(PK)==='1'}catch(e){return false}};
 
-function item(k,href,on,extra){const n=k==='pendientes'?nPend():0,nom=NOMBRE[k];
- return`<li><a href="${esc(href)}" class="${on?'on':''}" ${on?'aria-current="page"':''} data-nom="${esc(nom)}" title="${esc(nom)}${n?` (${n})`:''}"><span class="li-ic">${IC[k]||''}</span><span class="li-t">${esc(nom)}</span>${n?`<span class="li-n" aria-label="${n} por resolver">${n>99?'99+':n}</span>`:''}${extra||''}</a></li>`}
+function item(k,href,on,extra){const sv=(k==='supervision'||k==='mi-avance')&&equipo(),n=k==='pendientes'?nPend():sv?+sv[3]||0:0,nom=NOMBRE[k],que=sv?sv[4]:'por resolver';
+ return`<li><a href="${esc(href)}" class="${on?'on':''}" ${on?'aria-current="page"':''} data-nom="${esc(nom)}" title="${esc(nom)}${n?` (${n})`:''}"><span class="li-ic">${IC[k]||''}</span><span class="li-t">${esc(nom)}</span>${n?`<span class="li-n" aria-label="${n} ${esc(que)}">${n>99?'99+':n}</span>`:''}${extra||''}</a></li>`}
 function panel(r){const k=clave(r),D=destinos(),g=(t,L)=>L.length?`<li class="lg"><h2 class="lg-t">${t}</h2><ul>${L.map(([x,h])=>item(x,h,x===k)).join('')}</ul></li>`:'';
  const cap=A().canW?`<a class="lat-cap ${k==='capturar'?'on':''}" href="${esc(hrefCapturar(r))}" ${k==='capturar'?'aria-current="page"':''} data-nom="Capturar" title="Capturar: foto, nota, archivo o análisis"><span class="li-ic">${IC.capturar}</span><span class="li-t">Capturar</span></a>`:'';
  return`<div class="lat-in"><div class="lat-hd"><span class="lat-tt">Menú</span><button type="button" class="lat-x" data-nav="cerrar" aria-label="Cerrar el menú">${IC.cerrar}</button></div>${cap}
@@ -74,11 +85,13 @@ function panel(r){const k=clave(r),D=destinos(),g=(t,L)=>L.length?`<li class="lg
 
 /* barra inferior del celular: cinco accesos; Máquinas queda a un toque desde Capturar y en Menú */
 function inferior(r){const k=clave(r),a=A();
- const sel=k==='inicio'||k==='pendientes'?'inicio':k==='procesos'?'procesos':k==='capturar'?'capturar':['manuales','maestra','fuentes'].includes(k)?'manuales':'menu';
+ const sel=k==='inicio'||k==='pendientes'?'inicio':k==='procesos'?'procesos':k==='capturar'?'capturar':['manuales','maestra','fuentes','tablero'].includes(k)?'manuales':'menu';
+ /* lo que espera en Supervisión o Mi trabajo se avisa en «Menú», donde está la entrada */
+ const sv=equipo(),n=sv?+sv[3]||0:0;
  const L=[['inicio','#inicio','Inicio'],['procesos','#procesos','Procesos'],...(a.canW?[['capturar',hrefCapturar(r),'Capturar']]:[['maquinas','#maquinas','Máquinas']]),['manuales','#manuales','Documentos']];
  const on=x=>x===sel||(x==='maquinas'&&k==='maquinas');
  return L.map(([x,h,t])=>`<a href="${esc(h)}" class="${on(x)?'on':''} ${x==='capturar'?'cap':''}" ${on(x)?'aria-current="page"':''}><b aria-hidden="true">${IC[x]}</b><span>${t}</span></a>`).join('')+
-  `<button type="button" class="${sel==='menu'&&!(k==='maquinas'&&!a.canW)?'on':''}" data-nav="abrir" aria-controls="lat" aria-expanded="false"><b aria-hidden="true">${IC.menu}</b><span>Menú</span></button>`}
+  `<button type="button" class="${sel==='menu'&&!(k==='maquinas'&&!a.canW)?'on':''}" data-nav="abrir" aria-controls="lat" aria-expanded="false"><b aria-hidden="true">${IC.menu}${n?`<i class="nb">${n>99?'99+':n}</i>`:''}</b><span>Menú</span>${n?`<span class="sr">, ${n} ${esc(sv[4])} en ${esc(sv[1])}</span>`:''}</button>`}
 
 /* ruta de la pantalla en la cabecera: «Documentos › POEV-REC-001» */
 function miga(r){const a=A(),k=clave(r),S=a.S();let det='';
@@ -86,9 +99,10 @@ function miga(r){const a=A(),k=clave(r),S=a.S();let det='';
  else if(r.startsWith('entrenar-'))det='Capacitación '+r.slice(9).toUpperCase();
  else if(r.startsWith('proceso-')){const id=decodeURIComponent(r.slice(8));det=id+((S.etapas||{})[id]?' · '+S.etapas[id].nombre:'')}
  else if(r.startsWith('maquina-')){const id=decodeURIComponent(r.slice(8));det=((S.maquinas||{})[id]||{}).nombre||id}
+ else if(r.startsWith('persona-'))det=decodeURIComponent(r.slice(8));
  else if(r.startsWith('analizar'))det='Procedimientos importados';
  else if(r.startsWith('puesta')||r==='nuevo-proceso')det='Puesta en marcha';
- else det={quesos:'Productos',diagramas:'Diagramas',sipoc:'SIPOC',subir:'Subir y armar',empresa:'Empresa y formato',multirubro:'Rubros','editar-guia':'Editar'}[r]||'';
+ else det={quesos:'Productos',diagramas:'Diagramas',sipoc:'SIPOC',subir:'Subir material',buscar:'',empresa:'Empresa y formato',multirubro:'Rubros','editar-guia':'Editar'}[r]||'';
  const gr=GRUPO[k],pre=gr==='admin'?'Administración':gr==='manuales'?'Documentos':gr==='ayuda'?'Ayuda':'';
  const partes=[pre,NOMBRE[k]||'',det].filter(Boolean);
  return partes.map((t,i)=>i===partes.length-1?`<span aria-current="location">${esc(t)}</span>`:`<span>${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}

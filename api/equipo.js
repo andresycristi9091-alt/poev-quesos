@@ -1,0 +1,93 @@
+const L = require('./_lib');
+/* Equipo de la empresa para la Supervisión.
+   GET                      supervisor y aprobador: personas, permiso, si están en línea y en qué pantalla, último ingreso y
+                            actividad de los últimos 30 días por día (del registro de auditoría). Los demás: solo nombres y
+                            permisos del equipo, y su propia actividad («Mi avance»).
+   GET ?persona=usuario     últimas acciones de una persona (supervisor y aprobador, o la propia persona). Sin IP.
+   GET ?evaluaciones=usuario  evaluaciones del desempeño: el supervisor ve todas; la persona, solo las que se le compartieron.
+   POST {action:'evaluar', usr, periodo, notas, fortalezas, mejorar, visible, metricas}   solo el supervisor
+   POST {action:'evaluacion_borrar', id}                                                  solo el supervisor
+   Multiempresa: cada consulta se limita a la empresa de la sesión (emp = u.e). */
+const SIN_TRABAJO = ['login', 'logout', 'login_fallido', 'error_cliente', 'sesiones_cerradas', 'clave_cambiada', 'cuenta_activada', 'clave_restablecida'];
+const CRITERIOS = ['calidad', 'plazos', 'autonomia', 'colaboracion'];
+const hoyCL = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+const cut = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
+const quiet = async (f, d) => { try { return await f() } catch (e) { console.error('equipo', e.message); return d } };
+
+async function actividad(emp, usr) {
+  const dias = await L.sql`select usr, to_char(at at time zone 'America/Santiago', 'YYYY-MM-DD') d, count(*)::int n, count(distinct case when col = 'poev' then did end)::int docs
+    from audit where emp = ${emp} and usr is not null and (${usr}::text is null or usr = ${usr}::text)
+      and at > now() - interval '30 days' and not (op = any(${SIN_TRABAJO})) group by 1, 2`;
+  const ult = await L.sql`select distinct on (usr) usr, at, op, col, did, info->>'titulo' titulo from audit
+    where emp = ${emp} and usr is not null and (${usr}::text is null or usr = ${usr}::text) and not (op = any(${SIN_TRABAJO})) order by usr, id desc`;
+  const docs = await L.sql`select usr, count(distinct did)::int n from audit where emp = ${emp} and usr is not null and (${usr}::text is null or usr = ${usr}::text)
+      and col = 'poev' and at > now() - interval '30 days' and not (op = any(${SIN_TRABAJO})) group by usr`;
+  const A = {};
+  const de = n => A[n] || (A[n] = { dias: {}, total: 0, docs: 0, ultima: null });
+  for (const x of dias) { const a = de(x.usr); a.dias[x.d] = x.n; a.total += x.n }
+  for (const x of docs) de(x.usr).docs = x.n;
+  for (const x of ult) de(x.usr).ultima = { at: x.at, op: x.op, col: x.col, did: x.did, titulo: x.titulo || undefined };
+  return A;
+}
+
+module.exports = async (req, res) => {
+  L.nocache(res);
+  try {
+    await L.ensure();
+    const u = await L.me(req); if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
+    if(u.r==='supervisor') return res.status(403).json({error:'Usa Supervisión de práctica.'});
+    const sup = L.canApprove(u);
+    if (req.method === 'GET') {
+      const q = req.query || {};
+      if (q.persona) {
+        const p = cut(q.persona, 60);
+        if (!sup && p !== u.n) return res.status(403).json({ error: 'Solo el supervisor o un aprobador puede ver la actividad de otra persona' });
+        const lim = Math.min(Math.max(parseInt(q.limit) || 40, 1), 200);
+        const rows = await L.sql`select id, at, op, col, did, info from audit where emp = ${u.e} and usr = ${p} and op <> 'error_cliente' order by id desc limit ${lim}`;
+        return res.json({ rows });
+      }
+      if (q.evaluaciones) {
+        const p = cut(q.evaluaciones, 60);
+        if (!L.isSupervisor(u) && p !== u.n) return res.status(403).json({ error: 'Las evaluaciones las ve el supervisor y, si se las comparte, la propia persona' });
+        const rows = await quiet(() => L.sql`select id, usr, autor, periodo, data, visible, creada from evaluaciones
+          where emp = ${u.e} and usr = ${p} and (${L.isSupervisor(u)} or visible) order by creada desc limit 50`, []);
+        return res.json({ rows });
+      }
+      let gente = await quiet(() => L.sql`select name, role, last_login, cambiar, visto, donde,
+          (visto is not null and visto > now() - make_interval(secs => ${L.EN_LINEA_S})) en_linea from users where emp = ${u.e} order by id`, null);
+      if (!gente) gente = await L.sql`select name, role, last_login, cambiar from users where emp = ${u.e} order by id`;
+      const equipo = gente.map(x => sup
+        ? { name: x.name, role: x.role, last_login: x.last_login, cambiar: !!x.cambiar, visto: x.visto || null, donde: x.donde || null, enLinea: !!x.en_linea || x.name === u.n }
+        : { name: x.name, role: x.role });
+      const act = await actividad(u.e, sup ? null : u.n);
+      return res.json({ yo: u.n, rol: u.r, hoy: hoyCL(), ahora: Date.now(), equipo, actividad: act });
+    }
+    if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
+    if (!L.isSupervisor(u)) return res.status(403).json({ error: 'Solo el supervisor registra evaluaciones del desempeño' });
+    const b = await L.body(req);
+    if (b.action === 'evaluar') {
+      const usr = cut(b.usr, 60);
+      const [m] = await L.sql`select name from users where emp = ${u.e} and lower(name) = lower(${usr})`;
+      if (!m) return res.status(400).json({ error: 'Esa persona no tiene acceso a esta empresa' });
+      if (m.name === u.n) return res.status(400).json({ error: 'No puedes evaluarte a ti mismo' });
+      const notas = {};
+      for (const k of CRITERIOS) { const v = parseInt((b.notas || {})[k]); if (v >= 1 && v <= 5) notas[k] = v }
+      const data = { notas, fortalezas: cut(b.fortalezas, 2000), mejorar: cut(b.mejorar, 2000), acuerdos: cut(b.acuerdos, 2000) };
+      if (!Object.keys(notas).length && !data.fortalezas && !data.mejorar) return res.status(400).json({ error: 'Califica al menos un criterio o escribe una observación' });
+      // fotografía de los indicadores al momento de evaluar (solo números), para leer la evaluación con su contexto
+      const mt = b.metricas && typeof b.metricas === 'object' ? b.metricas : {};
+      data.metricas = Object.fromEntries(Object.entries(mt).filter(([k, v]) => /^[a-zA-Z]{1,30}$/.test(k) && (typeof v === 'number' && isFinite(v) || v === null)).slice(0, 20));
+      const periodo = cut(b.periodo, 40) || hoyCL().slice(0, 7);
+      const [r] = await L.sql`insert into evaluaciones(emp, usr, autor, periodo, data, visible) values(${u.e}, ${m.name}, ${u.n}, ${periodo}, ${JSON.stringify(data)}::jsonb, ${!!b.visible}) returning id`;
+      await L.audit(req, u, 'evaluacion_registrada', 'equipo', m.name, { periodo, visible: !!b.visible });
+      return res.json({ ok: true, id: Number(r.id) });
+    }
+    if (b.action === 'evaluacion_borrar') {
+      const r = await L.sql`delete from evaluaciones where emp = ${u.e} and id = ${parseInt(b.id) || 0} returning usr, periodo`;
+      if (!r.length) return res.status(404).json({ error: 'No existe esa evaluación' });
+      await L.audit(req, u, 'evaluacion_borrada', 'equipo', r[0].usr, { periodo: r[0].periodo });
+      return res.json({ ok: true });
+    }
+    res.status(400).json({ error: 'Acción desconocida' });
+  } catch (e) { L.fail(res, e); }
+};

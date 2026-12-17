@@ -1,5 +1,5 @@
 /* Auditoría de experiencia, primera entrega: la etapa vacía en las tres rutas (Nuevo documento, Ingresar proceso,
-   Subir y armar), Inicio sin datos con un solo botón principal, el enlace del panel azul, los filtros recortados y la
+   Subir material), Inicio sin datos con un solo botón principal, el enlace del panel azul, los filtros recortados y la
    biblioteca vacía distinta de «sin resultados». Empresa Vacía Demo y Lácteos Ficticios Demo (datos ficticios).
    Las pruebas comparten la base: el orden importa (primero lo que exige que no haya etapas). */
 const test = require('node:test');
@@ -78,9 +78,9 @@ test('Nuevo documento sin etapas: se crea la etapa ahí mismo, queda elegida y e
   await ctx.close();
 });
 
-test('Subir y armar: el material, el título y el tipo se conservan al crear la etapa en la misma pantalla', opc, async () => {
+test('Subir material: el material, el título y el tipo se conservan al crear la etapa en la misma pantalla', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'vacia.admin', '#subir');
-  await page.waitForSelector('h1:has-text("Subir y armar")');
+  await page.waitForSelector('h1:has-text("Subir material")');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'kairoth-'));
   const f = path.join(dir, 'nota.txt');
   fs.writeFileSync(f, 'Procedimiento:\n1. Cambiar la bobina\n');
@@ -103,16 +103,18 @@ test('Subir y armar: el material, el título y el tipo se conservan al crear la 
   await ctx.close();
 });
 
-test('Inicio con etapas y sin documentos: «Crear el primer documento» y el panel azul con enlaces legibles', opc, async () => {
+test('Inicio con etapas y sin documentos: el panel azul con enlaces legibles y «Nuevo documento» sin etapa elegida', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'vacia.admin');
-  assert.equal(await page.locator('#nx-go').innerText(), 'Crear el primer documento');
+  // la tarjeta de Inicio sin documentos es la de la fase 2 («¿Qué quieres documentar?»); ver bienvenida.test.js
+  assert.equal(await page.locator('#nx-go').innerText(), 'Registrar mi primera operación');
   assert.equal(await page.locator('.kpis').count(), 0);
   assert.doesNotMatch(await texto(page, '#main'), /Nada pendiente/);
   const color = await page.locator('.metro .etl a').first().evaluate(a => getComputedStyle(a).color);
   assert.notEqual(color, 'rgb(43, 76, 155)', 'sin el azul #2B4C9B sobre el panel');
   const metro = await page.locator('.metro p a').count();
   if (metro) assert.equal(await page.locator('.metro p a').first().evaluate(a => getComputedStyle(a).color), 'rgb(255, 255, 255)');
-  await page.click('#nx-go');
+  await page.evaluate(() => { location.hash = '#manuales' });
+  await page.click('#list [data-act=nuevo]');
   await page.waitForSelector('#nd-f');
   assert.equal(await page.inputValue('#nd-e'), '', 'con dos etapas no se elige ninguna sola');
   assert.deepEqual(errores, []);

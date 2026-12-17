@@ -18,8 +18,12 @@
       ${botones.map(([id,t])=>`<button data-mr-transicion="${id}">${t}</button>`).join('')}
       <button data-mr-historial>Historial y versiones</button></div>`;
   }
-  function confirmar(b) {
+  async function confirmar(b) {
     const r=R.estado.fila, destino=b.dataset.mrTransicion;
+    if(destino!=='Borrador' && window.abrirSupervision){
+      try{if(await window.abrirSupervision('mr/'+r.id))return}
+      catch(e){A().toast(e.message);return}
+    }
     const aviso=destino==='Aprobado'?'Se guardará una versión aprobada y se registrará tu firma.':
       destino==='Obsoleto'?'La versión vigente se retirará del uso.':
       destino==='Borrador'&&r.estado==='Aprobado'?'La versión aprobada seguirá vigente mientras preparas el borrador.':'El cambio quedará asociado a tu cuenta.';

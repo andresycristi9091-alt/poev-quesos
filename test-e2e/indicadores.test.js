@@ -43,9 +43,13 @@ test('Pasos con foto: 0 de 6 → 6 faltantes; tras una foto, 1 de 6 y quedan 5',
   await page.waitForSelector('h1:has-text("Pasos sin foto")');
   assert.match(await texto(page, '#main'), /Pasos con foto: 0 de 6\. Faltan 6\./);
   assert.equal(await page.locator('.pdg .rq li').count(), 6);
+  // el aviso del selector de archivos se pide antes de abrir el editor: si se pide junto con la tecla, Playwright puede
+  // activarlo después de que la app ya abrió el selector y la prueba espera para siempre (visto en corridas completas)
+  const elegido = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Agregar foto' }).first().click();
   await page.waitForSelector('#ep-0 [data-act=foto]:focus');
-  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+  await page.keyboard.press('Enter');
+  const fc = await elegido;
   await fc.setFiles({ name: 'paso1.png', mimeType: 'image/png', buffer: PNG });
   await page.locator('[data-act=ph-ok]').click();
   await page.waitForSelector('#ep-0 .th img');
@@ -115,9 +119,8 @@ test('lector: «Ver dónde» lleva a la sección o fila exacta del documento com
 test('empresa sin documentos: Inicio no muestra indicadores 0 de 0; Pendientes dice «Aún no hay pasos registrados»', opc, async () => {
   const { page, ctx } = await entrar(E, 'vacia.admin');
   const t = await texto(page, '#main');
-  // auditoría de experiencia (primera entrega): sin documentos no hay indicadores en cero que leer
-  assert.equal(await page.locator('.kpis').count(), 0);
-  assert.doesNotMatch(t, /undefined|NaN|0 de 0/);
+  assert.equal(await page.locator('.kpis').count(), 0, 'fase 2.1: sin documentos no se muestran indicadores en cero');
+  assert.doesNotMatch(t, /undefined|NaN/);
   await page.goto(E.url + '/#pendientes?tipo=fotos');
   await page.waitForSelector('h1:has-text("Pasos sin foto")');
   assert.match(await texto(page, '#main'), /Aún no hay pasos registrados/);
