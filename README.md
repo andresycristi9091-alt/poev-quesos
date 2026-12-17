@@ -31,6 +31,8 @@ public/              App (HTML, JS y CSS sin compilar)
   procesos.js        Levantamiento de procesos y SIPOC
   flujos.js          Diagramas de flujo (SVG y BPMN 2.0)
   control.js         Lista maestra, revisión periódica y auditoría
+  supervision.js     Supervisión, tablero kanban, Mi trabajo, ficha y evaluación de cada persona
+  revisiones.js      Reglas de la revisión con observaciones, responsables, plazos y métricas (compartidas con el servidor)
   ajustes.js         Configuración
   borrar.js          Borrar datos y estado del sistema
   maquinas.js        Fichas de máquinas: manuales, observación en planta, cruce y manual final
@@ -42,13 +44,15 @@ public/              App (HTML, JS y CSS sin compilar)
 api/                 Funciones de servidor (Vercel), todas filtradas por la empresa de la sesión
   auth.js            Usuarios, roles, activación, contraseñas (scrypt), bloqueo y sesión
   db.js              Datos, permisos, control documental y sincronización incremental
+  revision.js        Devolver con observaciones, comentar, corregir, verificar y asignar responsable y plazo
+  equipo.js          Equipo en línea, actividad por persona y evaluaciones del desempeño
   audit.js           Registro de auditoría y errores de la app
   blob.js            Fotos y archivos (máx. 4 MB)
   supersuite/        Órdenes firmadas de la Supersuite
   _lib.js            Sesión, permisos, auditoría, tablas y migración
 scripts/orden.js     Envía una orden firmada como la Supersuite (npm run orden)
 scripts/dev.js       Servidor local con base en memoria y datos ficticios (npm run dev)
-scripts/semilla.js   Datos ficticios de prueba (tres empresas de demostración)
+scripts/semilla.js   Datos ficticios de prueba (cuatro empresas de demostración)
 test/                Pruebas con Postgres en memoria (PGlite)
 test-e2e/            Pruebas en navegador (Playwright) sobre el servidor local
 docs/AVANCE.md       Registro de avance de las mejoras por fases
@@ -69,13 +73,13 @@ Servidor local con datos ficticios (no usa Neon, no envía nada fuera del equipo
 ```bash
 npm run dev
 ```
-Abre http://localhost:5173. Todos los usuarios usan la contraseña `Prueba-Local-2026`: `demo.admin`, `demo.editor` y `demo.lector` (Lácteos Ficticios Demo, con 11 etapas, 9 borradores y 2 etapas por verificar), `vacia.admin` (empresa sin datos) y `ver.admin`, `ver.aprobador`, `ver.editor` (Conservas Ficticias Demo, con versiones aprobadas, en revisión y obsoletas).
+Abre http://localhost:5173. Todos los usuarios usan la contraseña `Prueba-Local-2026`: `demo.admin`, `demo.editor` y `demo.lector` (Lácteos Ficticios Demo, con 11 etapas, 9 borradores y 2 etapas por verificar), `vacia.admin` (empresa sin datos), `eq.supervisora`, `eq.ana` y `eq.bruno` (Quesería Ficticia Equipo: supervisión, tablero, observaciones, plazos y evaluaciones) y `ver.admin`, `ver.aprobador`, `ver.editor` (Conservas Ficticias Demo, con versiones aprobadas, en revisión y obsoletas).
 
 Pruebas en navegador (necesitan Playwright con Chromium en el equipo; si no está, se omiten):
 ```bash
 npm run test:e2e
 ```
-Recorren Inicio → Continuar Recepción → resolver un pendiente → volver a Inicio, la navegación a etapas (recarga, atrás, adelante, carga lenta, dirección inválida), los indicadores, la bienvenida según estado y permisos, la conciliación de etapas y el mapa con 11 y 25 etapas en 360 a 1920 px. Con `CAPTURAS=carpeta` guardan capturas.
+Recorren Inicio → Continuar Recepción → resolver un pendiente → volver a Inicio, la navegación a etapas (recarga, atrás, adelante, carga lenta, dirección inválida), los indicadores, la bienvenida según estado y permisos, la conciliación de etapas y el mapa con 11 y 25 etapas en 360 a 1920 px, y la supervisión (menú según el permiso, presencia en línea, devolver arrastrando en el tablero, verificar correcciones, evaluaciones y 360 px sin desplazamiento lateral). Con `CAPTURAS=carpeta` guardan capturas.
 
 ## Variables de entorno
 En Vercel, de tipo «sensible»; nunca en el código.
@@ -110,17 +114,27 @@ Las tablas se crean solas la primera vez que se usa la API:
 ## Roles y permisos
 Los aplica el servidor y rigen solo dentro de la propia empresa.
 
-| Acción | Lector | Editor | Aprobador | Admin |
+En la app, el permiso `admin` se llama **Supervisor** y `editor`, **Creador de documentos** (los nombres internos no cambian, así que los usuarios existentes conservan su acceso).
+
+| Acción | Solo lectura | Creador de documentos | Aprobador | Supervisor |
 |---|:-:|:-:|:-:|:-:|
-| Consultar documentos, fichas y modo capacitación | ✔ | ✔ | ✔ | ✔ |
+| Consultar documentos, fichas, modo capacitación y el tablero | ✔ | ✔ | ✔ | ✔ |
 | Crear y editar borradores, procesos y fuentes | | ✔ | ✔ | ✔ |
 | Enviar a revisión o crear una versión nueva | | ✔ | ✔ | ✔ |
+| Ver lo que le observaron, marcarlo como corregido y su avance («Mi trabajo») | | ✔ | ✔ | ✔ |
+| Tomar un documento sin responsable | | ✔ | ✔ | ✔ |
 | Aprobar o dejar obsoleto (firma electrónica) | | | ✔ | ✔ |
+| Devolver con observaciones, comentar, verificar o reabrir correcciones | | | ✔ | ✔ |
+| Asignar responsable y plazo | | | ✔ | ✔ |
+| Supervisión: bandeja de revisión, equipo en línea, avance y actividad de cada persona | | | ✔ | ✔ |
 | Ver el registro de auditoría completo | | | ✔ | ✔ |
-| Modificar en el lugar un documento aprobado, mover o renombrar documentos con versiones | | | | ✔ |
-| Configuración, empresa y formato | | | | ✔ |
+| Registrar evaluaciones del desempeño (y decidir si la persona las ve) | | | | ✔ |
+| Modificar en el lugar un documento aprobado, mover o renombrar documentos con versiones u observaciones | | | | ✔ |
+| Datos de la empresa, configuración y formato | | | | ✔ |
 | Borrar documentos ya revisados o aprobados | | | | ✔ |
 | Usuarios (máximo 3 accesos), estado del sistema | | | | ✔ |
+
+**Supervisión.** Las observaciones, el responsable y el plazo de un documento solo se escriben por `api/revision.js` (un guardado normal no los puede cambiar ni borrar). Cada observación tiene tipo (falta, corregir, mejorar, sugerencia), lugar (sección o paso, con un botón que abre el editor ahí) y estado: *por corregir* → *corregida, por verificar* (lo marca quien elabora, con su respuesta) → *verificada* (lo confirma quien supervisa, que también puede reabrirla). Las rondas no se borran: quedan como historial. «En línea» = la app abierta en los últimos 75 segundos; la pantalla en que está cada persona solo la ve quien supervisa. El semáforo de cada persona no es un puntaje: dice qué mirar y por qué (plazos vencidos, observaciones sin corregir hace más de 3 días, sin actividad con trabajo pendiente). Las evaluaciones guardan una fotografía de los indicadores del momento.
 
 Crear, suspender o reactivar empresas, ajustar su tope de accesos y recuperar el acceso de su administrador son órdenes de la Supersuite. Los cambios de permisos rigen en segundos en todos los equipos.
 
@@ -139,7 +153,7 @@ Para probar con una base local descartable
 2. Abre `http://localhost:5173/#analizar` e inicia sesión como `daf.admin` con la contraseña de datos ficticios que imprime el servidor local.
 3. Descarga `http://localhost:5173/muestra-daf.docx` y súbela en **Analizar material**. Confirma los seis candidatos en Adquisiciones. La muestra es sintética y conserva la estructura del caso descrito.
 4. Abre **Compra Ágil**. Comprueba sus seis pasos y la alerta de 25 días declarados frente a 23 calculados. Prueba **Editar BPMN**, **SIPOC y RACI**, **Descargar PDF** y **Descargar Word**.
-5. Completa objetivo y alcance e inicia **Enviar a validación → Validar y enviar a revisión → Aprobar y firmar**. El administrador de la demo puede probar las tres transiciones. Para comprobar los permisos por separado, usa las cuentas `daf.editor` y `daf.validador`.
+5. Completa objetivo y alcance e inicia **Enviar a validación → Validar y enviar a revisión → Aprobar y firmar**. El supervisor de la demo puede probar las tres transiciones. Para comprobar los permisos por separado, usa las cuentas `daf.editor` y `daf.validador`.
 6. Desde **Configuración → Catálogos y rubros**, activa **Laboratorio clínico / Salud** y revisa sus etapas.
 
 Consulta [Arquitectura](ARQUITECTURA.md) para las migraciones, la política de IA y la configuración de Preview. La guía [Cómo agregar un rubro](COMO_AGREGAR_UN_RUBRO.md) cubre paquetes, plantillas y licencias.

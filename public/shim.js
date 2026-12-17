@@ -4,8 +4,8 @@
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=(t&&t.rows[0]&&t.rows[0].cells[i]&&t.rows[0].cells[i].textContent)||''}}).observe(document,{childList:true,subtree:true});
 try{const f=localStorage.getItem('poev.fs'),t=localStorage.getItem('poev.th');if(f)document.documentElement.style.setProperty('--fs',f);if(t)document.documentElement.dataset.theme=t}catch(e){}
 
-const ROLES={admin:'Administrador',aprobador:'Aprobador',editor:'Editor',validador:'Validador / Operador',lector:'Solo lectura'};
-const ROLDESC={admin:'Todo, incluida la configuración y los usuarios',aprobador:'Edita y además aprueba o retira documentos',editor:'Crea y edita borradores, procesos y fuentes',validador:'Revisa hallazgos y valida procedimientos',lector:'Solo consulta (operadores en planta)'};
+const ROLES={admin:'Supervisor',aprobador:'Aprobador',editor:'Creador de documentos',validador:'Validador / Operador',lector:'Solo lectura'};
+const ROLDESC={admin:'Supervisa al equipo: ve los tableros y el avance de cada persona, aprueba o devuelve documentos con observaciones, asigna responsables y plazos, evalúa el desempeño y es el único que cambia los datos de la empresa, la configuración y los usuarios',aprobador:'Revisa, aprueba o devuelve documentos con observaciones y sigue el avance del equipo; no cambia la configuración',editor:'Crea y edita sus documentos, procesos y fuentes, corrige lo que observa el supervisor y envía a revisión',validador:'Revisa hallazgos y valida procedimientos',lector:'Solo consulta (operadores en planta)'};
 const J=async(url,opt)=>{let r;try{r=await fetch(url,{credentials:'same-origin',...opt})}catch(x){const e=new Error('Sin conexión con el servidor');e.offline=true;throw e}let d=null;try{d=await r.json()}catch(e){}if(!r.ok){const e=new Error((d&&d.error)||('Error '+r.status));e.status=r.status;if(d&&d.conflict)e.conflict=d.conflict;throw e}return d};
 const post=(url,b)=>J(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 const esc=window.escapeHTML=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -192,7 +192,7 @@ function cambioObligatorio(){return new Promise(res=>{
   const d=document.createElement('div');d.id='lg';
   d.innerHTML=`<div class="lgw">
    <div class="lgb"><picture><source media="(max-width:860px)" srcset="/marca/kairoth-horizontal.svg"><img class="lgv" src="/marca/kairoth-vertical.svg" alt="Kairoth · Estandarización y eficiencia operativa" width="300" height="274"></picture><div class="rule"></div><p class="tag2">Tu contraseña es tu <em>firma electrónica</em>: solo tú debes conocerla.</p></div>
-   <form aria-labelledby="cot" novalidate><p class="eb">Primer ingreso</p><h1 id="cot">Crea tu contraseña personal</h1><p class="lead">Hola, <b>${esc(ME.name)}</b>. La contraseña con que entraste la puso el administrador: cámbiala por una que solo tú conozcas para poder seguir.</p>
+   <form aria-labelledby="cot" novalidate><p class="eb">Primer ingreso</p><h1 id="cot">Crea tu contraseña personal</h1><p class="lead">Hola, <b>${esc(ME.name)}</b>. La contraseña con que entraste la puso el supervisor: cámbiala por una que solo tú conozcas para poder seguir.</p>
    <input type="text" name="username" autocomplete="username" value="${esc(ME.name)}" hidden>
    ${pwField({id:'ca',label:'Contraseña que te entregaron',ac:'current-password'})}
    ${pwField({id:'cn',label:'Nueva contraseña (mínimo 8)',ac:'new-password',meter:true,gen:true,min:8})}
@@ -307,22 +307,26 @@ const emit=(c,force)=>{const j=JSON.stringify(CACHE[c]);if(force||sig[c]!==j){si
 const persist=()=>{if(DEMO)return;clearTimeout(saveT);saveT=setTimeout(()=>IDB.put('cache',{t:T,at:Date.now(),user:ME&&ME.name,d:CACHE,v:VER}),800)};
 async function sync(force){
   if(DEMO)return new Set();
-  if(busy)return busy;
+  /* después de guardar ('w') no sirve la consulta que ya iba en camino (pudo leer antes del cambio): se espera y se consulta otra vez */
+  if(busy){if(force!=='w')return busy;const prev=busy;try{await prev}catch(e){}if(busy&&busy!==prev)return busy}
   busy=(async()=>{
     const full=force==='full'||!T||Date.now()-lastFull>30*60e3;
-    const d=await J('/api/db?cols='+TOP.join(',')+(full?'':'&since='+T));
+    const d=await J('/api/db?cols='+TOP.join(',')+(full?'':'&since='+T),{headers:{'X-Kairoth-Donde':donde()}});
     const touched=new Set();
+    /* nunca se vuelve a una versión anterior a la que ya se tiene (p. ej. lo recién guardado, si la respuesta salió antes) */
     for(const c of TOP){
       const ch=(d.d||{})[c]||{},vs=(d.v||{})[c]||{},dl=(d.del||{})[c]||[];
-      if(full){CACHE[c]=ch;VER[c]=vs;touched.add(c);continue}
-      for(const id in ch){CACHE[c][id]=ch[id];VER[c][id]=vs[id];touched.add(c)}
-      for(const id of dl){if(id in CACHE[c]){delete CACHE[c][id];delete VER[c][id];touched.add(c)}}
+      if(full){for(const id in CACHE[c]){const mia=VER[c][id]||0;if(mia>(vs[id]||0)&&(id in ch||mia>d.t)){ch[id]=CACHE[c][id];vs[id]=mia}}CACHE[c]=ch;VER[c]=vs;touched.add(c);continue}
+      for(const id in ch){if(VER[c][id]>(vs[id]||0))continue;CACHE[c][id]=ch[id];VER[c][id]=vs[id];touched.add(c)}
+      for(const id of dl){if(id in CACHE[c]&&!(VER[c][id]>d.t)){delete CACHE[c][id];delete VER[c][id];touched.add(c)}}
     }
     T=d.t;if(full)lastFull=Date.now();
     return touched;
   })();
   try{return await busy}finally{busy=null}
 }
+/* presencia: en qué pantalla está esta persona (o qué documento edita). Lo ve solo quien supervisa; nunca datos del documento */
+const donde=()=>{let d='';try{d=window.kDonde?window.kDonde():''}catch(e){}if(!d)d=(location.hash||'#inicio').slice(1).split('?')[0]||'inicio';return String(d).replace(/[^A-Za-z0-9._:%-]/g,'').slice(0,80)};
 async function poll(force){
   if(document.hidden&&!force)return;
   try{const touched=await sync(force);
@@ -364,8 +368,9 @@ const db={
       local(path,op,data);poll('w');return r};
     return{set:(d,o)=>w('set',d,o),update:(d,o)=>w('update',d,o),delete:()=>w('delete')}},
   ver(path){const s=String(path).split('/');return s.length===2&&VER[s[0]]?VER[s[0]][s[1]]||0:0},
-  /* trae lo último del servidor ahora (p. ej. tras un conflicto al crear) */
-  async refrescar(){if(DEMO||OFF)return;try{await poll(true)}catch(e){}},
+  /* trae lo último del servidor ahora (p. ej. tras un conflicto al crear, o tras observar o asignar por /api/revision).
+     Con 'w' no se conforma con una consulta que ya iba en camino: espera y consulta otra vez */
+  async refrescar(){if(DEMO||OFF)return;try{await poll('w')}catch(e){}},
   get offline(){return OFF},
   get demo(){return DEMO}
 };
@@ -429,7 +434,7 @@ window.claude={async use(n){
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
 /* versión nueva: el service worker se actualiza solo; se avisa para recargar (útil en tablets que quedan abiertas todo el turno) */
-const APPV='2026.12.6';
+const APPV='2026.12.7';
 if('serviceWorker'in navigator)addEventListener('load',()=>{
   const had=!!navigator.serviceWorker.controller;let last=Date.now(),shown=false;
   navigator.serviceWorker.register('/sw.js').then(r=>{const up=()=>{if(Date.now()-last<6e5)return;last=Date.now();r.update().catch(()=>{})};setInterval(up,36e5);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()})}).catch(()=>{});

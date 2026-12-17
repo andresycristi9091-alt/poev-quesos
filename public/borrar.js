@@ -12,11 +12,11 @@ const confirmIn=(word,id)=>`<label for="${id}">Para confirmar, escribe <b>${esc(
 /* ---------- documento ---------- */
 async function docForm(code){
  const a=A(),S=a.S(),p=S.poev[code];if(!p)return;
- if(!puedeDoc(p)){a.toast('Solo el administrador puede borrar un documento que ya fue revisado o aprobado');return}
+ if(!puedeDoc(p)){a.toast('Solo el supervisor puede borrar un documento que ya fue revisado o aprobado');return}
  const est=p.estado||'Borrador',pr=p.proceso&&procs()[p.proceso];
  let nv='…';
  a.modal('¿Borrar el documento '+code+'?',`<p><b>${esc(code)}</b> · ${esc(p.titulo||'')}<br><span class="${a.stCls(est)}">${esc(est)}</span>${+p.version>0?' · v'+esc(p.version):''}${pr?' · proceso «'+esc(pr.nombre)+'»':''}</p>
- <div class="rec"><b>Se borra para siempre</b>: el documento y <span id="bxnv">${nv}</span> versión(es) archivada(s). Queda registrado en la auditoría quién lo borró. Sus fotos dejan de usarse; el administrador libera ese espacio en <b>Más → Estado del sistema</b> (pasados 30 días).</div>
+ <div class="rec"><b>Se borra para siempre</b>: el documento y <span id="bxnv">${nv}</span> versión(es) archivada(s). Queda registrado en la auditoría quién lo borró. Sus fotos dejan de usarse; el supervisor libera ese espacio en <b>Más → Estado del sistema</b> (pasados 30 días).</div>
  ${est==='Aprobado'||est==='En revisión'?`<p class="sm">Si solo ya no se usa, es mejor <b>dejarlo obsoleto</b>: sale de las listas pero se conserva su historia.${a.canAprob&&location.hash.toLowerCase()==='#poev-'+code.toLowerCase()&&est!=='Obsoleto'?` <button class="sm" data-act="flujo" data-to="Obsoleto">Dejar obsoleto en vez de borrar</button>`:''}</p>`:''}
  ${confirmIn(code,'bxc')}${respaldo()}
  <p class="row"><button class="del" data-bx="doc-ok" data-id="${esc(code)}" disabled>Borrar documento</button><button data-act="cerrar" data-m="#modal">Cancelar</button></p>`);
@@ -38,7 +38,7 @@ function procForm(id){
  const L=a.poevs().filter(p=>p.proceso===id),ok=L.filter(puedeDoc),no=L.filter(p=>!puedeDoc(p));
  a.modal('¿Borrar el proceso «'+pr.nombre+'»?',`<p>Elige qué pasa con sus <b>${L.length}</b> documento(s):</p>
  <label class="ck"><input type="radio" name="bxm" value="solo" checked> <span><b>Borrar solo el proceso.</b> Sus documentos quedan en Documentos, sin proceso.</span></label>
- ${L.length?`<label class="ck"><input type="radio" name="bxm" value="todo"> <span><b>Borrar el proceso y sus documentos</b>${no.length?` (${ok.length} se borran; ${no.length} ya revisado(s) o aprobado(s) se conservan porque solo el administrador puede borrarlos)`:''}.</span></label>
+ ${L.length?`<label class="ck"><input type="radio" name="bxm" value="todo"> <span><b>Borrar el proceso y sus documentos</b>${no.length?` (${ok.length} se borran; ${no.length} ya revisado(s) o aprobado(s) se conservan porque solo el supervisor puede borrarlos)`:''}.</span></label>
  <div class="sm mut" style="margin:6px 0 0 26px">${L.map(p=>`${esc(p.codigo)} · ${esc(p.titulo||'')} <span class="${a.stCls(p.estado)}">${esc(p.estado||'Borrador')}</span>${puedeDoc(p)?'':' — se conserva'}`).join('<br>')}</div>`:''}
  ${(pr.usa||[]).length?`<p class="sm mut">Los documentos que ya existían y el proceso solo usa (${(pr.usa||[]).map(esc).join(', ')}) no se tocan: siguen igual en Documentos.</p>`:''}
  <p class="sm mut">La etapa ${esc(pr.etapa)} no se borra; si ya no sirve, bórrala en Procesos.</p>
@@ -77,7 +77,7 @@ function vBorrar(){
  const qs=rows(Object.entries(S.quesos).map(([id,q])=>[id+' '+(q.nombre||''),[`<b>${esc(id)}</b> · ${esc(q.nombre||'')}`,''],bt('prod',id)]));
  const fs=rows(Object.entries(S.fuentes).sort((x,y)=>x[0].localeCompare(y[0])).map(([id,f])=>[id+' '+(f.titulo||''),[`<b>${esc(id)}</b> · ${esc(f.titulo||'')}`,esc(f.estado||'')],bt('fuente',id)]));
  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Borrar datos</h1>
- <p class="mut">Aquí borras lo que ya no sirve: procesos, documentos, etapas, productos y fuentes. Cada borrado pide confirmación y queda en la auditoría con tu usuario.${ad?'':' Como editor puedes borrar documentos en borrador que nunca se aprobaron; lo demás lo borra el administrador.'}</p>
+ <p class="mut">Aquí borras lo que ya no sirve: procesos, documentos, etapas, productos y fuentes. Cada borrado pide confirmación y queda en la auditoría con tu usuario.${ad?'':' Como creador de documentos puedes borrar documentos en borrador que nunca se aprobaron; lo demás lo borra el supervisor.'}</p>
  ${a.dl?'<p><button data-act="backupzip">Descargar respaldo completo antes de borrar</button></p>':''}
  <input type="search" id="bxq" placeholder="Buscar por código o nombre…" aria-label="Buscar qué borrar">
  ${sec('Procesos nuevos','Los ingresados con el asistente de puesta en marcha. Puedes borrar solo el proceso o también sus documentos.',pr,Object.keys(P).length)}
@@ -108,7 +108,7 @@ async function cargarEstado(){ST.cargando=true;ST.err='';
  ST.cargando=false;if(location.hash==='#sistema')A().render()}
 function vSistema(){const a=A();
  const top='<p class="sm"><a href="#mas">← Más</a></p><div class="pgh"><h1>Estado del sistema</h1>'+(a.isAdmin?'<button data-bx="st-act"'+(ST.cargando?' disabled':'')+'>Actualizar</button>':'')+'</div>';
- if(!a.isAdmin)return top+'<div class="empty">Solo el administrador ve el estado del sistema.</div>';
+ if(!a.isAdmin)return top+'<div class="empty">Solo el supervisor ve el estado del sistema.</div>';
  if(!ST.d&&!ST.cargando&&!ST.err)cargarEstado();
  if(ST.err&&!ST.d)return top+`<div class="card trw bad" role="alert">No se pudo leer el estado: ${esc(ST.err)}</div>`;
  if(!ST.d)return top+'<p class="mut" role="status">Calculando el espacio usado…</p>';

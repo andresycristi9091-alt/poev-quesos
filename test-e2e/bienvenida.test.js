@@ -72,7 +72,7 @@ test('listo para enviar → en revisión: el editor consulta, el aprobador abre 
   await ed.page.waitForSelector('.start .ult');
   const u = await ultimo(ed.page);
   assert.match(u, /Consultar estado y responsable/);
-  assert.match(u, /Revisa Revisora Ficticia; aprueba un aprobador o el administrador/);
+  assert.match(u, /Revisa Revisora Ficticia; aprueba un aprobador o el supervisor/);
   assert.match(u, /porque es tuyo/);
   assert.equal(await ed.page.locator(`#bv-c optgroup[label="Míos"] option[value="${COD}"]`).count(), 1);
   await sinAtajos(ed.page);
@@ -98,13 +98,26 @@ test('listo para enviar → en revisión: el editor consulta, el aprobador abre 
 
 test('devuelto con observaciones: el editor ve la observación y qué hacer', opc, async () => {
   const ad = await entrar(E, 'demo.admin');
-  await cambiarEstado(ad.page, 'Borrador', { fc: 'Falta la foto de la prensa' });
+  await ad.page.goto(E.url + '/#poev-' + COD.toLowerCase());
+  await ad.page.click('.doc-actions [data-sv="devolver"]');
+  await ad.page.fill('#svo-0', 'Falta la foto de la prensa');
+  await ad.page.click('[data-sv="nota-ok"]');
+  await ad.page.waitForFunction(c => (APP.S().poev[c] || {}).estado === 'Borrador', COD);
   await ad.ctx.close();
   const ed = await entrar(E, 'demo.editor');
   const u = await ultimo(ed.page);
   assert.match(u, /Corregir lo observado y volver a enviar/);
-  assert.match(u, /Observación: «Falta la foto de la prensa»/);
+  assert.match(u, /Observación: «Falta la foto de la prensa» \(demo\.admin\)/);
   assert.match(await texto(ed.page, '.nxt'), new RegExp('Corregir lo observado en ' + COD));
+  // en el documento: la observación, con el botón para marcarla corregida
+  await ed.page.goto(E.url + '/#poev-' + COD.toLowerCase());
+  await ed.page.waitForSelector('.sv-doc .ob');
+  assert.match(await texto(ed.page, '.sv-doc'), /1 observación por corregir.*Falta la foto de la prensa/);
+  await ed.page.click('.sv-doc [data-sv="responder"]');
+  await ed.page.fill('#svr', 'Agregué la foto.');
+  await ed.page.click('[data-sv="responder-ok"]');
+  await ed.page.waitForFunction(c => APP.S().poev[c].revisiones[0].obs[0].estado === 'corregida', COD);
+  await ed.page.waitForSelector('.sv-doc .ob-c');
   await ed.ctx.close();
 });
 

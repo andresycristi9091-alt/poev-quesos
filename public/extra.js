@@ -134,7 +134,7 @@ function qItem(it){
 }
 function vSubir(){
  const a=A(),W=a.canW&&a.assets;
- if(!W)return `<h1>Subir material</h1><p><a class="btn" href="#analizar">Analizar procedimientos</a></p><div class="empty">Tu usuario es de solo lectura. Pide a la persona administradora que te dé permiso de editor para subir archivos.</div>`;
+ if(!W)return `<h1>Subir material</h1><p><a class="btn" href="#analizar">Analizar procedimientos</a></p><div class="empty">Tu usuario es de solo lectura. Pide al supervisor que te dé permiso de creador de documentos para subir archivos.</div>`;
  const d=X.def||(X.def={etapa:'',queso:'',orig:'Observado en planta'});
  const S=srcList(),fil=S.filter(f=>!X.fil.etapa||f.etapas===X.fil.etapa);
  if(!a.etapas().length)return `<h1>Subir material</h1><div class="card nxt"><h2>Primero, ¿de qué etapa es?</h2><p>El material se ordena por etapa del proceso (por ejemplo, Recepción o Salado). Nombra la etapa y vuelves aquí a subirlo.</p><div class="row"><button class="p" data-cr="etapa-rapida" data-sig="subir">Nombrar la etapa</button></div></div>`;
@@ -366,12 +366,14 @@ function prefsWire(box){if(!box)return;
 }
 window.PREFS={html:prefsHTML,wire:prefsWire};
 function say(t){const s=$('#sr');if(s){s.textContent='';setTimeout(()=>s.textContent=t,30)}}
-addEventListener('hashchange',()=>setTimeout(()=>{const m=$('#main');if(m){m.focus({preventScroll:true});say(document.title)}},60));
+/* al cambiar de pantalla el foco pasa al contenido, salvo que en esos 60 ms algo más lo haya tomado (un cuadro de diálogo
+   abierto o un campo que la app enfocó a propósito, p. ej. «Ir al campo»): antes se lo quitaba y lo que se escribía se perdía */
+addEventListener('hashchange',()=>{const antes=document.activeElement;setTimeout(()=>{const m=$('#main'),ae=document.activeElement;if(!m||$('#modal').innerHTML||$('#modal2').innerHTML)return;if(ae&&ae!==antes&&ae!==document.body&&ae!==m)return;m.focus({preventScroll:true});say(document.title)},60)});
 /* foco dentro de los cuadros de diálogo */
 let lastFocus=null;
 new MutationObserver(()=>{
  const md=$('#modal2')&&$('#modal2').firstChild?$('#modal2'):$('#modal');const box=md&&md.querySelector('.box');
- if(box&&!box.dataset.ft){box.dataset.ft='1';box.tabIndex=-1;if(!lastFocus)lastFocus=document.activeElement;setTimeout(()=>{const ya=document.activeElement;if(ya&&ya!==box&&box.contains(ya))return; // si la persona ya está en un campo del cuadro, no se le mueve (en equipos lentos el temporizador llega tarde)
+ if(box&&!box.dataset.ft){box.dataset.ft='1';box.tabIndex=-1;if(!lastFocus)lastFocus=document.activeElement;setTimeout(()=>{if(!document.contains(box))return;const ya=document.activeElement;if(ya&&ya!==box&&box.contains(ya))return; // si la persona ya está en un campo del cuadro, no se le mueve (en equipos lentos el temporizador llega tarde)
   const f=box.querySelector('input:not([type=hidden]),select,textarea')||box.querySelector('button');(f||box).focus()},30)}
  if(!$('#modal').firstChild&&!$('#modal2').firstChild&&lastFocus){const l=lastFocus;lastFocus=null;if(document.contains(l))l.focus()}
 }).observe(document.documentElement,{childList:true,subtree:true});
