@@ -1,7 +1,7 @@
 # Kairoth · Registro de avance de las mejoras
 
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
-Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»).
+Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
 ## Estado al cierre de la fase 2 (17-12-2026)
 
@@ -21,7 +21,7 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
 
 ## Supervisión, permisos y tablero (rama `claude/supervision-kanban-roles`, 17-12-2026)
 
-- **Estado:** implementado y probado en desarrollo, con datos ficticios. Pull request #22, integrado con lo último de `main` (Multirubro en respaldos y fase 2 «primer uso»). Se publica al fusionarlo.
+- **Estado:** publicado en producción el 17-12-2026 (pull request #22, ver «Supervisión · Publicación en producción»). Se integró antes con lo último de `main` (Multirubro en respaldos y fase 2 «primer uso»). Probado con datos ficticios; falta probarlo con un usuario real.
 - **Qué cambia:** el permiso `admin` se muestra como **Supervisor** y `editor` como **Creador de documentos** (los nombres internos no cambian). Nuevo: pantalla *Supervisión*, devolver con observaciones (con lugar y tipo), corregir → verificar, responsable y plazo por documento, tablero kanban de documentos y procesos, *Mi trabajo*, ficha de cada persona, presencia en línea, actividad y evaluaciones del desempeño. Detalle en `docs/FUNCIONES.md` («Supervisión y equipo») y en la tabla de permisos del README.
 - **Servidor:** `api/revision.js` (única vía para escribir observaciones, responsable y plazo; un guardado normal los conserva), `api/equipo.js` (equipo, actividad y evaluaciones; quien no aprueba solo ve nombre y permiso de los demás y su propia actividad), reglas compartidas en `public/revisiones.js`. Todo filtrado por empresa.
 - **Esquema (se crea solo al iniciar, sin borrar nada):** columnas `users.visto` y `users.donde`, y tabla `evaluaciones`. Revertir el código no exige deshacerlas.
@@ -35,6 +35,21 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
 - **Sin probar:** con personas, en Safari de iPhone, con lectores de pantalla y con muchos documentos reales.
 - **Caché de la app:** el service worker pasa a `kairoth-v23` (la fase 2 había dejado `v22`).
 - **Al integrar la fase 2:** las dos ramas habían corregido por separado el salto de foco dentro de los diálogos y la prueba de la foto; quedó la versión de `main` en ambos (más la comprobación de que el cuadro sigue en la página). `db.refrescar()` de la fase 2 usa ahora la consulta que no se conforma con una respuesta vieja. En la demostración, Supervisión y *Mi trabajo* no consultan el servidor (la demostración responde 403 a toda `/api/` salvo el ingreso). Con Supervisión o *Mi trabajo* en el menú, «Subir material» se muestra como «Subir» hasta 1440 px.
+
+## Supervisión · Publicación en producción (17-12-2026)
+
+- **Qué se publicó:** el pull request #22 se fusionó en `main` con «squash» (commit `66ea3bd`, 20:18 UTC). Vercel lo publicó solo, al entrar a `main`: despliegue `dpl_CKzSSoBpGdueAyyv5MxeFXRrkwYb`, listo a las 20:19 UTC. La verificación del repositorio (`verificar`, aviso si Vercel no publica un cambio en `main`) terminó bien a las 20:19 UTC.
+- **Comprobado desde fuera, sin iniciar sesión ni tocar datos:** www.kairoth.online responde y kairoth.online redirige ahí. La página carga `revisiones.js`, `supervision.js` y `parecidos.js` (fase 2). El service worker es `kairoth-v23`. `shim.js` incluye la corrección de la sincronización. `/api/equipo` y `/api/revision` existen y responden 401 sin sesión (no 404 ni error).
+- **Esquema:** las columnas `users.visto` y `users.donde` y la tabla `evaluaciones` se crean solas cuando el servidor arranca. No se miró la base de datos para confirmarlo.
+- **Sin comprobar todavía:**
+  - El uso con un usuario real de la empresa, en computador y en celular, con sus documentos reales.
+  - Dar a alguien el permiso «Creador de documentos», devolverle un documento con una observación y que la vea en *Mi trabajo*.
+  - Ningún piloto con personas.
+- **Recordatorio:** las vistas previas de Vercel usan la misma base de datos que producción: lo que se haga en una vista previa afecta los datos reales.
+- **Cómo revertir:**
+  - En Vercel, volver al despliegue anterior de producción: `dpl_ARXFVe24Trnyv6y7yGKqxkUdC1pC` (commit `aeb599a`, fase 2 sin supervisión).
+  - O `git revert 66ea3bd` en `main`.
+  - Las columnas y la tabla nuevas pueden quedarse: el código anterior no las usa. Las observaciones, responsables y plazos ya guardados quedan dentro de cada documento: el código anterior no los muestra ni los protege (por ejemplo, «Duplicar como base» los copiaría al duplicado). No se probó volver atrás.
 
 ## Fase 0 · Referencia
 
