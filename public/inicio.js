@@ -131,7 +131,7 @@ function despues(){const a=A();if(!a.isAdmin)return'';
 /* acciones rápidas de quien documenta: los accesos de siempre, en un solo lugar y debajo de la próxima acción */
 function acciones(){
   return`<section class="acc" aria-labelledby="ac-h"><h2 id="ac-h" class="sm">Acciones rápidas</h2><div class="accg">
-  <button data-cr="abrir" aria-haspopup="dialog">Crear o registrar</button><a class="btn" href="#subir">Subir material</a><button data-act="nuevo">+ Nuevo documento</button><a class="btn" href="#nuevo-proceso">Ingresar proceso</a><button data-in="buscar">Buscar</button></div></section>`}
+  <button data-cr="abrir" aria-haspopup="dialog">Crear o registrar</button><a class="btn" href="#subir">Subir material</a><button data-act="nuevo">+ Nuevo documento</button><a class="btn" href="#nuevo-proceso">Ingresar proceso</a><button data-in="buscar">Buscar</button><button data-tn="anotar">Anotar en terreno</button><a class="btn" href="#bandeja">Bandeja de trabajo${window.TERRENO?(n=>n?` (${n})`:'')(TERRENO.items().filter(x=>TERRENO.enPest(x,'mios')).length):''}</a></div></section>`}
 
 /* mis pendientes: primero lo mío; lo del equipo, plegado */
 function misPendientes(){const R=filas(),M=R.filter(r=>mio(r[0])),O=R.filter(r=>!mio(r[0]));

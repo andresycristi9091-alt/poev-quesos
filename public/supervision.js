@@ -332,7 +332,7 @@ function vPersona(n,mio){const a=A(),me=yo();pedir();
   const tit=mio?'Mi trabajo':nm;
   return`${mio?'':`<p class="sm"><a href="#supervision">← Supervisión</a></p>`}
   <div class="pgh"><div class="perh">${av(nm,'xl')}<div><p class="eyebrow">${h(mio?emp.nombre||'Kairoth':ROL[g&&g.role]||'')}</p><h1>${h(tit)}</h1><p class="sm" style="margin:2px 0 0">${mio?h(ROL[g&&g.role]||''):g&&EQ?estadoLinea(g):''}</p></div></div>
-   <div class="row">${a.isAdmin&&!mio&&nm!==me?`<button class="p" data-sv="evaluar" data-n="${h(nm)}">Registrar evaluación</button>`:''}<a class="btn" href="#tablero?persona=${enc(nm)}">${mio?'Mi tablero':'Su tablero'}</a></div></div>
+   <div class="row">${a.isAdmin&&!mio&&nm!==me?`<button class="p" data-sv="evaluar" data-n="${h(nm)}">Registrar evaluación</button>`:''}<a class="btn" href="#tablero?persona=${enc(nm)}">${mio?'Mi tablero':'Su tablero'}</a>${mio?'<a class="btn" href="#bandeja">Bandeja de trabajo</a>':''}</div></div>
   <div class="sv-sem card">${semaforo(s,true)}${s.nivel==='ok'&&!s.motivos.length?'<span class="sm mut">Sin atrasos ni observaciones pendientes.</span>':''}</div>
   <div class="kpis kpis-s">
    ${kpi(mio?'Documentos a mi cargo':'Documentos a cargo',m.total,`${m.col.ela+m.col.sin} en elaboración · ${m.col.rev} en revisión`)}
@@ -351,7 +351,7 @@ function vPersona(n,mio){const a=A(),me=yo();pedir();
     <h3 class="sv-h3">Últimas acciones</h3>${C.rows?C.rows.length?`<ul class="tl tl-act">${C.rows.slice(0,15).map(linea).join('')}</ul>`:'<p class="mut">Sin acciones registradas.</p>':C.err?`<p class="pc">${h(C.err)}</p>`:'<p class="mut">Cargando…</p>'}</section>
   </div>
   <section class="card sv-sec" aria-labelledby="pe-h"><h2 id="pe-h">Evaluaciones</h2>${a.isAdmin&&!mio&&nm!==me?'<p class="sm mut">Cada evaluación guarda una fotografía de los indicadores de ese momento. Tú decides si la persona la ve en «Mi trabajo».</p>':mio?'<p class="sm mut">Las evaluaciones que el supervisor decidió compartir contigo.</p>':''}
-   ${C.evals?C.evals.length?C.evals.map(e=>evalHTML(e,nm)).join(''):`<p class="mut">${mio?'Aún no tienes evaluaciones compartidas.':'Aún no hay evaluaciones.'}</p>`:C.err?'':'<p class="mut">Cargando…</p>'}</section>`}
+   ${C.evals?(()=>{const ev=C.evals.filter(e=>(e.data||{}).tipo!=='capacitacion'),cp=C.evals.filter(e=>(e.data||{}).tipo==='capacitacion');return(ev.length?ev.map(e=>evalHTML(e,nm)).join(''):`<p class="mut">${mio?'Aún no tienes evaluaciones compartidas.':'Aún no hay evaluaciones.'}</p>`)+(cp.length&&window.CONSULTA?CONSULTA.capLista(cp):'')})():C.err?'':'<p class="mut">Cargando…</p>'}</section>`}
 function evaluar(n){const a=A(),mes=hoy().slice(0,7);
   a.modal('Evaluación de '+n,`<p class="rec">Se guarda con los indicadores de hoy. Califica de 1 a 5 lo que puedas fundamentar y escribe ejemplos concretos.</p>
    <label for="evp">Período</label><input id="evp" value="${h(mes)}" maxlength="40">

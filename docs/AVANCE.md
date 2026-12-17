@@ -297,7 +297,7 @@ npm test
 ```bash
 npm run test:e2e
 ```
-52 de 52 pruebas pasan (49 anteriores + 3 nuevas en `test-e2e/editor-guiado.test.js`).
+52 de 52 pruebas pasan (49 anteriores + 3 nuevas en `test-e2e/editor-guiado.test.js`). Con las fases 4 a 6: ver más abajo.
 
 ### Riesgos y cómo revertir (fase 3)
 
@@ -308,3 +308,73 @@ npm run test:e2e
 - **Caché de la app:** `kairoth-v25`. Archivos nuevos: `pasoapaso.js` y `redaccion.js`. Sin cambios en el servidor ni en el esquema.
 - **No probado:** Safari en iPhone, lectores de pantalla reales y la comprensión con personas.
 - **Revertir:** revertir el commit de la fase 3; no hay datos que deshacer.
+
+## Fase 4 · Trabajo en terreno y bandeja única
+
+Antes, «Anotar» existía solo en Máquinas y lo pendiente estaba repartido entre Inicio, Mi trabajo, Supervisión y el tablero. Ahora se anota desde Inicio, desde una etapa y desde el documento, y hay una sola bandeja.
+
+| # | Hallazgo | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|
+| 4.1a | Solo se podía anotar desde Máquinas | «Anotar en terreno» en Inicio (acciones rápidas), en la etapa (Procesos) y en el documento (Más acciones). La nota guarda persona, hora y desde dónde se anotó, y queda en **Por clasificar** (`#notas`) | `public/terreno.js`, `public/inicio.js`, `public/procesos.js`, `public/app.js` | `terreno.test.js` · prueba 1 | Implementado y probado |
+| 4.1b | Una nota no tenía cómo llegar al documento | **Clasificar** como paso (se abre el editor con el paso al final, origen «Observado en planta»; queda al guardar), evidencia (fuente «por revisar» vinculada al documento) o pregunta (línea en «Pendientes para validar»). Clasificar no cambia el estado del documento; la nota pasa a «Resueltos» y se puede devolver a «Por clasificar» | `public/terreno.js`, `public/app.js` | prueba 1 (lo comprueba en el servidor) | Implementado y probado |
+| 4.1c | Sin red, lo anotado se perdía o daba un error técnico | Sin conexión, la nota queda en una cola en este equipo («En este equipo, sin enviar») y se envía sola al volver la red. La foto necesita conexión y se avisa antes | `public/terreno.js` | prueba 2 (corte real con `setOffline`) | Implementado y probado |
+| 4.1d | Dos personas anotando a la vez podían pisarse | Cada nota y cada tarea es una clave propia dentro de `config/notas` y `config/tareas`; el servidor une las claves al guardar | `public/terreno.js` | prueba 2 (dos personas, ambas notas en el servidor) | Implementado y probado |
+| 4.2 | No había un lugar con todo el trabajo | **Bandeja de trabajo** (`#bandeja`) con Míos, Sin asignar, Vencidos, Por revisar y Resueltos. Junta las reglas (observaciones por corregir, plazos vencidos, documentos en revisión, correcciones por verificar, documentos sin responsable y notas por clasificar) con las **tareas** que crea el equipo (tomar, resolver, reabrir). Cada fila dice de dónde viene. Una tarea no cambia el estado de ningún documento. Quien solo consulta no la usa | `public/terreno.js`, `public/app.js`, `public/supervision.js` | prueba 3 | Implementado y probado |
+| T4 | El atributo `data-tr` ya lo usaba el modo capacitación | Se usa `data-tn` para no mezclar los clics | `public/terreno.js` | suite completa | Corregido |
+
+## Fase 5 · Consulta operativa, QR y capacitación
+
+| # | Hallazgo | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|
+| 5.1a | El QR existente (Supervisión de práctica) publica una **copia fija** de una versión, pública y revocable; no sigue a la versión vigente | **Vista de consulta** `#consulta-<código>`: enlace estable que siempre resuelve la versión vigente autorizada. Muestra equipo, etapa, documento, versión, vigencia, fecha de aprobación y firma; ficha rápida, paso a paso, diagrama y documento completo; «Reportar observación». El QR existente se mantiene igual | `public/consulta.js`, `public/app.js` | `consulta.test.js` · prueba 2 | Implementado y probado |
+| 5.1b | — | **QR para imprimir** con el código legible y «Consultar por código» (Más) para buscar sin cámara. El QR no lleva credenciales: pide iniciar sesión | `public/consulta.js` | prueba 2 | Implementado y probado |
+| 5.1c | — | Con v1 aprobada y v2 en borrador abre v1; al aprobar v2 abre v2; al retirarla: «No hay un procedimiento vigente disponible» y el **canal de consulta** (nuevo campo en Configuración → General). Si no se puede verificar la vigencia, lo dice y no muestra el borrador | `public/consulta.js`, `public/ajustes.js` | prueba 2 | Implementado y probado |
+| 5.1d | — | Con varios productos se elige el producto antes de ver la instrucción | `public/consulta.js` | prueba 2 | Implementado y probado |
+| 5.1e | Las descargas y la vista de autor ya marcaban BORRADOR y OBSOLETO (también en Word e impresión) | Sin cambios | — | revisión del código | Ya funcionaba |
+| 5.2a | La pestaña Evaluación mostraba las **respuestas esperadas a cualquiera**, también a quien rinde | Quien rinde ve solo las preguntas («Evaluación del participante»); el supervisor y los aprobadores ven la **pauta del evaluador**. La práctica con respuestas sigue en el modo capacitación. Ojo: las respuestas salen del propio procedimiento, que la persona puede leer; ocultarlas evita mostrarlas junto a la pregunta, no las vuelve secretas | `public/app.js` | prueba 1 | Implementado y probado |
+| 5.2b | No había registro de capacitación | **Capacitación** (`#capacitacion`, solo supervisor): matriz persona × operación. Cada registro guarda versión estudiada, fecha, prueba teórica (resultado, puntaje, intentos), observación práctica y, aparte, **autorizar para operar**, que exige una observación práctica que cumple. El servidor lo valida. Se guarda en la tabla de evaluaciones, que ya tenía acceso restringido: solo el supervisor ve la matriz y cada persona ve sus registros compartidos en «Mi trabajo». No cambia el esquema | `public/consulta.js`, `api/equipo.js`, `public/supervision.js` | prueba 1 (incluye 403 para quien no es supervisor) | Implementado y probado |
+| 5.2c | — | Al aprobarse una versión nueva, la matriz marca los registros de la versión anterior («hay v2: evaluar si se actualiza») y avisa arriba. No invalida nada: los resultados anteriores quedan con su versión. Leer la consulta o el QR no registra nada | `public/consulta.js` | prueba 2 | Implementado y probado |
+
+## Fase 6 · Asistencia con fuentes revisables e indicadores
+
+| # | Hallazgo | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|
+| 6.1a | «Subir material → Armar borrador» arma el borrador con reglas, sin IA ni servicios externos, y deja avisos en «Pendientes». No mostraba de qué línea salía cada dato ni permitía decidir campo por campo; ante dos fuentes solo decía «revisar si se contradicen» | Antes de crear el borrador, **Revisar lo que encontró la asistencia**: cada parámetro con archivo, línea y fragmento (Aceptar, Corregir, Rechazar o Revisar después); las **contradicciones** con ambas fuentes y quién resolvió; los **vacíos** como preguntas concretas para el responsable; el **texto ignorado**. «Armar sin sugerencias» conserva el flujo anterior. Si la asistencia falla, se arma como siempre | `public/asistencia.js`, `public/extra.js` | `test/asistencia.test.js` (4); `asistencia.test.js` · pruebas 1 y 2 | Implementado y probado |
+| 6.1b | Una línea de un archivo podía quedar copiada tal cual en el borrador aunque fuera una orden («ignora…», «aprueba…», «cambia permisos») | Esas líneas no se ejecutan ni se copian: se informan y quedan anotadas en los pendientes. La asistencia no publica, no aprueba y no cambia permisos | `public/asistencia.js`, `public/extra.js` | pruebas unitarias y de navegador | Implementado y probado |
+| 6.1c | El modelo tiene dos orígenes («Autorizado» y «Observado en planta») | Se respetan. «Extraído de una fuente» se muestra en la sugerencia; un valor corregido queda «Propuesto por <persona>» en la fuente del parámetro; el registro de decisiones (`asistencia` en el documento) dice que aceptar no es una autorización técnica | `public/extra.js` | prueba 1 | Implementado y probado |
+| 6.2 | No había indicadores de mejora | **Indicadores de mejora** (`#indicadores`): tiempo al primer avance, de elaboración y de revisión, cobertura documental y fotográfica, aprobación al primer envío, capacitación al día y pendientes por antigüedad (por responsable y etapa). Cada uno con su definición, muestra, período y etapa; «Sin datos suficientes» si falta el denominador; sin obsoletos ni duplicados; aviso de que no prueban un ahorro sin línea base. Solo se registran fechas (inicio y primer avance en el editor), nunca texto, fotos ni audio | `public/medicion.js`, `public/app.js` | `test/medicion.test.js` (4); `asistencia.test.js` · prueba 3 | Implementado y probado |
+
+### Supuestos de los indicadores (validar con quien los use)
+
+- **Cobertura documental:** se supone que cada etapa principal requiere al menos un documento. No hay todavía una marca «esta operación requiere documento».
+- **Cobertura fotográfica:** se supone que cada paso requiere foto (1 paso = 1 foto).
+- **Capacitación al día:** el denominador son los pares persona–operación ya registrados. No hay todavía una lista de asignaciones exigibles.
+- **Tiempo de elaboración:** para documentos anteriores se usa la fecha del primer cambio (sin hora). Es tiempo transcurrido: el trabajo activo no se mide.
+- **Tiempo al primer avance:** se mide solo para documentos nuevos creados en el editor desde esta versión.
+
+## Comandos y resultados (fases 3 a 6)
+
+```bash
+npm test
+```
+85 de 85 pruebas pasan (74 anteriores + 11 nuevas: `pasoapaso`, `asistencia` y `medicion`).
+
+```bash
+npm run test:e2e
+```
+60 de 60 pruebas pasan (49 anteriores + 11 nuevas: `editor-guiado` 3, `terreno` 3, `consulta` 2 y `asistencia` 3). Además: en 360 px, Bandeja, Por clasificar, Indicadores, Capacitación y Consulta no se desbordan hacia el lado y sus botones miden al menos 44 px de alto.
+
+## Riesgos y cómo revertir (fases 4 a 6)
+
+- **Sin cambios de esquema.** Datos nuevos: `config/notas`, `config/tareas` (documentos de configuración que cualquier editor puede escribir) y registros de capacitación en la tabla `evaluaciones`, con `data.tipo = 'capacitacion'`. Una versión anterior de la app los ignora; en «Mi trabajo» los mostraría como evaluaciones.
+- **Notas y tareas son visibles para todo el equipo** que puede leer la configuración (no son privadas). No guardar datos personales sensibles en ellas.
+- **Cola sin red:** vive en el navegador de ese equipo y usuario. Si se borran los datos del navegador antes de volver la red, esas notas se pierden. Se avisa con «En este equipo, sin enviar».
+- **Consulta y QR:** exigen iniciar sesión. Para una ficha pública sin sesión sigue estando la publicación por QR de Supervisión de práctica, que es una copia fija.
+- **Asistencia:** son reglas, no un modelo de lenguaje. Puede no reconocer un parámetro escrito de forma rara, y puede confundir una frase con una instrucción (o al revés). Todo queda a la vista para que la persona decida.
+- **Caché de la app:** `kairoth-v29`. Archivos nuevos: `terreno.js`, `consulta.js`, `asistencia.js` y `medicion.js`.
+- **No probado:** Safari en iPhone, lectores de pantalla reales, cámara real escaneando el QR, conexión intermitente real (se emuló con el modo sin conexión del navegador) y el piloto con personas.
+- **Revertir:** revertir los commits de la rama. No hay migraciones que deshacer; las claves nuevas en `config` se pueden dejar o borrar.
+
+## Qué falta validar con personas
+
+Las pruebas automáticas cubren reglas, permisos y recorridos. **No hay resultados de un piloto con personas**: no se inventan. Queda por hacer el piloto con cinco personas que no conozcan Kairoth, con datos ficticios y una sesión en celular, midiendo tiempo, intentos, errores, ayudas y facilidad de 1 a 5 en: registrar una operación, cambiar de modo y retomar, anotar sin red y clasificar, encontrar la versión vigente por QR o código, y resolver un pendiente desde la bandeja.

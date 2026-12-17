@@ -1,0 +1,161 @@
+/* Fase 4 · Trabajo en terreno y bandeja única.
+   - «Anotar» desde Inicio, Procesos (etapa) y el documento: texto y, con conexión, una foto. La nota queda en «Por clasificar»
+     de quien la anotó, con la hora, la persona y desde dónde se anotó.
+   - Sin red, la nota queda en una cola en este equipo y se envía sola cuando vuelve la conexión (la foto necesita red).
+   - Cada nota se convierte en: paso del documento (se abre el editor con el paso agregado; queda al guardar), evidencia
+     (fuente vinculada al documento, «por revisar») o pregunta (línea en «Pendientes para validar» del documento).
+     Nada se aprueba ni se publica desde aquí.
+   - #bandeja: una bandeja para todo el trabajo: Míos, Sin asignar, Vencidos, Por revisar y Resueltos. Junta lo que generan
+     las reglas (observaciones por corregir, plazos, documentos en revisión, sin responsable, notas por clasificar) y las
+     tareas que crea una persona.
+   Datos: config/notas y config/tareas, una clave por nota o tarea. El servidor une las claves al guardar («update»), así
+   que dos personas que anotan a la vez no se pisan. No cambia el esquema. */
+(function(){
+const A=()=>window.APP,h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const $=s=>document.querySelector(s);
+const yo=()=>((A().me()||{}).name)||'';
+const mismo=(x,y)=>String(x||'').toLowerCase()===String(y||'').toLowerCase();
+const hoyCL=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago'}).format(new Date());
+const fdt=ts=>{const t=Date.parse(ts);return isFinite(t)?new Date(t).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short',hourCycle:'h23'}):''};
+const docH=c=>'#poev-'+String(c).toLowerCase();
+const plq=(n,u,v)=>n===1?u:v;
+
+/* ---------- notas ---------- */
+const todas=()=>Object.values((A().S().config||{}).notas||{}).filter(n=>n&&typeof n==='object'&&n.id);
+const COLA=()=>'kairoth.notas.cola.'+(A().EMP().id||A().EMP().nombre||'')+':'+yo();
+const cola=()=>{try{return JSON.parse(localStorage.getItem(COLA())||'[]')}catch(e){return[]}};
+const setCola=L=>{try{L.length?localStorage.setItem(COLA(),JSON.stringify(L)):localStorage.removeItem(COLA())}catch(e){}};
+const mias=()=>{const c=cola().map(n=>({...n,enCola:true}));return[...c,...todas().filter(n=>mismo(n.usr,yo())&&!c.some(x=>x.id===n.id))].sort((x,y)=>String(y.ts).localeCompare(String(x.ts)))};
+const porClasificar=()=>mias().filter(n=>(n.estado||'por-clasificar')==='por-clasificar');
+const enviar=async n=>{const a=A();if(!a.db)throw new Error('sin base');const {enCola,...x}=n;await a.db.doc('config/notas').update({[n.id]:x});return true};
+let vaciando=false;
+async function vaciarCola(){const a=A();if(vaciando||!a||!a.db||!navigator.onLine)return;const L=cola();if(!L.length)return;vaciando=true;const queda=[];let ok=0;
+  try{for(const n of L){try{await enviar(n);ok++}catch(e){queda.push(n)}}}finally{vaciando=false}
+  setCola(queda);if(ok){a.toast(`${ok} ${plq(ok,'nota guardada en este equipo se envió','notas guardadas en este equipo se enviaron')} al servidor`);if(['notas','bandeja','inicio'].includes(a.cur()))a.render()}}
+addEventListener('online',()=>setTimeout(vaciarCola,500));
+const ctxTxt=c=>{const a=A();if(!c)return'';if(c.doc){const p=a.S().poev[c.doc];return'Documento '+c.doc+(p&&p.titulo?' · '+p.titulo:'')}if(c.etapa)return'Etapa '+c.etapa+' · '+(a.etName?a.etName(c.etapa):'');return c.desde==='inicio'?'Inicio':''};
+
+let N=null;
+function anotar(ctx){const a=A();if(!a.canW){a.toast('Tu usuario es de solo lectura');return}
+  N={ctx:ctx||{},foto:'',subiendo:false};const red=navigator.onLine&&a.assets&&!(a.db&&a.db.offline);
+  a.modal('Anotar en terreno',`<div class="cap">
+   ${N.ctx.doc||N.ctx.etapa?`<p class="sm">Se anota para: <b>${h(ctxTxt(N.ctx))}</b></p>`:'<p class="sm mut">Queda en tu bandeja «Por clasificar». Después decides si es un paso, una evidencia o una pregunta.</p>'}
+   <label for="trt">¿Qué viste o qué hay que revisar?</label>
+   <textarea id="trt" rows="4" placeholder="Ej.: el operador abre primero la válvula de vapor y después la de agua"></textarea>
+   <div class="row" style="margin-top:8px">${red?'<button type="button" data-tn="foto">Agregar una foto</button><input id="trf" type="file" accept="image/*" capture="environment" hidden>':'<p class="sm warn" role="note">Sin conexión: la nota se guarda en este equipo y se envía sola cuando vuelva la red. La foto necesita conexión; agrégala después.</p>'}</div>
+   <div id="trfp" aria-live="polite"></div></div>`,`<button class="p" data-tn="guardar">Guardar nota</button>`,'#modal2');
+  setTimeout(()=>{const t=$('#trt');if(t)t.focus()},60)}
+async function subirFoto(file){const a=A(),X=window.XTRA;if(!file||!N)return;const p=$('#trfp');N.subiendo=true;if(p)p.textContent='Subiendo foto…';
+  try{const b=X&&X.shrink?await X.shrink(file):file,r=await a.assets.upload(b);N.foto=r.id;if(p)p.innerHTML=`<img src="${h(a.img(r.id))}" alt="Foto de la nota" style="max-width:160px;border-radius:10px">`}
+  catch(e){if(p)p.textContent='No se pudo subir la foto: '+(e&&e.message||e)+'. La nota se puede guardar sin foto.'}finally{N.subiendo=false}}
+async function guardar(){const a=A();if(!N)return;const t=($('#trt')||{}).value||'';
+  if(!t.trim()&&!N.foto){a.toast('Escribe la nota o agrega una foto');return}
+  if(N.subiendo){a.toast('Espera: la foto se está subiendo');return}
+  const n={id:'n'+a.rid(),usr:yo(),ts:new Date().toISOString(),texto:t.trim().slice(0,2000),foto:N.foto||'',ctx:N.ctx,estado:'por-clasificar'};
+  const b=$('[data-tn=guardar]');if(b)b.disabled=true;
+  try{await enviar(n);a.closeModal('#modal2');N=null;a.toast('Nota guardada en «Por clasificar»')}
+  catch(e){setCola([...cola(),n]);a.closeModal('#modal2');N=null;a.toast('Sin conexión: la nota quedó guardada en este equipo y se enviará sola cuando vuelva la red')}
+  if(['notas','bandeja','inicio'].includes(a.cur()))a.render()}
+
+/* convertir */
+const editables=()=>A().activos().filter(p=>p.estado!=='Aprobado'&&p.estado!=='Obsoleto').sort((x,y)=>String(x.codigo).localeCompare(String(y.codigo)));
+function convertir(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)return;
+  if(n.enCola){a.toast('Esta nota todavía está solo en este equipo: se podrá clasificar cuando llegue al servidor');return}
+  const def=(n.ctx&&n.ctx.doc)||'',L=editables();
+  a.modal('Clasificar la nota',`<p class="pre" style="white-space:pre-wrap">${h(n.texto)||'<i>Solo foto</i>'}</p>${n.foto?`<img src="${h(a.img(n.foto))}" alt="Foto de la nota" style="max-width:200px;border-radius:10px">`:''}
+   <fieldset><legend>¿Qué es?</legend>
+   <label class="ck"><input type="radio" name="trk" value="paso" checked> <span><b>Un paso del procedimiento</b><br><span class="sm mut">Se abre el editor con el paso agregado al final. Queda en el documento cuando tocas Guardar.</span></span></label>
+   <label class="ck"><input type="radio" name="trk" value="evidencia"> <span><b>Una evidencia</b><br><span class="sm mut">Queda como fuente «Observado en planta», vinculada al documento y por revisar.</span></span></label>
+   <label class="ck"><input type="radio" name="trk" value="pregunta"> <span><b>Una pregunta por resolver</b><br><span class="sm mut">Se agrega a «Pendientes para validar» del documento. No se inventa la respuesta.</span></span></label></fieldset>
+   <label for="trd">Documento</label><select id="trd"><option value="">Elegir documento…</option>${L.map(p=>`<option value="${h(p.codigo)}" ${p.codigo===def?'selected':''}>${h(p.codigo+' · '+(p.titulo||'(sin título)'))}</option>`).join('')}</select>
+   ${L.length?'':'<p class="sm warn">No hay documentos en borrador o en revisión. Crea uno primero.</p>'}`,`<button class="p" data-tn="conv-ok" data-id="${h(id)}">Clasificar</button>`,'#modal2');
+}
+async function marcar(n,patch){const a=A();const {enCola,...x}=n;return a.write('config/notas',{[n.id]:{...x,...patch}},true)}
+async function convertirOk(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)return;
+  const k=(document.querySelector('input[name=trk]:checked')||{}).value||'paso',code=($('#trd')||{}).value;
+  if(!code){a.toast('Elige el documento');return}
+  const p=a.S().poev[code];if(!p){a.toast('No se encontró '+code);return}
+  const quien=n.usr+' el '+fdt(n.ts),b=$('[data-tn=conv-ok]');if(b)b.disabled=true;
+  if(k==='pregunta'){
+    const l=`[PREGUNTA] ${n.texto||'Revisar la foto adjunta'} (anotado en terreno por ${quien})`;
+    const ok=await a.write('poev/'+code,{pendientes:[String(p.pendientes||'').trim(),l].filter(Boolean).join('\n')},true,{base:a.db&&a.db.ver?a.db.ver('poev/'+code):undefined});
+    if(!ok){if(b)b.disabled=false;return}
+    await marcar(n,{estado:'convertida',uso:{tipo:'pregunta',codigo:code,ts:new Date().toISOString()}});a.closeModal('#modal2');a.toast('Pregunta agregada a los pendientes de '+code);a.render();return}
+  if(k==='evidencia'){
+    const fc=a.nextF(),ok=await a.write('fuentes/'+fc,{titulo:'Nota de terreno: '+(n.texto||'foto').slice(0,60),tipo:'Observación en planta',por:n.usr,fecha:String(n.ts).slice(0,10),etapas:p.etapa||'',quesos:'',poev:code,estado:'por revisar',vacios:'',archivo:'',rol:'obs',orig:'Observado en planta',blob:n.foto||'',mime:n.foto?'image/jpeg':'',desc:n.texto||'',paso:'',nchars:0,maquina:''},false,{base:0});
+    if(!ok){if(b)b.disabled=false;return}
+    await marcar(n,{estado:'convertida',uso:{tipo:'evidencia',codigo:code,fuente:fc,ts:new Date().toISOString()}});a.closeModal('#modal2');a.toast(`Evidencia ${fc} vinculada a ${code}, por revisar`);a.render();return}
+  // paso: se agrega en el editor y queda al guardar
+  if(!a.editable(p)){a.toast('No puedes editar '+code);if(b)b.disabled=false;return}
+  await marcar(n,{estado:'convertida',uso:{tipo:'paso',codigo:code,ts:new Date().toISOString()}});
+  a.closeModal('#modal2');location.hash='poev-'+code.toLowerCase();
+  setTimeout(()=>{a.agregarPaso(code,{accion:n.texto,foto:n.foto||'',origen:'Observado en planta'})},80)}
+async function descartar(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)return;
+  if(n.enCola){if(!confirm('¿Borrar esta nota que todavía está solo en este equipo?'))return;setCola(cola().filter(x=>x.id!==id));a.render();return}
+  if(await marcar(n,{estado:'descartada',uso:{tipo:'descartada',ts:new Date().toISOString()}})){a.toast('Nota descartada. Puedes recuperarla en «Resueltos»');a.render()}}
+async function reabrir(id){const a=A(),n=todas().find(x=>x.id===id);if(!n)return;if(await marcar(n,{estado:'por-clasificar',uso:null})){a.toast('La nota volvió a «Por clasificar»');a.render()}}
+
+const notaLi=n=>{const a=A();return`<li class="trn" id="tn-${h(n.id)}"><div><p style="margin:0;white-space:pre-wrap">${h(n.texto)||'<i>Solo foto</i>'}</p>
+  <p class="sm mut" style="margin:2px 0 0">${h(fdt(n.ts))} · ${h(n.usr)}${n.ctx&&ctxTxt(n.ctx)?' · desde '+h(ctxTxt(n.ctx)):''}${n.enCola?' · <b class="pc">En este equipo, sin enviar</b>':''}</p></div>
+  ${n.foto?`<img src="${h(a.img(n.foto))}" alt="Foto de la nota" loading="lazy">`:''}
+  <div class="row">${n.enCola?'':`<button class="sm p" data-tn="conv" data-id="${h(n.id)}">Clasificar…</button>`}<button class="sm x" data-tn="desc" data-id="${h(n.id)}">${n.enCola?'Borrar':'Descartar'}</button></div></li>`};
+function vNotas(){const a=A();if(!a.canW)return`<div class="card" role="note" style="margin-top:18px"><h1 style="font-size:1.6rem">Notas de terreno</h1><p>Tu usuario es de solo lectura.</p></div>`;
+  setTimeout(vaciarCola,50);const L=porClasificar(),c=cola().length;
+  return`<p class="sm"><a href="#bandeja">← Bandeja de trabajo</a></p><div class="pgh"><h1>Por clasificar</h1><div class="row"><button class="p" data-tn="anotar">+ Anotar</button></div></div>
+  <p class="mut">Lo que anotaste en terreno. Clasifica cada nota como paso, evidencia o pregunta de un documento. ${c?`<b>${c} ${plq(c,'nota sigue','notas siguen')} solo en este equipo</b>: se ${plq(c,'enviará','enviarán')} cuando vuelva la red.`:''}</p>
+  ${L.length?`<ul class="trl">${L.map(notaLi).join('')}</ul>`:'<div class="empty">No tienes notas por clasificar.</div>'}`}
+
+/* ---------- tareas manuales ---------- */
+const tareas=()=>Object.values((A().S().config||{}).tareas||{}).filter(t=>t&&typeof t==='object'&&t.id);
+function nuevaTarea(doc){const a=A();
+  a.modal('Nueva tarea',`<label for="tkt">¿Qué hay que hacer?</label><input id="tkt" maxlength="200" placeholder="Ej.: confirmar con calidad el rango de pH de la salmuera">
+   <label for="tka">Responsable</label><input id="tka" value="${h(yo())}" placeholder="Nombre de usuario; vacío = sin asignar">
+   <label for="tkp">Plazo (opcional)</label><input id="tkp" type="date">
+   <label for="tkd">Documento relacionado (opcional)</label><select id="tkd"><option value="">Ninguno</option>${a.activos().map(p=>`<option value="${h(p.codigo)}" ${p.codigo===doc?'selected':''}>${h(p.codigo+' · '+(p.titulo||''))}</option>`).join('')}</select>
+   <p class="sm mut">Una tarea no cambia el estado de ningún documento ni concede permisos.</p>`,`<button class="p" data-tn="tarea-ok">Crear tarea</button>`,'#modal2');
+  setTimeout(()=>{const t=$('#tkt');if(t)t.focus()},60)}
+async function tareaOk(){const a=A(),t=($('#tkt').value||'').trim();if(!t){a.toast('Escribe qué hay que hacer');return}
+  const x={id:'t'+a.rid(),titulo:t.slice(0,200),asignado:($('#tka').value||'').trim(),plazo:$('#tkp').value||'',doc:$('#tkd').value||'',estado:'abierta',por:yo(),creada:new Date().toISOString()};
+  if(await a.write('config/tareas',{[x.id]:x},true)){a.closeModal('#modal2');a.toast('Tarea creada');a.render()}}
+async function tareaEstado(id,estado){const a=A(),t=tareas().find(x=>x.id===id);if(!t)return;
+  if(await a.write('config/tareas',{[id]:{...t,estado,resuelta:estado==='resuelta'?{por:yo(),ts:new Date().toISOString()}:null}},true)){a.toast(estado==='resuelta'?'Tarea resuelta':'Tarea reabierta');a.render()}}
+async function tomar(id){const a=A(),t=tareas().find(x=>x.id===id);if(!t)return;if(await a.write('config/tareas',{[id]:{...t,asignado:yo()}},true)){a.toast('La tarea quedó a tu cargo');a.render()}}
+
+/* ---------- bandeja única ---------- */
+const PEST=[['mios','Míos'],['sin','Sin asignar'],['vencidos','Vencidos'],['revisar','Por revisar'],['resueltos','Resueltos']];
+function items(){const a=A(),RV=window.Revisiones,me=yo(),hoy=hoyCL(),L=[];if(!RV)return L;
+  const docs=a.activos();
+  for(const p of docs){const r=RV.responsable(p,null),mio=mismo(r.usr,me),st=p.estado||'Borrador';
+    const pend=RV.pendientes(p);
+    if(pend.length&&mio)L.push({k:'obs:'+p.codigo,mio:true,t:`Corregir ${pend.length} ${plq(pend.length,'observación','observaciones')} en ${p.codigo}`,sub:p.titulo,href:docH(p.codigo),origen:'Regla: observaciones del supervisor',plazo:p.plazo||''});
+    if(RV.vencido(p,hoy))L.push({k:'venc:'+p.codigo,mio,venc:true,t:`Plazo vencido: ${p.codigo}`,sub:`${p.titulo||''} · venció el ${p.plazo}${r.usr?' · a cargo de '+r.usr:' · sin responsable'}`,href:docH(p.codigo),origen:'Regla: plazo del documento',plazo:p.plazo,sin:!r.usr});
+    if(st==='En revisión'&&a.canAprob)L.push({k:'rev:'+p.codigo,rev:true,t:`Revisar ${p.codigo}`,sub:p.titulo,href:docH(p.codigo),origen:'Regla: documento enviado a revisión'});
+    if(RV.porVerificar(p).length&&a.canAprob)L.push({k:'ver:'+p.codigo,rev:true,t:`Verificar ${RV.porVerificar(p).length} ${plq(RV.porVerificar(p).length,'corrección','correcciones')} en ${p.codigo}`,sub:p.titulo,href:docH(p.codigo),origen:'Regla: corrección por verificar'});
+    if(!r.usr&&st!=='Aprobado'&&!RV.vencido(p,hoy))L.push({k:'sin:'+p.codigo,sin:true,t:`Sin responsable: ${p.codigo}`,sub:p.titulo,href:docH(p.codigo),origen:'Regla: documento sin responsable'});
+  }
+  const pc=porClasificar();if(pc.length)L.push({k:'notas',mio:true,t:`Clasificar ${pc.length} ${plq(pc.length,'nota de terreno','notas de terreno')}`,sub:'Paso, evidencia o pregunta',href:'#notas',origen:'Regla: notas por clasificar'});
+  for(const t of tareas()){const res=t.estado==='resuelta',venc=!res&&t.plazo&&t.plazo<hoy;
+    L.push({k:'tk:'+t.id,tarea:t,res,mio:!res&&mismo(t.asignado,me),sin:!res&&!t.asignado,venc,t:t.titulo,sub:[t.doc&&'Documento '+t.doc,t.asignado?'A cargo de '+t.asignado:'Sin asignar',t.plazo&&'Plazo '+t.plazo].filter(Boolean).join(' · '),href:t.doc?docH(t.doc):'',origen:'Tarea creada por '+(t.por||'alguien'),plazo:t.plazo||''})}
+  for(const n of mias().filter(n=>n.estado==='convertida'||n.estado==='descartada').slice(0,20))
+    L.push({k:'nr:'+n.id,res:true,nota:n,t:n.estado==='descartada'?'Nota descartada':`Nota convertida en ${({paso:'paso',evidencia:'evidencia',pregunta:'pregunta'})[n.uso&&n.uso.tipo]||'otra cosa'} de ${n.uso&&n.uso.codigo||''}`,sub:(n.texto||'').slice(0,90),href:n.uso&&n.uso.codigo?docH(n.uso.codigo):'',origen:'Nota de terreno'});
+  return L}
+const enPest=(x,k)=>k==='mios'?x.mio&&!x.res:k==='sin'?x.sin&&!x.res:k==='vencidos'?x.venc&&!x.res:k==='revisar'?x.rev&&!x.res:k==='resueltos'?x.res:false;
+function vBandeja(q){const a=A();if(!a.canW&&!a.canAprob)return`<div class="card" role="note" style="margin-top:18px"><h1 style="font-size:1.6rem">Bandeja de trabajo</h1><p>Tu usuario es de solo lectura. Para consultar procedimientos usa <a href="#buscar?vig=1">Buscar procedimiento vigente</a>.</p></div>`;
+  setTimeout(vaciarCola,50);
+  const L=items(),pe=PEST.some(p=>p[0]===(q&&q.get('ver')))?q.get('ver'):'mios',n=k=>L.filter(x=>enPest(x,k)).length,V=L.filter(x=>enPest(x,pe)).sort((x,y)=>String(x.plazo||'9').localeCompare(String(y.plazo||'9')));
+  const li=x=>`<li class="bdi${x.venc?' bdv':''}"><div><p style="margin:0">${x.href?`<a href="${h(x.href)}"><b>${h(x.t)}</b></a>`:`<b>${h(x.t)}</b>`}</p>${x.sub?`<p class="sm" style="margin:2px 0 0">${h(x.sub)}</p>`:''}<p class="sm mut" style="margin:2px 0 0">${h(x.origen)}</p></div>
+   ${x.tarea?`<div class="row">${x.res?`<button class="sm" data-tn="tk-abrir" data-id="${h(x.tarea.id)}">Reabrir</button>`:`${x.sin?`<button class="sm" data-tn="tk-tomar" data-id="${h(x.tarea.id)}">Tomar</button>`:''}<button class="sm p" data-tn="tk-ok" data-id="${h(x.tarea.id)}">Marcar resuelta</button>`}</div>`:x.nota?`<div class="row"><button class="sm" data-tn="reabrir" data-id="${h(x.nota.id)}">Volver a «Por clasificar»</button></div>`:''}</li>`;
+  return`<div class="pgh"><h1>Bandeja de trabajo</h1><div class="row"><button data-tn="anotar">+ Anotar</button>${a.canW?'<button class="p" data-tn="tarea">+ Tarea</button>':''}</div></div>
+  <p class="mut">Todo lo que hay que hacer, en un lugar: lo que generan las reglas (observaciones, plazos, revisiones, documentos sin responsable y notas por clasificar) y las tareas que crea el equipo. Cada fila dice de dónde viene.</p>
+  <div class="seg bdt" role="tablist" aria-label="Filtrar la bandeja">${PEST.map(([k,t])=>`<a class="btn sm${k===pe?' on':''}" role="tab" aria-selected="${k===pe}" href="#bandeja?ver=${k}">${t} <span class="chip">${n(k)}</span></a>`).join('')}</div>
+  ${V.length?`<ul class="bdl">${V.map(li).join('')}</ul>`:`<div class="empty">${({mios:'No tienes nada pendiente.',sin:'No hay trabajo sin asignar.',vencidos:'No hay nada vencido.',revisar:a.canAprob?'No hay documentos por revisar.':'La revisión la hacen el supervisor y los aprobadores.',resueltos:'Todavía no hay nada resuelto.'})[pe]}</div>`}`}
+
+/* ---------- eventos ---------- */
+document.addEventListener('click',e=>{const b=e.target.closest('[data-tn]');if(!b)return;const a=A();if(!a)return;e.preventDefault();const id=b.dataset.id;
+  ({anotar:()=>anotar(b.dataset.doc?{doc:b.dataset.doc}:b.dataset.etapa?{etapa:b.dataset.etapa}:{desde:a.cur()}),guardar,foto:()=>{const f=$('#trf');if(f)f.click()},
+    conv:()=>convertir(id),'conv-ok':()=>convertirOk(id),desc:()=>descartar(id),reabrir:()=>reabrir(id),
+    tarea:()=>nuevaTarea(b.dataset.doc||''),'tarea-ok':tareaOk,'tk-ok':()=>tareaEstado(id,'resuelta'),'tk-abrir':()=>tareaEstado(id,'abierta'),'tk-tomar':()=>tomar(id)}[b.dataset.tn]||(()=>{}))()});
+document.addEventListener('change',e=>{if(e.target.id==='trf'){subirFoto(e.target.files&&e.target.files[0]);e.target.value=''}});
+window.XV=Object.assign(window.XV||{},{notas:vNotas,bandeja:vBandeja});
+window.TERRENO={anotar,vaciarCola,porClasificar,items,cola,enPest};
+})();

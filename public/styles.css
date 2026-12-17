@@ -865,3 +865,19 @@ details.ejg{margin:0 0 10px}details.ejg summary{cursor:pointer;font-weight:700;m
 .undo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-radius:10px;background:light-dark(#e9f6ee,#10291a);margin-bottom:8px}
 .pst{margin:2px 0 0}.edgrip{cursor:grab;align-self:center}.se.arr{opacity:.5;outline:2px dashed var(--gold,#c9a227)}
 #edst{font-size:.9rem;font-weight:600}#edst[data-estado=error]{color:var(--red,#b42318)}#edst[data-estado=local]{color:var(--mut)}
+/* Fase 4 · notas de terreno y bandeja */
+.trl,.bdl{list-style:none;padding:0;margin:12px 0;display:grid;gap:8px}
+.trn,.bdi{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:start;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.trn img{width:96px;height:72px;object-fit:cover;border-radius:8px}.trn .row{grid-column:1/-1}
+.bdi.bdv{border-left:4px solid var(--red)}.bdt{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.bdt .chip{margin-left:4px}
+@media(max-width:520px){.trn,.bdi{grid-template-columns:minmax(0,1fr)}}
+/* Fase 5 · consulta y capacitación */
+.cqh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-end}
+.cqm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;margin:10px 0;padding:10px 12px;background:var(--soft);border-radius:12px}.cqm dt{font-size:.8rem;color:var(--mut);font-weight:700}.cqm dd{margin:0}
+.cqb{margin-top:12px}.chip.ok{background:light-dark(#e9f6ee,#10291a);color:var(--ok)}
+.cqt{border-collapse:collapse;min-width:100%}.cqt th,.cqt td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;font-size:.9rem}.cqt td.cqok{background:light-dark(#e9f6ee,#10291a)}.cqt td.cqv{background:light-dark(#fff4d6,#2a2410)}
+.tw{overflow-x:auto}
+/* Fase 6 · asistencia y medición */
+.asf{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0}.asx{border-left:4px solid var(--gold)}
+.asq{margin:4px 0 6px;padding:6px 10px;border-left:3px solid var(--line);background:var(--soft);font-size:.9rem;white-space:pre-wrap}
+.mdg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:12px}.mdg .card h3{margin:0 0 4px;font-size:1rem}.mdv{font-size:1.8rem;font-weight:800;margin:4px 0}

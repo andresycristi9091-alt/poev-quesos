@@ -157,7 +157,7 @@ async function del(path){try{await db.doc(path).delete();return true}catch(e){to
 const SVG=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
 const NAV=[['inicio','Inicio',SVG('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>')],['procesos','Procesos',SVG('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/>')],['maquinas','Máquinas',SVG('<path d="M2 20V9l6 4V9l6 4V4h6v16z"/><path d="M6 17h2M11 17h2M16 17h2"/>')],['subir','Subir material',SVG('<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>')],['manuales','Documentos',SVG('<path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6"/>')],['mas','Más',SVG('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>')]];
 const navTop=r=>(window.SUP&&SUP.top(r))||navTop0(r);
-const navTop0=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema','multirubro'].includes(r)?'mas':r==='maestra'?'manuales':r.startsWith('maquina-')?'maquinas':r==='pendientes'?'inicio':r;
+const navTop0=r=>r.startsWith('poev-')||r.startsWith('consulta-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['bandeja','notas'].includes(r)?'inicio':r==='indicadores'?'mas':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema','multirubro'].includes(r)?'mas':r==='maestra'?'manuales':r.startsWith('maquina-')?'maquinas':r==='pendientes'?'inicio':r;
 const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'sección de '+cur(),e.stack);return''}};
 const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
 let pending=false;
@@ -188,6 +188,7 @@ function render(){
   const m=$('#main');let html='';
   try{
     if(r.startsWith('poev-'))html=vPoev(r.slice(5).toUpperCase());
+    else if(r.startsWith('consulta-')&&XV.consulta)html=XV.consulta(r.slice(9).toUpperCase(),q);
     else if(r.startsWith('entrenar-')&&XV.entrenar)html=XV.entrenar(r.slice(9).toUpperCase());
     else if(r.startsWith('maquina-')&&XV.maquina)html=XV.maquina(decodeURIComponent(r.slice(8)));
     else if(r.startsWith('persona-')&&window.SUP)html=SUP.vPersona(decodeURIComponent(r.slice(8)));
@@ -345,6 +346,7 @@ function vPoev(code){
   const acts=[],more=[];
   if(canW){
     if(est==='Borrador'||est==='En revisión')acts.push('<button data-act="editar">Editar</button>');
+    more.push(`<a class="btn" href="#consulta-${h(code.toLowerCase())}">Vista de consulta y QR</a>`,`<button data-tn="anotar" data-doc="${h(code)}">Anotar en terreno</button>`,`<button data-tn="tarea" data-doc="${h(code)}">Crear una tarea</button>`);
     if(est==='Borrador')acts.push('<button class="p" data-act="flujo" data-to="En revisión">Enviar a revisión</button>');
     if(est==='En revisión'){if(canAprob)acts.push('<button class="p" data-act="flujo" data-to="Aprobado">Aprobar</button>',`<button data-sv="devolver" data-c="${h(code)}">Devolver con observaciones</button>`);
       else{acts.push('<span class="chip" title="Solo un aprobador o el supervisor puede aprobar">Espera aprobación</span>');more.push('<button data-act="flujo" data-to="Borrador">Retirar de revisión</button>')}}
@@ -498,7 +500,10 @@ function evalQs(p){
 function evalHTML(p){
   const q=evalQs(p);
   return`<p class="mut">Preguntas y observación práctica para verificar que la persona aprendió la operación. Se generan solas desde los parámetros críticos, los pasos ★/⚠, el EPP y los registros del documento; se imprimen junto con el documento.</p>${p.estado!=='Aprobado'?'<p class="warn">Este documento sigue en borrador: úsalo solo como práctica hasta que se apruebe.</p>':''}
-  <h3>A. Preguntas (${q.length})</h3>${tbl(['N°','Pregunta','Respuesta esperada'],q.map((x,i)=>[String(i+1),pc(x.q),pc(x.a)]))}
+  ${canAprob?`<p class="sm" role="note"><b>Pauta del evaluador.</b> Solo el supervisor y los aprobadores ven las respuestas esperadas. Quien rinde ve solo las preguntas. Para practicar con respuestas está el <a href="#entrenar-${h(String(p.codigo).toLowerCase())}">modo capacitación</a>. Los resultados y la autorización para operar se registran en <a href="#capacitacion">Capacitación</a>.</p>
+  <h3>A. Preguntas (${q.length})</h3>${tbl(['N°','Pregunta','Respuesta esperada'],q.map((x,i)=>[String(i+1),pc(x.q),pc(x.a)]))}`
+  :`<p class="sm" role="note"><b>Evaluación del participante.</b> Responde estas preguntas a quien te evalúa. Las respuestas esperadas las tiene el evaluador. Para practicar antes, usa el <a href="#entrenar-${h(String(p.codigo).toLowerCase())}">modo capacitación</a>: ahí puedes ver la respuesta después de intentarlo.</p>
+  <h3>A. Preguntas (${q.length})</h3><ol>${q.map(x=>`<li>${pc(x.q)}</li>`).join('')}</ol>`}
   <h3>B. Observación práctica</h3>${tbl(['Paso','Acción','★/⚠'],(p.pasos||[]).map((s,i)=>[String(i+1),pc(s.accion),symHTML(s.sim)]))}`;
 }
 function histHTML(p){
@@ -609,6 +614,7 @@ function openEditor(code){
   [...Object.keys(tablas()),'pq','pasos','anexos'].forEach(k=>{if(!Array.isArray(D[k]))D[k]=[]});D.firmas=D.firmas||{};D.sec=D.sec||{};
   D.pasos.forEach(s=>{if(s&&s.riesgo==null){const q=partes(s);s.control=q.crit;s.riesgo=q.riesgo}if(s&&!s.id)s.id=rid()});
   Ddirty=false;Dbase=code&&db&&db.ver?db.ver('poev/'+code):null;
+  if(Dnew&&D&&!D.medicion)D.medicion={inicio:new Date().toISOString()};
   {const pf=edModoPref(),f=window.__edModo;window.__edModo='';EDM=window.PasoAPaso?(f||pf||(Dnew?'guiado':'completo')):'completo';EDP=0;EDUNDO=null}
   modal(Dnew?'Nuevo documento':'Editar '+code,`<div class="edl${edLiveOn()?' live':''}" id="edl"><nav class="edx" id="edx" aria-label="Secciones del documento"></nav><div>${VOLVER&&!Dnew?`<p class="sm edvuelta" role="note">Vienes de <b>${h(VOLVER.nombre)}</b>. Al guardar o cerrar vuelves ahí, en el mismo lugar.</p>`:''}<div id="edobs"></div><div id="edrec"></div><div id="ed"></div></div><aside class="edlive" id="edlive" aria-label="Diagrama en vivo"></aside></div>`,`<span class="sm mut" id="edst" aria-live="polite"></span><button class="sm" data-act="edlive" aria-pressed="${edLiveOn()}" title="Ver el diagrama y la revisión del modelo mientras escribes">Diagrama en vivo</button><button class="sm" data-act="ins" data-m="p">+ PENDIENTE</button><button class="sm" data-act="ins" data-m="c">+ CONTRADICCIÓN</button><button class="p" data-act="guardar">Guardar</button>`,'#modal','wide');drawEditor();
   if(code&&window.SUP)$('#edobs').innerHTML=safe(SUP.panelEditor,code);
@@ -806,6 +812,8 @@ async function saveEditor(){
   const old=D.codigo;let code=Dnew?codeFor(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
   if(!Dnew&&code!==old){if(!/^[A-Z0-9][A-Z0-9._-]*$/.test(code)){toast('Código inválido: usa letras, números y guiones');return}if(S.poev[code]){toast('Ya existe un documento '+code);return}}
   const data={...D};delete data.codigo;delete data.codigoNuevo;delete data.dupOk;data.actualizado=today();
+  /* fase 6.2: tiempo al primer avance (solo fechas; nada del contenido) */
+  if(data.medicion&&data.medicion.inicio&&!data.medicion.primerAvance&&(data.pasos||[]).some(x=>x&&String(x.accion||'').trim()))data.medicion={...data.medicion,primerAvance:new Date().toISOString()};
   if(!Dnew&&data.estado==='En revisión')volverABorrador(data);
   if(!Dnew&&code!==old)data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Código cambiado de '+old+' a '+code,resp:yo()||G().elab}];
   const b=document.querySelectorAll('[data-act=guardar]');b.forEach(x=>x.disabled=true);edEstado('guardando');
@@ -968,13 +976,17 @@ function vMas(){const c=(href,t,d)=>`<a class="card" href="#${href}"><h3>${t}</h
     ${c('supervision','Supervisión','Bandeja de revisión, equipo en línea, avance y evaluación de cada persona.')}
     ${c('tablero','Tablero','Documentos y procesos por etapa del flujo, con responsables y plazos.')}
     ${c('auditoria','Auditoría','Quién cambió, aprobó, observó o borró cada registro y cuándo.')}
+    ${c('bandeja','Bandeja de trabajo','Todo lo pendiente en un lugar: lo tuyo, sin asignar, vencido, por revisar y resuelto.')}${c('notas','Notas de terreno','Lo que anotaste en planta, por clasificar.')}${isAdmin?c('capacitacion','Capacitación','Matriz persona × operación con prueba, observación práctica y autorización para operar.'):''}
   </div>`:canW?`<h2>Mi trabajo</h2><div class="grid">
     ${c('mi-avance','Mi trabajo','Lo que te observaron, tus documentos, plazos y evaluaciones.')}
+    ${c('bandeja','Bandeja de trabajo','Todo lo pendiente en un lugar: lo tuyo, sin asignar, vencido, por revisar y resuelto.')}${c('notas','Notas de terreno','Lo que anotaste en planta, por clasificar como paso, evidencia o pregunta.')}
     ${c('tablero','Tablero','En qué va cada documento del equipo.')}
   </div>`:''}
   <h2>Documentos</h2><div class="grid">
     ${canW?c('subir','Subir material','Fotos, manuales o notas para crear documentos.'):''}
     ${c('maestra','Lista maestra','Versiones vigentes, aprobaciones y revisiones periódicas.')}
+    ${c('consulta','Consultar por código','Abre la versión vigente de un procedimiento con el código bajo su QR.')}
+    ${canW||canAprob?c('indicadores','Indicadores de mejora','Tiempos, coberturas, aprobación al primer envío, capacitación y pendientes por antigüedad, con su definición.'):''}
     ${c('fuentes','Fuentes','Manuales, instructivos y notas de referencia de las etapas. Los manuales de cada máquina se ven en Máquinas.')}
     ${c('guia','Ayuda y guía','Guía de 1 minuto, demostración para practicar, glosario y cómo escribir un procedimiento.')}
   </div>
@@ -1184,7 +1196,11 @@ function leaveEditor(){if(!D||!Ddirty)return true;sync();edStore();return confir
 addEventListener('beforeunload',e=>{if(D&&Ddirty){sync();edStore();e.preventDefault();e.returnValue=''}});
 
 /* ---------- boot ---------- */
-window.APP={flujo,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+/* fase 4: una nota de terreno se convierte en paso: se abre el editor con el paso al final; queda al guardar */
+function agregarPaso(code,paso){if(!(D&&$('#ed')&&D.codigo===code))openEditor(code);if(!D)return;sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:'',...paso});Ddirty=true;
+  if(EDM==='guiado'&&window.PasoAPaso)EDP=window.PasoAPaso.indice('describir');drawEditor();const n=D.pasos.length-1;edStore();
+  setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);if(f){f.focus();f.scrollIntoView({block:'center'})}},120);toast(`Nota agregada como paso ${n+1}. Revísala y toca Guardar.`)}
+window.APP={flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}
