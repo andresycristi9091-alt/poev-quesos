@@ -81,6 +81,7 @@ async function crearEmpresa(o, req) {
   const id = 'emp_' + crypto.randomBytes(5).toString('hex');
   const p = d.rubro ? PAQ.paquete(d.rubro) : null;
   if (p) {
+    await L.ensureMultirubro();
     const [tabla]=await L.sql`select to_regclass('mr_paquetes') is not null lista`;
     if (!tabla.lista) throw new Error('Aplica primero las migraciones multirubro.');
   }
@@ -239,6 +240,7 @@ async function sincronizar(o) {
 
 async function licencia(o, req) {
   const e=await empresaDe(o);
+  await L.ensureMultirubro();
   const [tabla]=await L.sql`select to_regclass('mr_paquetes') is not null lista`;
   if (!tabla.lista) throw new Error('Aplica primero las migraciones multirubro.');
   const l=await PAQ.asignarLicencia(L.sql,e.id,o.datos);

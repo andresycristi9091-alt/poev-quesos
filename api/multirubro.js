@@ -10,10 +10,11 @@ module.exports = async (req,res) => {
   L.nocache(res);
   try {
     await L.ensure();
-    const usuario = await L.me(req);
-    if (!usuario) throw new ErrorMultirubro(401, 'Vuelve a iniciar sesión.');
+    await L.ensureMultirubro();
     const [tabla] = await L.sql`select to_regclass('mr_eventos') is not null disponible`;
     if (!tabla.disponible) throw new ErrorMultirubro(503, 'El módulo multirubro aún no está habilitado.');
+    const usuario = await L.me(req);
+    if (!usuario) throw new ErrorMultirubro(401, 'Vuelve a iniciar sesión.');
     const catalogo = catalogos(L.sql,usuario.e);
     const repo = acceso(L.sql,usuario);
     const documentos=control(L.sql,usuario);
@@ -24,7 +25,6 @@ module.exports = async (req,res) => {
     }
     if (req.method === 'GET') {
       if (q.proceso) {
-        exigir('procesos');
         let fila = await repo.obtener(q.proceso);
         if (q.historial) { exigir('control');return res.json(await documentos.historial(fila.id)); }
         if (q.version) { exigir('control');return res.json({fila:await documentos.version(fila.id,Number(q.version))}); }
@@ -53,10 +53,10 @@ module.exports = async (req,res) => {
         }
         return res.json({ fila,ind:indicadores(fila.modelo) });
       }
-      if (q.analisis) { exigir('procesos');return res.json({analisis:await repo.verAnalisis(q.analisis)}); }
-      if (q.solo==='1') return res.json({procesos:P.modulo(config,'procesos')?await repo.listar(q.buscar,12):[]});
+      if (q.analisis) return res.json({analisis:await repo.verAnalisis(q.analisis)});
+      if (q.solo==='1') return res.json({procesos:await repo.listar(q.buscar,12)});
       const paquetes=P.publicos().filter(p=>P.permitido(config,p.id));
-      return res.json({catalogos:await catalogo.listar(),procesos:P.modulo(config,'procesos')?await repo.listar(q.buscar):[],config,paquetes});
+      return res.json({catalogos:await catalogo.listar(),procesos:await repo.listar(q.buscar),config,paquetes});
     }
     if (req.method !== 'POST') throw new ErrorMultirubro(405, 'Método no permitido.');
     const body = await L.body(req);
@@ -85,7 +85,6 @@ module.exports = async (req,res) => {
       await L.audit(req, usuario, 'catalogo', 'multirubro', fila.codigo, { clase: fila.clase, archivado: fila.archivado });
       return res.json({ fila });
     }
-    exigir('procesos');
     if (body.accion==='transicion') {
       exigir('control');
       const cambio=await documentos.transicion(body.id,body.revision,body.destino,body.comentario);

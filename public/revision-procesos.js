@@ -41,7 +41,7 @@
   const bools = { '':'Sin confirmar', true:'Sí',false:'No' };
   const tiposPaso = { inicio:'Inicio',tarea:'Tarea',decision:'Decisión',subproceso:'Subproceso',espera:'Espera',fin:'Fin' };
   function subida() {
-    if (!A().canW || s.datos?.config.licencia && !s.datos.config.licencia.modulos.includes('procesos')) return '';
+    if (!A().canW) return '';
     const opcionesIA = s.datos?.config?.ia !== 'desactivada' && (!s.datos.config.licencia || s.datos.config.licencia.modulos.includes('ia')) ? '<label class="ck"><input type="checkbox" name="asistencia"> Usar IA externa con este material</label>' : '';
     return `<section class="card"><h2>Analizar material</h2>
       <form data-mr-form="analizar" class="mr-panel">
