@@ -6,8 +6,8 @@ const { CLAVE } = require('../scripts/semilla');
 let chromium;
 try { ({ chromium } = require('playwright')) } catch { chromium = null }
 
-async function preparar() {
-  const srv = await iniciar({ puerto: 0, silencioso: true });
+async function preparar(opciones = {}) {
+  const srv = await iniciar({ puerto: 0, silencioso: true, ...opciones });
   const nav = await chromium.launch();
   return { srv, nav, url: srv.url, cerrar: async () => { await nav.close(); await srv.cerrar() } };
 }

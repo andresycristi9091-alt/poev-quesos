@@ -1,0 +1,250 @@
+{
+  "id": "alimentos",
+  "version": 1,
+  "nombre": "Alimentos – Lácteos",
+  "etapas": [
+    {
+      "codigo": "REC",
+      "nombre": "Recepción de leche e insumos",
+      "orden": 10,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "EST",
+      "nombre": "Estandarización y pasteurización",
+      "orden": 20,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "COA",
+      "nombre": "Coagulación",
+      "orden": 30,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "COR",
+      "nombre": "Corte, agitación y cocción",
+      "orden": 40,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "MOL",
+      "nombre": "Moldeo",
+      "orden": 50,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "PRE",
+      "nombre": "Prensado y volteo",
+      "orden": 60,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "SAL",
+      "nombre": "Salado y salmuera",
+      "orden": 70,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "MAD",
+      "nombre": "Maduración",
+      "orden": 80,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "ENV",
+      "nombre": "Envasado y porcionado",
+      "orden": 90,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "BOD",
+      "nombre": "Almacenamiento y despacho",
+      "orden": 100,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "CAL",
+      "nombre": "Control de calidad en proceso",
+      "orden": 110,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "LIM",
+      "nombre": "Limpieza y sanitización",
+      "orden": 120,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "NUE",
+      "nombre": "Nuevas líneas y variedades",
+      "orden": 130,
+      "color": "#3d6885"
+    }
+  ],
+  "productos": [
+    {
+      "codigo": "GAU",
+      "nombre": "Gauda"
+    },
+    {
+      "codigo": "MAN",
+      "nombre": "Mantecoso"
+    },
+    {
+      "codigo": "CHA",
+      "nombre": "Chanco"
+    },
+    {
+      "codigo": "EDA",
+      "nombre": "Edam"
+    },
+    {
+      "codigo": "MOZ",
+      "nombre": "Mozzarella"
+    },
+    {
+      "codigo": "QSL",
+      "nombre": "Quesillo"
+    },
+    {
+      "codigo": "OTR",
+      "nombre": "Otro (por definir)"
+    }
+  ],
+  "tipos": [
+    {
+      "codigo": "FP",
+      "nombre": "Ficha de procedimiento",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "descripcion",
+        "responsable",
+        "plazo",
+        "normativa"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "POE",
+      "nombre": "Procedimiento operacional estándar",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "responsable",
+        "plazo"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "POEV",
+      "nombre": "Procedimiento estándar operacional visual",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros",
+        "responsable"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "IT",
+      "nombre": "Instrucción de trabajo",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "descripcion",
+        "epp"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "MAQ",
+      "nombre": "Manual de operación de maquinaria",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "FT",
+      "nombre": "Ficha técnica",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "parametros",
+        "normativa"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "CK",
+      "nombre": "Checklist",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "responsable"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "LYM",
+      "nombre": "Limpieza y mantención",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    }
+  ],
+  "referencias": [
+    "HACCP",
+    "Buenas Prácticas de Manufactura (BPM)",
+    "Codex Alimentarius CXC 1-1969"
+  ],
+  "metadatos": {
+    "pcc": "Punto crítico de control",
+    "limite_critico": "Límite crítico",
+    "monitoreo": "Monitoreo del PCC"
+  },
+  "senales": [
+    "lacteo",
+    "queser",
+    "haccp",
+    "pasteur",
+    "cuajad",
+    "seguridad alimentaria"
+  ]
+}

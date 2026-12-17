@@ -126,3 +126,18 @@ Crear, suspender o reactivar empresas, ajustar su tope de accesos y recuperar el
 Estética Aether: marino `#0E1A3A`, dorado `#E0B050`, crema `#F5F3EC` y tipografía Inter. Los logos de Kairoth se usan solo en la interfaz; los documentos, fichas, diagramas y respaldos llevan el logo y los datos de la empresa.
 
 Por compatibilidad se mantienen los nombres internos `poev` (cookie de sesión y datos guardados en cada equipo) y `quesos` (colección de productos), para que nadie pierda su sesión ni sus ajustes al actualizar.
+
+## Procedimientos multirubro
+
+**Subir → Analizar procedimientos** detecta uno o más procedimientos en Word, PDF, Excel, CSV, notas y fotos. Cada candidato se confirma antes de crear un borrador. En **Procesos → Procedimientos importados** puedes revisar el origen, los campos pendientes y la evidencia, ajustar el modelo y exportar sus salidas.
+
+Para probar con una base local descartable
+
+1. Ejecuta `npm ci`, `npm test` y `npm run preview:multirubro` con Node.js 22.16 o posterior.
+2. Abre `http://localhost:5173/#analizar` e inicia sesión como `daf.admin` con la contraseña de datos ficticios que imprime el servidor local.
+3. Descarga `http://localhost:5173/muestra-daf.docx` y súbela en **Analizar material**. Confirma los seis candidatos en Adquisiciones. La muestra es sintética y conserva la estructura del caso descrito.
+4. Abre **Compra Ágil**. Comprueba sus seis pasos y la alerta de 25 días declarados frente a 23 calculados. Prueba **Editar BPMN**, **SIPOC y RACI**, **Descargar PDF** y **Descargar Word**.
+5. Completa objetivo y alcance e inicia **Enviar a validación → Validar y enviar a revisión → Aprobar y firmar**. El administrador de la demo puede probar las tres transiciones. Para comprobar los permisos por separado, usa las cuentas `daf.editor` y `daf.validador`.
+6. Desde **Configuración → Catálogos y rubros**, activa **Laboratorio clínico / Salud** y revisa sus etapas.
+
+Consulta [Arquitectura](ARQUITECTURA.md) para las migraciones, la política de IA y la configuración de Preview. La guía [Cómo agregar un rubro](COMO_AGREGAR_UN_RUBRO.md) cubre paquetes, plantillas y licencias.

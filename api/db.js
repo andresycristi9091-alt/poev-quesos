@@ -116,6 +116,16 @@ module.exports = async (req, res) => {
 
     const cur = (await L.sql`select data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = ${col} and id = ${id}`)[0];
     const old = cur ? cur.data || {} : null;
+    if (col === 'etapas' && op === 'delete') {
+      const [instalado]=await L.sql`select to_regclass('mr_procesos') is not null listo`;
+      if (instalado.listo) {
+        const [vinculo]=await L.sql`select (
+          exists(select 1 from docs where emp=${u.e} and (col='poev' or col like 'poev/%/versiones') and data->>'etapa'=${id})
+          or exists(select 1 from mr_procesos where emp=${u.e} and modelo#>>'{proceso,area_etapa}'=${id})
+        ) protegido`;
+        if (vinculo.protegido) return res.status(409).json({error:'La etapa tiene documentos asociados. Puedes archivarla desde Catálogos y rubros.'});
+      }
+    }
 
     /* --- permisos --- */
     if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.isAdmin(u)) return res.status(403).json({ error: 'Solo el administrador puede cambiar la configuración del sistema' });

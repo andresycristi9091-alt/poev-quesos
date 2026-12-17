@@ -134,7 +134,7 @@ function qItem(it){
 }
 function vSubir(){
  const a=A(),W=a.canW&&a.assets;
- if(!W)return `<h1>Subir y armar</h1><div class="empty">Tu usuario es de solo lectura. Pide a la persona administradora que te dé permiso de editor para subir archivos.</div>`;
+ if(!W)return `<h1>Subir y armar</h1><p><a class="btn" href="#analizar">Analizar procedimientos</a></p><div class="empty">Tu usuario es de solo lectura. Pide a la persona administradora que te dé permiso de editor para subir archivos.</div>`;
  const d=X.def||(X.def={etapa:'',queso:'',orig:'Observado en planta'});
  const S=srcList(),fil=S.filter(f=>!X.fil.etapa||f.etapas===X.fil.etapa);
  return `<h1>Subir y armar</h1>

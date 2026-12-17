@@ -573,6 +573,26 @@ pre.txt{white-space:pre-wrap;max-height:60vh;overflow:auto;font-size:.85rem}
 .mqx1{display:grid;grid-template-columns:auto minmax(0,1fr);grid-template-rows:auto auto;column-gap:10px;text-align:left;padding:12px;min-height:76px;align-items:center}
 .mqx1 span{grid-row:span 2;font-size:1.6rem;display:grid;place-items:center}.mqx1 span svg{width:26px;height:26px}.mqx1 small{color:var(--mut);font-weight:400;line-height:1.3}.mqx1:disabled{opacity:.5}
 
+.mr-catalogo{display:flex;flex-wrap:wrap;gap:.5rem;align-items:end;padding:.5rem 0;border-bottom:1px solid var(--line,#ddd)}
+.mr-catalogo label{flex:1;min-width:7rem;margin:0}
+.mr-catalogo label:has([name=nombre]){flex:3;min-width:13rem}
+.mr-catalogo label:has([name=orden]),.mr-catalogo label:has([name=color]){flex:.5}
+.mr-revision{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:1rem;align-items:start}
+.mr-panel{display:grid;gap:.5rem;min-width:0}
+.mr-original{max-height:80vh;overflow:auto}
+.mr-evidencia{background:#ffea9c;color:#242017}
+.mr-panel fieldset{min-width:0}
+@media(max-width:780px){.mr-revision{grid-template-columns:minmax(0,1fr)}.mr-original{max-height:55vh}}
+.mr-salidas{margin:.8rem 0}
+#modal:has(#mr-lienzo)>*,#modal:has(#mr-mermaid)>*{max-width:min(1440px,98vw)}
+#mr-lienzo{background:#fff;border:1px solid #cdd8de;margin-top:.75rem;color:#14283b}
+#mr-lienzo.mr-visor .djs-palette,#mr-lienzo.mr-visor .djs-context-pad{display:none!important}
+#mr-mermaid svg{min-width:260px;max-height:60vh}
+@media print{body.mr-imprimir>*:not(#modal){display:none!important}body.mr-imprimir #modal{position:static!important}
+body.mr-imprimir #modal button,body.mr-imprimir #modal details{display:none!important}}
+.mr-pendiente{border-inline-start:3px solid #b87912!important}
+#modal .box:has(#mr-lienzo),#modal .box:has(#mr-mermaid){width:min(1360px,96vw);max-width:none}
+
 /* ---------- Fase 1: requisitos comunes, foco al campo, Inicio en filas y Pendientes ---------- */
 /* panel «Qué falta»: impide enviar · impide aprobar · sugerencias */
 .req{margin:12px 0}.req .rq-h{font-size:1.2rem;margin:0 0 6px}

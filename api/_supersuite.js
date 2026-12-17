@@ -7,7 +7,7 @@
      contenido de documentos ni fotos.
    En Vercel las funciones se congelan al responder: el envío se registra con waitUntil para que termine igual. */
 const VERSION = 'kairoth-1';
-const cfg = () => ({ url: String(process.env.SUPERSUITE_URL || '').trim().replace(/\/+$/, ''), key: String(process.env.SUPERSUITE_KEY || '').trim() });
+const cfg = () => process.env.VERCEL_ENV==='preview' ? {url:'',key:''} : ({ url: String(process.env.SUPERSUITE_URL || '').trim().replace(/\/+$/, ''), key: String(process.env.SUPERSUITE_KEY || '').trim() });
 const activa = () => { const c = cfg(); return !!(c.url && c.key) };
 
 /* Igual que waitUntil de @vercel/functions (mismo símbolo del runtime de Vercel), sin agregar una dependencia.
@@ -62,7 +62,7 @@ function datosFicha(x, max) {
     activo: x.estado === 'activa', suspendida: x.estado === 'suspendida',
     clienteDesde: x.creada ? new Date(x.creada).toISOString() : undefined,
     modulos: MODULOS,
-    metadata: { producto: 'kairoth', version: VERSION, usuarios: Number(x.usuarios) || 0, usuariosMax: Math.min(Number(x.max_usuarios) || max, max) }
+    metadata: { producto: 'kairoth', version: VERSION, usuarios: Number(x.usuarios) || 0, usuariosMax: Number(x.max_usuarios) || max }
   };
 }
 function ficha(x, max) { if (!activa() || !x) return Promise.resolve(false); return enviar('clientes', [datosFicha(x, max)]) }

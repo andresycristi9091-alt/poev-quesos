@@ -11,6 +11,9 @@ const fs = require('fs');
 const path = require('path');
 const { montar, cargarApi, llamar, cookieDe } = require('../test/_db');
 const { sembrar, CLAVE } = require('./semilla');
+const { migrar } = require('../lib/multirubro/migraciones');
+const { paquete, consultasSemilla } = require('../lib/multirubro/paquetes');
+const { crearDAF } = require('../test/fixtures/daf');
 
 const RAIZ = path.join(__dirname, '..', 'public');
 const VERCEL = require('../vercel.json');
@@ -26,17 +29,32 @@ function adaptar(res) {
 }
 async function leer(req) { const ch = []; for await (const c of req) ch.push(c); return Buffer.concat(ch) }
 
-async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = true, silencioso = false } = {}) {
+async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = true, silencioso = false, multirubro = process.argv.includes('--multirubro') } = {}) {
   delete process.env.DATABASE_URL; delete process.env.SUPERSUITE_URL; delete process.env.SUPERSUITE_KEY;
-  await montar();
+  const { sql, db } = await montar();
   const A = cargarApi();
   if (semilla) await sembrar(A, llamar, cookieDe);
-  const RUTAS = { '/api/auth': A.auth, '/api/db': A.db, '/api/audit': A.audit, '/api/blob': A.blob, '/api/supersuite/ordenes': A.ordenes };
+  if (multirubro) {
+    await A.L.ensure();
+    await migrar(sql,'up');
+    const id='demo-municipal';
+    await sql`insert into empresas(id,nombre) values(${id},'Municipio de prueba')`;
+    for (const [nombre,rol] of [['daf.admin','admin'],['daf.editor','editor'],['daf.validador','validador']]) {
+      await sql`insert into users(emp,name,pw,role) values(${id},${nombre},${A.L.hashPw(CLAVE)},${rol})`;
+    }
+    await sql.transaction(consultasSemilla(sql,id,paquete('municipal')));
+  }
+  const RUTAS = { '/api/multirubro': require('../api/multirubro'), '/api/auth': A.auth, '/api/db': A.db, '/api/audit': A.audit, '/api/blob': A.blob, '/api/supersuite/ordenes': A.ordenes };
 
   const srv = http.createServer(async (req, res) => {
     try {
       const u = new URL(req.url, 'http://localhost');
       let p = u.pathname;
+      if (multirubro && p==='/muestra-daf.docx' && req.method==='GET') {
+        res.setHeader('Content-Type','application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+        res.setHeader('Content-Disposition','attachment; filename="muestra-daf.docx"');
+        return res.end(await crearDAF());
+      }
       const bl = /^\/_blob\/(?:([^/]+)\/)?([^/]+)$/.exec(p);
       if (bl) { p = '/api/blob'; u.searchParams.set('id', decodeURIComponent(bl[2])); if (bl[1]) u.searchParams.set('e', decodeURIComponent(bl[1])); }
       if (RUTAS[p]) {
@@ -58,8 +76,8 @@ async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = tr
   });
   await new Promise(ok => srv.listen(puerto, '127.0.0.1', ok));
   const url = 'http://localhost:' + srv.address().port;
-  if (!silencioso) console.log(`Kairoth local en ${url}\nBase en memoria con datos ficticios. Contraseña de todos los usuarios: ${CLAVE}\nUsuarios: demo.admin, demo.editor, demo.lector · vacia.admin · ver.admin, ver.aprobador, ver.editor`);
-  return { url, srv, A, cerrar: () => new Promise(ok => srv.close(ok)) };
+  if (!silencioso) console.log(`Kairoth local en ${url}\nBase en memoria con datos ficticios. Contraseña de todos los usuarios: ${CLAVE}\nUsuarios: demo.admin, demo.editor, demo.lector · vacia.admin · ver.admin, ver.aprobador, ver.editor${multirubro?' · daf.admin, daf.editor, daf.validador':''}`);
+  return { url, srv, A, cerrar: async () => { await new Promise(ok => srv.close(ok)); await db.close(); } };
 }
 
 if (require.main === module) iniciar().catch(e => { console.error(e); process.exit(1) });

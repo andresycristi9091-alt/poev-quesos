@@ -1,0 +1,216 @@
+{
+  "id": "municipal",
+  "version": 1,
+  "nombre": "Sector público / Municipal",
+  "etapas": [
+    {
+      "codigo": "ADQ",
+      "nombre": "Adquisiciones",
+      "orden": 10,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "FIN",
+      "nombre": "Finanzas",
+      "orden": 20,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "DAF",
+      "nombre": "Administración y Finanzas",
+      "orden": 30,
+      "color": "#3d6885"
+    },
+    {
+      "codigo": "ARC",
+      "nombre": "Gestión documental",
+      "orden": 40,
+      "color": "#3d6885"
+    }
+  ],
+  "productos": [],
+  "tipos": [
+    {
+      "codigo": "FP",
+      "nombre": "Ficha de procedimiento",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "cpat",
+        "id_oae",
+        "normativa",
+        "responsable",
+        "plazo",
+        "acceso",
+        "disposicion_final"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "POE",
+      "nombre": "Procedimiento operacional estándar",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "responsable",
+        "plazo"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "POEV",
+      "nombre": "Procedimiento estándar operacional visual",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros",
+        "responsable"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "IT",
+      "nombre": "Instrucción de trabajo",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "descripcion",
+        "epp"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "MAQ",
+      "nombre": "Manual de operación de maquinaria",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "FT",
+      "nombre": "Ficha técnica",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "parametros",
+        "normativa"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "CK",
+      "nombre": "Checklist",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "responsable"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "LYM",
+      "nombre": "Limpieza y mantención",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "epp",
+        "parametros"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "NORM",
+      "nombre": "Normativa",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "normativa"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    },
+    {
+      "codigo": "ACTA",
+      "nombre": "Acta",
+      "secciones": [
+        "objetivo",
+        "alcance",
+        "responsable"
+      ],
+      "obligatorias": [
+        "objetivo",
+        "alcance"
+      ]
+    }
+  ],
+  "referencias": [
+    "Ley 19.886",
+    "Ley 21.634",
+    "Decreto 661/2024",
+    "Ley 19.628"
+  ],
+  "metadatos": {
+    "cpat": "Código CPAT",
+    "id_oae": "Id OAE",
+    "nivel_acceso": "Nivel de acceso",
+    "disposicion_final": "Disposición final",
+    "datos_sensibles": "Datos sensibles"
+  },
+  "senales": [
+    "compra agil",
+    "convenio marco",
+    "3 utm",
+    "licitacion",
+    "trato directo",
+    "mercado publico",
+    "19 886",
+    "adquisiciones publicas",
+    "unidad municipal"
+  ],
+  "sinonimos": {
+    "documento_registro": [
+      "Nombre Índice Documental",
+      "Nombre del Índice Documental",
+      "Índice documental"
+    ],
+    "sistema_plataforma": [
+      "Interoperabilidad/Plataforma",
+      "Interoperabilidad o plataforma"
+    ],
+    "tipo_actuacion": [
+      "Tipo de actuación"
+    ]
+  }
+}

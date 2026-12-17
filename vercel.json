@@ -1,4 +1,10 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
+  "functions": {
+    "api/multirubro.js": { "includeFiles": "paquetes/**", "maxDuration": 120 },
+    "api/supersuite/ordenes.js": { "includeFiles": "paquetes/**" }
+  },
   "rewrites": [
     { "source": "/_blob/:e/:id", "destination": "/api/blob?id=:id&e=:e" },
     { "source": "/_blob/:id", "destination": "/api/blob?id=:id" }
