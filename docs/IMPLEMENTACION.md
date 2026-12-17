@@ -54,7 +54,10 @@ Navegador / tablet (PWA)  ──HTTPS──▶  Vercel (sitio + funciones /api) 
 openssl rand -base64 48
 ```
 
-3. Desplegar. Cada cambio en `main` se publica solo.
+3. Desplegar. Cada cambio en `main` se publica solo, y el control *Verificar despliegue en Vercel* (`.github/workflows/verificar-despliegue.yml`) comprueba en GitHub que así sea: si Vercel no reacciona en 5 minutos, el despliegue falla o no termina en 15, el control queda en rojo y GitHub avisa por correo.
+   - Si el control avisa, hay que crear en Vercel un despliegue de producción desde la rama `main`. «Redeploy» sobre un despliegue anterior no sirve: vuelve a publicar el código viejo.
+   - Para que lo vuelva a desplegar solo: en Vercel, *Settings → Git → Deploy Hooks*, crear uno para la rama `main` y copiar la URL. En GitHub, *Settings → Secrets and variables → Actions → New repository secret*, con nombre `VERCEL_DEPLOY_HOOK` y la URL como valor.
+   - Vercel solo publica commits cuyo autor tiene el correo de una cuenta de GitHub. Si un commit se hace con otro correo, el control lo informa como bloqueado.
 4. (Opcional) Asignar un dominio de la empresa, por ejemplo `poev-planta.empresa.cl`.
 
 > Nunca escribir `DATABASE_URL`, `AUTH_SECRET` ni `SUPERSUITE_WEBHOOK_SECRET` en el código, en un correo ni en un chat. Si se filtran, cambiarlos en Vercel/Neon (y el de la Supersuite también allá): cambiar `AUTH_SECRET` cierra todas las sesiones.

@@ -25,7 +25,7 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
   - *La prueba de la foto de un paso a veces no veía abrirse el selector de archivos*. Medido en el caso que falla: la app sí lo abre (campo conectado, con gesto del usuario y el foco en el botón); era Playwright, que activa su intercepción del selector de forma asíncrona. La prueba ahora empieza a esperarlo antes de abrir el editor (`test-e2e/indicadores.test.js`). La app no cambia.
 - **Pruebas:** `npm test` → 64 de 64 (9 nuevas en `test/supervision.test.js`: permisos de cada acción, aislamiento entre empresas, que un guardado no borre las observaciones, presencia, evaluaciones y métricas). `npm run test:e2e` → 32 de 32 en cuatro corridas seguidas de toda la serie (5 nuevas en `test-e2e/supervision.test.js` y 2 en `test-e2e/recorrido.test.js`).
 - **Sin probar:** con personas, en Safari de iPhone, con lectores de pantalla y con muchos documentos reales.
-- **Caché de la app:** el service worker pasa a `kairoth-v21`.
+- **Caché de la app:** el service worker pasa a `kairoth-v22`.
 
 ## Fase 0 · Referencia
 
