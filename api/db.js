@@ -102,7 +102,9 @@ module.exports = async (req, res) => {
   L.nocache(res);
   try {
     await L.ensure();
-    const u = await L.me(req); if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
+    const u = await L.me(req);
+    if (u?.r==='supervisor') return res.status(403).json({error:'Usa el panel de supervisión.'});
+    if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
     if (req.method === 'GET') { SS.presencia(u.e, u.id); return await get(req, res, u); }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
     if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
@@ -114,7 +116,7 @@ module.exports = async (req, res) => {
     if (op !== 'delete' && (!data || typeof data !== 'object' || Array.isArray(data))) return res.status(400).json({ error: 'Datos inválidos' });
     if (data && JSON.stringify(data).length > MAX) return res.status(413).json({ error: 'El documento es demasiado grande (máx. 1,5 MB). Usa fotos en vez de texto pegado muy largo.' });
 
-    const cur = (await L.sql`select data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = ${col} and id = ${id}`)[0];
+    const cur = (await L.sql`select data, updated_at::text marca, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = ${col} and id = ${id}`)[0];
     const old = cur ? cur.data || {} : null;
     if (col === 'etapas' && op === 'delete') {
       const [instalado]=await L.sql`select to_regclass('mr_procesos') is not null listo`;
@@ -135,6 +137,17 @@ module.exports = async (req, res) => {
     // El archivo de versiones lo escribe solo el servidor (al aprobar y al abrir una versión nueva): nadie más puede alterarlo
     if (P.top === 'versiones' && !L.isAdmin(u)) return res.status(403).json({ error: 'Las versiones archivadas no se pueden modificar: el servidor las guarda al aprobar' });
     let neu = op === 'delete' ? null : op === 'update' ? { ...(old || {}), ...data } : data;
+    if(col==='poev' && (!neu||neu.estado==='Obsoleto') &&
+      (await L.sql`select 1 from sv_productos where emp=${u.e} and clave=${'poev/'+id} and token is not null`).length)
+      return res.status(409).json({error:'Retira primero la publicación en Supervisión.'});
+    const asignado = (col==='poev' || P.top==='versiones') &&
+      await require('./_supervision').protegido(L.sql,u,'poev/'+(P.code||id));
+    if (asignado && (P.top==='versiones' || asignado.autor!==u.id || restore || !neu ||
+        (neu.estado||'Borrador')!=='Borrador' || (old?.estado==='Aprobado' && neu.estado!=='Borrador')))
+      return res.status(403).json({error:'Producto protegido. Envía y revisa desde Supervisión.'});
+    if (col==='poev' && !old && neu && (neu.estado||'Borrador')!=='Borrador' &&
+        (await L.sql`select 1 from sv_vinculos where emp=${u.e} and autor=${u.id}`).length)
+      return res.status(403).json({error:'Crea un borrador y envíalo desde Supervisión.'});
     let snap = null, retirar = null, previo = null;
     if (col === 'poev') {
       const was = old ? old.estado || 'Borrador' : null, est = neu ? neu.estado || 'Borrador' : null;
@@ -172,7 +185,22 @@ module.exports = async (req, res) => {
 
     if (previo) await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + previo.version}, ${JSON.stringify(previo)}::jsonb, now()) on conflict(emp, col, id) do nothing`;
     let v = null;
-    if (op === 'set') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
+    if (col==='poev') {
+      const ops=[];
+      if (!old && neu) ops.push(L.sql`insert into sv_productos(emp,clave,autor) values(${u.e},${'poev/'+id},${u.id})`);
+      if (old && !neu) ops.push(L.sql`with protegido as (select id from docs where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur.marca} for update)
+        select 1/count(*) from protegido`,L.sql`delete from sv_productos where emp=${u.e} and clave=${'poev/'+id} and ronda=0 and token is null`);
+      const escritura=!neu
+        ? L.sql`delete from docs where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur?.marca||null} returning 0 v`
+        : !cur
+          ? L.sql`insert into docs(emp,col,id,data) values(${u.e},'poev',${id},${JSON.stringify(data)}::jsonb) returning floor(extract(epoch from updated_at)*1000)::bigint v`
+          : L.sql`update docs set data=${JSON.stringify(op==='update'?{...old,...data}:data)}::jsonb,updated_at=clock_timestamp()
+              where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur.marca} returning floor(extract(epoch from updated_at)*1000)::bigint v`;
+      const [row]=(await L.sql.transaction([...ops,escritura])).at(-1);
+      if(!row && cur) return res.status(409).json({error:'El producto cambió. Vuelve a abrirlo.'});
+      v=neu?row.v:null;
+    }
+    else if (op === 'set') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
     else if (op === 'update') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = docs.data || excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
     else await L.sql`delete from docs where emp = ${u.e} and col = ${col} and id = ${id}`;
     if (snap) await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + snap.version}, ${JSON.stringify(snap)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now()`;
@@ -183,5 +211,11 @@ module.exports = async (req, res) => {
     if (old && neu && (old.estado || '') !== (neu.estado || '')) info.de = old.estado || 'Borrador';
     await L.audit(req, u, op === 'delete' ? 'delete' : old ? 'update' : 'create', col, id, info);
     res.json({ ok: true, v: v == null ? null : Number(v), stamp: snap ? neu.aprobacion : undefined });
-  } catch (e) { L.fail(res, e); }
+  } catch (e) {
+    if(e.code==='22012') return res.status(409).json({error:'El producto cambió.'});
+    if(e.code==='23505') return res.status(409).json({error:'Código ocupado. Recarga la ficha.'});
+    L.fail(res, e);
+  }
 };
+
+module.exports.firma=firma;

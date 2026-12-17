@@ -658,3 +658,34 @@ a.btn.on{background:var(--steel);color:#fff;border-color:var(--steel)}
 /* foco visible sobre azul marino y enlaces de las etapas con área táctil de 44 px en pantallas chicas */
 .metro :focus-visible{outline-color:var(--gold)}
 @media(max-width:760px){.etl a{display:inline-flex;align-items:center;min-height:44px}}
+
+/* Supervisión y coordinación */
+#sv-entry{max-width:1240px;margin:10px auto 0;padding:0 16px;text-align:right}
+#sv{color:var(--ink,#132349);background:var(--bg,#f4f7fa);overflow-wrap:anywhere}
+dialog#sv{width:min(1120px,96vw);height:92dvh;padding:0;border:0;border-radius:20px;overflow:auto}
+dialog#sv::backdrop{background:#091837a6}
+#sv .sv-head,#sv .sv-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#sv .sv-head{background:#102449;color:white;padding:14px 20px;position:sticky;top:0;z-index:2}
+#sv .sv-head strong{margin-right:auto}
+#sv .sv-body{padding:clamp(12px,3vw,28px)}
+#sv .sv-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:18px;align-items:start}
+#sv .sv-metrics{display:flex;gap:12px;margin:14px 0;flex-wrap:wrap}
+#sv .sv-metrics div{flex:1;min-width:110px;border:1px solid #7f93ab55;border-radius:14px;padding:12px}
+#sv .sv-metrics b{font-size:1.6em;display:block}
+#sv .sv-item{display:block;text-align:left;width:100%;margin:8px 0;white-space:normal}
+#sv .sv-item small{display:block;margin-top:4px;font-weight:400}
+#sv .sv-item .chip{float:right;margin:3px}
+#sv .sv-row{border-bottom:1px solid #8a9bb644;padding:12px 0;white-space:pre-line}
+#sv .sv-row p{margin:6px 0}
+#sv .sv-field{text-align:left;font-weight:400;white-space:pre-wrap;display:block;width:100%;margin:6px 0}
+#sv img{max-width:100%;max-height:300px}
+#sv textarea{min-height:84px;width:100%;margin:8px 0}
+#sv .sv-line>*{min-width:0;max-width:100%}
+#sv .sv-notice{position:sticky;top:68px;background:#fff0c8;color:#632b0b;padding:12px;z-index:1}
+#sv .sv-notice:empty{display:none}
+#sv .sv-chat{max-height:52dvh;overflow:auto}
+#sv .sv-qr{background:white;padding:12px;width:184px}
+#sv .sv-qr svg{width:100%;display:block}
+body.sv-only #tabs,body.sv-only #bot,body.sv-only #gsb{display:none}
+body.sv-only #usr{margin-left:auto}
+@media(max-width:780px){#sv .sv-grid{grid-template-columns:1fr}#sv .sv-head{padding:10px}#sv .sv-head strong{width:100%}}

@@ -66,7 +66,7 @@ async function crearEmpresa(o, req) {
   const usuario = (primero(d, 'adminUsuario', 'usuario', 'correoDueno', 'adminCorreo') || primero(d, 'nombreDueno', 'adminNombre')).replace(/^(.*@.*)$/, m => m.toLowerCase());
   if (!usuario) throw new Error('Falta el usuario del administrador (adminUsuario o correoDueno)');
   if (!L.okName(usuario)) throw new Error('El usuario del administrador debe tener de 2 a 60 caracteres, sin < ni >');
-  const max = d.usuariosMax == null || d.usuariosMax === '' ? L.MAX_ACCESOS : Number(d.usuariosMax);
+  const max = d.usuariosMax == null || d.usuariosMax === '' ? 3 : Number(d.usuariosMax);
   if (!Number.isInteger(max) || max < 1 || max > L.MAX_ACCESOS) throw new Error(`usuariosMax debe ser de 1 a ${L.MAX_ACCESOS}: Kairoth permite como máximo ${L.MAX_ACCESOS} accesos por empresa`);
   const clave = typeof d.adminClave === 'string' ? d.adminClave : '';
   if (clave) { const dbl = L.claveDebil(clave, usuario); if (dbl) throw new Error('adminClave: ' + dbl) }

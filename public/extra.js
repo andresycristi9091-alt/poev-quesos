@@ -359,12 +359,15 @@ function prefsWire(box){if(!box)return;
 }
 window.PREFS={html:prefsHTML,wire:prefsWire};
 function say(t){const s=$('#sr');if(s){s.textContent='';setTimeout(()=>s.textContent=t,30)}}
-addEventListener('hashchange',()=>setTimeout(()=>{const m=$('#main');if(m){m.focus({preventScroll:true});say(document.title)}},60));
+addEventListener('hashchange',()=>setTimeout(()=>{const m=$('#main');if(m&&!document.querySelector('#modal .box,#modal2 .box,dialog[open]')){m.focus({preventScroll:true});say(document.title)}},60));
 /* foco dentro de los cuadros de diálogo */
 let lastFocus=null;
 new MutationObserver(()=>{
  const md=$('#modal2')&&$('#modal2').firstChild?$('#modal2'):$('#modal');const box=md&&md.querySelector('.box');
- if(box&&!box.dataset.ft){box.dataset.ft='1';box.tabIndex=-1;if(!lastFocus)lastFocus=document.activeElement;setTimeout(()=>{const f=box.querySelector('input:not([type=hidden]),select,textarea')||box.querySelector('button');(f||box).focus()},30)}
+ if(box&&!box.dataset.ft){box.dataset.ft='1';box.tabIndex=-1;if(!lastFocus)lastFocus=document.activeElement;if(!box.contains(document.activeElement)){
+   const f=box.querySelector('input:not([type=hidden]),select,textarea')||box.querySelector('button');
+   (f||box).focus({preventScroll:true});
+ }}
  if(!$('#modal').firstChild&&!$('#modal2').firstChild&&lastFocus){const l=lastFocus;lastFocus=null;if(document.contains(l))l.focus()}
 }).observe(document.documentElement,{childList:true,subtree:true});
 document.addEventListener('keydown',e=>{

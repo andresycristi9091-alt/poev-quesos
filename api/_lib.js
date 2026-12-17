@@ -12,10 +12,11 @@ const preview=process.env.VERCEL_ENV==='preview';
 const destino=preview?process.env.KAIROTH_PREVIEW_DATABASE_URL:process.env.DATABASE_URL;
 const sql=preview && (!destino || !process.env.KAIROTH_PREVIEW_AUTH_SECRET || destino===process.env.DATABASE_URL)?sinBasePreview:neon(destino);
 const SECRET = (preview ? process.env.KAIROTH_PREVIEW_AUTH_SECRET : process.env.AUTH_SECRET) || '';
-const ROLES = ['admin', 'aprobador', 'editor', 'validador', 'lector'];
+const ROLES = ['supervisor', 'admin', 'aprobador', 'editor', 'validador', 'lector'];
 const DAYS = 30, HOURS_SHORT = 12; // sesión recordada: 30 días deslizantes · sin recordar: 12 h y se borra al cerrar el navegador
 /* Cupo del plan histórico. Las licencias multirubro se asignan desde la Supersuite. */
-const MAX_ACCESOS = 3;
+const limite=Number(process.env.KAIROTH_MAX_ACCESOS);
+const MAX_ACCESOS = Number.isSafeInteger(limite) && limite>=3 && limite<=100000 ? limite : 3;
 const PRINCIPAL = 'principal'; // la planta que ya usaba Kairoth antes de ser multiempresa
 const b64 = b => Buffer.from(b).toString('base64url');
 const J = o => JSON.stringify(o);
@@ -129,6 +130,7 @@ let ensured = null;
 function ensure() {
   if (!ensured) ensured = (async () => {
     await migrar();
+    await require('./_supervision').instalar(sql);
     // órdenes de la Supersuite ya aplicadas (una reentrega no las repite); nunca guarda enlaces, solo su SHA-256
     await sql`create table if not exists ordenes(id text primary key, tipo text not null, emp text, at timestamptz not null default now(), resultado jsonb not null default '{}'::jsonb)`;
     await opcionales();
@@ -161,14 +163,14 @@ function hashPw(pw) { const salt = crypto.randomBytes(16).toString('hex'); retur
 function checkPw(pw, stored) { const [salt, h] = String(stored || '').split(':'); if (!salt || !h) return false; const x = crypto.scryptSync(pw, salt, 64).toString('hex'); return x.length === h.length && crypto.timingSafeEqual(Buffer.from(x), Buffer.from(h)); }
 function cookie(req, n) { const m = (req.headers.cookie || '').split(/;\s*/).find(c => c.startsWith(n + '=')); return m ? m.slice(n.length + 1) : null; }
 
-/* La cookie solo dice quién es. El rol, la empresa y la vigencia se leen de la base en cada pedido (caché de 15 s por instancia):
+/* La cookie solo dice quién es. El rol, la empresa y la vigencia se leen de la base en cada pedido:
    si el administrador quita permisos, borra al usuario o le cambia la clave, o la Supersuite suspende la empresa, rige de inmediato.
    u = { id, n: nombre, r: rol, e: id de la empresa, en: nombre de la empresa, exp, sv, rm, cambiar }
    La app manda en cada pedido a /api la sesión con que se abrió la pestaña (X-Kairoth-Sesion: <empresa>:<usuario>). La cookie es
    una sola por navegador: si en otra pestaña se entró con otra cuenta (u otra empresa), esta pestaña no debe leer ni guardar con
    esa sesión. Si no coincide, se responde como sin sesión (401) y la app se recarga con la cuenta actual. */
 const sesionDe = u => u.e + ':' + encodeURIComponent(u.n);
-const cache = new Map();
+
 async function me(req) {
   const u = await meCookie(req);
   const esperada = req && req.headers && req.headers['x-kairoth-sesion'];
@@ -176,23 +178,22 @@ async function me(req) {
 }
 async function meCookie(req) {
   const t = cookie(req, 'poev'), p = verify(t); if (!p) return null;
-  const c = cache.get(t); if (c && c.t > Date.now()) return c.u;
+
   await ensure();
   const r = await sql`select u.id, u.name, u.role, u.sv, u.cambiar, u.emp, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.name = ${p.n}`;
   const x = r[0];
-  const u = x && (x.sv || 0) === (p.v || 0) && x.estado === 'activa'
+  const u = x && Number(x.id)===p.id && (x.sv || 0) === (p.v || 0) && x.estado === 'activa'
     ? { id: Number(x.id), n: x.name, r: ROLES.includes(x.role) ? x.role : 'lector', e: x.emp, en: x.en, exp: p.exp, sv: x.sv || 0, rm: p.rm !== 0, cambiar: !!x.cambiar } : null;
-  if (cache.size > 500) cache.clear();
-  cache.set(t, { u, t: Date.now() + 15000 });
+
   return u;
 }
 /* rm (recordar) = true: cookie persistente de 30 días. rm = false: cookie de sesión (sin Max-Age), vale 12 h como máximo */
 function setSession(res, u, rm = true) {
   const exp = Date.now() + (rm ? DAYS * 864e5 : HOURS_SHORT * 36e5);
-  res.setHeader('Set-Cookie', `poev=${sign({ n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 })}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
+  res.setHeader('Set-Cookie', `poev=${sign({ id:Number(u.id), n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 })}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
 }
 function clearSession(res) { res.setHeader('Set-Cookie', 'poev=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'); }
-function forget() { cache.clear(); }
+function forget() {} // El rol se consulta en cada petición.
 
 /* ---------- permisos ---------- */
 // quien debe cambiar su contraseña (cuenta nueva o clave restablecida) solo puede leer hasta cambiarla

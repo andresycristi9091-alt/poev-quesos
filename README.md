@@ -3,10 +3,11 @@
 **Kairoth es un proyecto de Aether.** App web (PWA) para levantar los procesos de una empresa, armar y aprobar sus procedimientos (POEV), generar diagramas de flujo y producir material de capacitación.
 
 - Producción: https://www.kairoth.online (Vercel + Neon Postgres). Cada cambio en `main` se publica solo.
-- **Multiempresa**: una instalación atiende a varias empresas, cada una aislada y con un máximo de 3 accesos. Las empresas se habilitan desde la Supersuite de Aether con órdenes firmadas; Kairoth no tiene superusuarios.
+- **Multiempresa**: una instalación atiende a varias empresas, cada una aislada y con un cupo configurable de accesos (3 por defecto). Las empresas se habilitan desde la Supersuite de Aether con órdenes firmadas; Kairoth no tiene superusuarios.
 
 | Documento | Contenido |
 |---|---|
+| [`docs/SUPERVISION.md`](docs/SUPERVISION.md) | Permisos, revisiones, chat y fichas públicas por QR |
 | [`docs/FUNCIONES.md`](docs/FUNCIONES.md) | Qué hace cada pantalla |
 | [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md) | Instalación, alta de empresas y configuración estándar |
 | [`docs/SUPERSUITE.md`](docs/SUPERSUITE.md) | Órdenes de la Supersuite y migración multiempresa |
