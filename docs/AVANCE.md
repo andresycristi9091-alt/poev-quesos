@@ -1,11 +1,12 @@
 # Kairoth · Registro de avance de las mejoras
 
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
-Todo se hizo y probó en desarrollo, con datos ficticios. Nada se desplegó ni se tocaron datos reales.
+Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. La fase 1 se publicó en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción»).
 
 ## Estado al cierre de la fase 1 (17-12-2026)
 
-- **Rama:** `claude/gracious-ptolemy-u880kf`. Sin cambios de esquema de base de datos (no hay migración).
+- **Rama:** `claude/gracious-ptolemy-u880kf`, fusionada en `main` (pull request #15). Sin cambios de esquema de base de datos (no hay migración).
+- **Producción:** publicada en www.kairoth.online el 17-12-2026. Comprobada desde fuera, sin iniciar sesión; falta probarla con un usuario real.
 - **Fases 0 y 1:** implementadas y probadas automáticamente. **Fases 2 a 6:** pendientes.
 - **Pruebas:** `npm test` → 44 de 44 (antes: 36 de 36, sin fallos previos). `npm run test:e2e` → 24 de 24 en Chromium sin ventana (incluye las correcciones de la revisión del pull request).
 - **Pendiente de validar con personas:** todo lo que mide comprensión (tabla «Cómo comprobar si la experiencia se acerca al 10/10» del prompt maestro). No se ha hecho ningún piloto; no hay resultados con usuarios.
@@ -68,6 +69,13 @@ npm run test:e2e
 
 Las tres pruebas fallan con el código anterior y pasan con el corregido.
 
+## Publicación en producción (17-12-2026)
+
+- **Qué se publicó:** el pull request #15 se fusionó en `main` con «squash» (commit `04361dd`). Vercel lo publicó solo, al entrar a `main`: despliegue `dpl_DQPY6HTVz2TxeqX4h7Lv4n13hbBd`, listo a las 02:33 UTC, con los dominios kairoth.online y www.kairoth.online (el primero redirige al segundo).
+- **Comprobado desde fuera, sin iniciar sesión ni tocar datos:** la página carga `evaluacion.js` e `inicio.js`; el service worker es `kairoth-v13`; `app.js` incluye las correcciones de la revisión; la API responde 401 sin sesión (no un error), lo que confirma que el servidor arranca con la evaluación común que impide aprobar documentos incompletos.
+- **Sin comprobar todavía:** el uso con un usuario real de la empresa (en computador y en celular), con sus documentos reales. Ningún piloto con personas.
+- **Recordatorio:** las vistas previas de Vercel usan la misma base de datos que producción (ver `docs/SUPERSUITE.md`, sección 4): lo que se haga en una vista previa afecta los datos reales.
+
 ## Riesgos y cómo revertir
 
 - **El servidor ahora rechaza aprobar** si algo impide aprobar. Además de lo que ya exigía el navegador, ahora bloquean: un paso sin acción, un ★ sin «cómo se sabe que cumple» y un ★ sin «qué hacer si no cumple» (salvo que el documento lo indique en sus fallas o parámetros). Los documentos ya aprobados no cambian, pero su próxima versión deberá completar eso. Conviene validarlo con calidad antes de publicar.
@@ -76,7 +84,7 @@ Las tres pruebas fallan con el código anterior y pasan con el corregido.
 - **Caché de la app:** la versión del service worker pasó a `kairoth-v13`; los equipos toman la nueva al recargar.
 - **Sin cambios de esquema** ni migraciones. Preferencia nueva en el navegador: `kairoth.bienvenida.<empresa>:<usuario>` (bienvenida contraída y documento elegido); se puede borrar sin efecto.
 - **No probado:** Safari en iPhone, lectores de pantalla, tema oscuro revisado a ojo, rendimiento con muchas fotos y documentos reales, y la comprensión con personas.
-- **Revertir:** `git revert` del commit de la fase 1 en la rama. No hay datos que deshacer.
+- **Revertir:** en Vercel, volver al despliegue anterior de producción (`dpl_EK6KMnzhvewU7ozmcr93tmXuU82u`, commit `dc25ab7`), o `git revert 04361dd` en `main`. No hay datos que deshacer: la fase 1 no cambió el esquema.
 
 ## Próxima prioridad
 
