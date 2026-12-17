@@ -33,11 +33,15 @@ async function cambiarEstado(page, to, campos = {}) {
   await page.waitForFunction(([c, t]) => (APP.S().poev[c] || {}).estado === t, [COD, to]);
 }
 
-test('sin documentos: «Crear mi primer borrador»', opc, async () => {
+test('sin documentos: «¿Qué quieres documentar?» con tres caminos y sin indicadores en cero (fase 2.1)', opc, async () => {
   const { page, ctx } = await entrar(E, 'vacia.admin');
-  assert.match(await ultimo(page), /Crear mi primer borrador/);
-  assert.equal(await page.locator('.start .ult [data-act="nuevo"]').count(), 1);
-  assert.match(await texto(page, '.nxt'), /Crear la primera etapa/);
+  const t = await texto(page, '.nxt');
+  assert.match(t, /¿Qué quieres documentar\?/);
+  assert.equal(await page.locator('.nxt [data-cr="rapido"]').innerText(), 'Registrar mi primera operación');
+  assert.equal(await page.locator('.nxt', { hasText: 'Ya tengo fotos o un manual' }).count(), 1);
+  assert.equal(await page.locator('.nxt [data-demo="entrar"]').innerText(), 'Ver un ejemplo');
+  assert.equal(await page.locator('.kpis, .start').count(), 0, 'una empresa vacía no muestra indicadores en cero ni la lista de primeros pasos');
+  assert.match(await texto(page, '#main'), /datos de la empresa/, 'los datos administrativos quedan para después');
   await ctx.close();
 });
 
@@ -74,10 +78,12 @@ test('listo para enviar → en revisión: el editor consulta, el aprobador abre 
   await sinAtajos(ed.page);
   await ed.ctx.close();
 
+  // fase 2.1: el lector entra a «Consulta» (buscar lo vigente) y ve que hay uno en revisión, sin botones para editar
   const lec = await entrar(E, 'demo.lector');
-  assert.match(await ultimo(lec.page), /Consultar estado y responsable/);
-  assert.match(await ultimo(lec.page), /Tu usuario es de consulta/);
-  assert.equal(await lec.page.locator('.start [data-act], .nxt [data-act]').count(), 0);
+  const tl = await texto(lec.page, '.nxt');
+  assert.match(tl, /Buscar procedimiento vigente/);
+  assert.match(tl, /1 en revisión\. Tu usuario es de consulta/);
+  assert.equal(await lec.page.locator('.nxt [data-act], .nxt [data-cr]').count(), 0);
   await lec.ctx.close();
 
   const ad = await entrar(E, 'demo.admin');

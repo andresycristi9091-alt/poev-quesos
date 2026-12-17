@@ -43,13 +43,13 @@ test('Pasos con foto: 0 de 6 → 6 faltantes; tras una foto, 1 de 6 y quedan 5',
   await page.waitForSelector('h1:has-text("Pasos sin foto")');
   assert.match(await texto(page, '#main'), /Pasos con foto: 0 de 6\. Faltan 6\./);
   assert.equal(await page.locator('.pdg .rq li').count(), 6);
-  // se empieza a esperar el selector de archivos antes de abrir el editor: Playwright activa su intercepción de forma
-  // asíncrona y, si se pide junto con la tecla, a veces el selector se abría antes y la prueba fallaba sin culpa de la app
-  const elegir = page.waitForEvent('filechooser'); elegir.catch(() => {});
+  // el aviso del selector de archivos se pide antes de abrir el editor: si se pide junto con la tecla, Playwright puede
+  // activarlo después de que la app ya abrió el selector y la prueba espera para siempre (visto en corridas completas)
+  const elegido = page.waitForEvent('filechooser');
   await page.getByRole('button', { name: 'Agregar foto' }).first().click();
   await page.waitForSelector('#ep-0 [data-act=foto]:focus');
   await page.keyboard.press('Enter');
-  const fc = await elegir;
+  const fc = await elegido;
   await fc.setFiles({ name: 'paso1.png', mimeType: 'image/png', buffer: PNG });
   await page.locator('[data-act=ph-ok]').click();
   await page.waitForSelector('#ep-0 .th img');
@@ -119,9 +119,9 @@ test('lector: «Ver dónde» lleva a la sección o fila exacta del documento com
 test('empresa sin pasos: «Aún no hay pasos registrados» y ningún número indefinido', opc, async () => {
   const { page, ctx } = await entrar(E, 'vacia.admin');
   const t = await texto(page, '#main');
-  assert.match(await kpi(page, 3).innerText(), /Aún no hay pasos registrados/);
+  assert.equal(await page.locator('.kpis').count(), 0, 'fase 2.1: sin documentos no se muestran indicadores en cero');
   assert.doesNotMatch(t, /undefined|NaN/);
-  await kpi(page, 3).click();
+  await page.goto(E.url + '/#pendientes?tipo=fotos');
   await page.waitForSelector('h1:has-text("Pasos sin foto")');
   assert.match(await texto(page, '#main'), /Aún no hay pasos registrados/);
   await ctx.close();

@@ -78,9 +78,12 @@ test('una dirección desconocida ya no muestra Inicio en silencio; una etapa ret
   const t = await texto(page, '#main');
   assert.match(t, /POEV-EST-001/);
   assert.match(t, /Volver a Procesos/);
-  // «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla
+  // «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla. Se carga la página completa: tras un cambio
+  // de dirección dentro de la app, el foco pasa solo al contenido a los 60 ms y, si llega tarde, se cruza con la tecla Tab
+  await page.goto('about:blank');
   await page.goto(E.url + '/#procesos');
   await page.waitForSelector('h1:has-text("Procesos")');
+  await page.waitForFunction(() => window.APP && window.APP.ready && Object.keys(window.APP.ready).length >= window.coleccionesActivas.length);
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   assert.equal(new URL(page.url()).hash, '#procesos');
@@ -138,7 +141,7 @@ test('el lector ve el estado sin botones para editar ni aprobar', opc, async () 
 
 test('las pantallas existentes siguen abriendo sin errores (prueba de humo)', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'demo.admin');
-  const rutas = ['inicio', 'pendientes?tipo=datos', 'pendientes?tipo=fotos', 'procesos', 'proceso-REC', 'sipoc', 'diagramas', 'quesos', 'maquinas', 'subir', 'manuales', 'manuales?etapa=REC', 'poev-poev-rec-001', 'entrenar-poev-pas-001', 'maestra', 'mas', 'fuentes', 'guia', 'respaldo', 'ajustes', 'empresa', 'auditoria', 'puesta', 'nuevo-proceso', 'borrar', 'sistema'];
+  const rutas = ['inicio', 'pendientes?tipo=datos', 'pendientes?tipo=fotos', 'procesos', 'proceso-REC', 'sipoc', 'diagramas', 'quesos', 'maquinas', 'subir', 'manuales', 'manuales?etapa=REC', 'poev-poev-rec-001', 'entrenar-poev-pas-001', 'maestra', 'mas', 'fuentes', 'guia', 'respaldo', 'ajustes', 'empresa', 'auditoria', 'puesta', 'nuevo-proceso', 'borrar', 'sistema', 'buscar', 'buscar?q=recepcion&vig=1'];
   for (const r of rutas) {
     await page.goto(E.url + '/#' + r);
     await page.waitForTimeout(250);
