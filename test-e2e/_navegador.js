@@ -8,7 +8,7 @@ try { ({ chromium } = require('playwright')) } catch { chromium = null }
 
 async function preparar(opciones = {}) {
   const srv = await iniciar({ puerto: 0, silencioso: true, ...opciones });
-  const nav = await chromium.launch();
+  const nav = await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {});
   return { srv, nav, url: srv.url, cerrar: async () => { await nav.close(); await srv.cerrar() } };
 }
 /* abre una pestaña con sesión iniciada; la ruta puede ser profunda (#proceso-REC) */

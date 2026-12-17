@@ -85,6 +85,7 @@ test('una dirección desconocida ya no muestra Inicio en silencio; una etapa ret
   await page.waitForSelector('h1:has-text("Procesos")');
   await page.waitForFunction(() => window.APP && window.APP.ready && Object.keys(window.APP.ready).length >= window.coleccionesActivas.length);
   await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(()=>document.activeElement.matches('a.skip')),true);
   await page.keyboard.press('Enter');
   assert.equal(new URL(page.url()).hash, '#procesos');
   assert.equal(await page.evaluate(() => document.activeElement.id), 'main');
@@ -119,12 +120,15 @@ test('Inicio → Continuar Recepción → completar el paso 2 → vuelve a Inici
 test('con la carga lenta, el enlace directo a la etapa dice «Cargando» y luego la abre (nunca «no existe»)', opc, async () => {
   const { page, ctx } = await entrar(E, 'demo.admin', '#procesos');
   // segunda pestaña sin copia local y con la base demorada 2,5 s
-  const p2 = await ctx.newPage();
+  // Compartir solo la sesión. Dos pestañas en el mismo contexto comparten IndexedDB.
+  const limpio = await E.nav.newContext({storageState:await ctx.storageState()});
+  const p2 = await limpio.newPage();
   await p2.route('**/api/db**', r => setTimeout(() => r.continue().catch(() => {}), 2500));
   await p2.goto(E.url + '/#proceso-REC');
   await p2.waitForSelector('text=Cargando la etapa REC', { timeout: 5000 });
   assert.doesNotMatch(await texto(p2, '#main'), /no está en Procesos|No existe/);
   await p2.waitForSelector('h1:has-text("Recepción de leche e insumos")', { timeout: 15000 });
+  await limpio.close();
   await page.close();
   await ctx.close();
 });

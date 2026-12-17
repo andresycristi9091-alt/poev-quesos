@@ -34,7 +34,7 @@ module.exports = async (req, res) => {
     const u = await L.me(req);
     if (req.method === 'GET') {
       // Renueva la sesión de quien la usa a diario (deslizante): la recordada caduca tras 30 días sin entrar; la otra, tras 12 h sin uso
-      if (u && u.exp - Date.now() < (u.rm ? (L.DAYS - 1) * 864e5 : (L.HOURS_SHORT - 1) * 36e5)) L.setSession(res, { name: u.n, sv: u.sv }, u.rm);
+      if (u && u.exp - Date.now() < (u.rm ? (L.DAYS - 1) * 864e5 : (L.HOURS_SHORT - 1) * 36e5)) L.setSession(res, { id:u.id, name: u.n, sv: u.sv }, u.rm);
       let prev = null, brand = null, acc = null;
       if (u) {
         const x = await quiet(() => L.sql`select prev_login from users where name = ${u.n}`); prev = x && x[0] ? x[0].prev_login : null;
@@ -86,7 +86,7 @@ module.exports = async (req, res) => {
       L.forget();
       await quiet(() => L.sql`delete from auth_fail where k like ${'u:' + y.name.toLowerCase().replace(/[%_\\]/g, '\\$&') + '|%'}`);
       await L.audit(req, { id: x.id, n: y.name, r: y.role, e: y.emp }, 'cuenta_activada', 'users', y.name);
-      L.setSession(res, { name: y.name, sv: y.sv }, b.remember !== false);
+      L.setSession(res, { id:x.id, name: y.name, sv: y.sv }, b.remember !== false);
       return res.json({ ok: true, name: y.name });
     }
     if (!u) return res.status(401).json({ error: 'No autenticado' });
@@ -97,7 +97,7 @@ module.exports = async (req, res) => {
       if (!L.checkPw(String(b.actual || '').slice(0, 200), x.pw)) return res.status(400).json({ error: 'La contraseña actual no es correcta' });
       if (L.checkPw(pw, x.pw)) return res.status(400).json({ error: 'La contraseña nueva debe ser distinta de la actual' });
       const [y] = await L.sql`update users set pw = ${L.hashPw(pw)}, sv = sv + 1, cambiar = false, act_hash = null, act_exp = null where name = ${u.n} returning sv`;
-      L.forget(); L.setSession(res, { name: u.n, sv: y.sv }, u.rm);
+      L.forget(); L.setSession(res, { id:u.id, name: u.n, sv: y.sv }, u.rm);
       await L.audit(req, u, 'clave_cambiada', 'users', u.n);
       return res.json({ ok: true });
     }
@@ -110,7 +110,7 @@ module.exports = async (req, res) => {
     }
     if (a === 'logout_others') { // invalida las demás sesiones de este usuario y deja abierta solo la de este equipo
       const [y] = await L.sql`update users set sv = sv + 1 where name = ${u.n} returning sv`;
-      L.forget(); L.setSession(res, { name: u.n, sv: y.sv }, u.rm);
+      L.forget(); L.setSession(res, { id:u.id, name: u.n, sv: y.sv }, u.rm);
       await L.audit(req, u, 'sesiones_cerradas', 'users', u.n);
       return res.json({ ok: true });
     }
@@ -150,7 +150,9 @@ module.exports = async (req, res) => {
     if (a === 'role') {
       if (!role) return res.status(400).json({ error: 'Rol no válido' });
       if (target === u.n) return res.status(400).json({ error: 'No puedes cambiar tu propio rol' });
-      if (!(await L.sql`update users set role = ${role} where name = ${target} and emp = ${u.e} returning name`).length) return res.status(404).json({ error: 'No existe ese usuario' });
+      if (!(await L.sql`with cambio as (update users set role = ${role} where name = ${target} and emp = ${u.e} returning name,id),
+        limpiar as (delete from sv_vinculos where supervisor in(select id from cambio) or autor in(select id from cambio))
+        select name from cambio`).length) return res.status(404).json({ error: 'No existe ese usuario' });
       L.forget();
       await L.audit(req, u, 'rol_cambiado', 'users', target, { rol: role });
       return res.json({ ok: true });

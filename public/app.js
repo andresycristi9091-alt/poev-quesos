@@ -172,6 +172,7 @@ const rutaDocsEtapa=id=>'#manuales?etapa='+encodeURIComponent(id);
 const rutaDocs=o=>{const q=new URLSearchParams();for(const [k,v] of Object.entries(o||{}))if(v)q.set(k,v);const t=q.toString();return'#manuales'+(t?'?'+t:'')};
 function vNoEncontrada(r){return`<div class="card" role="alert" style="margin-top:18px"><h1 style="font-size:1.6rem">No encontramos esta página</h1><p>La dirección «#${h(r)}» no corresponde a ninguna pantalla. Puede venir de un enlace antiguo o mal copiado.</p><div class="row"><a class="btn p" href="#inicio">Ir a Inicio</a><a class="btn" href="#procesos">Ver Procesos</a><a class="btn" href="#manuales">Ver Documentos</a></div></div>`}
 function render(){
+  if(ME.role==="supervisor")return;
   const {r,q}=ruta();const top=navTop(r);const XV=window.XV||{};
   if(r==='main'){history.replaceState(null,'','#inicio');return render()}
   /* en Documentos la dirección manda: sin filtros en la dirección, lista sin filtros (al volver atrás o desde el menú) */
@@ -750,7 +751,11 @@ async function savePhoto(){
 }
 
 /* ---------- workflow ---------- */
-function flujo(code,to){
+async function flujo(code,to){
+  if(to!=='Borrador' && window.abrirSupervision){
+    try{if(await window.abrirSupervision('poev/'+code))return}
+    catch(e){toast(e.message);return}
+  }
   const p=S.poev[code],f=p.firmas||{};
   if(to==='Aprobado'||to==='En revisión'){
     const t=to==='Aprobado'?'aprobar':'enviar',L=EVAL({...p,codigo:code})[t],verbo=to==='Aprobado'?'aprobar':'enviar a revisión';
@@ -1086,6 +1091,10 @@ render();
   if(!db){banner('Inicia sesión para ver y editar los manuales.');render();return}
   [user,assets,dl]=await Promise.all([claude.use('user'),claude.use('assets'),claude.use('downloads')]);
   if(user){const c=await user.can('data.write');canW=c===null?true:c;isAdmin=await user.canEdit();canAprob=user.canApprove?!!user.canApprove():isAdmin;if(user.me)ME=user.me()||ME}
+  if(!user.offline() && ['admin','editor','aprobador','supervisor'].includes(ME.role)) {
+    window.supervision(ME);
+    if(ME.role==='supervisor')return;
+  }
   try{audit=await claude.use('audit')}catch(e){audit=null}
   const timer=setTimeout(()=>banner('La base de datos tarda en responder; lo que ves puede no estar al día.'),10000);
   COLS.forEach(c=>db.collection(c).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S[c]=o;if(!s.metadata.fromCache){loaded[c]=1;if(Object.keys(loaded).length===COLS.length){clearTimeout(timer);banner('')}}schedule()},err=>{clearTimeout(timer);banner('No se pudo leer la base de datos: '+(err&&err.message||''))}));

@@ -27,7 +27,9 @@ async function estado(res, u) {
   const [at] = await L.sql`select count(*)::int n, min(at) desde, coalesce(sum(pg_column_size(a.*)), 0)::bigint b from audit a where a.emp = ${e}`;
   const dk = await L.sql`select case when col = 'poev' then 'poev' when col like 'poev/%/versiones' then 'versiones' else 'otros' end k, count(*)::int n from docs where emp = ${e} group by 1`;
   const [bl] = await L.sql`select count(*)::int n, coalesce(sum(octet_length(data)), 0)::bigint b from blobs where emp = ${e}`;
-  const multirubro=await referenciasMultirubro(e);
+  const multirubro=await referenciasMultirubro(e)+JSON.stringify(await L.sql`select distinct b.id from blobs b where b.emp=${e} and
+    (exists(select 1 from sv_envios s where s.emp=b.emp and strpos(s.contenido::text,b.id)>0)
+    or exists(select 1 from sv_productos p where p.emp=b.emp and strpos(p.publicado::text,b.id)>0))`);
   const su = await L.sql`with t as (select coalesce(string_agg(data::text, ' '), '') s from docs where emp = ${e})
     select b.id, b.mime, octet_length(b.data)::bigint bytes, b.creado, (b.creado < now() - make_interval(days => ${GRACIA})) borrable
     from blobs b cross join t where b.emp = ${e} and strpos(t.s, b.id) = 0 and strpos(${multirubro},b.id)=0 order by b.creado nulls first, b.id`;
@@ -49,7 +51,9 @@ async function liberar(req, res, u) {
   // el servidor vuelve a comprobar, en la misma instrucción, que sigan sin uso y sean antiguos: nunca borra uno en uso
   const multirubro=await referenciasMultirubro(u.e);
   const r = await L.sql`with t as (select coalesce(string_agg(data::text, ' '), '') s from docs where emp = ${u.e})
-    delete from blobs b using t where b.emp = ${u.e} and b.id = any(${ids}) and strpos(t.s, b.id) = 0 and strpos(${multirubro},b.id)=0 and b.creado < now() - make_interval(days => ${GRACIA})
+    delete from blobs b using t where b.emp = ${u.e} and b.id = any(${ids}) and strpos(t.s, b.id) = 0 and strpos(${multirubro},b.id)=0 and not exists(select 1 from sv_envios s where s.emp=b.emp and strpos(s.contenido::text,b.id)>0)
+      and not exists(select 1 from sv_productos p where p.emp=b.emp and strpos(p.publicado::text,b.id)>0)
+      and b.creado < now() - make_interval(days => ${GRACIA})
     returning b.id, octet_length(b.data)::bigint bytes`;
   const bytes = r.reduce((a, x) => a + num(x.bytes), 0);
   if (r.length) await L.audit(req, u, 'purge', 'blobs', null, { n: r.length, bytes, ids: r.slice(0, 200).map(x => x.id) });
@@ -57,7 +61,9 @@ async function liberar(req, res, u) {
 }
 module.exports = async (req, res) => {
   try {
-    const u = await L.me(req); if (!u) return res.status(401).end();
+    const u = await L.me(req);
+    if (u?.r==='supervisor') return res.status(403).json({error:'Usa el panel de supervisión.'});
+    if (!u) return res.status(401).end();
     if (req.method === 'GET' && req.query.estado != null) {
       if (!L.isAdmin(u)) return res.status(403).json({ error: 'Solo el supervisor ve el estado del sistema' });
       return await estado(res, u);
@@ -74,7 +80,7 @@ module.exports = async (req, res) => {
       const r = await L.sql`select mime, encode(data, 'base64') d from blobs where emp = ${u.e} and id = ${id}`;
       if (!r.length) return res.status(404).end();
       const m = r[0].mime, img = /^image\//.test(m);
-      res.setHeader('Content-Type', m); res.setHeader('Cache-Control', 'private, max-age=31536000, immutable');
+      res.setHeader('Content-Type', m); res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if (!img) { res.setHeader('Content-Security-Policy', 'sandbox'); res.setHeader('Content-Disposition', m === 'application/pdf' ? 'inline' : 'attachment'); }
       return res.send(Buffer.from(r[0].d, 'base64'));

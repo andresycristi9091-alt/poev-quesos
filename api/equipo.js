@@ -35,6 +35,7 @@ module.exports = async (req, res) => {
   try {
     await L.ensure();
     const u = await L.me(req); if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
+    if(u.r==='supervisor') return res.status(403).json({error:'Usa Supervisión de práctica.'});
     const sup = L.canApprove(u);
     if (req.method === 'GET') {
       const q = req.query || {};

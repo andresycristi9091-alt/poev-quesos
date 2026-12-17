@@ -6,7 +6,7 @@ const esc=window.escapeHTML;
 const SYM={'★':['b1','Punto crítico de calidad / inocuidad'],'⚠':['b2','Riesgo de seguridad'],'✋':['b3','Punto clave de habilidad']};
 const badges=s=>[...String(s||'')].filter(c=>SYM[c]).map(c=>`<span class="sb ${SYM[c][0]}" title="${esc(SYM[c][1])}">${c}</span>`).join('');
 const stripSym=s=>String(s||'').replace(/[★⚠✋]/g,'').trim();
-const trainURL=code=>location.origin+'/#entrenar-'+code.toLowerCase();
+const trainURL=code=>window.urlPublicada?.(code)||location.origin+'/#entrenar-'+code.toLowerCase();
 const isAprob=p=>p.estado==='Aprobado';
 
 /* ================= estilos compartidos entre la app y la impresión ================= */

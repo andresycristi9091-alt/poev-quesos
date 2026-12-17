@@ -8,7 +8,9 @@ module.exports = async (req, res) => {
   L.nocache(res);
   try {
     await L.ensure();
-    const u = await L.me(req); if (!u) return res.status(401).json({ error: 'No autenticado' });
+    const u = await L.me(req);
+    if (u?.r==='supervisor') return res.status(403).json({error:'Usa el panel de supervisión.'});
+    if (!u) return res.status(401).json({ error: 'No autenticado' });
     if (req.method === 'POST') {
       // errores de la app en el navegador: quedan en la auditoría (op error_cliente) para que el administrador los vea
       const b = await L.body(req), e = b && b.error;
