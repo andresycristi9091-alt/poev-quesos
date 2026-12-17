@@ -74,6 +74,7 @@
       </form></details>`;
   }
   function vista() {
+    if (!A().me().name) return '<p role="status">Cargando catálogos…</p>';
     if (!S.datos && !S.error) cargar();
     const datos = S.datos?.catalogos || [];
     const admin = A().isAdmin;

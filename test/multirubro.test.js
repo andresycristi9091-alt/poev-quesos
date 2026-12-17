@@ -196,3 +196,20 @@ test('lee hojas XLSX, respeta celdas Word combinadas y mapea CSV de los siete ru
     assert.equal(candidatos(csv)[0].modelo.pasos[0].plazo.valor,1);
   }
 });
+
+test('lee un PDF de texto con columnas posicionadas y conserva los encabezados de la tabla',async()=>{
+  const PDF=require('pdfkit');
+  const archivo=new PDF({size:'A4'});
+  const bloques=[];
+  const terminado=new Promise((ok,no)=>{archivo.on('data',b=>bloques.push(b));archivo.on('end',()=>ok(Buffer.concat(bloques)));archivo.on('error',no);});
+  archivo.fontSize(10).text('Procedimiento: Compra Ágil',50,50);
+  const xs=[50,110,250,415];
+  for (const [i,v] of ['Paso','Actividad','Responsable','Plazo'].entries()) archivo.text(v,xs[i],90);
+  for (const [i,v] of ['1','Solicitar pedido','Unidad solicitante','3 días hábiles'].entries()) archivo.text(v,xs[i],108);
+  archivo.end();
+  const doc=await interpretar('Tabla.pdf',await terminado);
+  const [c]=candidatos(doc);
+  assert.equal(c.modelo.pasos[0].actividad,'Solicitar pedido');
+  assert.equal(c.modelo.pasos[0].responsable,'Unidad solicitante');
+  assert.deepEqual(c.modelo.pasos[0].plazo,{valor:3,unidad:'dias_habiles'});
+});

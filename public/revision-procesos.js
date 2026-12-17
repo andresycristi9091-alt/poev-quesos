@@ -159,6 +159,7 @@
       </div>`;
   }
   function vista(id) {
+    if (!A().me().name) return '<p role="status">Cargando procedimientos…</p>';
     if (id && id!==s.fila?.id && !s.cargando && s.proceso!==id) {
       s.proceso=id;
       queueMicrotask(()=>ejecutar(async()=>{if(!s.datos)await recargar();await abrir(id);}));

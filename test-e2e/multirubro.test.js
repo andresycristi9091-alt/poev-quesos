@@ -26,12 +26,12 @@ test('del Word sintético a seis borradores, edición de diagrama, búsqueda y e
     await edición.press('Enter');
     await page.getByRole('button',{name:'Guardar cambios del diagrama'}).click();
     await page.getByText('Diagrama guardado').first().waitFor();
-    await page.getByText('1. Solicitud de Pedido revisada').waitFor();
+    await page.locator('summary').filter({hasText:'1. Solicitud de Pedido revisada'}).waitFor();
     await page.locator('#gsb').click();
     await page.locator('#gsq').fill('compra agil');
     const resultado=page.locator('#gsr a[href^="#analizar-"]').first();
     await resultado.click();
-    await page.getByText('1. Solicitud de Pedido revisada').waitFor();
+    await page.locator('summary').filter({hasText:'1. Solicitud de Pedido revisada'}).waitFor();
     assert.deepEqual(errores,[]);
   } finally {await e.cerrar();}
 });
