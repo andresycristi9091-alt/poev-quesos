@@ -9,6 +9,9 @@
 # Este flujo espera el resultado de Vercel y falla si no llega o no es «success», así
 # GitHub avisa por correo. Si Vercel no reaccionó y existe el secreto VERCEL_DEPLOY_HOOK
 # (Deploy Hook de Vercel para la rama main), pide el despliegue él mismo.
+# Solo cuenta lo que Vercel informó después de este push: un commit que ya se publicó
+# como vista previa en otra rama trae su estado «success» de antes, que no dice nada
+# de producción.
 name: Verificar despliegue en Vercel
 
 on:
@@ -34,6 +37,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           SHA: ${{ github.sha }}
+          # En un push, la hora del push (segundos Unix). En una ejecución manual, vacío.
+          PUSH_EN: ${{ github.event_name == 'push' && github.event.repository.pushed_at || '' }}
           VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
           ESPERA_AVISO: '300'
           ESPERA_FINAL: '900'
@@ -41,13 +46,17 @@ jobs:
         run: |
           set -euo pipefail
           CORTO=${SHA:0:7}
+          if [[ "${PUSH_EN:-}" =~ ^[0-9]+$ ]]; then DESDE=$(( PUSH_EN - 5 ));
+          elif [ -n "${PUSH_EN:-}" ]; then DESDE=$(( $(date -d "$PUSH_EN" +%s) - 5 ));
+          else DESDE=0; fi
+          COMO_PUBLICAR="Para publicarlo, crea en Vercel un despliegue de producción desde la rama main (no sirve «Redeploy» de un despliegue anterior: repite su código), o agrega el secreto VERCEL_DEPLOY_HOOK y vuelve a ejecutar este control."
           resumen() { echo "$1" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"; echo "$1"; }
           falla() { echo "::error title=$1::$2"; resumen "$1. $2"; exit 1; }
 
-          # Último estado que Vercel dejó en el commit: "estado|descripción", o vacío.
+          # Último estado que Vercel dejó en el commit desde el push: "estado|descripción", o vacío.
           estado_vercel() {
             gh api "repos/$REPO/commits/$SHA/statuses?per_page=100" \
-              --jq '[.[] | select(.context | test("^Vercel"))][0] | if . then .state + "|" + (.description // "") else "" end'
+              --jq "[.[] | select((.context | test(\"^Vercel\")) and ((.created_at | fromdateiso8601) >= $DESDE))][0] | if . then .state + \"|\" + (.description // \"\") else \"\" end"
           }
 
           # Espera hasta $1 segundos a que el estado cumpla la expresión $2. Imprime el último estado.
@@ -64,12 +73,13 @@ jobs:
           # 1. ¿Vercel reaccionó al push?
           if ! esperar "$ESPERA_AVISO" '.' > /dev/null; then
             if [ -z "${VERCEL_DEPLOY_HOOK:-}" ]; then
-              falla "Vercel no publicó este commit" "Pasaron $((ESPERA_AVISO / 60)) minutos y Vercel no reaccionó al commit $CORTO, así que producción sigue con la versión anterior. En Vercel → poev-quesos → Deployments, lanza «Redeploy» del último despliegue de producción. Con el secreto VERCEL_DEPLOY_HOOK esto se hace solo."
+              falla "Vercel no publicó este commit" "Pasaron $((ESPERA_AVISO / 60)) minutos y Vercel no reaccionó al commit $CORTO, así que producción sigue con la versión anterior. $COMO_PUBLICAR"
             fi
             echo "::warning title=Vercel no reaccionó al push::Se pide el despliegue con el Deploy Hook."
-            curl -fsS -X POST --max-time 30 "$VERCEL_DEPLOY_HOOK" > /dev/null
+            curl -fsS -X POST --max-time 30 "$VERCEL_DEPLOY_HOOK" > /dev/null ||
+              falla "Vercel no publicó este commit" "Vercel no reaccionó al commit $CORTO y el Deploy Hook no respondió: revisa que el secreto VERCEL_DEPLOY_HOOK tenga la URL vigente y vuelve a ejecutar este control, o crea en Vercel un despliegue de producción desde la rama main."
             if ! esperar "$ESPERA_AVISO" '.' > /dev/null; then
-              falla "Vercel no publicó este commit" "Vercel no reaccionó al push ni al Deploy Hook para el commit $CORTO. Revisa en Vercel → poev-quesos → Deployments."
+              falla "Vercel no confirmó el despliegue" "Vercel no reaccionó al push del commit $CORTO. Se pidió el despliegue con el Deploy Hook, pero Vercel no informó el resultado en GitHub. Revisa en Vercel → poev-quesos → Deployments si quedó publicado."
             fi
           fi
 
