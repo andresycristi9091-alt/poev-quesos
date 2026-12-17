@@ -62,7 +62,7 @@ test('el diagrama de un documento sale como BPMN con piscina, compuerta y respue
   assert.equal(elementos(xml, 'bpmn:endEvent').length, 1);
   assert.deepEqual(elementos(xml, 'bpmn:exclusiveGateway').map(g => g.name), ['¿Cumple? pH 6,5']);
   assert.deepEqual(elementos(xml, 'bpmn:sequenceFlow').map(f => f.name).filter(Boolean).sort(), ['No', 'Sí']);
-  assert.deepEqual(elementos(xml, 'bpmn:task').map(t => t.name), ['1. Cortar', '2. Agitar', 'No cumple: Detener, corregir y avisar al supervisor; registrar la desviación', '3. Cocer']);
+  assert.deepEqual(elementos(xml, 'bpmn:task').map(t => t.name), ['1. Cortar', '2. Agitar', 'No cumple: [POR COMPLETAR] qué hacer si no cumple', '3. Cocer']);
   // las condiciones previas no son una actividad: van como anotación del inicio
   assert.match(xml, /<bpmn:text>Antes de partir: EPP: Cofia y mascarilla<\/bpmn:text>/);
   assert.equal(elementos(xml, 'bpmn:association')[0].sourceRef, elementos(xml, 'bpmn:startEvent')[0].id);
@@ -88,7 +88,7 @@ test('si un paso no resulta, el flujo sigue a donde se indicó', () => {
   const xml = revisar(F.bpmn(F.docModel(doc)));
   // un paso sin señal ni «si no resulta» no lleva decisión; los demás sí
   assert.deepEqual(elementos(xml, 'bpmn:exclusiveGateway').map(g => g.name), [
-    '¿Resultó bien?', '¿Cumple? pH 6,5', '¿Resultó bien?', '¿Cumple? criterio del punto crítico', '¿Resultó bien?', '¿Resultó bien?'
+    '¿Resultó bien?', '¿Cumple? pH 6,5', '¿Resultó bien?', '¿Cumple? [POR COMPLETAR] criterio', '¿Resultó bien?', '¿Resultó bien?'
   ]);
   assert.deepEqual(elementos(xml, 'bpmn:endEvent').map(e => e.name).sort(), ['Fin', 'Proceso detenido']);
   const nombre = Object.fromEntries([...elementos(xml, 'bpmn:task'), ...elementos(xml, 'bpmn:endEvent')].map(t => [t.id, t.name]));
@@ -98,7 +98,7 @@ test('si un paso no resulta, el flujo sigue a donde se indicó', () => {
     return elementos(xml, 'bpmn:sequenceFlow').filter(f => f.sourceRef === id).map(f => nombre[f.targetRef]);
   };
   assert.deepEqual(destinoDe('No resulta: Revisar vapor'), ['3. Medir pH']);
-  assert.deepEqual(destinoDe('No cumple: Detener, corregir y avisar al supervisor; registrar la desviación'), ['3. Medir pH']);
+  assert.deepEqual(destinoDe('No cumple: [POR COMPLETAR] qué hacer si no cumple'), ['3. Medir pH']);
   assert.deepEqual(destinoDe('No resulta: Avisar al jefe de turno'), ['Proceso detenido']);
   assert.deepEqual(destinoDe('No cumple: Recortar'), ['2. Calentar']);
   assert.deepEqual(destinoDe('No resulta: Moldeo manual'), ['7. Moldear']);

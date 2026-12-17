@@ -5,7 +5,9 @@
   "description": "Kairoth · Estandarización y eficiencia operativa. Un proyecto de Aether.",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "orden": "node scripts/orden.js"
+    "test:e2e": "node --test --test-concurrency=1 test-e2e/*.test.js",
+    "orden": "node scripts/orden.js",
+    "dev": "node scripts/dev.js"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4"

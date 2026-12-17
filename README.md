@@ -22,7 +22,9 @@
 ## Estructura
 ```
 public/              App (HTML, JS y CSS sin compilar)
-  app.js             Pantallas principales y editor de documentos
+  app.js             Pantallas principales, rutas y editor de documentos
+  inicio.js          Inicio (próxima acción, bienvenida, indicadores, mapa de etapas) y Pendientes
+  evaluacion.js      Evaluación común de requisitos: qué impide enviar, qué impide aprobar y sugerencias (compartida con el servidor)
   shim.js            Inicio de sesión, Mi cuenta, sincronización y copia sin conexión
   extra.js           Subir y armar, motor de borradores, ayudas y preferencias
   pro.js             PDF, ficha de estación, modo capacitación, procesos nuevos, empresa
@@ -45,7 +47,11 @@ api/                 Funciones de servidor (Vercel), todas filtradas por la empr
   supersuite/        Órdenes firmadas de la Supersuite
   _lib.js            Sesión, permisos, auditoría, tablas y migración
 scripts/orden.js     Envía una orden firmada como la Supersuite (npm run orden)
+scripts/dev.js       Servidor local con base en memoria y datos ficticios (npm run dev)
+scripts/semilla.js   Datos ficticios de prueba (tres empresas de demostración)
 test/                Pruebas con Postgres en memoria (PGlite)
+test-e2e/            Pruebas en navegador (Playwright) sobre el servidor local
+docs/AVANCE.md       Registro de avance de las mejoras por fases
 datos-iniciales/     Datos con que partió la planta original (la app no los carga)
 vercel.json          Rutas y cabeceras de seguridad (CSP, HSTS, noindex)
 ```
@@ -57,7 +63,19 @@ npm install
 ```bash
 npm test
 ```
-Las pruebas usan un Postgres en memoria: no necesitan Neon ni tocan producción. Cubren la migración, el aislamiento entre empresas, el tope de accesos, las órdenes de la Supersuite, la validez de cada diagrama BPMN, la revisión del modelo y el cruce de máquinas.
+Las pruebas usan un Postgres en memoria: no necesitan Neon ni tocan producción. Cubren la migración, el aislamiento entre empresas, el tope de accesos, las órdenes de la Supersuite, la validez de cada diagrama BPMN, la revisión del modelo, el cruce de máquinas y la evaluación común de requisitos (incluido el rechazo de una aprobación con pendientes en el servidor).
+
+Servidor local con datos ficticios (no usa Neon, no envía nada fuera del equipo; la base se borra al cerrarlo):
+```bash
+npm run dev
+```
+Abre http://localhost:5173. Todos los usuarios usan la contraseña `Prueba-Local-2026`: `demo.admin`, `demo.editor` y `demo.lector` (Lácteos Ficticios Demo, con 11 etapas, 9 borradores y 2 etapas por verificar), `vacia.admin` (empresa sin datos) y `ver.admin`, `ver.aprobador`, `ver.editor` (Conservas Ficticias Demo, con versiones aprobadas, en revisión y obsoletas).
+
+Pruebas en navegador (necesitan Playwright con Chromium en el equipo; si no está, se omiten):
+```bash
+npm run test:e2e
+```
+Recorren Inicio → Continuar Recepción → resolver un pendiente → volver a Inicio, la navegación a etapas (recarga, atrás, adelante, carga lenta, dirección inválida), los indicadores, la bienvenida según estado y permisos, la conciliación de etapas y el mapa con 11 y 25 etapas en 360 a 1920 px. Con `CAPTURAS=carpeta` guardan capturas.
 
 ## Variables de entorno
 En Vercel, de tipo «sensible»; nunca en el código.
