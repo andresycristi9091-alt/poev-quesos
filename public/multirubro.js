@@ -72,5 +72,6 @@
       boton.disabled = false;
     }
   });
+  window.MRUI = { api, h, campo, select, cargar, get datos() { return S.datos; } };
   window.XV = { ...window.XV, multirubro: vista };
 })();

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { montar, cargarApi, llamar, cookieDe } = require('./_db');
+const { montar, cargarApi } = require('./_db');
 const { migrar } = require('../lib/multirubro/migraciones');
 const { catalogos } = require('../lib/multirubro/catalogos');
 
@@ -26,4 +26,49 @@ test('los catálogos migran y revierten en una copia, conservando datos y aislam
   while ((await migrar(sql,'down')).length) { /* revierte en orden */ }
   await migrar(sql,'up');
   assert.equal((await uno.listar()).find(x => x.codigo === 'REC').archivado, true);
+});
+
+const {crearDAF,titulos,pasosAgil}=require('./fixtures/daf');
+const { interpretar } = require('../lib/multirubro/lectura');
+const { candidatos,indicadores } = require('../lib/multirubro/interpretar');
+const { acceso } = require('../lib/multirubro/repositorio');
+
+test('separa el Word sintético DAF y verifica los seis pasos y la alerta 23/25 sin IA',async()=>{
+  const doc=await interpretar('DAF muestra.docx',await crearDAF());
+  const grupos=candidatos(doc);
+  assert.deepEqual(grupos.map(c=>c.modelo.proceso.nombre),titulos);
+  assert.ok(grupos.every(c=>c.estructurado));
+  const m=grupos[0].modelo;
+  assert.deepEqual(m.pasos.map(x=>x.actividad),pasosAgil);
+  assert.deepEqual(m.pasos.map(x=>x.plazo.valor),[3,5,3,5,4,3]);
+  assert.equal(m.pasos[1].sistema_plataforma,'Mercado Público');
+  assert.equal(m.trazabilidad.evidencia_por_campo['pasos.1.responsable'].fila,3);
+  assert.deepEqual(indicadores(m).discrepancia,{calculado:23,declarado:25,unidad:'dias_habiles'});
+});
+
+test('analizar, confirmar por lotes y reintentar conserva un borrador por candidato y empresa', async t=>{
+  const {db,sql}=await montar();
+  t.after(()=>db.close());
+  await cargarApi().L.ensure();await migrar(sql,'up');
+  await sql`insert into empresas(id,nombre) values ('a','Municipio'),('b','Otra')`;
+  const blob=(await crearDAF()).toString('base64');
+  await sql`insert into blobs(emp,id,mime,data) values('a','demo123','application/octet-stream',decode(${blob},'base64'))`;
+  const a=acceso(sql,{e:'a'}),b=acceso(sql,{e:'b'});
+  await catalogos(sql,'a').guardar({clase:'etapa',codigo:'ADQ',nombre:'Adquisiciones'});
+  const ana=await a.analizar({nombre:'DAF.docx',blob:'demo123'});
+  assert.equal((await a.analizar({nombre:'DAF.docx',blob:'demo123'})).id,ana.id);
+  await assert.rejects(b.analizar({nombre:'DAF.docx',blob:'demo123'}),{status:404});
+  const seleccion=ana.candidatos.map(c=>({indice:c.indice,tipo:'FP',etapa:'ADQ',rubro:'municipal',productos:[],nombre:c.modelo.proceso.nombre}));
+  const confirmados=await a.confirmar(ana.id,seleccion);
+  assert.equal(confirmados.length,6);
+  assert.deepEqual(await a.confirmar(ana.id,seleccion),confirmados);
+  assert.equal((await b.listar()).length,0);
+  await assert.rejects(b.obtener(confirmados[0].id),{status:404});
+  const uno=await a.obtener(confirmados[0].id);
+  assert.equal(uno.codigo,'ADQ-FP-001');
+  uno.modelo.proceso.nombre='Compra revisada';
+  const cambio=await a.guardar(uno.id,uno.revision,uno.modelo);
+  assert.equal(cambio.revision,1);
+  assert.equal(cambio.modelo.trazabilidad.evidencia_por_campo['proceso.nombre'],undefined);
+  await assert.rejects(a.guardar(uno.id,uno.revision,uno.modelo),{status:409});
 });
