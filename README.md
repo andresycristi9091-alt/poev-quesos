@@ -75,6 +75,8 @@ En Vercel, de tipo «sensible»; nunca en el código.
 2. Agregar `DATABASE_URL`, `AUTH_SECRET` y `SUPERSUITE_WEBHOOK_SECRET` y desplegar.
 3. Crear la primera empresa con la orden `empresa.crear` (Supersuite o `npm run orden`) y abrir el enlace de activación que responde.
 
+Cada cambio en `main` se publica solo. El control *Verificar despliegue en Vercel* avisa si Vercel no lo publica y, con el secreto `VERCEL_DEPLOY_HOOK`, vuelve a desplegarlo. Detalle en [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md), sección 4.
+
 ## Base de datos
 Las tablas se crean solas la primera vez que se usa la API:
 - `empresas(id, nombre, estado, max_usuarios ≤ 3, rut, origen, creada, actualizada)`

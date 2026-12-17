@@ -1,0 +1,83 @@
+# Comprueba que Vercel publique cada cambio que llega a main y avisa si no.
+#
+# Vercel despliega cuando GitHub le avisa de un push y deja su resultado en el commit
+# (estado «Vercel»). Dos cosas han dejado producción con la versión anterior sin que
+# nadie se enterara:
+#   - el aviso se perdió y Vercel no hizo nada (#13);
+#   - Vercel bloqueó el despliegue porque el autor del commit no era una cuenta de
+#     GitHub verificada (commit 60d1f33).
+# Este flujo espera el resultado de Vercel y falla si no llega o no es «success», así
+# GitHub avisa por correo. Si Vercel no reaccionó y existe el secreto VERCEL_DEPLOY_HOOK
+# (Deploy Hook de Vercel para la rama main), pide el despliegue él mismo.
+name: Verificar despliegue en Vercel
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  statuses: read
+
+concurrency:
+  group: verificar-despliegue
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Esperar el resultado de Vercel para este commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          VERCEL_DEPLOY_HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+          ESPERA_AVISO: '300'
+          ESPERA_FINAL: '900'
+          PASO: '20'
+        run: |
+          set -euo pipefail
+          CORTO=${SHA:0:7}
+          resumen() { echo "$1" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"; echo "$1"; }
+          falla() { echo "::error title=$1::$2"; resumen "$1. $2"; exit 1; }
+
+          # Último estado que Vercel dejó en el commit: "estado|descripción", o vacío.
+          estado_vercel() {
+            gh api "repos/$REPO/commits/$SHA/statuses?per_page=100" \
+              --jq '[.[] | select(.context | test("^Vercel"))][0] | if . then .state + "|" + (.description // "") else "" end'
+          }
+
+          # Espera hasta $1 segundos a que el estado cumpla la expresión $2. Imprime el último estado.
+          esperar() {
+            local limite=$(( $(date +%s) + $1 )) e
+            while :; do
+              e=$(estado_vercel || true)
+              if [[ "$e" =~ $2 ]]; then echo "$e"; return 0; fi
+              if [ "$(date +%s)" -ge "$limite" ]; then echo "$e"; return 1; fi
+              sleep "$PASO"
+            done
+          }
+
+          # 1. ¿Vercel reaccionó al push?
+          if ! esperar "$ESPERA_AVISO" '.' > /dev/null; then
+            if [ -z "${VERCEL_DEPLOY_HOOK:-}" ]; then
+              falla "Vercel no publicó este commit" "Pasaron $((ESPERA_AVISO / 60)) minutos y Vercel no reaccionó al commit $CORTO, así que producción sigue con la versión anterior. En Vercel → poev-quesos → Deployments, lanza «Redeploy» del último despliegue de producción. Con el secreto VERCEL_DEPLOY_HOOK esto se hace solo."
+            fi
+            echo "::warning title=Vercel no reaccionó al push::Se pide el despliegue con el Deploy Hook."
+            curl -fsS -X POST --max-time 30 "$VERCEL_DEPLOY_HOOK" > /dev/null
+            if ! esperar "$ESPERA_AVISO" '.' > /dev/null; then
+              falla "Vercel no publicó este commit" "Vercel no reaccionó al push ni al Deploy Hook para el commit $CORTO. Revisa en Vercel → poev-quesos → Deployments."
+            fi
+          fi
+
+          # 2. ¿Terminó bien?
+          if ! e=$(esperar "$ESPERA_FINAL" '^(success|failure|error)\|'); then
+            falla "El despliegue en Vercel no terminó" "Después de $((ESPERA_FINAL / 60)) minutos el despliegue del commit $CORTO sigue en curso (${e#*|}). Revisa en Vercel → poev-quesos → Deployments."
+          fi
+          case "${e%%|*}" in
+            success) resumen "Vercel publicó el commit $CORTO (${e#*|})." ;;
+            *) falla "Vercel no publicó este commit" "Vercel informó «${e#*|}» para el commit $CORTO, así que producción sigue con la versión anterior. Si dice que no pudo verificar la cuenta, el commit debe estar firmado con el correo de una cuenta de GitHub." ;;
+          esac
