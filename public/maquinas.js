@@ -6,7 +6,7 @@ const A=()=>window.APP,K=()=>window.CRUCE,esc=window.escapeHTML,$=s=>document.qu
 const M={tab:{},texts:null,loading:false,busy:'',lastF:0,form:null,ver:{}};
 const SV=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
 const ICF=SV('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),ICN=SV('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
-const TABS=[['docs','1. Manuales y diagramas'],['planta','2. En planta'],['cruce','3. Cruce'],['final','4. Manual final']];
+const TABS=[['docs','1. Manuales de la máquina'],['planta','2. En planta'],['cruce','3. Cruce'],['final','4. Manual final']];
 const S=()=>A().S();
 const lista=()=>Object.entries(S().maquinas||{}).filter(([id])=>id[0]!=='_').map(([id,m])=>({...m,id})).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
 const getM=id=>{const m=id&&id[0]!=='_'&&(S().maquinas||{})[id];return m?{...m,id,obs:Array.isArray(m.obs)?m.obs:[],fuentes:Array.isArray(m.fuentes)?m.fuentes:[]}:null};
@@ -54,7 +54,8 @@ function formMaquina(m){
  <label>Modelo<input id="mqo" value="${esc(m.modelo||'')}" placeholder="Ej.: A3/Flex"></label>
  <label>N.º de serie<input id="mqs" value="${esc(m.serie||'')}"></label>
  <label>Ubicación / línea<input id="mqu" value="${esc(m.ubicacion||'')}" placeholder="Ej.: Sala de envasado, línea 2"></label></div>
- <label for="mqe">Etapa del proceso</label><select id="mqe">${opt(etOpts(),m.etapa||'','Elegir después…')}</select>
+ <label for="mqe">Etapa del proceso</label><select id="mqe" aria-describedby="mqeh">${opt(etOpts(),m.etapa||'','Elegir después…')}</select>
+ <p class="sm mut" id="mqeh">Asociarla a una etapa hace que su manual aparezca junto a los documentos de esa etapa. Si no lo sabes, elígela después desde la ficha.</p>
  <label for="mqf">Para qué sirve (opcional)</label><textarea id="mqf" placeholder="Ej.: Llena y sella bolsas de 1 L de leche">${esc(m.funcion||'')}</textarea>`;
 }
 const leerForm=()=>{const a=A();return{nombre:a.val('mqn'),marca:a.val('mqm'),modelo:a.val('mqo'),serie:a.val('mqs'),ubicacion:a.val('mqu'),etapa:a.val('mqe'),funcion:a.val('mqf')}};
@@ -221,9 +222,16 @@ async function generar(id){
  if(prev&&(prev.estado||'Borrador')==='Borrador'&&!M.reemplazar){
   a.modal('¿Reemplazar el borrador '+mm.poev+'?',`<p>El borrador <b>${esc(mm.poev)}</b> se vuelve a armar con lo que hay hoy en la ficha de la máquina. <b>Lo que hayas escrito a mano en ese borrador se reemplaza.</b> Si prefieres conservarlo, crea uno nuevo.</p>`,`<button class="d" data-mq="gen2" data-id="${esc(id)}" data-v="r">Reemplazar</button><button class="p" data-mq="gen2" data-id="${esc(id)}" data-v="n">Crear uno nuevo</button>`);return}
  const reusar=prev&&(prev.estado||'Borrador')==='Borrador'&&M.reemplazar==='r';M.reemplazar=null;
- const code=reusar?mm.poev:(a.codeFor||a.nextCode)(et,d.tipo);
  d.actualizado=a.today();d.etapa=et;
- if(!await a.write('poev/'+code,d))return;
+ let code=mm.poev;
+ if(reusar){if(!await a.write('poev/'+code,d))return}
+ else{
+  // antes de crear, revisar si la empresa ya tiene un documento para esta operación (nada se fusiona solo)
+  d.idc=M.idc||(M.idc=a.rid()+a.rid());
+  const C=a.parecidosA(d).filter(x=>x.codigo!==mm.poev);
+  if(C.length){const r=await a.avisoParecidos(d,C,{nota:'La ficha de la máquina no cambia. Si continúas el existente, complétalo en su editor con lo observado en planta.'});if(r!=='otro'){if(r==='existente')a.closeModal();return}}
+  code=await a.crearDoc(a.codigoNuevo(et,d.tipo||'POEV',C),d);if(!code)return;M.idc=null;
+ }
  await a.write('maquinas/'+id,{poev:code},true);
  a.closeModal();a.EVT('doc_nuevo',{codigo:code,...d});
  a.toast(`Manual ${code} listo: ${d.pasos.length} pasos, ${d.fallas.length} errores`);
@@ -476,8 +484,13 @@ document.addEventListener('click',async e=>{
  const a=A(),k=b.dataset.mq,id=b.dataset.id,m=id?getM(id):null;
  if(k==='tab'){M.tab[id]=b.dataset.v;a.render();return}
  if(k==='nueva'){a.modal('Agregar una máquina',formMaquina(),'<button class="p" data-mq="crear">Guardar</button>');setTimeout(()=>{const x=$('#mqn');if(x)x.focus()},50);return}
- if(k==='crear'){const d=leerForm();if(!d.nombre){a.toast('Escribe el nombre');return}let nid=slug(d.nombre),i=1;while(S().maquinas&&S().maquinas[nid])nid=slug(d.nombre)+'-'+(++i);
-  if(await a.write('maquinas/'+nid,{...d,fuentes:[],obs:[],creada:a.today(),por:a.me().name||''})){a.closeModal();M.tab[nid]='docs';location.hash='maquina-'+encodeURIComponent(nid)}return}
+ if(k==='crear'){const d=leerForm();if(!d.nombre){a.toast('Escribe el nombre');return}if(M.creando)return;
+  // misma máquina registrada dos veces: se avisa y la persona decide (nada se fusiona solo)
+  const ig=lista().find(x=>slug(x.nombre)===slug(d.nombre));
+  if(ig&&b.dataset.ok!=='1'){a.modal('Ya existe una máquina con ese nombre',`<p>Está registrada <b>${esc(ig.nombre)}</b>${ig.etapa?' en '+esc(ig.etapa+' '+a.etName(ig.etapa)):''}${ig.modelo?' · modelo '+esc(ig.modelo):''}.</p><p>Si es la misma, abre su ficha y súmale lo nuevo. Si es otra (por ejemplo, una segunda envasadora), créala igual y diferénciala en el nombre, como «Envasadora 2».</p>`,`<button class="p" data-mq="abrirex" data-id="${esc(ig.id)}">Abrir la ficha existente</button><button data-mq="crear" data-ok="1">Crear otra</button>`,'#modal2');return}
+  let nid=slug(d.nombre),i=1;while(S().maquinas&&S().maquinas[nid])nid=slug(d.nombre)+'-'+(++i);
+  M.creando=true;try{if(await a.write('maquinas/'+nid,{...d,fuentes:[],obs:[],creada:a.today(),por:a.me().name||''},false,{base:0})){a.closeModal('#modal2');a.closeModal();M.tab[nid]='docs';location.hash='maquina-'+encodeURIComponent(nid)}}finally{M.creando=false}return}
+ if(k==='abrirex'){a.closeModal('#modal2');a.closeModal();location.hash='maquina-'+encodeURIComponent(id);return}
  if(k==='editar'&&m){a.modal('Datos de '+m.nombre,formMaquina(m),`<button class="p" data-mq="guardar" data-id="${esc(id)}">Guardar</button>`);return}
  if(k==='guardar'&&m){const d=leerForm();if(!d.nombre){a.toast('Escribe el nombre');return}if(await a.write('maquinas/'+id,d,true)){a.closeModal();a.render()}return}
  if(k==='borrar'&&m){a.modal('¿Borrar '+m.nombre+'?',`<p>Se borra la ficha y sus ${m.obs.length} observaciones. Los archivos subidos siguen en Más → Fuentes y el manual generado no se toca.</p>`,`<button class="d" data-mq="borrar2" data-id="${esc(id)}">Sí, borrar</button>`);return}

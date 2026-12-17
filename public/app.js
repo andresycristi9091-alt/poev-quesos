@@ -90,7 +90,9 @@ const vigenteDe=p=>p&&p.vigente&&p.vigente.v&&(p.estado||'Borrador')!=='Aprobado
 const LLENAS=['responsables','epp','cambios'];
 const hueco=(et,tp)=>Object.keys(S.poev).sort().find(c=>{const p=S.poev[c];if(!p||p.etapa!==et||(p.tipo||'POEV')!==tp||(p.estado||'Borrador')!=='Borrador'||+p.version>0||p.proceso||!vacio(p)||(p.cambios||[]).length!==1||!/por levantar/i.test((p.cambios[0]||{}).desc||'')||!new RegExp('^'+tp+'-'+et+'-\\d+$').test(c))return false;return Object.entries(p).every(([k,v])=>!Array.isArray(v)||!v.length||LLENAS.includes(k))});
 const codeFor=(et,tp)=>hueco(et,tp)||nextCode(et,tp);
-const nextCode=(et,tp)=>{let m=0;for(const c of Object.keys(S.poev)){const r=new RegExp('^'+tp+'-'+et+'-(\\d+)$').exec(c);if(r)m=Math.max(m,+r[1])}return tp+'-'+et+'-'+String(m+1).padStart(3,'0')};
+/* código para un documento nuevo: si la persona eligió «Crear otro» frente al documento vacío de la etapa, ese queda libre */
+const codigoNuevo=(et,tp,C)=>{const hc=hueco(et,tp);return hc&&!(C||[]).some(x=>x.codigo===hc)?hc:nextCode(et,tp)};
+const nextCode=(et,tp,usados)=>{let m=0;for(const c of [...Object.keys(S.poev),...(usados||[])]){const r=new RegExp('^'+tp+'-'+et+'-(\\d+)$').exec(c);if(r)m=Math.max(m,+r[1])}return tp+'-'+et+'-'+String(m+1).padStart(3,'0')};
 const nextF=()=>{let m=0;for(const c of Object.keys(S.fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)m=Math.max(m,+r[1])}return'F-'+String(m+1).padStart(3,'0')};
 const symHTML=s=>SYMS.filter(x=>(s||'').includes(x[0])).map(x=>`<span class="sym ${x[1]}" title="${h(SYMX[x[0]][0]+': '+SYMX[x[0]][1])}">${x[0]}</span>`).join(' ');
 const symLeg=()=>`<div class="symleg" role="note"><b>Qué significa cada señal</b>${SYMS.map(x=>`<div><span class="sym ${x[1]}" aria-hidden="true">${x[0]}</span><span><b>${h(SYMX[x[0]][0])}:</b> ${h(SYMX[x[0]][1])}</span></div>`).join('')}<p class="mut">Marca solo las que correspondan; un paso puede no llevar ninguna. Si un paso puede salir mal, completa «Si este paso no resulta»: el diagrama dibuja la pregunta «¿Resultó bien?» y una flecha roja hacia donde sigue el proceso.</p></div>`;
@@ -102,6 +104,45 @@ async function write(path,data,merge,opt){
   catch(e){if(e&&e.status===409&&opt&&opt.onConflict)return opt.onConflict(e);
     if(e&&e.code==='invalid_argument'&&!merge){canW=false;render()}toast('No se pudo guardar: '+(e&&e.message||e));return false}
 }
+/* Crear un documento nuevo (fase 2.2), desde cualquier pantalla: nunca reemplaza otro documento y no duplica por doble clic
+   ni por reintento. Cada creación lleva un identificador (idc): si un intento anterior ya llegó al servidor, se abre ese en vez
+   de crear otro. El código se guarda con «base 0» (crear solo si no existe): si otra persona acaba de usar ese código, se
+   usa el siguiente libre. Devuelve el código creado o null. */
+const CREANDO=new Set();
+async function crearDoc(code,data){
+  if(!data.idc)data.idc=rid()+rid();
+  const ya=()=>Object.keys(S.poev).find(c=>S.poev[c]&&S.poev[c].idc===data.idc);
+  if(ya())return ya();
+  if(CREANDO.has(data.idc))return null;
+  CREANDO.add(data.idc);
+  try{let c=code;const usados=[];
+    for(let i=0;i<4;i++){
+      // el documento vacío de la carga inicial (hueco) se llena solo si nadie lo tocó desde que se leyó
+      const base=S.poev[c]&&hueco(data.etapa,data.tipo||'POEV')===c&&db&&db.ver?db.ver('poev/'+c):0;
+      const r=await write('poev/'+c,data,false,{base,onConflict:()=>'ocupado'});
+      if(r===true)return c;
+      if(r!=='ocupado')return ya()||null;
+      if(db&&db.refrescar)await db.refrescar();
+      if(ya())return ya();
+      usados.push(c);c=nextCode(data.etapa,data.tipo||'POEV',usados);
+    }
+    toast('No se pudo crear: los códigos siguientes también están ocupados. Vuelve a intentarlo.');return null;
+  }finally{CREANDO.delete(data.idc)}
+}
+/* documentos parecidos a lo que se va a crear (misma empresa): public/parecidos.js */
+const parecidosA=n=>window.Parecidos?Parecidos.parecidos(n,activos(),{vacio,etName}):[];
+/* aviso antes de crear: «Continuar existente», «Ver diferencias» o «Crear otro». Resuelve con 'otro', 'existente' o null */
+function avisoParecidos(n,C,o={}){return new Promise(res=>{
+  const fin=v=>{DUP=null;$('#modal2').innerHTML='';if(!$('#modal').innerHTML)document.body.style.overflow='';res(v)};
+  DUP={fin,n,C,lote:!!o.lote,alElegir:o.alElegir};
+  const fila=x=>`<li class="dupi"><div><b>${h(x.codigo)}</b> · ${h(x.titulo||'(sin título)')} <span class="chip">${h(x.estado)} v${x.version}</span><ul class="sm">${x.razones.map(r=>`<li>${h(r)}</li>`).join('')}</ul></div><div class="row"><button class="p sm" data-act="dup-abrir" data-c="${h(x.codigo)}">${o.lote?'Usar el existente y no crear este':'Continuar existente'}</button><button class="sm" data-act="dup-dif" data-c="${h(x.codigo)}" aria-expanded="false">Ver diferencias</button></div><div class="dupd" id="dupd-${h(x.codigo)}" hidden></div></li>`;
+  modal('Ya existe algo parecido',`<p>Antes de crear «${h(n.titulo||'(sin título)')}»${n.etapa?` en ${h(n.etapa)} ${h(etName(n.etapa))}`:''}, revisa ${C.length===1?'este documento':'estos documentos'} de tu empresa. Así no quedan dos procedimientos para la misma operación.</p><ul class="dupl">${C.map(fila).join('')}</ul>${o.nota?`<p class="sm mut">${o.nota}</p>`:''}<p class="sm mut">Nada se fusiona solo: si son operaciones distintas aunque se llamen parecido, crea otro.</p>`,`<button data-act="dup-otro">Crear otro de todas formas</button><button data-act="dup-no">${o.lote?'Volver sin crear nada':'Volver sin crear'}</button>`,'#modal2');
+  setTimeout(()=>{const b=document.querySelector('#modal2 [data-act=dup-abrir]');if(b)b.focus()},40);
+})}
+let DUP=null;
+function dupDif(code,btn){const p=S.poev[code],el=$('#dupd-'+code);if(!p||!el||!DUP)return;const ab=el.hidden;el.hidden=!ab;btn.setAttribute('aria-expanded',ab);if(!ab)return;
+  const R=Parecidos.diferencias(DUP.n,p,{etName,qName});
+  el.innerHTML=tbl(['','Lo que ibas a crear',h(code)],R.map(r=>[h(r.campo),h(r.nuevo),(r.igual?'<span class="ok">= </span>':'')+h(r.existente)]))}
 /* edición simultánea: otra persona guardó el documento mientras se editaba */
 let CF=null;
 function conflicto(e,code,data){return new Promise(res=>{
@@ -112,7 +153,7 @@ async function del(path){try{await db.doc(path).delete();return true}catch(e){to
 
 /* ---------- routing & render ---------- */
 const SVG=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
-const NAV=[['inicio','Inicio',SVG('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>')],['procesos','Procesos',SVG('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/>')],['maquinas','Máquinas',SVG('<path d="M2 20V9l6 4V9l6 4V4h6v16z"/><path d="M6 17h2M11 17h2M16 17h2"/>')],['subir','Subir',SVG('<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>')],['manuales','Documentos',SVG('<path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6"/>')],['mas','Más',SVG('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>')]];
+const NAV=[['inicio','Inicio',SVG('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>')],['procesos','Procesos',SVG('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/>')],['maquinas','Máquinas',SVG('<path d="M2 20V9l6 4V9l6 4V4h6v16z"/><path d="M6 17h2M11 17h2M16 17h2"/>')],['subir','Subir material',SVG('<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>')],['manuales','Documentos',SVG('<path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6"/>')],['mas','Más',SVG('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>')]];
 const navTop=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema','multirubro'].includes(r)?'mas':r==='maestra'?'manuales':r.startsWith('maquina-')?'maquinas':r==='pendientes'?'inicio':r;
 const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'sección de '+cur(),e.stack);return''}};
 const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
@@ -135,8 +176,9 @@ function render(){
   /* en Documentos la dirección manda: sin filtros en la dirección, lista sin filtros (al volver atrás o desde el menú) */
   if(r==='manuales'){F.etapa=q.get('etapa')||'';F.estado=q.get('estado')||'';F.tipo=q.get('tipo')||'';F.queso=q.get('producto')||'';F.q=q.get('q')||'';F.nl=q.get('nl')==='1'}
   document.body.classList.toggle('tm',r.startsWith('entrenar-'));
-  const nv=NAV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${t}"><b aria-hidden="true">${i}</b><span aria-hidden="true">${t}</span></a>`).join('');
-  $('#bot').innerHTML=nv;$('#tabs').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" class="${k===top?'on':''}">${t}</a>`).join('');
+  const NV=NAV.filter(([k])=>k!=='subir'||canW),corto={subir:'Subir'}; // quien solo consulta no ve «Subir material»; en el menú del celular va la palabra corta
+  const nv=NV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${t}"><b aria-hidden="true">${i}</b><span aria-hidden="true">${corto[k]||t}</span></a>`).join('');
+  $('#bot').innerHTML=nv;$('#tabs').innerHTML=NV.map(([k,t])=>`<a href="#${k}" class="${k===top?'on':''}"${corto[k]?` aria-label="${t}"><span aria-hidden="true">${corto[k]}<span class="tl2"> ${t.slice(corto[k].length+1)}</span></span>`:`>${t}`}</a>`).join('');
   const m=$('#main');let html='';
   try{
     if(r.startsWith('poev-'))html=vPoev(r.slice(5).toUpperCase());
@@ -155,6 +197,9 @@ const POS={},PILA=[location.hash||'#inicio'];
 addEventListener('scroll',()=>{POS[location.hash||'#inicio']=scrollY},{passive:true});
 addEventListener('hashchange',()=>{const hs=location.hash||'#inicio',atras=PILA.length>1&&PILA[PILA.length-2]===hs;if(atras)PILA.pop();else PILA.push(hs);if(PILA.length>50)PILA.shift();
   render();scrollTo(0,atras?POS[hs]||0:0)});
+/* cambiar la dirección sin dibujar de nuevo (búsqueda en curso) o dejar un punto de regreso antes de salir de un diálogo */
+const rutaReemplazar=hs=>{history.replaceState(history.state,'',hs);PILA[PILA.length-1]=hs};
+const rutaApilar=hs=>{if((location.hash||'#inicio')===hs)return;history.pushState(null,'',hs);PILA.push(hs)};
 /* «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla (antes cambiaba la dirección a #main) */
 document.addEventListener('click',e=>{const s=e.target.closest&&e.target.closest('a.skip');if(!s)return;e.preventDefault();const m=$('#main');m.focus();m.scrollIntoView()});
 
@@ -165,7 +210,7 @@ const vInicio=()=>'<p class="mut">No se pudo cargar Inicio. Recarga la página.<
 /* ---------- MANUALES ---------- */
 function vManuales(){
   const nl=Object.values(S.poev).some(p=>p.nuevaLinea);
-  return`<div class="pgh"><h1>Documentos</h1><div class="row">${canW?'<button class="p" data-act="nuevo">+ Nuevo documento</button>':''}</div></div>
+  return`<div class="pgh"><h1>Documentos</h1><div class="row">${canW?'<button data-cr="abrir" aria-haspopup="dialog">Crear o registrar</button><button class="p" data-act="nuevo">+ Nuevo documento</button>':''}</div></div>
   <div class="filters"><input id="fq" type="search" placeholder="Buscar por código, título o paso" aria-label="Buscar documentos" value="${h(F.q)}">
   <select id="fe" aria-label="Etapa"><option value="">Todas las etapas</option>${etapas().map(e=>`<option value="${h(e.id)}" ${F.etapa===e.id?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}${[...new Set(poevs().map(p=>p.etapa).filter(c=>c&&!S.etapas[c]))].map(c=>`<option value="${h(c)}" ${F.etapa===c?'selected':''}>${h(c)} · no está en Procesos</option>`).join('')}</select>
   <select id="fqs" aria-label="Producto"><option value="">Todos los productos</option>${quesos().map(q=>`<option value="${h(q.id)}" ${F.queso===q.id?'selected':''}>${h(q.nombre)}</option>`).join('')}</select>
@@ -540,7 +585,7 @@ function modal(title,body,foot,id='#modal',cls=''){
   $(id).innerHTML=`<div class="modal"><div class="box ${cls}" role="dialog" aria-modal="true" aria-label="${h(title)}"><div class="mh"><h2>${h(title)}</h2>${foot||''}<button data-act="cerrar" data-m="${id}" aria-label="Cerrar">✕</button></div><div class="mb">${body}</div></div></div>`;
   document.body.style.overflow='hidden';
 }
-function closeModal(id='#modal'){$(id).innerHTML='';if(!$('#modal').innerHTML&&!$('#modal2').innerHTML)document.body.style.overflow=''}
+function closeModal(id='#modal'){if(id==='#modal2'&&DUP&&$('#modal2').innerHTML){const d=DUP;DUP=null;d.fin(null)}$(id).innerHTML='';if(!$('#modal').innerHTML&&!$('#modal2').innerHTML)document.body.style.overflow=''}
 const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
 
 /* ---------- POEV editor ---------- */
@@ -549,7 +594,7 @@ const DEF_PLANT={responsables:[{rol:'Operador',resp:'Ejecuta el procedimiento y 
 const plant=()=>{const c=S.config.plantillas||{};return{responsables:Array.isArray(c.responsables)?c.responsables:DEF_PLANT.responsables,epp:Array.isArray(c.epp)?c.epp:DEF_PLANT.epp}};
 function blankDoc(et,tipo){const g=G(),pl=plant(),d={tipo:tipo||'POEV',titulo:'',etapa:et||'',quesos:[],version:0,estado:'Borrador',nuevaLinea:false,sec:{},responsables:structuredClone(pl.responsables),epp:structuredClone(pl.epp),pq:[],pasos:[],anexos:[],cambios:[{v:0,fecha:today(),desc:'Creación del documento',resp:yo()||g.elab}],firmas:(E=>({elaboro:{n:E.elabN||ME.name||g.elab,c:E.elabC||g.elabCargo,f:today()},valido:{},reviso:{n:E.revN,c:E.revC},aprobo:{n:E.aprobN||g.aprob,c:E.aprobC||g.aprobCargo}}))(EMP()),pendientes:''};Object.keys(tablas()).forEach(k=>{if(!d[k])d[k]=[]});return d}
 function openEditor(code){
-  Dnew=!code;D=code?structuredClone({...S.poev[code],codigo:code}):{...blankDoc(window.__etapaNueva||F.etapa||'',F.tipo||'POEV'),codigo:''};window.__etapaNueva='';
+  Dnew=!code;D=code?structuredClone({...S.poev[code],codigo:code}):{...blankDoc(window.__etapaNueva||F.etapa||'',F.tipo||'POEV'),codigo:'',idc:rid()+rid(),...(window.__docNuevo||{})};window.__etapaNueva='';window.__docNuevo=null;
   [...Object.keys(tablas()),'pq','pasos','anexos'].forEach(k=>{if(!Array.isArray(D[k]))D[k]=[]});D.firmas=D.firmas||{};D.sec=D.sec||{};
   D.pasos.forEach(s=>{if(s&&s.riesgo==null){const q=partes(s);s.control=q.crit;s.riesgo=q.riesgo}});
   Ddirty=false;Dbase=code&&db&&db.ver?db.ver('poev/'+code):null;
@@ -569,7 +614,8 @@ function edLive(full){
   a.innerHTML=`<div class="edlh"><b>Diagrama en vivo</b><button class="x sm" data-act="edlive" aria-label="Cerrar el diagrama en vivo">✕</button></div><div class="edrv">${revHTML(D,'ed',false)}</div>${ps?FLOW.viewer(()=>FLOW.docModel(D),(D.codigo||'borrador')+'_flujo',{noDl:1,compact:1}):'<p class="mut">Agrega pasos para ver el diagrama.</p>'}<p class="sm mut">Toca un paso del diagrama para ir a editarlo.</p>`}
 document.addEventListener('fx:vista',()=>{if(D&&$('#ed'))edLive(true)});
 /* autoguardado local del editor: si se cierra la pestaña o se corta la conexión, los cambios no se pierden */
-const EDK='poev.ed';let Ddirty=false,edT=null;
+const EDK=window.KDEMO?'poev.ed.demo':'poev.ed'; // lo escrito en la demostración no pisa el respaldo del editor real
+let Ddirty=false,edT=null;
 function edStore(){try{if(D&&Ddirty)localStorage.setItem(EDK,JSON.stringify({code:Dnew?'':D.codigo,t:Date.now(),u:edUser(),D}));const e=$('#edst');if(e&&Ddirty)e.textContent='Cambios sin guardar · respaldo local '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}catch(e){}}
 function edClear(){try{localStorage.removeItem(EDK)}catch(e){}}
 /* el respaldo local es de quien lo dejó: en un equipo compartido no se ofrece a otra persona ni a otra empresa
@@ -604,7 +650,7 @@ function vueltaOpts(i,v){const o=[['','Después: repetir este paso'],['sigue','D
   const sel=o.some(x=>x[0]===String(v||''))?String(v||''):'';return o.map(x=>`<option value="${h(x[0])}" ${x[0]===sel?'selected':''}>${h(x[1])}</option>`).join('')}
 // al mover o borrar pasos, «volver al paso N» sigue apuntando al mismo paso
 function remapVuelve(f){D.pasos.forEach(s=>{const v=String(s.vuelve||'');if(!/^\d+$/.test(v))return;const r=f(+v);s.vuelve=r?String(r):''})}
-function pasosEd(){return`<p class="sm mut">1 paso = 1 foto = 1 acción. Verbo primero, máximo ${G().maxPalabras} palabras. El detalle va en Punto clave (cómo + por qué). Marca si es práctica observada o procedimiento autorizado.</p>${symLeg()}<div id="edrev"></div>
+function pasosEd(){const ej=(guia().ejemplos||[])[0];return`<p class="sm mut">1 paso = 1 foto = 1 acción. Verbo primero, máximo ${G().maxPalabras} palabras. El detalle va en Punto clave (cómo + por qué). Marca si es práctica observada o procedimiento autorizado.</p>${ej?`<details class="ejg sm"><summary>Ver un ejemplo de la Guía</summary><p><b>Así no:</b> ${h(ej.no)}<br><b>Así sí:</b> ${h(ej.si)}</p><p class="mut" style="margin:0">Más ejemplos en <a href="#guia">Más → Ayuda y guía</a>.</p></details>`:''}${symLeg()}<div id="edrev"></div>
   <div style="display:grid;gap:10px">${D.pasos.map((s,i)=>{const w=(s.accion||'').trim().split(/\s+/).filter(Boolean).length;return`<div class="se" id="ep-${i}"><div><div class="th">${s.foto?`<img src="${img(s.foto)}" alt="">`:'Sin foto'}</div><div class="row" style="margin-top:6px;gap:4px">${assets?`<button class="sm" data-act="foto" data-i="${i}">${s.foto?'Cambiar foto':'Agregar foto'}</button>`:''}${s.foto?`<button class="x sm" data-act="fotodel" data-i="${i}">Quitar</button>`:''}</div></div>
   <div><b>Paso ${i+1}</b><input data-k="pasos.${i}.accion" value="${h(s.accion)}" placeholder="Verbo + objeto (Abrir, Verificar, Agregar…)" aria-label="Acción" style="margin:4px 0">${w>G().maxPalabras?`<div class="warn">${w} palabras: máximo ${G().maxPalabras}</div>`:''}
   <textarea data-k="pasos.${i}.punto" placeholder="Punto clave: cómo + por qué" aria-label="Punto clave" style="min-height:60px">${h(s.punto)}</textarea>
@@ -654,13 +700,17 @@ function insertMark(m){if(!lastF||!document.contains(lastF)){toast('Toca primero
 function volverABorrador(data){data.estado='Borrador';data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Editado durante la revisión: vuelve a borrador',resp:yo()||G().elab}]}
 async function saveEditor(){
   sync();if(!D.etapa){toast('Elige la etapa');return}if(!D.titulo.trim()){toast('Escribe el título');return}
-  const old=D.codigo,code=Dnew?codeFor(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
+  const old=D.codigo;let code=Dnew?codeFor(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
   if(!Dnew&&code!==old){if(!/^[A-Z0-9][A-Z0-9._-]*$/.test(code)){toast('Código inválido: usa letras, números y guiones');return}if(S.poev[code]){toast('Ya existe un documento '+code);return}}
-  const data={...D};delete data.codigo;delete data.codigoNuevo;data.actualizado=today();
+  const data={...D};delete data.codigo;delete data.codigoNuevo;delete data.dupOk;data.actualizado=today();
   if(!Dnew&&data.estado==='En revisión')volverABorrador(data);
   if(!Dnew&&code!==old)data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Código cambiado de '+old+' a '+code,resp:yo()||G().elab}];
   const b=document.querySelectorAll('[data-act=guardar]');b.forEach(x=>x.disabled=true);
-  const ok=!Dnew&&code!==old?await renameDoc(old,code,data):await write('poev/'+code,data,false,Dnew?{}:{base:Dbase,onConflict:e=>conflicto(e,code,data)});
+  if(Dnew&&!D.dupOk){const C=parecidosA(data);if(C.length){const r=await avisoParecidos(data,C,{nota:'Lo que escribiste queda guardado en este equipo: si vuelves sin crear, lo recuperas al abrir «Nuevo documento».'});
+    if(r!=='otro'){b.forEach(x=>x.disabled=false);if(r==='existente'){edStore();closeModal();D=null}return}D.dupOk=true;code=codigoNuevo(D.etapa,D.tipo||'POEV',C)}}
+  let creado=null;
+  const ok=Dnew?!!(creado=await crearDoc(code,data)):!Dnew&&code!==old?await renameDoc(old,code,data):await write('poev/'+code,data,false,{base:Dbase,onConflict:e=>conflicto(e,code,data)});
+  if(ok&&Dnew&&creado!==code){edClear();Ddirty=false;closeModal();D=null;toast('Guardado '+creado+' (el código '+code+' ya estaba ocupado)');location.hash='poev-'+creado.toLowerCase();return}
   if(ok){edClear();Ddirty=false;closeModal();D=null;if(Dnew)EVT('doc_nuevo',{codigo:code,...data});if(VOLVER&&!Dnew&&code===old){const n=VOLVER.nombre;volverOrigen();toast('Guardado '+code+'. Volviste a '+n+'.')}else{VOLVER=null;toast('Guardado '+code);location.hash='poev-'+code.toLowerCase();render()}}else b.forEach(x=>x.disabled=false);
 }
 /* Renombrar el documento y sus versiones. El historial de otros módulos no se modifica. */
@@ -807,16 +857,16 @@ function vMas(){const c=(href,t,d)=>`<a class="card" href="#${href}"><h3>${t}</h
   return`<h1>Más</h1>
   <h2>Documentos</h2><div class="grid">
     ${c('maestra','Lista maestra','Versiones vigentes, aprobaciones y revisiones periódicas.')}
-    ${c('fuentes','Fuentes','Manuales e instructivos de referencia.')}
-    ${c('guia','Guía','Reglas de redacción, ejemplos y vocabulario.')}
+    ${c('fuentes','Fuentes','Manuales, instructivos y notas de referencia de las etapas. Los manuales de cada máquina se ven en Máquinas.')}
+    ${c('guia','Ayuda y guía','Guía de 1 minuto, demostración para practicar, glosario y cómo escribir un procedimiento.')}
   </div>
   <h2>Administración</h2><div class="grid">
     ${c('ajustes','Configuración','Empresa y formato, tipos de documento, secciones, tablas y plantillas.')}
     ${c('respaldo','Respaldo','Descargar y restaurar datos o configuración.')}
     ${canAprob?c('auditoria','Auditoría','Quién cambió, aprobó o borró cada registro y cuándo.'):''}
-    ${canW?c('borrar','Borrar datos','Eliminar registros con confirmación.'):''}
     ${isAdmin?c('sistema','Estado del sistema','Revisar espacio y liberar archivos sin uso.'):''}
-  </div>`}
+  </div>
+  ${canW?`<h2>Acciones que borran datos</h2><p class="sm mut">Aparte, para no tocarlas por error. Siempre piden confirmación y quedan en la auditoría.</p><div class="grid">${c('borrar','Borrar datos','Eliminar registros con confirmación.')}</div>`:''}`}
 function vFuentes(){const L=Object.entries(S.fuentes).map(([id,f])=>({id,...f})).sort((a,b)=>a.id.localeCompare(b.id)),FF=ffields();
   return`<p class="sm"><a href="#mas">← Más</a></p><div class="pgh"><h1>Fuentes</h1>${canW?'<button class="p" data-act="fuente">+ Fuente</button>':''}</div><p class="mut">Cada manual, instructivo, foto de cartel o nota que llegue se registra aquí antes de extraerlo. Nunca se edita el original. Los campos se cambian en Configuración → Campos.</p>
   ${L.length?tbl(['Código',...FF.map(f=>f.l),'Estado',''],L.map(f=>[h(f.id),...FF.map(c=>c.k==='vacios'?pc(f[c.k]):h(fieldShow(c,f[c.k]))),h(f.estado),canW?`<button class="sm" data-act="fuente" data-id="${h(f.id)}">Editar</button>`:''])):'<div class="empty">Sin fuentes registradas todavía.</div>'}`}
@@ -830,8 +880,26 @@ const DEF_GUIA=()=>{const g=G();return{
   conflictos:[{s:'Dos manuales dan valores distintos',q:'Anotar el conflicto en Pendientes y confirmar con calidad o jefatura. No se aprueba hasta confirmar.'},{s:'El manual dice una cosa y en terreno se hace otra',q:'Documentar lo real, preguntar por qué; la jefatura decide el estándar.'},{s:'Falta un dato',q:'Dejar '+PC+'. Nunca un valor supuesto.'},{s:'Manual antiguo u obsoleto',q:'Marcar “obsoleto” en Fuentes; solo referencia.'},{s:'Información confidencial',q:'Preguntar a la jefatura; si no puede ir: “según ficha técnica vigente, código ___”.'}],
   vocab:[{t:'Materia prima',no:'material, cosa',d:'Insumo principal que entra al proceso para transformarse.'},{t:'Insumo',no:'ingrediente (si no lo es)',d:'Material que se consume en el proceso sin ser la materia prima principal.'},{t:'Lote',no:'tanda, partida',d:'Cantidad hecha en las mismas condiciones, identificada con un código.'},{t:'Parámetro',no:'dato, valor',d:'Variable del proceso que se mide y controla (T°, tiempo, presión…).'},{t:'Producto no conforme',no:'producto malo',d:'Producto que no cumple una especificación: se identifica y se separa.'},{t:'Registro',no:'papel, planilla suelta',d:'Documento donde queda la evidencia de lo realizado o medido.'}]}};
 const guia=()=>{const d=DEF_GUIA(),c=S.config.guia||{};for(const k of Object.keys(d))if(Array.isArray(c[k])&&c[k].length)d[k]=c[k];return d};
+/* glosario en palabras simples; los nombres de tipo de documento salen de la configuración de la empresa */
+function glosario(){const T=tiposL(),nom=k=>{const t=T.find(x=>x[0]===k);return t?t[1]:''};
+  return[[nom('POEV')||'POEV','Procedimiento paso a paso con una foto por paso: qué se hace, cómo y por qué. Es lo que mira la persona en su estación.'],
+   [nom('POE')||'POE','Procedimiento escrito, sin foto en cada paso. Sirve para tareas que no se ven en una estación, como un control o una limpieza general.'],
+   ['SIPOC','Resumen de una etapa en una tabla: quién entrega (proveedores), qué llega (entradas), qué se hace (proceso), qué sale (salidas) y quién lo recibe (clientes).'],
+   ['BPMN','Forma estándar de dibujar un flujo con cajas y flechas. Kairoth la usa para que el diagrama se pueda abrir en otros programas, como Bizagi.'],
+   ['EPP','Elementos de protección personal: guantes, lentes, botas, protector auditivo. Cada documento dice cuáles son obligatorios.'],
+   ['Etapa','Tramo grande del proceso de la planta, como Recepción, Pasteurización o Salado. Dentro de cada etapa van sus operaciones y documentos.'],
+   ['Levantamiento','Ir a terreno a observar y anotar cómo se hace hoy una operación: pasos, fotos, datos y errores comunes. Es el primer paso antes de redactar.'],
+   ['Dato autorizado','Valor confirmado por quien corresponde o tomado de un manual oficial (por ejemplo, una temperatura con su rango). Lo observado en planta queda como «Observado» hasta que alguien lo autorice.'],
+   ['Vigente','La versión aprobada que rige hoy en la planta. Mientras se prepara una versión nueva, sigue rigiendo la anterior.']].filter(x=>x[0])}
 function vGuia(){const g=guia();
-  return`<p class="sm"><a href="#mas">← Más</a></p><div class="pgh"><h1>Cómo escribir un POEV</h1>${isAdmin?'<a class="btn" href="#editar-guia">Editar la guía</a>':''}</div><section><h2>Las ${g.reglas.length} reglas</h2><ol>${g.reglas.map(r=>'<li>'+h(r)+'</li>').join('')}</ol></section>
+  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Ayuda y guía</h1>
+  <section aria-labelledby="ay-h"><h2 id="ay-h">Ayuda</h2><div class="grid">
+   <button class="card cro" data-in="guia"><b>Ver la guía de 1 minuto</b><span>Te muestra en Inicio dónde está cada cosa. Se cierra con Esc.</span></button>
+   ${window.KDEMO?'<div class="card"><b>Estás en la demostración</b><p class="sm mut">Para volver a tu empresa usa el botón de la franja de arriba.</p></div>':'<button class="card cro" data-demo="entrar"><b>Practicar en la demostración</b><span>Una quesería de ejemplo con datos ficticios. Nada se guarda en tu empresa ni cuenta en sus indicadores.</span></button>'}
+   <button class="card cro" data-in="glosario"><b>Glosario</b><span>POEV, SIPOC, EPP, etapa, levantamiento y otras palabras en simple.</span></button>
+  </div></section>
+  <section aria-labelledby="gl-h"><h2 id="gl-h" tabindex="-1">Glosario</h2><dl class="glo">${glosario().map(([t,d])=>`<div><dt>${h(t)}</dt><dd>${h(d)}</dd></div>`).join('')}</dl></section>
+  <div class="pgh"><h2 style="margin:0">Cómo escribir un ${h(tipoNom('POEV').split(' · ')[0])}</h2>${isAdmin?'<a class="btn" href="#editar-guia">Editar la guía</a>':''}</div><section><h2>Las ${g.reglas.length} reglas</h2><ol>${g.reglas.map(r=>'<li>'+h(r)+'</li>').join('')}</ol></section>
   <section><h2>Así no / así sí</h2>${tbl(['✗ Así no','✓ Así sí'],g.ejemplos.map(r=>[h(r.no),h(r.si)]))}<p class="sm mut">Ejemplos de redacción; los valores reales de planta van en cada POEV.</p></section>
   <section><h2>Flujo: de manual existente a POEV aprobado</h2><ol>${g.flujo.map(r=>'<li>'+pc(r)+'</li>').join('')}</ol></section>
   <section><h2>Conflictos entre fuentes</h2>${tbl(['Situación','Qué se hace'],g.conflictos.map(r=>[h(r.s),pc(r.q)]))}</section>
@@ -958,6 +1026,8 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,code=cur().startsWith('poev-')?cur().slice(5).toUpperCase():'';
   if(b.tagName==='A')e.preventDefault();
   const M={
+   'dup-abrir':()=>{const c=b.dataset.c,lote=DUP&&DUP.lote;if(DUP){if(DUP.alElegir)DUP.alElegir(c);DUP.fin('existente')}if(lote)return;VOLVER=null;const hs='poev-'+c.toLowerCase();if(cur()!==hs)location.hash=hs;else render();toast('Abriste '+c+': continúa ahí en vez de crear otro.')},
+   'dup-dif':()=>dupDif(b.dataset.c,b),'dup-otro':()=>DUP&&DUP.fin('otro'),'dup-no':()=>DUP&&DUP.fin(null),
    na:()=>marcarNA(code),nuevo:()=>{VOLVER=null;openEditor(null)},editar:()=>{VOLVER=null;openEditor(code)},guardar:saveEditor,cf:()=>CF&&CF(b.dataset.v==='1'),cerrar:()=>{if(b.dataset.m==='#modal'&&!leaveEditor())return;closeModal(b.dataset.m);if(b.dataset.m==='#modal'){const ed=!!D;D=null;if(ed)volverOrigen()}},
    edgo:()=>{const t=document.getElementById(b.dataset.to);if(t){t.scrollIntoView({behavior:'smooth',block:'start'});const f=t.querySelector('input,textarea,select');if(f)setTimeout(()=>f.focus({preventScroll:true}),350)}},
    edrec:()=>{const k=edSaved(Dnew?'':D.codigo);if(k){D=k.D;Ddirty=true;drawEditor();$('#edrec').innerHTML='';toast('Cambios recuperados. Recuerda Guardar.')}},'edrec-no':()=>{edClear();$('#edrec').innerHTML=''},
@@ -990,7 +1060,7 @@ function leaveEditor(){if(!D||!Ddirty)return true;sync();edStore();return confir
 addEventListener('beforeunload',e=>{if(D&&Ddirty){sync();edStore();e.preventDefault();e.returnValue=''}});
 
 /* ---------- boot ---------- */
-window.APP={codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}
