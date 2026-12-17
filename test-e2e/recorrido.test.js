@@ -36,6 +36,40 @@ test('la etapa se abre por su identificador desde Inicio, enlace directo, recarg
   await ctx.close();
 });
 
+test('el foco va al contenido o al primer campo del cuadro, sin quitárselo al campo que ya se eligió', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.editor');
+  // sin diálogo: el foco pasa al contenido, como siempre
+  await page.evaluate(() => { location.hash = '#manuales' });
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'main');
+  // diálogo abierto apenas cambia la pantalla (antes, 60 ms después el foco saltaba al contenido y lo escrito se perdía)
+  const foco = await page.evaluate(async () => {
+    const llego = new Promise(r => addEventListener('hashchange', r, { once: true }));
+    location.hash = '#inicio'; await llego;
+    APP.modal('Prueba de foco', '<label for="t-foco">Campo</label><input id="t-foco">');
+    document.getElementById('t-foco').focus();
+    await new Promise(r => setTimeout(r, 200));
+    return document.activeElement.id;
+  });
+  assert.equal(foco, 't-foco');
+  await page.keyboard.type('Revisora Ficticia');
+  assert.equal(await page.inputValue('#t-foco'), 'Revisora Ficticia');
+  await page.evaluate(() => APP.closeModal());
+  // al abrir un cuadro el foco va a su primer campo, salvo que ya esté dentro (antes, 30 ms después volvía al primero)
+  const foco2 = await page.evaluate(async () => {
+    APP.modal('Prueba de foco', '<label for="t-uno">Uno</label><input id="t-uno"><label for="t-dos">Dos</label><input id="t-dos">');
+    document.getElementById('t-dos').focus();
+    await new Promise(r => setTimeout(r, 200));
+    return document.activeElement.id;
+  });
+  assert.equal(foco2, 't-dos');
+  await page.evaluate(() => APP.closeModal());
+  await page.evaluate(() => APP.modal('Prueba de foco', '<label for="t-tres">Tres</label><input id="t-tres">'));
+  await page.waitForFunction(() => document.activeElement && document.activeElement.id === 't-tres');
+  await page.evaluate(() => APP.closeModal());
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
 test('una dirección desconocida ya no muestra Inicio en silencio; una etapa retirada se explica', opc, async () => {
   const { page, ctx } = await entrar(E, 'demo.admin', '#no-existe');
   assert.match(await texto(page, '#main'), /No encontramos esta página/);
@@ -120,6 +154,37 @@ test('las pantallas existentes siguen abriendo sin errores (prueba de humo)', op
     // el diagrama usa las mismas categorías que los requisitos del documento
     if (t === 'flujo') assert.match(await texto(page, '.rev summary'), /[1-9]\d* impiden? aprobar/);
   }
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
+test('lo recién guardado no vuelve atrás cuando llega tarde una sincronización que salió antes de guardar', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.admin');
+  const cod = 'POEV-PAS-001';
+  // un primer cambio: queda dentro de la ventana que el servidor reenvía en cada consulta de cambios
+  await page.evaluate(c => APP.db.doc('poev/' + c).update({ titulo: 'Título uno' }), cod);
+  await page.waitForFunction(c => APP.S().poev[c].titulo === 'Título uno', cod);
+  // la próxima consulta de cambios se lee en el servidor ahora (con «Título uno»), pero su respuesta se entrega después
+  let leida, soltar, n = 0;
+  const yaLeida = new Promise(r => { leida = r }), suelta = new Promise(r => { soltar = r });
+  await page.route(/\/api\/db\?cols=.*since=/, async route => {
+    if (n++) return route.continue();
+    const resp = await route.fetch(); leida(); await suelta; await route.fulfill({ response: resp });
+  });
+  await page.evaluate(() => { APP.db.refrescar() });
+  await yaLeida;
+  // se guarda otro cambio mientras esa respuesta vieja viene en camino
+  await page.evaluate(c => APP.db.doc('poev/' + c).update({ titulo: 'Título dos' }), cod);
+  assert.equal(await page.evaluate(c => APP.S().poev[c].titulo, cod), 'Título dos');
+  await page.evaluate(c => { window.__volvio = false; window.__vigia = setInterval(() => { if (APP.S().poev[c].titulo !== 'Título dos') window.__volvio = true }, 5) }, cod);
+  soltar();
+  await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => window.__volvio), false, 'la pantalla no debe volver a «Título uno»');
+  assert.ok(n >= 2, 'después de guardar se consulta de nuevo, sin quedarse con la respuesta que ya venía en camino');
+  await page.unroute(/\/api\/db\?cols=.*since=/);
+  const otra = await entrar(E, 'demo.editor');
+  assert.equal(await otra.page.evaluate(c => APP.S().poev[c].titulo, cod), 'Título dos');
+  await otra.ctx.close();
   assert.deepEqual(errores, []);
   await ctx.close();
 });

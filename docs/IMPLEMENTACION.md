@@ -72,16 +72,16 @@ openssl rand -base64 48
 
 ## 6. Usuarios y permisos
 
-Se crean en el botón del usuario (arriba a la derecha) → *Usuarios* (solo el administrador). **Cada empresa tiene como máximo 3 accesos**, contando al administrador: la pantalla muestra «2 de 3 accesos» y, al completarlos, deja de ofrecer agregar; borrar un usuario libera su acceso. El tope lo puede bajar (nunca subir de 3) la Supersuite con `limites.ajustar`. Los nombres de usuario son únicos en toda la plataforma: si uno ya existe en otra empresa, hay que elegir otro. Al crear un usuario (o restablecerle la clave) queda marcado «Que la cambie al entrar por primera vez»: la persona debe crear su propia contraseña antes de poder modificar nada, así la firma electrónica solo la conoce ella.
+Se crean en el botón del usuario (arriba a la derecha) → *Usuarios* (solo el supervisor). **Cada empresa tiene como máximo 3 accesos**, contando al supervisor: la pantalla muestra «2 de 3 accesos» y, al completarlos, deja de ofrecer agregar; borrar un usuario libera su acceso. El tope lo puede bajar (nunca subir de 3) la Supersuite con `limites.ajustar`. Los nombres de usuario son únicos en toda la plataforma: si uno ya existe en otra empresa, hay que elegir otro. Al crear un usuario (o restablecerle la clave) queda marcado «Que la cambie al entrar por primera vez»: la persona debe crear su propia contraseña antes de poder modificar nada, así la firma electrónica solo la conoce ella.
 
 | Rol | Para quién | Qué puede hacer |
 |---|---|---|
-| **Administrador** | Jefatura de calidad o procesos, o quien lleva el trabajo (1 persona) | Todo dentro de su empresa: usuarios, configuración, empresa, borrar documentos controlados |
-| **Aprobador** | Jefes de planta, de turno o de calidad que firman documentos | Editar y además **aprobar** o **dejar obsoleto** con firma electrónica; ver la auditoría completa |
-| **Editor** | Practicantes, analistas de procesos, supervisores que redactan | Crear y editar borradores, enviar a revisión, crear versiones y procesos |
+| **Supervisor** (interno: `admin`) | Jefatura de calidad o procesos, o quien lleva el trabajo (1 persona) | Todo dentro de su empresa: usuarios, datos de la empresa, configuración, borrar documentos controlados, asignar responsables y plazos, devolver con observaciones, ver *Supervisión* y el equipo en línea, y registrar evaluaciones del desempeño |
+| **Aprobador** | Jefes de planta, de turno o de calidad que firman documentos | Editar y además **aprobar** o **dejar obsoleto** con firma electrónica, devolver con observaciones, verificar correcciones, asignar responsables y plazos, ver *Supervisión* y la auditoría completa |
+| **Creador de documentos** (interno: `editor`) | Practicantes, analistas de procesos, personas que redactan | Crear y editar borradores, enviar a revisión, crear versiones y procesos; ver lo que le observaron y marcarlo como corregido en *Mi trabajo* |
 | **Solo lectura** | Operadores, tablets de estación | Consultar documentos, fichas y el modo capacitación |
 
-Con 3 accesos, una distribución típica es: 1 administrador, 1 aprobador y 1 editor o solo lectura.
+Con 3 accesos, una distribución típica es: 1 supervisor, 1 aprobador y 1 creador de documentos o solo lectura.
 
 Buenas prácticas:
 - Una cuenta por persona (la firma electrónica y la auditoría identifican a la persona por su usuario).

@@ -11,6 +11,22 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
 - **Pruebas:** `npm test` → 44 de 44 (antes: 36 de 36, sin fallos previos). `npm run test:e2e` → 24 de 24 en Chromium sin ventana (incluye las correcciones de la revisión del pull request).
 - **Pendiente de validar con personas:** todo lo que mide comprensión (tabla «Cómo comprobar si la experiencia se acerca al 10/10» del prompt maestro). No se ha hecho ningún piloto; no hay resultados con usuarios.
 
+## Supervisión, permisos y tablero (rama `claude/supervision-kanban-roles`, 17-12-2026)
+
+- **Estado:** implementado y probado en desarrollo, con datos ficticios. **No está en producción**: la rama no se ha fusionado en `main` ni hay pull request.
+- **Qué cambia:** el permiso `admin` se muestra como **Supervisor** y `editor` como **Creador de documentos** (los nombres internos no cambian). Nuevo: pantalla *Supervisión*, devolver con observaciones (con lugar y tipo), corregir → verificar, responsable y plazo por documento, tablero kanban de documentos y procesos, *Mi trabajo*, ficha de cada persona, presencia en línea, actividad y evaluaciones del desempeño. Detalle en `docs/FUNCIONES.md` («Supervisión y equipo») y en la tabla de permisos del README.
+- **Servidor:** `api/revision.js` (única vía para escribir observaciones, responsable y plazo; un guardado normal los conserva), `api/equipo.js` (equipo, actividad y evaluaciones; quien no aprueba solo ve nombre y permiso de los demás y su propia actividad), reglas compartidas en `public/revisiones.js`. Todo filtrado por empresa.
+- **Esquema (se crea solo al iniciar, sin borrar nada):** columnas `users.visto` y `users.donde`, y tabla `evaluaciones`. Revertir el código no exige deshacerlas.
+- **Datos de prueba:** empresa ficticia «Quesería Ficticia Equipo» (`eq.supervisora`, `eq.ana`, `eq.bruno`) con documentos en cada columna, un plazo vencido, observaciones abiertas, corregidas y verificadas, un documento sin responsable y actividad de 14 días.
+- **Fallas intermitentes que ya existían, encontradas al repetir las pruebas (dos de la app y una de una prueba):**
+  - *Lo escrito en un cuadro de diálogo podía perderse o caer en otro campo* (`public/extra.js`), por dos saltos de foco automáticos: 60 ms después de cada cambio de dirección el foco iba al contenido aunque hubiera un diálogo abierto, y 30 ms después de abrir un diálogo volvía a su primer campo aunque ya se estuviera escribiendo en otro (o la app hubiera elegido uno). Ahora cada salto solo ocurre si nada más tomó el foco. Era la causa de «Indica quién revisa» con el revisor ya escrito y de «Faltan revisor y aprobador» con ambos escritos.
+  - *Lo recién guardado volvía atrás hasta 6 s* si una consulta de cambios salió antes de guardar y llegó después. Ahora la app nunca reemplaza un documento por una versión anterior a la que ya tiene, y después de guardar vuelve a consultar en vez de quedarse con la respuesta vieja (`public/shim.js`).
+  - Cada uno de estos tres casos tiene su parte en las pruebas de `test-e2e/recorrido.test.js`, que fallan con el código anterior y pasan con el corregido (no dependen del azar).
+  - *La prueba de la foto de un paso a veces no veía abrirse el selector de archivos*. Medido en el caso que falla: la app sí lo abre (campo conectado, con gesto del usuario y el foco en el botón); era Playwright, que activa su intercepción del selector de forma asíncrona. La prueba ahora empieza a esperarlo antes de abrir el editor (`test-e2e/indicadores.test.js`). La app no cambia.
+- **Pruebas:** `npm test` → 64 de 64 (9 nuevas en `test/supervision.test.js`: permisos de cada acción, aislamiento entre empresas, que un guardado no borre las observaciones, presencia, evaluaciones y métricas). `npm run test:e2e` → 32 de 32 en cuatro corridas seguidas de toda la serie (5 nuevas en `test-e2e/supervision.test.js` y 2 en `test-e2e/recorrido.test.js`).
+- **Sin probar:** con personas, en Safari de iPhone, con lectores de pantalla y con muchos documentos reales.
+- **Caché de la app:** el service worker pasa a `kairoth-v21`.
+
 ## Fase 0 · Referencia
 
 - **Arquitectura:** app web sin compilar (`public/`, JavaScript, rutas con `#`), funciones de servidor en `api/` (Vercel) y Postgres (Neon). Sesión con cookie; roles lector, editor, aprobador y administrador; cada consulta filtrada por empresa. Los borradores sin guardar se respaldan en el equipo (`localStorage`); la copia sin conexión, en IndexedDB.

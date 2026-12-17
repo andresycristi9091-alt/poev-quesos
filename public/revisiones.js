@@ -80,8 +80,10 @@ function metricas(docs,usr,opt){
       const t=x.resp&&x.resp.ts?diasEntre(r.ts,x.resp.ts):null;if(t!=null&&t>=0)tCorr.push(t)}
     /* versión aprobada: la vigente (aprobada o rigiendo mientras se prepara otra) */
     const va=(p.estado==='Aprobado'&&p.aprobacion)?version(p):(p.vigente&&+p.vigente.v)||0;
-    if(va>0){aprob++;if(!R.some(r=>r.decision==='devuelto'&&+r.v===va))primera++;
-      const ini=((p.cambios||[]).find(c=>+c.v===va)||(p.cambios||[])[0]||{}).fecha,fin=p.estado==='Aprobado'&&p.aprobacion?p.aprobacion.ts:(p.vigente||{}).ts;
+    /* lo hecho para esa versión: el borrador de la primera es v0 y se aprueba como v1; las siguientes conservan su número */
+    const deVa=x=>+x.v===va||(va===1&&!(+x.v));
+    if(va>0){aprob++;if(!R.some(r=>r.decision==='devuelto'&&deVa(r)))primera++;
+      const ini=((p.cambios||[]).find(deVa)||(p.cambios||[])[0]||{}).fecha,fin=p.estado==='Aprobado'&&p.aprobacion?p.aprobacion.ts:(p.vigente||{}).ts;
       const d=ini&&fin?diasEntre(ini,fin):null;if(d!=null&&d>=0)ciclo.push(d);
       if(p.plazo&&FECHA.test(p.plazo)&&p.estado==='Aprobado'){conPlazo++;if(String(p.fechaAprob||dia(fin))<=p.plazo)enPlazo++}}
   }

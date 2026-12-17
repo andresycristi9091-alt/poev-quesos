@@ -187,7 +187,7 @@ function panelDoc(P){const a=A(),p=P,est=p.estado||'Borrador';if(est==='Obsoleto
 /* dentro del editor: lo que falta corregir, con un botón que lleva al campo */
 function panelEditor(code){const p=code&&A().S().poev[code];if(!p)return'';const L=RV.pendientes({...p,codigo:code});if(!L.length)return'';
   return`<details class="rec sv-ed" open><summary><b>${L.length} ${plq(L.length,'observación del supervisor por corregir','observaciones del supervisor por corregir')}</b></summary><ol>${L.map(({o})=>{const d=o.donde||{};
-    return`<li><span class="chip ob-t">${h(RV.TIPOS[o.tipo]||o.tipo)}</span> ${d.ubic?`<span class="mut sm">${h(d.ubic)}:</span> `:''}${h(o.texto)} ${d.campo||d.ancla?`<button type="button" class="sm" data-sv="edir" data-k="${h(d.campo||'')}" data-a="${h(d.ancla||'')}">Ir</button>`:''}</li>`}).join('')}</ol><p class="sm mut" style="margin:6px 0 0">Después de guardar, márcalas como corregidas en el documento para que el supervisor las verifique.</p></details>`}
+    return`<li><span class="chip ob-t">${h(RV.TIPOS[o.tipo]||o.tipo)}</span> ${d.ubic?`<span class="mut sm">${h(d.ubic)}:</span> `:''}${h(o.texto)} ${d.campo||d.ancla?`<button type="button" class="sm" data-sv="edir" data-campo="${h(d.campo||'')}" data-a="${h(d.ancla||'')}">Ir</button>`:''}</li>`}).join('')}</ol><p class="sm mut" style="margin:6px 0 0">Después de guardar, márcalas como corregidas en el documento para que el supervisor las verifique.</p></details>`}
 function avisoEnvio(p){const n=RV.pendientes(p).length;return n?`<p class="rec" role="note"><b>${n} ${plq(n,'observación sigue','observaciones siguen')} sin marcar como corregida.</b> Puedes enviarlo igual, pero el supervisor verá que están abiertas.</p>`:''}
 
 /* ---------- formulario de observaciones (devolver, comentar, nota de aprobación) ---------- */
@@ -406,7 +406,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-sv]');if(!
       a.modal('Mover '+c,`<p><b>${h(c)}</b> · ${h(p.titulo||'')}<br><span class="mut sm">Ahora en «${h((RV.COLUMNAS.find(x=>x.id===RV.columna(p))||{}).t||'')}»</span></p><div class="mvl">${T.map(t=>`<button class="${t.act==='aprobar'||t.act==='enviar'?'p':''}" data-sv="mv" data-c="${h(c)}" data-a="${t.act}">${h(t.t)}</button>`).join('')}</div>`,'','#modal2')},
     mv:()=>{a.closeModal('#modal2');ejecutar(c,b.dataset.a)},
     'kf-col':()=>{const q=a.qp();q.delete('col');history.replaceState(null,'','#tablero'+(q.toString()?'?'+q:''));a.render()},
-    edir:()=>a.enfocar(b.dataset.k,b.dataset.a),
+    edir:()=>a.enfocar(b.dataset.campo,b.dataset.a),
     evaluar:()=>evaluar(b.dataset.n),'ev-ok':()=>evaluarOk(b.dataset.n,b),
     'ev-del':async()=>{if(!confirm('¿Borrar esta evaluación? Queda registro en la auditoría.'))return;try{await J(await fetch('/api/equipo',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'evaluacion_borrar',id:b.dataset.id})}));a.toast('Evaluación borrada');const n=b.dataset.n;if(PER[n])PER[n].t=0;cargarPersona(n)}catch(err){a.toast(err.message)}},
     ir:()=>{const go=()=>{const t=document.querySelector(b.dataset.y);if(t){t.scrollIntoView({block:'start'});t.tabIndex=-1;t.focus({preventScroll:true})}};if((location.hash||'#inicio')!==b.dataset.to){location.hash=b.dataset.to;setTimeout(go,120)}else go()}

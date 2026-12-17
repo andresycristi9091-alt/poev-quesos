@@ -43,9 +43,13 @@ test('Pasos con foto: 0 de 6 → 6 faltantes; tras una foto, 1 de 6 y quedan 5',
   await page.waitForSelector('h1:has-text("Pasos sin foto")');
   assert.match(await texto(page, '#main'), /Pasos con foto: 0 de 6\. Faltan 6\./);
   assert.equal(await page.locator('.pdg .rq li').count(), 6);
+  // se empieza a esperar el selector de archivos antes de abrir el editor: Playwright activa su intercepción de forma
+  // asíncrona y, si se pide junto con la tecla, a veces el selector se abría antes y la prueba fallaba sin culpa de la app
+  const elegir = page.waitForEvent('filechooser'); elegir.catch(() => {});
   await page.getByRole('button', { name: 'Agregar foto' }).first().click();
   await page.waitForSelector('#ep-0 [data-act=foto]:focus');
-  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+  await page.keyboard.press('Enter');
+  const fc = await elegir;
   await fc.setFiles({ name: 'paso1.png', mimeType: 'image/png', buffer: PNG });
   await page.locator('[data-act=ph-ok]').click();
   await page.waitForSelector('#ep-0 .th img');

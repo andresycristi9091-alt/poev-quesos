@@ -359,12 +359,15 @@ function prefsWire(box){if(!box)return;
 }
 window.PREFS={html:prefsHTML,wire:prefsWire};
 function say(t){const s=$('#sr');if(s){s.textContent='';setTimeout(()=>s.textContent=t,30)}}
-addEventListener('hashchange',()=>setTimeout(()=>{const m=$('#main');if(m){m.focus({preventScroll:true});say(document.title)}},60));
+/* al cambiar de pantalla el foco pasa al contenido, salvo que en esos 60 ms algo más lo haya tomado (un cuadro de diálogo
+   abierto o un campo que la app enfocó a propósito, p. ej. «Ir al campo»): antes se lo quitaba y lo que se escribía se perdía */
+addEventListener('hashchange',()=>{const antes=document.activeElement;setTimeout(()=>{const m=$('#main'),ae=document.activeElement;if(!m||$('#modal').innerHTML||$('#modal2').innerHTML)return;if(ae&&ae!==antes&&ae!==document.body&&ae!==m)return;m.focus({preventScroll:true});say(document.title)},60)});
 /* foco dentro de los cuadros de diálogo */
 let lastFocus=null;
 new MutationObserver(()=>{
  const md=$('#modal2')&&$('#modal2').firstChild?$('#modal2'):$('#modal');const box=md&&md.querySelector('.box');
- if(box&&!box.dataset.ft){box.dataset.ft='1';box.tabIndex=-1;if(!lastFocus)lastFocus=document.activeElement;setTimeout(()=>{const f=box.querySelector('input:not([type=hidden]),select,textarea')||box.querySelector('button');(f||box).focus()},30)}
+ if(box&&!box.dataset.ft){box.dataset.ft='1';box.tabIndex=-1;if(!lastFocus)lastFocus=document.activeElement;setTimeout(()=>{if(!document.contains(box)||box.contains(document.activeElement))return; // ya está en el cuadro (la app o la persona eligió el campo): no se le quita
+   const f=box.querySelector('input:not([type=hidden]),select,textarea')||box.querySelector('button');(f||box).focus()},30)}
  if(!$('#modal').firstChild&&!$('#modal2').firstChild&&lastFocus){const l=lastFocus;lastFocus=null;if(document.contains(l))l.focus()}
 }).observe(document.documentElement,{childList:true,subtree:true});
 document.addEventListener('keydown',e=>{

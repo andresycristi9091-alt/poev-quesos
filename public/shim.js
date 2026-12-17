@@ -284,16 +284,18 @@ TOP.forEach(c=>{CACHE[c]={};VER[c]={}});
 const emit=(c,force)=>{const j=JSON.stringify(CACHE[c]);if(force||sig[c]!==j){sig[c]=j;(subs.get(c)||[]).forEach(f=>f.ok(CACHE[c]))}};
 const persist=()=>{clearTimeout(saveT);saveT=setTimeout(()=>IDB.put('cache',{t:T,at:Date.now(),user:ME&&ME.name,d:CACHE,v:VER}),800)};
 async function sync(force){
-  if(busy)return busy;
+  /* después de guardar ('w') no sirve la consulta que ya iba en camino (pudo leer antes del cambio): se espera y se consulta otra vez */
+  if(busy){if(force!=='w')return busy;const prev=busy;try{await prev}catch(e){}if(busy&&busy!==prev)return busy}
   busy=(async()=>{
     const full=force==='full'||!T||Date.now()-lastFull>30*60e3;
     const d=await J('/api/db?cols='+TOP.join(',')+(full?'':'&since='+T),{headers:{'X-Kairoth-Donde':donde()}});
     const touched=new Set();
+    /* nunca se vuelve a una versión anterior a la que ya se tiene (p. ej. lo recién guardado, si la respuesta salió antes) */
     for(const c of TOP){
       const ch=(d.d||{})[c]||{},vs=(d.v||{})[c]||{},dl=(d.del||{})[c]||[];
-      if(full){CACHE[c]=ch;VER[c]=vs;touched.add(c);continue}
-      for(const id in ch){CACHE[c][id]=ch[id];VER[c][id]=vs[id];touched.add(c)}
-      for(const id of dl){if(id in CACHE[c]){delete CACHE[c][id];delete VER[c][id];touched.add(c)}}
+      if(full){for(const id in CACHE[c]){const mia=VER[c][id]||0;if(mia>(vs[id]||0)&&(id in ch||mia>d.t)){ch[id]=CACHE[c][id];vs[id]=mia}}CACHE[c]=ch;VER[c]=vs;touched.add(c);continue}
+      for(const id in ch){if(VER[c][id]>(vs[id]||0))continue;CACHE[c][id]=ch[id];VER[c][id]=vs[id];touched.add(c)}
+      for(const id of dl){if(id in CACHE[c]&&!(VER[c][id]>d.t)){delete CACHE[c][id];delete VER[c][id];touched.add(c)}}
     }
     T=d.t;if(full)lastFull=Date.now();
     return touched;
