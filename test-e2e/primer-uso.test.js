@@ -293,6 +293,24 @@ test('Inicio de 360 a 1920 px y con zoom del 200 %: sin desplazamiento lateral, 
   }
 });
 
+test('el foco automático de un cuadro no saca a la persona del campo donde ya está escribiendo', opc, async () => {
+  // en un equipo lento el foco inicial del cuadro llegaba tarde y movía lo escrito al primer campo (lo vieron las pruebas)
+  const { page, ctx, errores } = await entrar(E, 'vacia.admin');
+  await page.evaluate(() => { document.querySelector('.nxt [data-cr="rapido"]').click(); document.getElementById('rqn').focus(); });
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'rqn', 'sigue en el campo que eligió');
+  await page.keyboard.type('Recepción');
+  assert.equal(await page.inputValue('#rqn'), 'Recepción');
+  assert.equal(await page.inputValue('#rqt'), '');
+  // al abrir el cuadro sin tocar nada, el foco sí va al primer campo
+  await page.click('#modal [data-act="cerrar"]');
+  await page.click('.nxt [data-cr="rapido"]');
+  await page.waitForTimeout(250);
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'rqt');
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
 test('empresa vacía: registrar la primera operación crea la etapa y un borrador, y Inicio pasa a «trabajo iniciado»', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'vacia.admin');
   await revisar(page, 'vacia');

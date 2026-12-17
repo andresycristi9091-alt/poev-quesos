@@ -44,9 +44,12 @@ test('una dirección desconocida ya no muestra Inicio en silencio; una etapa ret
   const t = await texto(page, '#main');
   assert.match(t, /POEV-EST-001/);
   assert.match(t, /Volver a Procesos/);
-  // «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla
+  // «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla. Se carga la página completa: tras un cambio
+  // de dirección dentro de la app, el foco pasa solo al contenido a los 60 ms y, si llega tarde, se cruza con la tecla Tab
+  await page.goto('about:blank');
   await page.goto(E.url + '/#procesos');
   await page.waitForSelector('h1:has-text("Procesos")');
+  await page.waitForFunction(() => window.APP && window.APP.ready && Object.keys(window.APP.ready).length >= window.coleccionesActivas.length);
   await page.keyboard.press('Tab');
   await page.keyboard.press('Enter');
   assert.equal(new URL(page.url()).hash, '#procesos');
