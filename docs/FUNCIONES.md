@@ -5,13 +5,22 @@ Detalle de lo que hace la plataforma, pantalla por pantalla. Para instalar y ope
 ## Navegación
 Seis secciones: **Inicio**, **Procesos**, **Máquinas**, **Subir**, **Documentos** y **Más**. Arriba están **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**. En el celular las secciones quedan en una barra inferior.
 
+Una dirección que no existe muestra «No encontramos esta página» con enlaces a Inicio, Procesos y Documentos (antes mostraba Inicio sin avisar). «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla.
+
 Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en *Mi cuenta → Preferencias*, junto con el tamaño del texto y el tema (automático, claro u oscuro). Estas preferencias se guardan en cada equipo.
 
 ## Inicio
-- **Primeros pasos** (solo mientras la empresa parte): datos de la empresa, etapas, primer documento y primera aprobación. Desaparece cuando todo está hecho.
-- **Indicadores**: documentos aprobados, en revisión, datos por validar y pasos con foto.
-- **Avance por etapa**: estado de los documentos y una línea con cada etapa; al tocarla se abren sus documentos.
-- **Qué falta hacer**: documentos por aprobar, datos por validar y fotos faltantes; avance del levantamiento; revisiones periódicas vencidas o por vencer y recordatorio de respaldo.
+- **Primeros pasos**: datos de la empresa, etapas y primer documento. El **último paso depende del estado real** del documento elegido y de los permisos: «Crear mi primer borrador», «Continuar el borrador y ver qué falta», «Revisar requisitos y enviar a revisión», «Consultar estado y responsable» (en revisión, sin permiso de aprobar), «Abrir la revisión de esta versión» (con permiso), «Corregir lo observado y volver a enviar» (devuelto con observaciones) y, tras la primera aprobación, «Ver documento vigente» y «Contraer la bienvenida». Se muestra por qué se eligió ese documento (criterio visible) y se puede elegir otro, separados en «Míos» y «Del equipo». Ningún atajo aprueba: la aprobación se hace dentro del documento, con firma.
+- **Próxima acción** (arriba del mapa): la tarea concreta siguiente, con su botón. Ej.: «Continuar Recepción de leche e insumos · El paso 2 todavía no indica qué se hace · [Completar paso 2]». El botón abre el campo exacto; al guardar se vuelve a Inicio y la tarea se reemplaza por la siguiente.
+- **Indicadores que llevan a su tarea**: «Documentos aprobados» y «En revisión» abren la lista filtrada; «Datos por validar» abre Pendientes agrupado por documento; «Pasos con foto» abre «Pasos sin foto». Sin pasos se lee «Aún no hay pasos registrados».
+- **Estado documental** (aprobado, en revisión, borrador) separado del **avance de captura** (completo, en captura, sin iniciar). Ej.: «Los 9 borradores incluyen 7 sin iniciar». Un documento completo puede seguir en borrador.
+- **Etapas del proceso**: filas ordenadas (lista compacta en el celular), etapas principales y de apoyo por separado, con nombre completo, estado del levantamiento, cantidad de documentos y dos enlaces: «Continuar levantamiento» (abre la etapa por su código) y «Ver documentos de la etapa» (lista filtrada). Sin desplazamiento horizontal, también con 25 etapas.
+- **Etapas por verificar**: si un documento menciona una etapa que no está en Procesos, quien puede editar la ve marcada y puede revisarla: reasignar los documentos a otra etapa (con vista previa; el código del documento se conserva y queda registro) o crear la etapa. Nada se cambia solo. El lector la ve como «Otros documentos».
+- **Qué falta hacer**: una fila por documento con el botón de su primera tarea; avance del levantamiento; revisiones periódicas y respaldo.
+
+## Pendientes
+- `#pendientes?tipo=datos`: cada [PENDIENTE DE VALIDACIÓN] o [CONTRADICCIÓN], agrupado por documento, con su lugar exacto y el botón «Ir al dato».
+- `#pendientes?tipo=fotos`: cada paso sin foto con «Agregar foto». Al guardar se vuelve a la misma lista, en el mismo lugar.
 
 ## Empresas y accesos
 - Cada empresa tiene sus propios documentos, procesos, fotos, configuración, respaldo y auditoría, aislados en el servidor.
@@ -55,7 +64,10 @@ Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se red
 
 ## Documentos
 - Lista con búsqueda y filtros por etapa, producto, tipo y estado, agrupada por etapa.
-- Editor con índice de secciones, avance, autoguardado en el equipo y aviso al salir sin guardar. «Duplicar como base» crea un documento nuevo a partir de otro.
+- La dirección guarda los filtros (`#manuales?estado=Aprobado`, `#manuales?etapa=REC`): al volver desde un documento se conservan.
+- **Requisitos del documento** (evaluación común, la misma en la ficha, el editor, el diagrama, la lista, Inicio y el servidor): tres grupos separados, «Impide enviar a revisión», «Impide aprobar» y «Sugerencias». Cada fila dice dónde (sección o paso), por qué y trae el botón que abre ese campo. Las cifras tienen nombre: «Secciones con contenido: 4 de 17 obligatorias» (las automáticas no se cuentan) y «Pasos con foto: 0 de 4».
+- **«No aplica»**: se marca sección por sección, viendo antes el efecto; el procedimiento paso a paso y las secciones «siempre» no lo admiten; queda registrado quién y cuándo.
+- Editor con índice de secciones (✔ con contenido · ! impide aprobar · ○ obligatoria vacía · ◇ opcional · – no aplica · ⚙ automática), autoguardado en el equipo y aviso al salir sin guardar. Si se llegó desde Inicio o Pendientes, lo dice y al guardar o cerrar vuelve ahí. «Duplicar como base» crea un documento nuevo a partir de otro.
 - **Diagrama en vivo**: en el editor, abre al costado (o abajo en pantallas chicas) el diagrama y la revisión del modelo, que se actualizan mientras escribes; tocar un paso lleva a su campo.
 - **Pasos**: cada paso puede llevar ★ punto crítico (pide «cómo se sabe que cumple»), ⚠ riesgo (pide «riesgo y cómo evitarlo») o ✋ punto clave, y «Si este paso no resulta» (qué se hace y a dónde sigue). El diagrama lo dibuja como decisión con una flecha roja, también en el BPMN.
 - **Documento PDF / Word**: portada, tabla de firmas, encabezado con logo, código y versión en cada página y marca de agua BORRADOR mientras no esté aprobado.
@@ -65,7 +77,7 @@ Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se red
 
 ## Control documental
 - **Lista maestra**: versión vigente, estado, aprobador, firma electrónica y revisión periódica (cada N meses, con aviso previo). Exporta a Excel y se imprime en PDF.
-- **Aprobación con firma electrónica**: solo *aprobador* y *administrador* aprueban o dejan obsoleto; el servidor registra usuario y hora y archiva la versión aprobada. En el panel de aprobación se pueden marcar varias secciones vacías como «No aplica».
+- **Aprobación con firma electrónica**: solo *aprobador* y *administrador* aprueban o dejan obsoleto; el servidor registra usuario y hora y archiva la versión aprobada. **El servidor rechaza aprobar** si la evaluación común encuentra algo que impide aprobar (y responde la lista).
 - **El servidor es dueño del control documental**: número de versión, fecha de aprobación, firmas y archivo de versiones los pone el servidor. Un documento aprobado u obsoleto no se modifica en el lugar: se crea una **nueva versión**. Las versiones archivadas no se pueden alterar.
 - **Versión vigente**: mientras se prepara la v2, en planta rige la v1 aprobada. El borrador lo avisa, la lista dice «rige v1» y el modo capacitación (y el QR) enseña la v1. Al aprobar la v2, la v1 queda obsoleta.
 - **Comparar versiones** («Qué cambia»): sección por sección, qué se agregó, quitó o modificó respecto de la versión anterior. Quien aprueba ve exactamente qué cambia antes de firmar.

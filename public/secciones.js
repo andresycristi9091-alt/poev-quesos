@@ -39,14 +39,16 @@ function tablaTiene(p,t){
   if(t==='parametros'&&p.pq?.length)return true;
   return Array.isArray(p[t])&&p[t].length>0;
 }
+/* secciones que se exigen siempre: no admiten «No aplica» (el procedimiento paso a paso y las marcadas «siempre») */
+const siempre=s=>!!(s&&(s.siempre||s.tabla==='pasos'));
 function vacia(p,s){
   const x=sx(p,s.id);
-  return !AUTO.includes(s.tabla)&&!x.na&&!conTexto(x.t)&&!tablaTiene(p,s.tabla);
+  return !AUTO.includes(s.tabla)&&!(x.na&&!siempre(s))&&!conTexto(x.t)&&!tablaTiene(p,s.tabla);
 }
 function faltantes(p,lista){
   return lista.filter(s=>!s.opcional&&vacia(p,s)).map(s=>s.t);
 }
-const reglas={AUTO,DEFAULT_SEC,estructura,sk,sx,conTexto,tablaTiene,vacia,faltantes};
+const reglas={AUTO,DEFAULT_SEC,estructura,sk,sx,conTexto,tablaTiene,vacia,faltantes,siempre};
 if(typeof module==='object'&&module.exports)module.exports=reglas;
 else window.Secciones=reglas;
 })();

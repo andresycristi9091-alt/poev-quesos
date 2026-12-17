@@ -1,0 +1,92 @@
+/* Fase 1.4: los cuatro indicadores de Inicio llevan a su tarea, cada fila lleva al campo o paso exacto con foco
+   visible y se vuelve a la misma lista. Criterios de aceptación: 0 de 6 → 6 faltantes; tras una foto, 1 de 6 y quedan 5;
+   3 datos por validar en 1 documento; empresa sin pasos: «Aún no hay pasos registrados»; nunca «undefined» ni «NaN». */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { preparar, entrar, texto, hayNavegador } = require('./_navegador');
+
+const opc = { skip: hayNavegador ? false : 'Playwright no está instalado en este equipo' };
+let E;
+test.before(async () => { if (hayNavegador) E = await preparar() });
+test.after(async () => { if (E) await E.cerrar() });
+// imagen PNG de 1×1 (ficticia) para simular la foto de un paso
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+const kpi = (page, n) => page.locator('.kpis a.kpi-a').nth(n);
+
+test('Datos por validar: 3 en 1 documento, agrupados, y cada uno abre su campo', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.editor');
+  assert.match(await kpi(page, 2).innerText(), /Datos por validar\s+3\s+en 1 documento/);
+  await kpi(page, 2).click();
+  await page.waitForSelector('h1:has-text("Datos por validar")');
+  assert.equal(new URL(page.url()).hash, '#pendientes?tipo=datos');
+  assert.equal(await page.locator('.pdg').count(), 1);
+  assert.match(await texto(page, '.pdg h2'), /POEV-REC-001.*3 datos/);
+  const filas = page.locator('.pdg .rq li');
+  assert.equal(await filas.count(), 3);
+  assert.deepEqual((await page.locator('.pdg .rq-u').allInnerTexts()), ['6. Alcance', 'Paso 4', '14. Parámetros operacionales · fila 1 · Valor objetivo']);
+  // el del paso 4 abre el editor con el foco en su punto clave; con Escape se vuelve a la lista, al mismo botón
+  await filas.nth(1).getByRole('button', { name: 'Ir al dato' }).click();
+  await page.waitForSelector('#ed [data-k="pasos.3.punto"]:focus');
+  assert.ok(await page.locator('#ep-3.foco').count(), 'el paso queda marcado');
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(() => !document.querySelector('#modal').innerHTML);
+  assert.equal(new URL(page.url()).hash, '#pendientes?tipo=datos');
+  assert.equal(await page.evaluate(() => document.activeElement.id), 'pd-POEV-REC-001-1');
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
+test('Pasos con foto: 0 de 6 → 6 faltantes; tras una foto, 1 de 6 y quedan 5', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.editor');
+  assert.match(await kpi(page, 3).innerText(), /Pasos con foto\s+0 de 6\s+Ver pasos sin foto/);
+  await kpi(page, 3).click();
+  await page.waitForSelector('h1:has-text("Pasos sin foto")');
+  assert.match(await texto(page, '#main'), /Pasos con foto: 0 de 6\. Faltan 6\./);
+  assert.equal(await page.locator('.pdg .rq li').count(), 6);
+  await page.getByRole('button', { name: 'Agregar foto' }).first().click();
+  await page.waitForSelector('#ep-0 [data-act=foto]:focus');
+  const [fc] = await Promise.all([page.waitForEvent('filechooser'), page.keyboard.press('Enter')]);
+  await fc.setFiles({ name: 'paso1.png', mimeType: 'image/png', buffer: PNG });
+  await page.locator('[data-act=ph-ok]').click();
+  await page.waitForSelector('#ep-0 .th img');
+  await page.locator('#modal [data-act=guardar]').first().click();
+  await page.waitForSelector('h1:has-text("Pasos sin foto")');
+  await page.waitForFunction(() => /Pasos con foto: 1 de 6\. Faltan 5\./.test(document.querySelector('#main').innerText));
+  assert.equal(await page.locator('.pdg .rq li').count(), 5);
+  await page.goto(E.url + '/#inicio');
+  await page.waitForSelector('h1:has-text("Inicio")');
+  assert.match(await kpi(page, 3).innerText(), /1 de 6/);
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
+test('Aprobados y En revisión abren la lista filtrada; al volver se conserva el filtro', opc, async () => {
+  const { page, ctx } = await entrar(E, 'demo.admin');
+  await kpi(page, 1).click();
+  await page.waitForSelector('#list');
+  assert.equal(await page.locator('#fst').inputValue(), 'En revisión');
+  await page.locator('#fst').selectOption('Borrador');
+  await page.waitForFunction(() => /estado=Borrador/.test(location.hash));
+  await page.locator('#list a.drow').first().click();
+  await page.waitForSelector('.req');
+  await page.goBack();
+  await page.waitForSelector('#list a.drow');
+  assert.equal(await page.locator('#fst').inputValue(), 'Borrador');
+  await page.goto(E.url + '/#inicio');
+  await kpi(page, 0).click();
+  await page.waitForSelector('#list');
+  assert.equal(await page.locator('#fst').inputValue(), 'Aprobado');
+  assert.match(await texto(page, '#list'), /No hay documentos con estos filtros/);
+  await ctx.close();
+});
+
+test('empresa sin pasos: «Aún no hay pasos registrados» y ningún número indefinido', opc, async () => {
+  const { page, ctx } = await entrar(E, 'vacia.admin');
+  const t = await texto(page, '#main');
+  assert.match(await kpi(page, 3).innerText(), /Aún no hay pasos registrados/);
+  assert.doesNotMatch(t, /undefined|NaN/);
+  await kpi(page, 3).click();
+  await page.waitForSelector('h1:has-text("Pasos sin foto")');
+  assert.match(await texto(page, '#main'), /Aún no hay pasos registrados/);
+  await ctx.close();
+});

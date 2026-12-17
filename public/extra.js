@@ -12,7 +12,8 @@ const ICF='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="c
 
 /* ---------- ayudas por pantalla: una frase; se apagan en Mi cuenta → Preferencias ---------- */
 const HELP={
- inicio:'Indicadores, avance por etapa y lo que falta hacer. Para encontrar cualquier cosa usa Buscar (tecla /).',
+ inicio:'Tu próxima acción, los indicadores (tócalos para ver el detalle), las etapas del proceso y lo que falta hacer. Para encontrar cualquier cosa usa Buscar (tecla /).',
+ pendientes:'Cada fila abre el campo o paso exacto. Al guardar vuelves aquí, en el mismo lugar.',
  subir:'Sube fotos, PDF, Word o notas y arma un borrador por etapa. Lo que falte queda marcado [PENDIENTE DE VALIDACIÓN]: la app no inventa datos.',
  manuales:'Solo los documentos aprobados están vigentes. Busca por código o palabra, o filtra por etapa, producto, tipo y estado.',
  quesos:'Parámetros por producto. Lo marcado [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado; toca un producto para completarlo.',
@@ -40,7 +41,7 @@ const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){re
 function XAFTER(r,m){
  const H=helpOn()&&HELP[helpKey(r)],pre=H?`<aside class="intro" aria-label="Ayuda de esta pantalla"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><p>${esc(H)}</p><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></aside>`:'';
  if(pre)m.insertAdjacentHTML('afterbegin',pre);
- const T={inicio:'Inicio',subir:'Subir y armar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Guía',respaldo:'Respaldo',procesos:'Procesos',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
+ const T={inicio:'Inicio',pendientes:'Pendientes',subir:'Subir y armar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Guía',respaldo:'Respaldo',procesos:'Procesos',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
  document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):'Manuales'))+' · Kairoth';
 }
 window.XAFTER=XAFTER;
