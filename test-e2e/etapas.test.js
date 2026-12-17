@@ -77,6 +77,33 @@ test('mapa sin desplazamiento horizontal con las 11 etapas de ejemplo (y 2 por v
   await ctx.close();
 });
 
+test('reasignar no pisa lo que otra persona guardó mientras se revisaba', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.admin');
+  // la pestaña deja de sincronizar sola (como en segundo plano) para fijar el momento exacto del choque
+  await page.evaluate(() => Object.defineProperty(document, 'hidden', { get: () => true, configurable: true }));
+  await page.locator('.etr.etv [data-act="etverif"][data-et="EST"]').first().click();
+  await page.selectOption('#etdest', 'PAS');
+  // mientras tanto, otra persona guarda el mismo documento y deja su registro en el historial
+  const otro = await entrar(E, 'demo.editor');
+  await otro.page.evaluate(async () => {
+    const db = await claude.use('db'), d = APP.S().poev['POEV-EST-001'];
+    await db.doc('poev/POEV-EST-001').update({ pendientes: 'Confirmar con calidad', cambios: [...(d.cambios || []), { fecha: '2026-12-17', desc: 'Cambio de otra persona', usr: 'demo.editor' }] });
+  });
+  await otro.ctx.close();
+  await page.locator('[data-act="etverif-ok"]').click();
+  await page.waitForSelector('.toast:has-text("otra persona lo guardó mientras revisabas")');
+  await page.waitForSelector('.toast:has-text("0 de 1 documento reasignado")');
+  // al volver a sincronizar se ve el cambio ajeno intacto y la etapa sin reasignar
+  await page.evaluate(() => { delete document.hidden; document.dispatchEvent(new Event('visibilitychange')) });
+  await page.waitForFunction(() => (APP.S().poev['POEV-EST-001'].cambios || []).some(c => c.desc === 'Cambio de otra persona'));
+  const d = await page.evaluate(() => APP.S().poev['POEV-EST-001']);
+  assert.equal(d.etapa, 'EST');
+  assert.equal(d.pendientes, 'Confirmar con calidad');
+  assert.ok(!d.cambios.some(c => /Etapa reasignada/.test(c.desc)), 'no se registró una reasignación que no ocurrió');
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
 test('EST: vista previa, confirmación, código conservado y registro en el historial', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'demo.admin');
   const fila = page.locator('.etr.etv', { hasText: 'EST' });

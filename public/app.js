@@ -98,7 +98,7 @@ const pc=s=>h(s).split(h(PC)).join('<span class="pc">'+h(PC)+'</span>').split(h(
 
 async function write(path,data,merge,opt){
   if(!db){toast('Sin conexión a la base de datos');return false}
-  try{merge?await db.doc(path).update(data):await db.doc(path).set(data,opt);return true}
+  try{merge?await db.doc(path).update(data,opt):await db.doc(path).set(data,opt);return true}
   catch(e){if(e&&e.status===409&&opt&&opt.onConflict)return opt.onConflict(e);
     if(e&&e.code==='invalid_argument'&&!merge){canW=false;render()}toast('No se pudo guardar: '+(e&&e.message||e));return false}
 }
@@ -132,7 +132,8 @@ function vNoEncontrada(r){return`<div class="card" role="alert" style="margin-to
 function render(){
   const {r,q}=ruta();const top=navTop(r);const XV=window.XV||{};
   if(r==='main'){history.replaceState(null,'','#inicio');return render()}
-  if(r==='manuales'&&[...q.keys()].length){F.etapa=q.get('etapa')||'';F.estado=q.get('estado')||'';F.tipo=q.get('tipo')||'';F.queso=q.get('producto')||'';F.q=q.get('q')||'';F.nl=q.get('nl')==='1'}
+  /* en Documentos la dirección manda: sin filtros en la dirección, lista sin filtros (al volver atrás o desde el menú) */
+  if(r==='manuales'){F.etapa=q.get('etapa')||'';F.estado=q.get('estado')||'';F.tipo=q.get('tipo')||'';F.queso=q.get('producto')||'';F.q=q.get('q')||'';F.nl=q.get('nl')==='1'}
   document.body.classList.toggle('tm',r.startsWith('entrenar-'));
   const nv=NAV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${t}"><b aria-hidden="true">${i}</b><span aria-hidden="true">${t}</span></a>`).join('');
   $('#bot').innerHTML=nv;$('#tabs').innerHTML=NAV.map(([k,t])=>`<a href="#${k}" class="${k===top?'on':''}">${t}</a>`).join('');
@@ -213,7 +214,7 @@ async function etVerifOk(et){const op=(document.querySelector('input[name=etop]:
     if(await write('etapas/'+et,{nombre:n,descripcion:'Creada desde «Etapa por verificar» para ubicar documentos existentes.',orden:ord,tipo:'principal',lev:'Por levantar',actividades:[]})){closeModal();toast('Etapa '+et+' creada en Procesos')}return}
   const d=val('etdest');if(!d||!S.etapas[d])return;let n=0;
   for(const p of ds){const data={etapa:d,actualizado:today()};if(['Borrador','En revisión'].includes(p.estado||'Borrador'))data.cambios=[...(p.cambios||[]),{v:p.version||0,fecha:today(),desc:`Etapa reasignada de ${et} a ${d} (el código se conserva)`,resp:yo()||G().elab}];
-    if(await write('poev/'+p.codigo,data,true))n++}
+    if(await write('poev/'+p.codigo,data,true,{base:db.ver('poev/'+p.codigo),onConflict:()=>{toast(`${p.codigo}: otra persona lo guardó mientras revisabas. No se reasignó; vuelve a intentarlo.`);return false}}))n++}
   closeModal();toast(`${n} de ${ds.length} ${plq(ds.length,'documento reasignado','documentos reasignados')} a ${d}`)}
 document.addEventListener('change',e=>{if(e.target.closest&&e.target.closest('#modal')&&(e.target.id==='etdest'||e.target.name==='etop')){const b=$('[data-act="etverif-ok"]');if(b)etPrev(b.dataset.et)}});
 document.addEventListener('input',e=>{if(e.target.id==='etnom'){const b=$('[data-act="etverif-ok"]');if(b){const r=document.querySelector('input[name=etop][value=crear]');if(r)r.checked=true;etPrev(b.dataset.et)}}});
@@ -362,9 +363,16 @@ function irCampo(code,k,a,volver){
     const est=p.estado||'Borrador';
     toast(!canW?'Tu usuario solo puede consultar. Lo completa quien edita (editor, aprobador o administrador).':est==='Aprobado'?'Este documento está aprobado: para cambiarlo, crea una nueva versión.':'Este documento no se puede editar en estado '+est.toLowerCase()+'.');
     const m=/^pasos\.(\d+)\./.exec(k||'');if(m){pasoGo(code,+m[1]);return}
-    T.poevTab='completo';const hs='poev-'+code.toLowerCase();if(cur()!==hs)location.hash=hs;else render();return}
+    T.poevTab='completo';const hs='poev-'+code.toLowerCase();if(cur()!==hs)location.hash=hs;else render();
+    const s=secciones(tipoDe(p)).find(x=>'es-'+sk(x.id)===a),tit=a==='es-pend'?'Pendientes para validar':s?s.t:'',f=/^(?!sec\.|pq\.)[a-z]+\.(\d+)\./i.exec(k||'');
+    if(tit)setTimeout(()=>marcarLectura(tit,f?+f[1]:null),120);return}
   if(!(D&&$('#ed')&&D.codigo===code))openEditor(code);
   let n=0;const go=()=>{if(enfocar(k,a))return;if(++n<25)setTimeout(go,60);else toast('No se encontró ese campo en el editor')};setTimeout(go,30)}
+/* solo lectura: marcar en «Documento completo» el título de la sección (y la fila de su tabla, si corresponde) */
+function marcarLectura(tit,i,n=0){const H=[...document.querySelectorAll('#main h2,#main h3,#main h4')].find(x=>x.textContent.trim()===tit);
+  if(!H){if(n<25)setTimeout(()=>marcarLectura(tit,i,n+1),80);return}
+  let el=H;if(i!=null)for(let x=H.nextElementSibling;x&&!x.matches('h2,h3,h4');x=x.nextElementSibling){const t=x.matches('table')?x:x.querySelector('table');if(t){const r=t.querySelectorAll('tbody tr')[i];if(r)el=r;break}}
+  el.classList.add('foco');flash(el);if(!el.matches('a,button'))el.tabIndex=-1;el.scrollIntoView({block:'center'});el.focus({preventScroll:true})}
 /* al cerrar o guardar el editor, volver a la pantalla, posición y botón de origen */
 function volverOrigen(){const v=VOLVER;VOLVER=null;if(!v)return false;
   const fin=()=>{scrollTo(0,v.y||0);const b=(v.foco&&document.querySelector(v.foco))||document.querySelector('#main h1');if(b){if(b.tagName==='H1')b.tabIndex=-1;b.focus({preventScroll:true});b.classList.add('foco-c');setTimeout(()=>b.classList.remove('foco-c'),2500)}};

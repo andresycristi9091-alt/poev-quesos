@@ -327,14 +327,14 @@ const db={
       if(!timer){timer=setInterval(()=>poll(false),6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll(false)});addEventListener('online',()=>poll(false))}
       return()=>{a.splice(a.indexOf(f),1)}}
   }},
-  /* set(data,{base,force}): base = versión que se abrió para editar; si otro guardó después, el servidor responde 409 */
+  /* set(data,{base,force}) y update(data,{base}): base = versión que se abrió para editar; si otro guardó después, el servidor responde 409 */
   doc(path){const w=async(op,data,o)=>{
       if(OFF){const e=new Error('Sin conexión: no se puede guardar ahora');e.offline=true;throw e}
       const b={op,path,data};if(o&&o.base!=null)b.base=o.base;if(o&&o.force)b.force=true;if(o&&o.restore)b.restore=true;
       const r=await post('/api/db',b);
       const s=String(path).split('/');if(s.length===2&&VER[s[0]]){if(op==='delete')delete VER[s[0]][s[1]];else if(r&&r.v)VER[s[0]][s[1]]=r.v}
       local(path,op,data);poll('w');return r};
-    return{set:(d,o)=>w('set',d,o),update:d=>w('update',d),delete:()=>w('delete')}},
+    return{set:(d,o)=>w('set',d,o),update:(d,o)=>w('update',d,o),delete:()=>w('delete')}},
   ver(path){const s=String(path).split('/');return s.length===2&&VER[s[0]]?VER[s[0]][s[1]]||0:0},
   get offline(){return OFF}
 };

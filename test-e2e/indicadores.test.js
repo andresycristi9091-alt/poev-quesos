@@ -77,6 +77,38 @@ test('Aprobados y En revisión abren la lista filtrada; al volver se conserva el
   await page.waitForSelector('#list');
   assert.equal(await page.locator('#fst').inputValue(), 'Aprobado');
   assert.match(await texto(page, '#list'), /No hay documentos con estos filtros/);
+  // «Documentos» sin filtros en la dirección (menú o volver atrás) muestra la lista completa y no reescribe el historial
+  await page.evaluate(() => { location.hash = '#manuales' });
+  await page.waitForFunction(() => location.hash === '#manuales' && document.querySelector('#fst') && document.querySelector('#fst').value === '');
+  await page.waitForTimeout(200);
+  assert.equal(new URL(page.url()).hash, '#manuales');
+  assert.doesNotMatch(await texto(page, '#list'), /No hay documentos con estos filtros/);
+  await page.goBack();
+  await page.waitForFunction(() => location.hash === '#manuales?estado=Aprobado' && document.querySelector('#fst').value === 'Aprobado');
+  await page.goForward();
+  await page.waitForFunction(() => location.hash === '#manuales' && document.querySelector('#fst').value === '');
+  await ctx.close();
+});
+
+test('lector: «Ver dónde» lleva a la sección o fila exacta del documento completo', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.lector', '#pendientes?tipo=datos');
+  await page.waitForSelector('h1:has-text("Datos por validar")');
+  const boton = j => page.locator('.pdg .rq li').nth(j).getByRole('button', { name: 'Ver dónde' });
+  await boton(0).click();
+  await page.waitForFunction(() => document.activeElement && document.activeElement.textContent.trim() === '6. Alcance');
+  assert.equal(new URL(page.url()).hash, '#poev-poev-rec-001');
+  assert.ok(await page.evaluate(() => document.activeElement.classList.contains('foco')), 'la sección queda marcada');
+  await page.goBack();
+  await page.waitForSelector('h1:has-text("Datos por validar")');
+  await boton(2).click();
+  await page.waitForFunction(() => document.activeElement && document.activeElement.tagName === 'TR');
+  const fila = await page.evaluate(() => {
+    const tr = document.activeElement, t = tr.closest('table');
+    let h = t; while (h && !/^H[2-4]$/.test(h.tagName)) h = h.previousElementSibling;
+    return { titulo: h && h.textContent.trim(), i: [...t.querySelectorAll('tbody tr')].indexOf(tr), foco: tr.classList.contains('foco') };
+  });
+  assert.deepEqual(fila, { titulo: '14. Parámetros operacionales', i: 0, foco: true });
+  assert.deepEqual(errores, []);
   await ctx.close();
 });
 

@@ -7,7 +7,7 @@ Todo se hizo y probó en desarrollo, con datos ficticios. Nada se desplegó ni s
 
 - **Rama:** `claude/gracious-ptolemy-u880kf`. Sin cambios de esquema de base de datos (no hay migración).
 - **Fases 0 y 1:** implementadas y probadas automáticamente. **Fases 2 a 6:** pendientes.
-- **Pruebas:** `npm test` → 44 de 44 (antes: 36 de 36, sin fallos previos). `npm run test:e2e` → 22 de 22 en Chromium sin ventana.
+- **Pruebas:** `npm test` → 44 de 44 (antes: 36 de 36, sin fallos previos). `npm run test:e2e` → 24 de 24 en Chromium sin ventana (incluye las correcciones de la revisión del pull request).
 - **Pendiente de validar con personas:** todo lo que mide comprensión (tabla «Cómo comprobar si la experiencia se acerca al 10/10» del prompt maestro). No se ha hecho ningún piloto; no hay resultados con usuarios.
 
 ## Fase 0 · Referencia
@@ -56,7 +56,17 @@ npm test
 ```bash
 npm run test:e2e
 ```
-22 pruebas, 22 correctas: recorrido (6), indicadores (4), bienvenida (5), etapas y mapa (7). Requiere Playwright con Chromium en el equipo; si falta, las pruebas se omiten con un aviso. `CAPTURAS=carpeta npm run test:e2e` guarda capturas del mapa y de la vista previa de reasignación.
+24 pruebas, 24 correctas: recorrido (6), indicadores (5), bienvenida (5), etapas y mapa (8). Requiere Playwright con Chromium en el equipo; si falta, las pruebas se omiten con un aviso. `CAPTURAS=carpeta npm run test:e2e` guarda capturas del mapa y de la vista previa de reasignación.
+
+## Correcciones de la revisión del pull request
+
+| Observación | Causa | Cambio | Evidencia |
+|---|---|---|---|
+| Al volver atrás a «Documentos» sin filtros quedaban los filtros anteriores, y la dirección se reescribía con ellos | Los filtros se leían de la dirección solo cuando traía alguno | En «Documentos» la dirección manda siempre: sin filtros en la dirección, lista sin filtros | `indicadores.test.js` · «Aprobados y En revisión…» (atrás y adelante entre `#manuales` y `#manuales?estado=Aprobado`) |
+| Reasignar la etapa podía borrar un cambio que otra persona guardó mientras se revisaba | La actualización se enviaba sin la versión leída | Se envía la versión leída; si otra persona guardó después, no se reasigna y se avisa «otra persona lo guardó mientras revisabas» | `etapas.test.js` · «reasignar no pisa lo que otra persona guardó…» |
+| «Ver dónde» (lector o documento no editable) abría el documento completo arriba, sin mostrar el lugar | Se descartaban la sección y la fila | Marca y enfoca el título de la sección y, si es una tabla, la fila | `indicadores.test.js` · «lector: Ver dónde lleva a la sección o fila exacta» |
+
+Las tres pruebas fallan con el código anterior y pasan con el corregido.
 
 ## Riesgos y cómo revertir
 
