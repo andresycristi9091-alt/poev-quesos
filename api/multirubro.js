@@ -18,6 +18,25 @@ module.exports = async (req,res) => {
     if (req.method === 'GET') {
       if (q.proceso) {
         const fila = await repo.obtener(q.proceso);
+        if (['pdf','docx'].includes(q.formato)) {
+          const {dto,pdf,word}=require('../lib/multirubro/exportar');
+          const meta=fila.modelo.proceso.metadatos_rubro;
+          const ids=Object.values(meta.fotos_por_paso || {}).filter(x=>typeof x==='string').slice(0,20);
+          const fotos={};
+          if (ids.length && fila.tipo==='POEV') {
+            const bytes=await L.sql`select id,encode(data,'base64') bytes from blobs
+               where emp=${usuario.e} and id=any(${ids}) and mime in ('image/png','image/jpeg') and octet_length(data)<1000000`;
+            for (const [paso,id] of Object.entries(meta.fotos_por_paso)) {
+              const b=bytes.find(x=>x.id===id);if (b) fotos[paso]=Buffer.from(b.bytes,'base64');
+            }
+          }
+          const doc=dto(fila,usuario.en);
+          const formato=q.formato;
+          const contenido=await (formato==='pdf'?pdf(doc,fotos):word(doc,fotos));
+          res.setHeader('Content-Type',formato==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+          res.setHeader('Content-Disposition','attachment; filename="'+fila.codigo.replace(/[^A-Za-z0-9_-]/g,'_')+'.'+formato+'"');
+          return res.send(contenido);
+        }
         return res.json({ fila,ind:indicadores(fila.modelo) });
       }
       if (q.analisis) return res.json({ analisis:await repo.verAnalisis(q.analisis) });

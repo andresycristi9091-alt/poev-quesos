@@ -6,17 +6,26 @@
   "scripts": {
     "test": "node --test test/*.test.js",
     "orden": "node scripts/orden.js",
-    "migrate:multirubro": "node scripts/migrar-multirubro.js"
+    "migrate:multirubro": "node scripts/migrar-multirubro.js",
+    "build": "node scripts/preparar-visual.js"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
     "@xmldom/xmldom": "^0.9.12",
+    "bpmn-js": "^18.33.1",
     "csv-parse": "^6.2.1",
+    "docx": "^9.17.0",
+    "jspdf": "^4.2.1",
+    "mermaid": "^11.17.2",
     "pdfjs-dist": "^5.7.284",
+    "pdfkit": "^0.18.0",
     "yauzl": "^3.4.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3"
+  },
+  "engines": {
+    "node": ">=22.16.0"
   }
 }

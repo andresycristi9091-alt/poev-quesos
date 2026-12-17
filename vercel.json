@@ -1,4 +1,6 @@
 {
+  "buildCommand": "npm run build",
+  "outputDirectory": "public",
   "rewrites": [
     { "source": "/_blob/:e/:id", "destination": "/api/blob?id=:id&e=:e" },
     { "source": "/_blob/:id", "destination": "/api/blob?id=:id" }

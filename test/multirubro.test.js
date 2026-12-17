@@ -95,3 +95,24 @@ test('reintenta cuota, cambia a Groq y exige evidencia para conservar pasos extr
   assert.equal(out.candidatos[0].modelo.pasos[0].responsable,'Secretaría');
   assert.equal(out.candidatos[0].modelo.pasos[0].plazo.valor,null);
 });
+
+test('todos los procedimientos de la muestra producen BPMN con carriles, Mermaid, PDF y DOCX válidos',async()=>{
+  const { DOMParser } = require('@xmldom/xmldom');
+  const { bpmn,mermaid,raci } = require('../public/salidas-modelo');
+  const { dto,pdf,word } = require('../lib/multirubro/exportar');
+  const doc=await interpretar('DAF muestra.docx',await crearDAF());
+  for (const c of candidatos(doc)) {
+    const xml=new DOMParser().parseFromString(bpmn(c.modelo),'application/xml');
+    assert.equal(xml.getElementsByTagName('bpmn:lane').length,2);
+    assert.equal(xml.getElementsByTagName('bpmn:task').length,c.modelo.pasos.length);
+    assert.match(mermaid(c.modelo),/^flowchart TD\n/);
+    assert.equal(raci(c.modelo).length,c.modelo.pasos.length);
+  }
+  const m=candidatos(doc)[0].modelo;
+  const d=dto({tipo:'FP',estado:'Borrador',version:0,codigo:'ADQ-FP-001',modelo:m},'Organización de prueba');
+  assert.equal((await pdf(d,{})).subarray(0,5).toString(),'%PDF-');
+  const bytes=await word(d,{});
+  assert.equal(bytes.subarray(0,2).toString(),'PK');
+  const leido=await interpretar('Exportado.docx',bytes);
+  assert.ok(leido.bloques.some(b=>b.texto==='Compra Ágil'));
+});

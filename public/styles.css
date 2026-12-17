@@ -583,3 +583,10 @@ pre.txt{white-space:pre-wrap;max-height:60vh;overflow:auto;font-size:.85rem}
 .mr-evidencia{background:#ffea9c;color:#242017}
 .mr-panel fieldset{min-width:0}
 @media(max-width:780px){.mr-revision{grid-template-columns:minmax(0,1fr)}.mr-original{max-height:55vh}}
+.mr-salidas{margin:.8rem 0}
+#modal:has(#mr-lienzo)>*,#modal:has(#mr-mermaid)>*{max-width:min(1440px,98vw)}
+#mr-lienzo{background:#fff;border:1px solid #cdd8de;margin-top:.75rem;color:#14283b}
+#mr-lienzo.mr-visor .djs-palette,#mr-lienzo.mr-visor .djs-context-pad{display:none!important}
+#mr-mermaid svg{min-width:260px;max-height:60vh}
+@media print{body.mr-imprimir>*:not(#modal){display:none!important}body.mr-imprimir #modal{position:static!important}
+body.mr-imprimir #modal button,body.mr-imprimir #modal details{display:none!important}}
