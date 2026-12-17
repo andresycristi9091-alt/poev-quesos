@@ -522,7 +522,7 @@ document.addEventListener('click',async e=>{
  if(k==='generar'){generar(id);return}
  if(k==='gen2'){M.reemplazar=b.dataset.v;if(b.dataset.v==='n'){const mm=getM(id);await a.write('maquinas/'+id,{poev:''},true);M.reemplazar=null;a.closeModal();if(mm)generar(id)}else{a.closeModal();generar(id)}return}
  if(k==='informe'){informe(id);return}
- if(k==='anotar'){anotar(id);return}
+ if(k==='anotar'){anotar(id);/* «Foto» desde Capturar: abre la cámara en el mismo toque */if(b.dataset.foto){const f=document.getElementById('capcamf');if(f)f.click()}return}
  if(k==='capcam'||k==='capgal'||k==='capdoc'){const x=document.getElementById(k+'f');if(x)x.click();return}
  if(k==='capfx'&&CAP){CAP.fotos.splice(+b.dataset.k,1);capPrev();return}
  if(k==='capdx'&&CAP){CAP.docs.splice(+b.dataset.k,1);capPrev();return}

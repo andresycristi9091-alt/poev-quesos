@@ -14,8 +14,8 @@ const columnaDe = (page, c) => tarjeta(page, c).evaluate(el => el.closest('.kcol
 
 test('menú y pantallas según el permiso', opc, async () => {
   const ana = await entrar(E, 'eq.ana');
-  assert.equal(await ana.page.locator('#tabs a[href="#mi-avance"]').count(), 1);
-  assert.equal(await ana.page.locator('#tabs a[href="#supervision"]').count(), 0);
+  assert.equal(await ana.page.locator('#lat a[href="#mi-avance"]').count(), 1);
+  assert.equal(await ana.page.locator('#lat a[href="#supervision"]').count(), 0);
   await ana.page.goto(E.url + '/#supervision');
   assert.match(await texto(ana.page, '#main'), /Esta pantalla es del supervisor/);
   await ana.page.goto(E.url + '/#mas');
@@ -26,7 +26,7 @@ test('menú y pantallas según el permiso', opc, async () => {
   assert.deepEqual(ana.errores, []);
 
   const sup = await entrar(E, 'eq.supervisora', '#supervision');
-  assert.match(await texto(sup.page, '#tabs a[href="#supervision"]'), /Supervisión\s*2/, 'uno por revisar y uno por verificar');
+  assert.match(await texto(sup.page, '#lat a[href="#supervision"]'), /Supervisión\s*2/, 'uno por revisar y uno por verificar');
   await sup.page.waitForSelector('.eqc');
   const anaCard = sup.page.locator('.eqc', { hasText: 'eq.ana' });
   assert.match(await anaCard.innerText(), /En línea/, 'Ana tiene la app abierta en otra pestaña');

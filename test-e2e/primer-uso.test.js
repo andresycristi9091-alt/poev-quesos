@@ -48,7 +48,7 @@ test('«Crear o registrar» explica cada opción y separa máquina de línea nue
   // quien solo consulta no ve la entrada ni «Subir material»
   const lec = await entrar(E, 'demo.lector');
   assert.equal(await lec.page.locator('[data-cr="abrir"]').count(), 0);
-  assert.equal(await lec.page.locator('#tabs a[href="#subir"], #bot a[href="#subir"]').count(), 0);
+  assert.equal(await lec.page.locator('#lat a[href="#subir"], #bot a[href="#subir"]').count(), 0);
   await lec.ctx.close();
 });
 

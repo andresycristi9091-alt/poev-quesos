@@ -1,0 +1,141 @@
+/* Navegación (auditoría de experiencia, segunda entrega).
+   - Desde 1200 px: barra lateral de 224 px que se pliega a 64 px; la preferencia se recuerda en el equipo.
+   - Entre 768 y 1199 px: botón «Menú» en la cabecera que abre el mismo panel encima del contenido, con etiquetas.
+   - Bajo 768 px: barra inferior de cinco accesos (Inicio, Procesos, Capturar, Documentos y Menú).
+   - Cabecera compacta: empresa activa, ruta de la pantalla, búsqueda y cuenta.
+   Las direcciones (#inicio, #manuales, #subir, #mas…) no cambian; los destinos se muestran según el permiso:
+   Supervisión (supervisor y aprobador) o Mi trabajo (quien crea documentos) van bajo Inicio, con lo que espera.
+   «Capturar» abre #capturar con el contexto de la pantalla actual (máquina o etapa). */
+(function(){
+const A=()=>window.APP;
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const SVG=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
+const IC={
+ inicio:SVG('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>'),
+ pendientes:SVG('<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>'),
+ procesos:SVG('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/>'),
+ maquinas:SVG('<path d="M2 20V9l6 4V9l6 4V4h6v16z"/><path d="M6 17h2M11 17h2M16 17h2"/>'),
+ manuales:SVG('<path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6"/>'),
+ capturar:SVG('<path d="M4 8h3l2-3h6l2 3h3v12H4z"/><circle cx="12" cy="13.5" r="3.5"/>'),
+ maestra:SVG('<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>'),
+ fuentes:SVG('<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5"/>'),
+ guia:SVG('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/>'),
+ ajustes:SVG('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>'),
+ auditoria:SVG('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+ respaldo:SVG('<path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M4 19h16"/>'),
+ sistema:SVG('<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-5"/>'),
+ borrar:SVG('<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>'),
+ menu:SVG('<path d="M4 6h16M4 12h16M4 18h16"/>'),
+ plegar:SVG('<path d="m14 7-5 5 5 5"/><path d="M20 4v16"/>'),
+ desplegar:SVG('<path d="m10 7 5 5-5 5"/><path d="M4 4v16"/>'),
+ cerrar:SVG('<path d="M6 6l12 12M18 6 6 18"/>'),
+ supervision:SVG('<path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/>'),
+ 'mi-avance':SVG('<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 9h8M8 13h5"/><path d="m14 16 2 2 4-4"/>'),
+ tablero:SVG('<rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/>'),
+ buscar:SVG('<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>')};
+
+/* pantalla → destino de la navegación (para marcar dónde estás) */
+function clave(r){
+ /* Supervisión, Mi trabajo y Tablero (public/supervision.js) */
+ if(r==='supervision'||r.startsWith('persona-'))return A().canAprob?'supervision':'mi-avance';
+ if(r==='mi-avance'||r==='tablero')return r;
+ if(r.startsWith('poev-')||r.startsWith('entrenar-')||r==='manuales')return'manuales';
+ if(r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['procesos','quesos','diagramas','sipoc','nuevo-proceso'].includes(r))return'procesos';
+ if(r.startsWith('maquina-')||r==='maquinas')return'maquinas';
+ if(r==='capturar'||r==='subir')return'capturar';
+ if(r==='editar-guia')return'guia';
+ if(['empresa','multirubro'].includes(r))return'ajustes';
+ return r||'inicio'}
+const NOMBRE={inicio:'Inicio',pendientes:'Pendientes',procesos:'Procesos',maquinas:'Máquinas',manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'};
+/* grupo al que pertenece cada destino, para la ruta de la cabecera */
+const GRUPO={maestra:'manuales',fuentes:'manuales',tablero:'manuales',guia:'ayuda',ajustes:'admin',auditoria:'admin',respaldo:'admin',sistema:'admin',borrar:'admin'};
+
+/* destinos según permiso: [clave, href] */
+function destinos(){const a=A(),w=a.canW,ad=a.isAdmin,ap=a.canAprob,sv=equipo();
+ return{
+  diario:[['inicio','#inicio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],['procesos','#procesos'],['maquinas','#maquinas'],['manuales','#manuales']],
+  docs:[...(w||ap?[['tablero','#tablero']]:[]),['maestra','#maestra'],['fuentes','#fuentes']],
+  ayuda:[['guia','#guia']],
+  admin:[['ajustes','#ajustes'],...(ap?[['auditoria','#auditoria']]:[]),['respaldo','#respaldo'],...(ad?[['sistema','#sistema']]:[]),...(w?[['borrar','#borrar']]:[])]}}
+
+/* Capturar conserva el contexto de la pantalla: la máquina o la etapa que se está mirando */
+function hrefCapturar(r){const a=A();
+ if(r.startsWith('maquina-'))return'#capturar?maquina='+r.slice(8);
+ if(r.startsWith('proceso-'))return'#capturar?etapa='+r.slice(8);
+ if(r.startsWith('poev-')){const p=a.S().poev[r.slice(5).toUpperCase()];if(p&&p.etapa)return'#capturar?etapa='+encodeURIComponent(p.etapa)}
+ if(r==='capturar')return location.hash;
+ return'#capturar'}
+
+/* Supervisión (supervisor y aprobador) o Mi trabajo (quien crea documentos), con lo que espera: [clave, nombre, icono, n, qué] */
+function equipo(){try{return window.SUP&&SUP.nav()||null}catch(e){console.error(e);return null}}
+
+/* solo lo accionable: quien no puede editar no tiene pendientes que resolver */
+function nPend(){const a=A();if(!a.canW||!window.INICIO||!INICIO.cuentaPendientes)return 0;try{const c=INICIO.cuentaPendientes();return c.datos+c.fotos}catch(e){return 0}}
+
+const PK='kairoth.lat.plegado';
+const plegado=()=>{try{return localStorage.getItem(PK)==='1'}catch(e){return false}};
+
+function item(k,href,on,extra){const sv=(k==='supervision'||k==='mi-avance')&&equipo(),n=k==='pendientes'?nPend():sv?+sv[3]||0:0,nom=NOMBRE[k],que=sv?sv[4]:'por resolver';
+ return`<li><a href="${esc(href)}" class="${on?'on':''}" ${on?'aria-current="page"':''} data-nom="${esc(nom)}" title="${esc(nom)}${n?` (${n})`:''}"><span class="li-ic">${IC[k]||''}</span><span class="li-t">${esc(nom)}</span>${n?`<span class="li-n" aria-label="${n} ${esc(que)}">${n>99?'99+':n}</span>`:''}${extra||''}</a></li>`}
+function panel(r){const k=clave(r),D=destinos(),g=(t,L)=>L.length?`<li class="lg"><h2 class="lg-t">${t}</h2><ul>${L.map(([x,h])=>item(x,h,x===k)).join('')}</ul></li>`:'';
+ const cap=A().canW?`<a class="lat-cap ${k==='capturar'?'on':''}" href="${esc(hrefCapturar(r))}" ${k==='capturar'?'aria-current="page"':''} data-nom="Capturar" title="Capturar: foto, nota, archivo o análisis"><span class="li-ic">${IC.capturar}</span><span class="li-t">Capturar</span></a>`:'';
+ return`<div class="lat-in"><div class="lat-hd"><span class="lat-tt">Menú</span><button type="button" class="lat-x" data-nav="cerrar" aria-label="Cerrar el menú">${IC.cerrar}</button></div>${cap}
+ <ul class="lat-g">${g('Trabajo diario',D.diario)}${g('Documentos',D.docs)}${g('Ayuda',D.ayuda)}${g('Administración',D.admin)}</ul>
+ <button type="button" class="lat-pl" data-nav="plegar" aria-expanded="${!plegado()}" aria-controls="lat">${plegado()?IC.desplegar:IC.plegar}<span class="li-t">${plegado()?'Mostrar nombres':'Plegar menú'}</span></button></div>`}
+
+/* barra inferior del celular: cinco accesos; Máquinas queda a un toque desde Capturar y en Menú */
+function inferior(r){const k=clave(r),a=A();
+ const sel=k==='inicio'||k==='pendientes'?'inicio':k==='procesos'?'procesos':k==='capturar'?'capturar':['manuales','maestra','fuentes','tablero'].includes(k)?'manuales':'menu';
+ /* lo que espera en Supervisión o Mi trabajo se avisa en «Menú», donde está la entrada */
+ const sv=equipo(),n=sv?+sv[3]||0:0;
+ const L=[['inicio','#inicio','Inicio'],['procesos','#procesos','Procesos'],...(a.canW?[['capturar',hrefCapturar(r),'Capturar']]:[['maquinas','#maquinas','Máquinas']]),['manuales','#manuales','Documentos']];
+ const on=x=>x===sel||(x==='maquinas'&&k==='maquinas');
+ return L.map(([x,h,t])=>`<a href="${esc(h)}" class="${on(x)?'on':''} ${x==='capturar'?'cap':''}" ${on(x)?'aria-current="page"':''}><b aria-hidden="true">${IC[x]}</b><span>${t}</span></a>`).join('')+
+  `<button type="button" class="${sel==='menu'&&!(k==='maquinas'&&!a.canW)?'on':''}" data-nav="abrir" aria-controls="lat" aria-expanded="false"><b aria-hidden="true">${IC.menu}${n?`<i class="nb">${n>99?'99+':n}</i>`:''}</b><span>Menú</span>${n?`<span class="sr">, ${n} ${esc(sv[4])} en ${esc(sv[1])}</span>`:''}</button>`}
+
+/* ruta de la pantalla en la cabecera: «Documentos › POEV-REC-001» */
+function miga(r){const a=A(),k=clave(r),S=a.S();let det='';
+ if(r.startsWith('poev-'))det=r.slice(5).toUpperCase();
+ else if(r.startsWith('entrenar-'))det='Capacitación '+r.slice(9).toUpperCase();
+ else if(r.startsWith('proceso-')){const id=decodeURIComponent(r.slice(8));det=id+((S.etapas||{})[id]?' · '+S.etapas[id].nombre:'')}
+ else if(r.startsWith('maquina-')){const id=decodeURIComponent(r.slice(8));det=((S.maquinas||{})[id]||{}).nombre||id}
+ else if(r.startsWith('persona-'))det=decodeURIComponent(r.slice(8));
+ else if(r.startsWith('analizar'))det='Procedimientos importados';
+ else if(r.startsWith('puesta')||r==='nuevo-proceso')det='Puesta en marcha';
+ else det={quesos:'Productos',diagramas:'Diagramas',sipoc:'SIPOC',subir:'Subir material',buscar:'',empresa:'Empresa y formato',multirubro:'Rubros','editar-guia':'Editar'}[r]||'';
+ const gr=GRUPO[k],pre=gr==='admin'?'Administración':gr==='manuales'?'Documentos':gr==='ayuda'?'Ayuda':'';
+ const partes=[pre,NOMBRE[k]||'',det].filter(Boolean);
+ return partes.map((t,i)=>i===partes.length-1?`<span aria-current="location">${esc(t)}</span>`:`<span>${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}
+
+let ultimo='inicio';
+function dibujar(r){ultimo=r;const lat=document.getElementById('lat'),bot=document.getElementById('bot'),tb=document.getElementById('tabs');
+ if(lat)lat.innerHTML=panel(r);if(bot)bot.innerHTML=inferior(r);if(tb)tb.innerHTML=miga(r);
+ document.body.classList.toggle('lat-min',plegado());
+ /* en los diagramas y la capacitación la navegación general se pliega para dar espacio */
+ document.body.classList.toggle('lat-auto',r==='diagramas'||r.startsWith('entrenar-'));
+ if(abierto&&!document.getElementById('lat').contains(document.activeElement))cerrar(false)}
+
+let abierto=false,quien=null;
+function abrir(btn){const lat=document.getElementById('lat');if(!lat)return;abierto=true;quien=btn||document.activeElement;document.body.classList.add('lat-open');
+ lat.setAttribute('role','dialog');lat.setAttribute('aria-modal','true');document.querySelectorAll('[data-nav=abrir]').forEach(b=>b.setAttribute('aria-expanded','true'));
+ const f=lat.querySelector('a.on,a');requestAnimationFrame(()=>f&&f.focus())}
+function cerrar(devolver=true){const lat=document.getElementById('lat');abierto=false;document.body.classList.remove('lat-open');
+ if(lat){lat.removeAttribute('role');lat.removeAttribute('aria-modal')}document.querySelectorAll('[data-nav=abrir]').forEach(b=>b.setAttribute('aria-expanded','false'));
+ if(devolver&&quien&&document.contains(quien))quien.focus();quien=null}
+
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-nav]');
+ if(b){e.preventDefault();const k=b.dataset.nav;
+  if(k==='abrir')abierto?cerrar():abrir(b);
+  else if(k==='cerrar')cerrar();
+  else if(k==='plegar'){try{localStorage.setItem(PK,plegado()?'0':'1')}catch(x){}dibujar(ultimo);const p=document.querySelector('#lat .lat-pl');if(p)p.focus()}
+  return}
+ if(abierto){const l=e.target.closest&&e.target.closest('#lat a');if(l)cerrar(false);else if(!e.target.closest('#lat'))cerrar()}});
+document.addEventListener('keydown',e=>{if(!abierto)return;
+ if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cerrar();return}
+ if(e.key==='Tab'){const f=[...document.querySelectorAll('#lat a,#lat button')].filter(x=>x.offsetParent);if(!f.length)return;
+  if(e.shiftKey&&document.activeElement===f[0]){e.preventDefault();f.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===f.at(-1)){e.preventDefault();f[0].focus()}}},true);
+/* al pasar a pantalla ancha, el panel deja de ser superpuesto */
+matchMedia('(min-width:1200px)').addEventListener('change',m=>{if(m.matches&&abierto)cerrar(false)});
+
+window.NAVEG={dibujar,clave,hrefCapturar,abrir,cerrar,NOMBRE};
+})();
