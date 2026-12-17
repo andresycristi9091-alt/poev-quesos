@@ -213,3 +213,60 @@ test('lee un PDF de texto con columnas posicionadas y conserva los encabezados d
   assert.equal(c.modelo.pasos[0].responsable,'Unidad solicitante');
   assert.deepEqual(c.modelo.pasos[0].plazo,{valor:3,unidad:'dias_habiles'});
 });
+
+test('producción prepara multirubro para empresas existentes y nuevas sin ampliar la IA externa', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const anterior = process.env.VERCEL_ENV;
+  t.after(() => anterior === undefined ? delete process.env.VERCEL_ENV : process.env.VERCEL_ENV = anterior);
+  const { L } = cargarApi();
+  await L.ensure();
+  await sql`insert into empresas(id,nombre) values ('existente','Planta existente')`;
+  await sql`insert into docs(emp,col,id,data) values ('existente','etapas','REC','{"nombre":"Recepción propia"}')`;
+
+  process.env.VERCEL_ENV = 'production';
+  const { L: produccion, auth } = cargarApi();
+  const ruta = require('../api/multirubro');
+  const { llamar, cookieDe } = require('./_db');
+  assert.equal((await llamar(ruta, {})).statusCode, 401);
+  assert.equal((await sql`select count(*)::int n from mr_migraciones`)[0].n, 5);
+  const instalado = await sql`select nombre from mr_catalogos where emp='existente' and codigo='REC'`;
+  assert.equal(instalado[0].nombre, 'Recepción propia');
+
+  await sql`insert into empresas(id,nombre) values ('nueva','Organización nueva')`;
+  await sql`insert into mr_organizaciones(emp,licencia)
+    values ('existente','{"usuariosMax":3,"rubros":["generico"],"modulos":[]}')`;
+  const clave = 'Ensayo local de acceso 483';
+  for (const emp of ['existente','nueva']) {
+    await sql`insert into users(emp,name,pw,role) values(${emp},${'editor.'+emp},${produccion.hashPw(clave)},'editor')`;
+    const login = await llamar(auth, { method:'POST', body:{ action:'login', name:'editor.'+emp, password:clave } });
+    const cookie = cookieDe(login);
+    assert.ok(cookie);
+    const ajustes = await llamar(ruta, { cookie });
+    assert.equal(ajustes.statusCode, 200);
+    assert.equal(ajustes.body.config.ia, 'desactivada');
+    const resultado = await llamar(ruta, { method:'POST', cookie, body:{ accion:'analizar', nombre:'Nota', nota:'Recibir material' } });
+    assert.equal(resultado.statusCode, 200);
+    if (emp === 'existente') {
+      const restringida = await llamar(ruta, { method:'POST', cookie,
+        body:{ accion:'analizar', nombre:'Nota', nota:'Recibir material', asistencia:true } });
+      assert.equal(restringida.statusCode, 403);
+    }
+  }
+});
+
+test('la instalación automática es idempotente y respeta una reversión manual', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  await cargarApi().L.ensure();
+  const primera = await Promise.all([
+    migrar(sql, 'up', { automatico:true }),
+    migrar(sql, 'up', { automatico:true })
+  ]);
+  assert.equal(primera.flat().length, 5);
+  assert.deepEqual(await migrar(sql,'down'), ['005-control.up.sql']);
+  assert.deepEqual(await migrar(sql,'up',{automatico:true}), []);
+  assert.equal((await sql`select to_regclass('mr_eventos') is null archivada`)[0].archivada, true);
+  assert.deepEqual(await migrar(sql,'up'), ['005-control.up.sql']);
+  assert.equal((await sql`select to_regclass('mr_eventos') is not null restaurada`)[0].restaurada, true);
+});

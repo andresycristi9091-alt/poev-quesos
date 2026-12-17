@@ -12,7 +12,7 @@ Los paquetes se definen en `paquetes/` y se validan al iniciar la API. El núcle
 
 El campo `datos.rubro` de la orden firmada `empresa.crear` instala el paquete durante la creación. La orden `rubros.listar` devuelve las opciones para un selector en la Supersuite. El administrador también puede activar un paquete desde **Configuración → Catálogos y rubros**. El comando de alta desde consola acepta el mismo identificador mediante `--rubro`.
 
-La orden firmada `plan.cambiar` recibe `usuariosMax`, una lista `rubros` y una lista `modulos`. Los módulos son `procesos`, `ia`, `salidas` y `control`. Reducir el cupo por debajo de los usuarios existentes requiere liberar esos accesos primero.
+La orden firmada `plan.cambiar` recibe `usuariosMax`, una lista `rubros` y una lista `modulos`. La captura y revisión (`procesos`) se incluye en todas las licencias. Los demás módulos configurables son `ia`, `salidas` y `control`. Reducir el cupo por debajo de los usuarios existentes requiere liberar esos accesos primero.
 
 Ejemplo de datos para una licencia de laboratorio de ocho usuarios
 

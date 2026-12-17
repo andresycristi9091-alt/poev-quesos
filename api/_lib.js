@@ -26,9 +26,8 @@ const J = o => JSON.stringify(o);
    (marca `multiempresa` en kairoth_meta): los datos que había pasan a la empresa `principal` y su configuración guarda
    los valores que antes venían escritos en el código. En una base vacía crea las tablas. Si falla, no queda nada a medias
    y el próximo pedido lo vuelve a intentar. */
-/* Una base con datos que aún no es multiempresa SOLO la migra producción. En Vercel las vistas previas de cada rama usan la
-   misma DATABASE_URL que producción: si una vista previa migrara, producción seguiría corriendo el código anterior contra el
-   esquema nuevo y dejaría de guardar. Fuera de Vercel (pruebas) o con KAIROTH_MIGRAR=1 se migra igual. */
+/* La compatibilidad histórica migra automáticamente en producción. En una preview aislada se puede
+   habilitar la migración explícitamente con KAIROTH_MIGRAR=1. */
 const puedeMigrar = () => { const v = process.env.VERCEL_ENV; return !v || v === 'production' || process.env.KAIROTH_MIGRAR === '1' };
 async function migrar() {
   const [{ t }] = await sql`select to_regclass('kairoth_meta') is not null t`;
@@ -137,6 +136,19 @@ function ensure() {
   return ensured;
 }
 
+let multirubro = null;
+function ensureMultirubro() {
+  if (process.env.VERCEL_ENV !== 'production') return;
+  if (!multirubro) {
+    const { migrar: instalar } = require('../lib/multirubro/migraciones');
+    multirubro = instalar(sql, 'up', { automatico: true }).catch(error => {
+      multirubro = null;
+      throw error;
+    });
+  }
+  return multirubro;
+}
+
 /* ---------- sesión firmada ---------- */
 function sign(p) { const body = b64(JSON.stringify(p)); const sig = crypto.createHmac('sha256', SECRET).update(body).digest('base64url'); return body + '.' + sig; }
 function verify(t) {
@@ -241,4 +253,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, claveDebil, okName, sql, ensure, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

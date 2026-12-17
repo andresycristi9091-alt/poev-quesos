@@ -27,7 +27,9 @@ Las salidas comparten el esquema universal. El editor BPMN usa carriles, auto-la
 
 ## Migración y recuperación
 
-Las migraciones `001` a `005` agregan tablas y configuración, y cargan las referencias de los catálogos existentes. La conversión histórica a multiempresa sigue en `api/_lib.js`. Antes de aplicarlas sobre una instalación existente, crea una rama Neon de ensayo y verifica que el esquema y los datos corresponden a Kairoth. Usa una conexión directa con permisos de migración.
+Las migraciones `001` a `005` agregan tablas y configuración, y cargan las referencias de los catálogos existentes. En producción, el primer acceso a Multirubro las aplica bajo un candado de Postgres. La captura y revisión de procedimientos están disponibles para todas las organizaciones. Las licencias siguen definiendo los paquetes permitidos, la IA, las salidas y el control documental, y los administradores eligen qué paquetes incorporar a su catálogo.
+
+La conversión histórica a multiempresa sigue en `api/_lib.js`. Para un ensayo o una instalación manual, crea una rama Neon de prueba y usa su conexión directa con permisos de migración.
 
 ```sh
 npm ci
@@ -36,7 +38,7 @@ npm run build
 npm test
 ```
 
-Define `KAIROTH_MIGRATION_URL` para la rama elegida antes de ejecutar. `npm run migrate:multirubro -- down` revierte una migración por vez y conserva las tablas del módulo con sufijo `_resguardo`. Volver a aplicar `up` recupera esos datos. Los cambios proyectados en el catálogo histórico siguen siendo legibles por el código anterior. Para una validación completa, compara conteos, firmas, versiones vigentes, usuarios, fuentes y archivos de la copia antes y después. Documenta si corresponde asignar Alimentos – Lácteos a `principal` antes de activar el paquete.
+Define `KAIROTH_MIGRATION_URL` para la rama elegida antes de ejecutar. `npm run migrate:multirubro -- down` revierte una migración por vez y conserva las tablas del módulo con sufijo `_resguardo`. La reversión manual pausa la instalación automática. Ejecutar `up` manualmente recupera esos datos y reanuda la instalación automática. Los cambios proyectados en el catálogo histórico siguen siendo legibles por el código anterior. Para una validación completa, compara conteos, firmas, versiones vigentes, usuarios, fuentes y archivos de la copia antes y después. Documenta si corresponde asignar Alimentos – Lácteos a `principal` antes de activar el paquete.
 
 ## Vercel
 
