@@ -1,12 +1,12 @@
 # Kairoth · Registro de avance de las mejoras
 
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
-Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. La fase 1 se publicó en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción»). **La fase 2 está en la rama `claude/gracious-ptolemy-u880kf`, sin publicar y sin fusionar.**
+Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. La fase 1 se publicó en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción»). La fase 2 se fusionó en `main` después de su cierre (pull request #21, commit `aeb599a`) y Vercel la publicó. **La supervisión se publicó el 17-12-2026, a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
 ## Estado al cierre de la fase 2 (17-12-2026)
 
 - **Rama:** `claude/gracious-ptolemy-u880kf`, reiniciada desde `main` después de fusionar la fase 1 luego rebasada sobre el `main` que durante la fase 2 recibió Multirubro (#17, #18) y el aviso de publicación de Vercel (#14), y por último fusionada con `main` para incluir #20 (respaldos de Multirubro). La fase 2 no cambia el servidor (`api/`) ni el esquema de base de datos (no agrega migraciones).
-- **Producción:** sin cambios. La fase 2 no se ha publicado ni probado en Vercel.
+- **Producción:** sin cambios al cierre. Después se fusionó en `main` (pull request #21, commit `aeb599a`) y Vercel la publicó (despliegue `dpl_ARXFVe24Trnyv6y7yGKqxkUdC1pC`, listo a las 19:59 UTC del 17-12-2026). Esa publicación no se comprobó por separado: la supervisión se publicó encima 19 minutos después.
 - **Fases 0, 1 y 2:** implementadas y probadas automáticamente. **Fases 3 a 6:** pendientes.
 - **Pruebas sobre el código combinado (`main` + fase 2):** `npm test` → 64 de 64 (52 de las fases 0 a 2 + 12 de Multirubro). `npm run test:e2e` → 41 de 41 en tres corridas completas seguidas, después de las correcciones de la revisión automática del pull request #21 (40 de las fases 1 y 2, incluidas la del foco y las 5 de la revisión, + 1 de Multirubro; antes de esa revisión: 36 de 36, también en tres corridas). Las fallas intermitentes que aparecieron en corridas completas tenían dos causas, una de la app y otra de las pruebas, y quedaron corregidas (ver fila T2 y «Pruebas inestables»).
 - **Pendiente de validar con personas:** si alguien nuevo distingue «Registrar una máquina» de «Incorporar una línea», si encuentra cómo sumar una foto a un documento existente y si entiende «vigente» en la búsqueda. No hay resultados con usuarios.
@@ -21,7 +21,7 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
 
 ## Supervisión, permisos y tablero (rama `claude/supervision-kanban-roles`, 17-12-2026)
 
-- **Estado:** implementado y probado en desarrollo, con datos ficticios. Pull request #22, integrado con lo último de `main` (Multirubro en respaldos y fase 2 «primer uso»). Se publica al fusionarlo.
+- **Estado:** publicado en producción el 17-12-2026 (pull request #22, ver «Supervisión · Publicación en producción»). Se integró antes con lo último de `main` (Multirubro en respaldos y fase 2 «primer uso»). Probado con datos ficticios; falta probarlo con un usuario real.
 - **Qué cambia:** el permiso `admin` se muestra como **Supervisor** y `editor` como **Creador de documentos** (los nombres internos no cambian). Nuevo: pantalla *Supervisión*, devolver con observaciones (con lugar y tipo), corregir → verificar, responsable y plazo por documento, tablero kanban de documentos y procesos, *Mi trabajo*, ficha de cada persona, presencia en línea, actividad y evaluaciones del desempeño. Detalle en `docs/FUNCIONES.md` («Supervisión y equipo») y en la tabla de permisos del README.
 - **Servidor:** `api/revision.js` (única vía para escribir observaciones, responsable y plazo; un guardado normal los conserva), `api/equipo.js` (equipo, actividad y evaluaciones; quien no aprueba solo ve nombre y permiso de los demás y su propia actividad), reglas compartidas en `public/revisiones.js`. Todo filtrado por empresa.
 - **Esquema (se crea solo al iniciar, sin borrar nada):** columnas `users.visto` y `users.donde`, y tabla `evaluaciones`. Revertir el código no exige deshacerlas.
@@ -35,6 +35,21 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
 - **Sin probar:** con personas, en Safari de iPhone, con lectores de pantalla y con muchos documentos reales.
 - **Caché de la app:** el service worker pasa a `kairoth-v23` (la fase 2 había dejado `v22`).
 - **Al integrar la fase 2:** las dos ramas habían corregido por separado el salto de foco dentro de los diálogos y la prueba de la foto; quedó la versión de `main` en ambos (más la comprobación de que el cuadro sigue en la página). `db.refrescar()` de la fase 2 usa ahora la consulta que no se conforma con una respuesta vieja. En la demostración, Supervisión y *Mi trabajo* no consultan el servidor (la demostración responde 403 a toda `/api/` salvo el ingreso). Con Supervisión o *Mi trabajo* en el menú, «Subir material» se muestra como «Subir» hasta 1440 px.
+
+## Supervisión · Publicación en producción (17-12-2026)
+
+- **Qué se publicó:** el pull request #22 se fusionó en `main` con «squash» (commit `66ea3bd`, 20:18 UTC). Vercel lo publicó solo, al entrar a `main`: despliegue `dpl_CKzSSoBpGdueAyyv5MxeFXRrkwYb`, listo a las 20:19 UTC. La verificación del repositorio (`verificar`, aviso si Vercel no publica un cambio en `main`) terminó bien a las 20:19 UTC.
+- **Comprobado desde fuera, sin iniciar sesión ni tocar datos:** www.kairoth.online responde y kairoth.online redirige ahí. La página carga `revisiones.js`, `supervision.js` y `parecidos.js` (fase 2). El service worker es `kairoth-v23`. `shim.js` incluye la corrección de la sincronización. `/api/equipo` y `/api/revision` existen y responden 401 sin sesión (no 404 ni error).
+- **Esquema:** las columnas `users.visto` y `users.donde` y la tabla `evaluaciones` se crean solas cuando el servidor arranca. No se miró la base de datos para confirmarlo.
+- **Sin comprobar todavía:**
+  - El uso con un usuario real de la empresa, en computador y en celular, con sus documentos reales.
+  - Dar a alguien el permiso «Creador de documentos», devolverle un documento con una observación y que la vea en *Mi trabajo*.
+  - Ningún piloto con personas.
+- **Recordatorio:** las vistas previas de Vercel usan la misma base de datos que producción: lo que se haga en una vista previa afecta los datos reales.
+- **Cómo revertir:**
+  - En Vercel, volver al despliegue anterior de producción: `dpl_ARXFVe24Trnyv6y7yGKqxkUdC1pC` (commit `aeb599a`, fase 2 sin supervisión).
+  - O `git revert 66ea3bd` en `main`.
+  - Las columnas y la tabla nuevas pueden quedarse: el código anterior no las usa. Las observaciones, responsables y plazos ya guardados quedan dentro de cada documento: el código anterior no los muestra ni los protege (por ejemplo, «Duplicar como base» los copiaría al duplicado). No se probó volver atrás.
 
 ## Fase 0 · Referencia
 
