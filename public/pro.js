@@ -296,7 +296,9 @@ document.addEventListener('pointerup',e=>{if(!sx0)return;const dx=e.clientX-sx0[
 /* ================= procesos ================= */
 const slug=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,40)||'proceso';
 const procs=()=>((A().S().config.procesos||{}).items)||{};
-const docsOf=id=>A().poevs().filter(p=>p.proceso===id&&p.estado!=='Obsoleto');
+/* documentos del proceso: los creados para él (proceso===id) y los existentes que se eligió usar al ingresarlo (lista «usa»; no se
+   les cambia nada, así que borrar el proceso nunca los borra) */
+const docsOf=id=>{const u=new Set((procs()[id]||{}).usa||[]);return A().poevs().filter(p=>(p.proceso===id||u.has(p.codigo))&&p.estado!=='Obsoleto')};
 function nextStep(p){const a=A(),q=a.calidad(p),pr=a.progreso(p),ps=p.pasos||[];
  if(a.vacio(p))return['Levantar información','#subir','Sube fotos, manuales o notas y arma el borrador'];
  if(p.estado==='Borrador'&&!q.ok){const nf=ps.filter(s=>!s.foto).length;return['Completar borrador','#poev-'+p.codigo.toLowerCase(),[q.vacias.length&&q.vacias.length+' secciones obligatorias vacías',q.pend&&q.pend+' pendientes',nf&&nf+' pasos sin foto',q.noAut.length&&q.noAut.length+' datos sin autorizar'].filter(Boolean).join(' · ')||(q.ev.aprobar.length+' cosas impiden aprobar')]}
@@ -365,11 +367,11 @@ async function wCreate(){
  const fin=()=>{if(W)W.creando=false;if(btn)btn.disabled=false};
  W.idc=W.idc||a.rid()+a.rid(); // mismo identificador en cada reintento: lo que ya se creó no se duplica
  /* antes de escribir nada: cada documento que se parezca a uno existente se confirma uno por uno */
- const saltar=new Set();
+ const saltar=new Set(),usa=new Map();
  for(const [i,d] of C.entries()){const n={...a.blankDoc(d.etapa,d.tipo),titulo:d.tit.trim(),quesos:W.quesos.slice()};
   const P=a.parecidosA(n).filter(x=>!String((S.poev[x.codigo]||{}).idc||'').startsWith(W.idc));
   if(!P.length||W.idc&&Object.values(S.poev).some(p=>p&&p.idc===W.idc+'-'+i))continue;
-  const r=await a.avisoParecidos(n,P,{lote:true,nota:`Documento ${i+1} de ${C.length} del proceso «${esc(W.nombre.trim())}». Si usas el existente, este no se crea y el resto sigue igual.`});
+  const r=await a.avisoParecidos(n,P,{lote:true,alElegir:c=>usa.set(i,c),nota:`Documento ${i+1} de ${C.length} del proceso «${esc(W.nombre.trim())}». Si usas el existente, este no se crea y el resto sigue igual.`});
   if(r===null){fin();return}if(r==='existente')saltar.add(i)}
  try{
   if(W.nueva){const et=W.etId.toUpperCase(),ord=Math.max(0,...Object.values(S.etapas).map(e=>+e.orden||0))+1;if(!await a.write('etapas/'+et,{orden:ord,nombre:W.etNom.trim(),descripcion:W.desc.trim()||W.nombre.trim()}))throw new Error('etapa');a.EVT('etapa_nueva',{id:et,nombre:W.etNom.trim()})}
@@ -377,23 +379,26 @@ async function wCreate(){
    doc.pendientes='1. Levantar el procedimiento en terreno con el operador (fotos de cada paso).\n2. Registrar las fuentes (manual del fabricante, ficha técnica) y citar su código en cada dato técnico.\n3. Completar parámetros con valor, rango y acción si está fuera de rango.';
    const ya=Object.keys(a.S().poev).find(c=>(a.S().poev[c]||{}).idc===doc.idc);if(ya)continue;
    const code=await a.crearDoc(d.codigo,doc);if(!code)throw new Error(d.codigo);a.EVT('doc_nuevo',{codigo:code,...doc})}
-  const items={...procs(),[id]:{nombre:W.nombre.trim(),desc:W.desc.trim(),etapa:wEtapa(),quesos:W.quesos.slice(),creado:a.today(),resp:a.yo()}};
+  const U=[...new Set([...saltar].map(i=>usa.get(i)).filter(Boolean))];
+  const items={...procs(),[id]:{nombre:W.nombre.trim(),desc:W.desc.trim(),etapa:wEtapa(),quesos:W.quesos.slice(),creado:a.today(),resp:a.yo(),...(U.length?{usa:U}:{})}};
   if(!await a.write('config/procesos',{items}))throw new Error('proceso');
-  a.toast(`Proceso ingresado: ${C.length-saltar.size} documento${C.length-saltar.size===1?'':'s'} en borrador`+(saltar.size?` y ${saltar.size} que ya existía${saltar.size===1?'':'n'}`:''));W=null;location.hash='puesta-'+encodeURIComponent(id);
+  a.toast(`Proceso ingresado: ${C.length-saltar.size} documento${C.length-saltar.size===1?'':'s'} en borrador`+(saltar.size?` y ${saltar.size} que ya existía${saltar.size===1?'':'n'} (queda${saltar.size===1?'':'n'} en la lista del proceso)`:''));W=null;location.hash='puesta-'+encodeURIComponent(id);
  }catch(e){fin();a.toast('No se pudo completar ('+(e.message||e)+'). Lo creado hasta ahora quedó guardado: si vuelves a intentarlo, no se duplica.')}
 }
+/* un identificador por cuadro abierto: un doble clic o un reintento en el mismo cuadro crean un solo borrador */
+const DLG={idc:''};
 function addDocToProc(id){
- const a=A(),pr=procs()[id];
+ const a=A(),pr=procs()[id];DLG.idc=a.rid()+a.rid();
  a.modal('Agregar documento al proceso',`<label for="pdt">Tipo</label><select id="pdt">${a.TIPOS.map(([c,n])=>`<option value="${c}">${esc(n)}</option>`).join('')}</select><label for="pdn">Título</label><input id="pdn" placeholder="${esc(pr.nombre)}: …"><p class="row"><button class="p" data-pa="adddoc-ok" data-id="${esc(id)}">Crear borrador</button></p>`);
 }
 async function addDocOk(id){const a=A(),pr=procs()[id],t=a.val('pdn'),tp=a.val('pdt');if(!t){a.toast('Escribe el título');return}
- const doc=a.blankDoc(pr.etapa,tp);Object.assign(doc,{titulo:t,quesos:pr.quesos||[],nuevaLinea:true,proceso:id,actualizado:a.today()});
+ const doc=a.blankDoc(pr.etapa,tp);Object.assign(doc,{titulo:t,quesos:pr.quesos||[],nuevaLinea:true,proceso:id,actualizado:a.today(),idc:DLG.idc});
  const C=a.parecidosA(doc);if(C.length){const r=await a.avisoParecidos(doc,C);if(r!=='otro'){if(r==='existente')a.closeModal();return}}
  const code=await a.crearDoc(a.nextCode(pr.etapa,tp),doc);
  if(code){a.closeModal();a.toast('Creado '+code);a.EVT('doc_nuevo',{codigo:code,...doc})}}
 
 /* ---------- duplicar documento como base ---------- */
-function duplicar(code){const a=A(),p=a.S().poev[code];
+function duplicar(code){const a=A(),p=a.S().poev[code];DLG.idc=a.rid()+a.rid();
  a.modal('Duplicar '+code+' como base',`<p class="sm mut">Crea un borrador nuevo con la misma estructura y contenido, para estandarizar un proceso parecido. Revisa y ajusta todo antes de aprobarlo.</p>
  <label for="dt">Título del documento nuevo</label><input id="dt" value="${esc(p.titulo)} (copia)"><label for="de">Etapa</label><select id="de">${a.etapas().map(e=>`<option value="${esc(e.id)}" ${e.id===p.etapa?'selected':''}>${esc(e.id+' · '+e.nombre)}</option>`).join('')}</select>
  <label class="ck"><input type="checkbox" id="dfo" checked> Copiar también las fotos</label><label class="ck"><input type="checkbox" id="dpa" checked> Copiar parámetros y valores (quedan marcados para validar)</label>
@@ -405,7 +410,7 @@ async function dupOk(code){
  delete d.fechaAprob;if(!fo){(d.pasos||[]).forEach(s=>s.foto='');(d.anexos||[]).forEach(x=>x.foto='');d.diagrama=''}
  if(!pa){d.parametros=[];d.pq=[]}else d.parametros=(d.parametros||[]).map(r=>({...r,origen:''}));
  d.pendientes=[`Copiado desde ${code}: confirmar que cada paso, parámetro y foto aplica a este documento.`,src.pendientes||''].filter(Boolean).join('\n');
- delete d.idc;delete d.vigente;const c2=await a.crearDoc(nc,d); // copia pedida a propósito: sin aviso de parecidos, pero con un solo borrador aunque se haga doble clic
+ delete d.vigente;d.idc=DLG.idc;const c2=await a.crearDoc(nc,d); // copia pedida a propósito: sin aviso de parecidos; el identificador del cuadro hace que un doble clic cree un solo borrador
  if(c2){a.closeModal();a.toast('Borrador '+c2+' creado');a.EVT('doc_nuevo',{codigo:c2,...d});location.hash='poev-'+c2.toLowerCase()}}
 
 /* ================= empresa y formato ================= */

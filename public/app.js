@@ -134,7 +134,7 @@ const parecidosA=n=>window.Parecidos?Parecidos.parecidos(n,activos(),{vacio,etNa
 /* aviso antes de crear: «Continuar existente», «Ver diferencias» o «Crear otro». Resuelve con 'otro', 'existente' o null */
 function avisoParecidos(n,C,o={}){return new Promise(res=>{
   const fin=v=>{DUP=null;$('#modal2').innerHTML='';if(!$('#modal').innerHTML)document.body.style.overflow='';res(v)};
-  DUP={fin,n,C,lote:!!o.lote};
+  DUP={fin,n,C,lote:!!o.lote,alElegir:o.alElegir};
   const fila=x=>`<li class="dupi"><div><b>${h(x.codigo)}</b> · ${h(x.titulo||'(sin título)')} <span class="chip">${h(x.estado)} v${x.version}</span><ul class="sm">${x.razones.map(r=>`<li>${h(r)}</li>`).join('')}</ul></div><div class="row"><button class="p sm" data-act="dup-abrir" data-c="${h(x.codigo)}">${o.lote?'Usar el existente y no crear este':'Continuar existente'}</button><button class="sm" data-act="dup-dif" data-c="${h(x.codigo)}" aria-expanded="false">Ver diferencias</button></div><div class="dupd" id="dupd-${h(x.codigo)}" hidden></div></li>`;
   modal('Ya existe algo parecido',`<p>Antes de crear «${h(n.titulo||'(sin título)')}»${n.etapa?` en ${h(n.etapa)} ${h(etName(n.etapa))}`:''}, revisa ${C.length===1?'este documento':'estos documentos'} de tu empresa. Así no quedan dos procedimientos para la misma operación.</p><ul class="dupl">${C.map(fila).join('')}</ul>${o.nota?`<p class="sm mut">${o.nota}</p>`:''}<p class="sm mut">Nada se fusiona solo: si son operaciones distintas aunque se llamen parecido, crea otro.</p>`,`<button data-act="dup-otro">Crear otro de todas formas</button><button data-act="dup-no">${o.lote?'Volver sin crear nada':'Volver sin crear'}</button>`,'#modal2');
   setTimeout(()=>{const b=document.querySelector('#modal2 [data-act=dup-abrir]');if(b)b.focus()},40);
@@ -1026,7 +1026,7 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,code=cur().startsWith('poev-')?cur().slice(5).toUpperCase():'';
   if(b.tagName==='A')e.preventDefault();
   const M={
-   'dup-abrir':()=>{const c=b.dataset.c,lote=DUP&&DUP.lote;if(DUP)DUP.fin('existente');if(lote)return;VOLVER=null;const hs='poev-'+c.toLowerCase();if(cur()!==hs)location.hash=hs;else render();toast('Abriste '+c+': continúa ahí en vez de crear otro.')},
+   'dup-abrir':()=>{const c=b.dataset.c,lote=DUP&&DUP.lote;if(DUP){if(DUP.alElegir)DUP.alElegir(c);DUP.fin('existente')}if(lote)return;VOLVER=null;const hs='poev-'+c.toLowerCase();if(cur()!==hs)location.hash=hs;else render();toast('Abriste '+c+': continúa ahí en vez de crear otro.')},
    'dup-dif':()=>dupDif(b.dataset.c,b),'dup-otro':()=>DUP&&DUP.fin('otro'),'dup-no':()=>DUP&&DUP.fin(null),
    na:()=>marcarNA(code),nuevo:()=>{VOLVER=null;openEditor(null)},editar:()=>{VOLVER=null;openEditor(code)},guardar:saveEditor,cf:()=>CF&&CF(b.dataset.v==='1'),cerrar:()=>{if(b.dataset.m==='#modal'&&!leaveEditor())return;closeModal(b.dataset.m);if(b.dataset.m==='#modal'){const ed=!!D;D=null;if(ed)volverOrigen()}},
    edgo:()=>{const t=document.getElementById(b.dataset.to);if(t){t.scrollIntoView({behavior:'smooth',block:'start'});const f=t.querySelector('input,textarea,select');if(f)setTimeout(()=>f.focus({preventScroll:true}),350)}},

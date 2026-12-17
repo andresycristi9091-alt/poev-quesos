@@ -333,3 +333,111 @@ test('empresa vacía: registrar la primera operación crea la etapa y un borrado
   assert.deepEqual(errores, []);
   await ctx.close();
 });
+
+/* ---------- hallazgos de la revisión del pull request #21: cada prueba reproduce el caso que se corrigió ---------- */
+
+test('si otra persona cambia los pasos mientras se elige dónde va la foto, la foto no cae en otro paso', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.editor');
+  const v0 = await page.evaluate(() => APP.db.ver('poev/POEV-REC-001'));
+  await page.evaluate(() => CREAR.adjuntar('POEV-REC-001'));
+  await page.check('input[name="crw"][value="2"]');
+  await page.setInputFiles('#crf', PNG);
+  await page.waitForSelector('#crfs:has-text("Foto lista")');
+  // mientras tanto otra persona quita el primer paso: el «paso 3» que se eligió ahora es otro
+  const otro = await entrar(E, 'demo.admin');
+  assert.equal(await otro.page.evaluate(async () => APP.write('poev/POEV-REC-001', { pasos: APP.S().poev['POEV-REC-001'].pasos.slice(1) }, true)), true);
+  await otro.ctx.close();
+  await page.evaluate(() => APP.db.refrescar());
+  await page.waitForFunction(v => APP.db.ver('poev/POEV-REC-001') !== v, v0);
+  const antes = (await servidor(page)).poev['POEV-REC-001'];
+  await page.click('[data-cr="foto-ok"]');
+  await page.waitForSelector('.toast:has-text("Este documento cambió mientras elegías")');
+  assert.deepEqual((await servidor(page)).poev['POEV-REC-001'].pasos, antes.pasos, 'no se guardó nada en un paso que la persona no eligió');
+  assert.match(await texto(page, '#crfs'), /Foto lista/, 'la foto sigue elegida');
+  assert.equal(await page.locator('input[name="crw"]').count(), antes.pasos.length + 2, 'la lista muestra los pasos actuales (más «paso nuevo» y «anexo»)');
+  // con la lista al día se elige otra vez y se guarda
+  await page.check('input[name="crw"][value="1"]');
+  await page.click('[data-cr="foto-ok"]');
+  await page.waitForSelector('.toast:has-text("quedó en el paso 2 de POEV-REC-001")');
+  const fin = (await servidor(page)).poev['POEV-REC-001'];
+  assert.ok(!antes.pasos[1].foto && fin.pasos[1].foto, 'la foto quedó en el paso que se eligió con la lista al día');
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
+test('«Duplicar como base» con doble clic crea un solo borrador', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.editor', '#poev-poev-pas-001');
+  await page.waitForSelector('h1:has-text("Pasteurización de la leche")');
+  const n0 = Object.keys((await servidor(page)).poev).length;
+  await page.evaluate(() => PRO.duplicar('POEV-PAS-001'));
+  await page.fill('#dt', 'Pasteurización de prueba (copia única)');
+  await page.locator('[data-pa="dup-ok"]').dblclick();
+  await page.waitForFunction(() => /^#poev-poev-pas-\d{3}$/.test(location.hash) && location.hash !== '#poev-poev-pas-001');
+  await page.waitForTimeout(800);
+  const P = (await servidor(page)).poev;
+  assert.equal(Object.keys(P).length, n0 + 1);
+  assert.equal(Object.values(P).filter(p => p.titulo === 'Pasteurización de prueba (copia única)').length, 1);
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
+test('al ingresar un proceso, el documento existente que se elige usar queda en la lista del proceso sin modificarlo', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.admin', '#nuevo-proceso');
+  await page.waitForSelector('[data-w="nombre"]');
+  await page.fill('[data-w="nombre"]', 'Salado en salmuera');
+  await page.selectOption('[data-w="etapa"]', 'SAL');
+  await page.click('[data-pa="wnext"]');
+  await page.click('[data-pa="wnext"]');
+  await page.click('[data-pa="wcreate"]');
+  await page.waitForSelector('#modal2 [data-act="dup-abrir"]');
+  const usado = await page.getAttribute('#modal2 [data-act="dup-abrir"]', 'data-c');
+  const antes = (await servidor(page)).poev[usado];
+  await page.locator('#modal2 [data-act="dup-abrir"]').first().click();
+  await page.waitForFunction(() => location.hash.startsWith('#puesta-'));
+  await page.waitForSelector('.toast:has-text("queda en la lista del proceso")');
+  const id = decodeURIComponent(new URL(page.url()).hash.slice('#puesta-'.length));
+  const pr = await page.evaluate(i => APP.S().config.procesos.items[i], id);
+  assert.deepEqual(pr.usa, [usado], 'el proceso recuerda qué documento existente usa');
+  await page.waitForSelector(`#main a[href="#poev-${usado.toLowerCase()}"]`);
+  assert.deepEqual((await servidor(page)).poev[usado], antes, 'el documento existente no se modifica (borrar el proceso nunca lo borra)');
+  // el cuadro para borrar el proceso avisa que ese documento no se toca
+  await page.goto(E.url + '/#borrar');
+  await page.click(`[data-bx="proc"][data-id="${id}"]`);
+  assert.match(await texto(page, '#modal'), new RegExp(`solo usa \\(${usado}\\) no se tocan`));
+  await page.click('#modal [data-act="cerrar"]');
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
+test('la página de resultados muestra todos los resultados y no reescribe la dirección después de salir', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'ver.editor');
+  await page.evaluate(async () => { for (let i = 0; i < 65; i++) await APP.write('poev/POEV-REC-' + (200 + i), { ...APP.blankDoc('REC', 'POEV'), titulo: 'Limpieza ficticia ' + (i + 1) }) });
+  await page.goto(E.url + '/#buscar?q=limpieza%20ficticia');
+  await page.waitForSelector('#bsr .gsi');
+  assert.equal(await page.locator('#bsr a[href^="#poev-poev-rec-2"]').count(), 65, 'los 65 documentos, no solo los primeros 60');
+  assert.match(await texto(page, '#bsr'), /65 resultados/);
+  // escribir y salir enseguida: lo que quedaba por actualizar no devuelve a la persona a Buscar
+  await page.fill('#bsq', 'limpieza ficticia 7');
+  await page.evaluate(() => { location.hash = '#procesos' });
+  await page.waitForTimeout(500);
+  assert.equal(new URL(page.url()).hash, '#procesos');
+  assert.equal(await page.locator('#bsq').count(), 0);
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});
+
+test('los procedimientos importados que llegan tarde aparecen en la página aunque se pidieran desde el diálogo', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.editor');
+  // el módulo de procedimientos importados se reemplaza por uno que responde tarde
+  // (600 ms, como una red lenta): la persona alcanza a pasar a la página de resultados antes de que llegue la respuesta
+  await page.evaluate(() => { window.MRUI = window.MRUI || {}; MRUI.api = () => new Promise(r => setTimeout(() => r({ procesos: [{ id: 'imp-1', codigo: 'REC-IMP-001', nombre: 'Recepción importada ficticia', estado: 'Borrador', etapa: 'REC' }] }), 600)) });
+  await page.keyboard.press('/');
+  await page.fill('#gsq', 'recepcion');
+  await page.click('#gsr [data-gall]'); // hay resultados locales: el enlace está desde el principio
+  await page.waitForFunction(() => location.hash === '#buscar?q=recepcion' && document.querySelector('#bsr a[href="#poev-poev-rec-001"]'));
+  assert.equal(await page.locator('#bsr a[href="#analizar-imp-1"]').count(), 0, 'la respuesta todavía no llega');
+  await page.waitForSelector('#bsr a[href="#analizar-imp-1"]', { timeout: 2500 });
+  assert.match(await texto(page, '#bsr'), /REC-IMP-001 · Recepción importada ficticia.*Procedimiento importado/);
+  assert.deepEqual(errores, []);
+  await ctx.close();
+});

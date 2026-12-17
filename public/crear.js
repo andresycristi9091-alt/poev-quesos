@@ -52,6 +52,7 @@ function filaDocs(L){const a=A(),q=nz(C.q);
  const F=L.filter(p=>!q||nz(p.titulo+' '+p.codigo+' '+p.etapa+' '+a.etName(p.etapa)).includes(q));
  return F.map(p=>`<li><button class="cro" data-cr="mat-elegir" data-c="${esc(p.codigo)}"><b>${esc(p.titulo||'(sin título)')}</b><span>${esc(p.codigo)} · ${esc(p.etapa+' '+a.etName(p.etapa))} · ${(p.pasos||[]).length} paso${(p.pasos||[]).length===1?'':'s'}</span></button></li>`).join('')||'<li class="sm mut">Ningún borrador coincide con lo que escribiste.</li>'}
 function adjuntar(code){const a=A(),p=a.S().poev[code];if(!p)return;C.code=code;limpiarFoto();
+ C.ver=a.db&&a.db.ver?a.db.ver('poev/'+code):undefined; // versión que la persona ve al elegir el paso
  const ps=p.pasos||[];
  a.modal('Agregar a '+code,`<p class="sm" style="margin-top:0"><button class="lnk" data-cr="mat-doc">← Otro documento</button></p><p><b>${esc(p.titulo||'(sin título)')}</b> · ${esc(p.etapa+' '+a.etName(p.etapa))}</p>
  <fieldset><legend>¿Dónde va la foto?</legend>${ps.map((s,i)=>`<label class="ck crp"><input type="radio" name="crw" value="${i}" ${i===primerSinFoto(ps)?'checked':''}> <span><b>Paso ${i+1}.</b> ${esc((s.accion||'').trim()||'Todavía no indica qué se hace')} <span class="sm mut">· ${s.foto?'ya tiene foto: la nueva la reemplaza':'sin foto'}</span></span></label>`).join('')}
@@ -74,9 +75,13 @@ async function guardarFoto(){const a=A(),code=C.code,p=a.S().poev[code];if(C.bus
  if(!a.editable(p)||(p.estado||'Borrador')!=='Borrador'){a.toast('Este documento ya no está en borrador: no se le puede sumar material');return}
  C.busy=true;const bt=$('[data-cr=foto-ok]');if(bt)bt.disabled=true;const st=$('#crfs');
  try{
+  const numerado=w!=='nuevo'&&w!=='anexo',ahora=a.db&&a.db.ver?a.db.ver('poev/'+code):undefined;
+  // el paso se eligió por su número: si el documento cambió desde que se mostró la lista (otra persona movió o borró pasos), se vuelve a mostrar antes de subir nada
+  if(numerado&&C.ver!=null&&ahora!==C.ver){a.toast('Este documento cambió mientras elegías. Revisa el paso otra vez: la foto sigue elegida.');adjuntarDeNuevo();return}
   let id='';
   if(C.file){if(st)st.textContent='Subiendo foto…';const blob=window.XTRA&&XTRA.shrink?await XTRA.shrink(C.file):C.file;id=(await a.assets.upload(blob)).id}
-  const base=a.db.ver?a.db.ver('poev/'+code):undefined,cur=a.S().poev[code]; // se lee justo antes de guardar
+  // paso elegido por número: vale la versión que se mostró; paso nuevo o anexo: se suman al final de lo último guardado
+  const base=numerado&&C.ver!=null?C.ver:(a.db.ver?a.db.ver('poev/'+code):undefined),cur=a.S().poev[code];
   const pasos=structuredClone(cur.pasos||[]),anexos=structuredClone(cur.anexos||[]);let pend=cur.pendientes||'',donde;
   const notaPend=n=>{pend=(pend?pend.trim()+'\n':'')+`Nota de terreno (${a.today()}, ${a.yo()||'sin nombre'}${donde?', '+donde:''}): ${n}`};
   if(w==='nuevo'){pasos.push({accion:nota||'[PENDIENTE DE VALIDACIÓN] Describir la acción de esta foto',punto:'',foto:id,origen:'Observado en planta'});donde='paso '+pasos.length}

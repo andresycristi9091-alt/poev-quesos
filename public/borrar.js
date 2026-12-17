@@ -40,6 +40,7 @@ function procForm(id){
  <label class="ck"><input type="radio" name="bxm" value="solo" checked> <span><b>Borrar solo el proceso.</b> Sus documentos quedan en Documentos, sin proceso.</span></label>
  ${L.length?`<label class="ck"><input type="radio" name="bxm" value="todo"> <span><b>Borrar el proceso y sus documentos</b>${no.length?` (${ok.length} se borran; ${no.length} ya revisado(s) o aprobado(s) se conservan porque solo el administrador puede borrarlos)`:''}.</span></label>
  <div class="sm mut" style="margin:6px 0 0 26px">${L.map(p=>`${esc(p.codigo)} · ${esc(p.titulo||'')} <span class="${a.stCls(p.estado)}">${esc(p.estado||'Borrador')}</span>${puedeDoc(p)?'':' — se conserva'}`).join('<br>')}</div>`:''}
+ ${(pr.usa||[]).length?`<p class="sm mut">Los documentos que ya existían y el proceso solo usa (${(pr.usa||[]).map(esc).join(', ')}) no se tocan: siguen igual en Documentos.</p>`:''}
  <p class="sm mut">La etapa ${esc(pr.etapa)} no se borra; si ya no sirve, bórrala en Procesos.</p>
  ${confirmIn('BORRAR','bxc')}${respaldo()}
  <p class="row"><button class="del" data-bx="proc-ok" data-id="${esc(id)}" disabled>Borrar proceso</button><button data-act="cerrar" data-m="#modal">Cancelar</button></p>`);

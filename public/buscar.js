@@ -58,12 +58,13 @@ function grupos(R,lim,sel,modal){let i=0;return TIPOS.map(([t,n])=>{const T=R.fi
 
 /* procedimientos importados (módulo multirubro): se piden al servidor aparte y se suman cuando llegan.
    Si el módulo está apagado, sin conexión o en la demostración, queda la búsqueda local. No cuentan como vigentes. */
-const REM={q:null,R:[],t:null};
+const REM={q:null,R:[],t:null,cb:null};
 function remotos(q,o={}){if(o.vig||(o.tipo&&o.tipo!=='universal'))return[];return REM.q===String(q||'').trim()?REM.R:[]}
-function pedirRemotos(q,listo){const c=String(q||'').trim();if(REM.q===c)return;clearTimeout(REM.t);REM.q=c;REM.R=[];if(!c||!window.MRUI)return;
+function pedirRemotos(q,listo){const c=String(q||'').trim();REM.cb=listo; // avisa a la vista que pidió último (diálogo o página), aunque el pedido ya esté en curso
+  if(REM.q===c)return;clearTimeout(REM.t);REM.q=c;REM.R=[];if(!c||!window.MRUI)return;
   REM.t=setTimeout(async()=>{try{const r=await window.MRUI.api(null,'?solo=1&buscar='+enc(c));if(REM.q!==c)return;const w=nz(c).split(/\s+/).filter(Boolean);
     REM.R=(r.procesos||[]).map(p=>({t:'universal',href:'#analizar-'+enc(p.id),tit:p.codigo+' · '+p.nombre,chips:['Procedimiento importado'],ctx:[p.estado,p.etapa].filter(Boolean).join(' · '),w,sc:0}));
-    if(REM.R.length)listo()}catch(e){/* se conserva la búsqueda local */}},220)}
+    if(REM.R.length&&REM.cb)REM.cb()}catch(e){/* se conserva la búsqueda local */}},220)}
 
 /* ---------- diálogo rápido ---------- */
 let Q='',SEL=0;
@@ -92,7 +93,7 @@ function resultados(o){
   if(!o.q.trim()&&!o.vig)return`<p class="mut">Escribe lo que buscas: nombre, código, máquina, etapa, producto o estado. También puedes marcar «Solo vigentes» para ver lo que rige hoy en planta.</p>`;
   const R=buscar(o.q,o).concat(remotos(o.q,o));
   if(!R.length)return`<div class="empty">${o.vig?'No hay documentos vigentes':'Sin resultados'}${o.q?` para «${esc(o.q)}»`:''}${o.tipo?' en '+esc(TIPOS.find(([t])=>t===o.tipo)[1].toLowerCase()):''}.${o.vig||o.tipo?' Prueba quitando los filtros.':''}</div>`;
-  return`<p class="sm mut" style="margin:0 0 6px">${R.length} ${R.length===1?'resultado':'resultados'}${o.vig?' vigentes':''}. ${consulta()||o.vig?'Lo aprobado y vigente aparece primero.':''}</p><div class="gsr gsp">${grupos(R,60,-1,false)}</div>`}
+  return`<p class="sm mut" style="margin:0 0 6px">${R.length} ${R.length===1?'resultado':'resultados'}${o.vig?' vigentes':''}. ${consulta()||o.vig?'Lo aprobado y vigente aparece primero.':''}</p><div class="gsr gsp">${grupos(R,Infinity,-1,false)}</div>`}
 const repintar=()=>{const r=$('#bsr'),o=params();if(r&&o.q.trim()===REM.q)r.innerHTML=resultados(o)};
 function vBuscar(){const o=params();pedirRemotos(o.q,repintar);
   return`<h1 id="bs-h" tabindex="-1">Buscar</h1>
@@ -104,7 +105,9 @@ function actualizar(o){const a=A();a.rutaReemplazar(hashDe(o));pedirRemotos(o.q,
 
 document.addEventListener('input',e=>{
   if(e.target.id==='gsq'){Q=e.target.value;SEL=0;pedirRemotos(Q,pintar);pintar();return}
-  if(e.target.id==='bsq'){clearTimeout(P.t);const v=e.target.value;P.t=setTimeout(()=>{Q=v;actualizar({...params(),q:v})},180)}});
+  if(e.target.id==='bsq'){clearTimeout(P.t);const v=e.target.value;P.t=setTimeout(()=>{if(A().cur()!=='buscar')return;Q=v;actualizar({...params(),q:v})},180)}});
+/* al salir de la página de resultados se descarta lo que quedaba por actualizar: nunca reescribe la dirección de otra pantalla */
+addEventListener('hashchange',()=>clearTimeout(P.t));
 document.addEventListener('submit',e=>{if(!e.target.matches||!e.target.matches('form[data-bs]'))return;e.preventDefault();const v=$('#bsq').value;Q=v;clearTimeout(P.t);actualizar({...params(),q:v})});
 document.addEventListener('change',e=>{if(e.target.matches&&e.target.matches('[data-bv]')){actualizar({...params(),q:($('#bsq')||{}).value||'',vig:e.target.checked})}});
 document.addEventListener('keydown',e=>{

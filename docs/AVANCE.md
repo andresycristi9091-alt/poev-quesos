@@ -8,7 +8,7 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
 - **Rama:** `claude/gracious-ptolemy-u880kf`, reiniciada desde `main` después de fusionar la fase 1 luego rebasada sobre el `main` que durante la fase 2 recibió Multirubro (#17, #18) y el aviso de publicación de Vercel (#14), y por último fusionada con `main` para incluir #20 (respaldos de Multirubro). La fase 2 no cambia el servidor (`api/`) ni el esquema de base de datos (no agrega migraciones).
 - **Producción:** sin cambios. La fase 2 no se ha publicado ni probado en Vercel.
 - **Fases 0, 1 y 2:** implementadas y probadas automáticamente. **Fases 3 a 6:** pendientes.
-- **Pruebas sobre el código combinado (`main` + fase 2):** `npm test` → 64 de 64 (52 de las fases 0 a 2 + 12 de Multirubro). `npm run test:e2e` → 36 de 36 en tres corridas completas seguidas (35 de las fases 1 y 2, incluida la nueva del foco, + 1 de Multirubro). Las fallas intermitentes que aparecieron en corridas completas tenían dos causas, una de la app y otra de las pruebas, y quedaron corregidas (ver fila T2 y «Pruebas inestables»).
+- **Pruebas sobre el código combinado (`main` + fase 2):** `npm test` → 64 de 64 (52 de las fases 0 a 2 + 12 de Multirubro). `npm run test:e2e` → 41 de 41 en tres corridas completas seguidas, después de las correcciones de la revisión automática del pull request #21 (40 de las fases 1 y 2, incluidas la del foco y las 5 de la revisión, + 1 de Multirubro; antes de esa revisión: 36 de 36, también en tres corridas). Las fallas intermitentes que aparecieron en corridas completas tenían dos causas, una de la app y otra de las pruebas, y quedaron corregidas (ver fila T2 y «Pruebas inestables»).
 - **Pendiente de validar con personas:** si alguien nuevo distingue «Registrar una máquina» de «Incorporar una línea», si encuentra cómo sumar una foto a un documento existente y si entiende «vigente» en la búsqueda. No hay resultados con usuarios.
 
 ## Estado al cierre de la fase 1 (17-12-2026)
@@ -152,12 +152,27 @@ npm run test:e2e
 
 **Sobre el código combinado (`main` + fase 2), después de `npm ci`:** `npm test` → 64 de 64; `npm run test:e2e` → 36 de 36, tres corridas completas seguidas sin fallos después de las correcciones de «Pruebas inestables». Incluye el paso `npm run build` que agregó Multirubro.
 
+**Después de la revisión automática del pull request #21:** `npm test` → 64 de 64; `npm run test:e2e` → 41 de 41 en tres corridas completas seguidas (5 pruebas nuevas, ver «Correcciones de la revisión automática del pull request #21»).
+
 **Pruebas inestables (causas encontradas y corregidas):** en varias corridas completas fallaron, de a una a tres por vez, pruebas que solas pasaban: «primera aprobación…», «listo para enviar…» y «devuelto con observaciones…» (`bienvenida`), «empresa vacía: registrar la primera operación…» (`primer-uso`), «Pasos con foto…» (`indicadores`) y «una dirección desconocida…» (`recorrido`). Con sondas que repiten cada recorrido y registran foco, clics, avisos y red se encontraron tres causas:
 1. **De la app (fila T2):** el foco inicial de los cuadros llegaba tarde y movía lo escrito al primer campo. Explicaba los cambios de estado que no se guardaban y el primer paso que no quedaba en el registro rápido. Corregido en la app.
 2. **De la prueba «Pasos con foto»:** la app abría el selector de archivos (la sonda lo registra: Enter → clic → selector), pero la prueba pedía el aviso del selector al mismo tiempo que la tecla, y Playwright a veces lo activaba tarde. Ahora lo pide antes de abrir el editor: 0 fallos en 25 vueltas (antes, 1 en 15 y 1 en 25).
 3. **De la prueba «Saltar al contenido»:** después de cambiar de dirección, la app lleva el foco al contenido a los 60 ms (es lo esperado). Si ese temporizador llegaba después de la tecla Tab de la prueba, el Tab entraba al contenido en vez de al enlace. Ahora la prueba parte de una carga completa de la página.
 
 Las corridas completas posteriores a estas correcciones están en «Estado al cierre de la fase 2».
+
+### Correcciones de la revisión automática del pull request #21
+
+La revisión automática (Codex) dejó seis observaciones. Las seis se comprobaron en el código y eran ciertas. Cada una tiene ahora una prueba en `test-e2e/primer-uso.test.js` que falla con el código anterior y pasa con el corregido (se corrió cada prueba nueva con el código anterior para confirmarlo).
+
+| Observación | Causa | Cambio | Evidencia |
+|---|---|---|---|
+| Una foto podía quedar en un paso que la persona no eligió | El paso se elige por su número. Si otra persona movía o borraba pasos mientras se elegía y la app alcanzaba a recibir ese cambio, se guardaba sobre la versión nueva y el número apuntaba a otro paso | Se guarda contra la versión del documento que se mostró al elegir. Si cambió, no se sube nada: se avisa «Este documento cambió mientras elegías», se muestra la lista al día y la foto sigue elegida. Un paso nuevo o el anexo se suman al final de lo último guardado, como antes | «si otra persona cambia los pasos mientras se elige dónde va la foto…» (antes: la foto no quedaba donde se eligió) |
+| En el asistente de proceso, el documento existente que se elegía usar no quedaba en el proceso | «Usar el existente» solo evitaba crear el nuevo; el proceso lista los documentos creados para él | El proceso guarda qué documentos existentes usa y los muestra junto a los suyos. El documento existente no se modifica, así que borrar el proceso nunca lo borra; el cuadro de borrado lo dice | «al ingresar un proceso, el documento existente que se elige usar queda en la lista del proceso…» |
+| «Duplicar como base» con doble clic creaba dos borradores | Cada clic generaba su propia marca de creación | Una marca por cuadro abierto: los clics del mismo cuadro crean uno solo. Se aplicó también a «+ Documento» de un proceso, que tenía el mismo problema y no estaba en la revisión | «Duplicar como base con doble clic crea un solo borrador» (antes: 2 borradores) |
+| La página Buscar mostraba como máximo 60 documentos (y 30 de cada otro tipo) aunque el total dijera más | Usaba el mismo límite que el diálogo rápido | La página muestra todos; el diálogo rápido sigue mostrando 12 por grupo y «y N más» | «la página de resultados muestra todos los resultados…» (antes: 60 de 65) |
+| Los procedimientos importados que llegaban tarde no aparecían en la página si la búsqueda había empezado en el diálogo | La respuesta avisaba a la vista que la pidió primero (el diálogo, ya cerrado) | Avisa a la última vista que la pidió | «los procedimientos importados que llegan tarde…» (con una respuesta simulada que tarda 600 ms) |
+| Escribir en Buscar y salir enseguida devolvía a Buscar | La actualización de la dirección esperaba 180 ms y se ejecutaba aunque ya se estuviera en otra pantalla | Al cambiar de pantalla se descarta, y solo actúa si se sigue en Buscar | misma prueba de la página de resultados (antes: la dirección volvía a `#buscar?q=…`) |
 
 ### Integración con Multirubro (llegó a `main` durante la fase 2)
 
@@ -179,7 +194,7 @@ Las corridas completas posteriores a estas correcciones están en «Estado al ci
 - **«Subir material» ya no aparece para el lector** (antes veía la sección y un aviso de solo lectura).
 - **Ejemplo:** funciona solo en la pestaña donde se abrió y se borra al cerrarla. Si el navegador está sin conexión, al salir del ejemplo la página se recarga.
 - **Caché de la app:** `kairoth-v22` (Multirubro había dejado `v21`). Preferencias nuevas en el navegador, en la misma clave de la fase 1 (`kairoth.bienvenida.<empresa>:<usuario>`): vista elegida y si la guía se vio u omitió. El ejemplo usa `sessionStorage` (`kairoth.demo`) y su propio respaldo del editor (`poev.ed.demo`). Se pueden borrar sin efecto.
-- **Sin cambios en el servidor ni en el esquema.** La creación «solo si no existe» usa la comprobación de versión que el servidor ya tenía.
+- **Sin cambios en el servidor ni en el esquema.** La creación «solo si no existe» usa la comprobación de versión que el servidor ya tenía. Los procesos guardan una lista nueva, `usa`, dentro de su configuración (`config/procesos`): una versión anterior de la app la ignora y el documento existente seguiría en Documentos, solo que no aparecería en la página del proceso.
 - **No probado:** Safari en iPhone, lectores de pantalla reales, zoom real del navegador (se emuló con 683 px de ancho), conexión lenta en el ejemplo y la comprensión con personas.
 - **Revertir:** antes de fusionar, basta no fusionar la rama. Si se fusiona y publica, `git revert` del commit de la fase 2 en `main` o volver en Vercel al despliegue anterior. No hay datos que deshacer.
 
