@@ -1,5 +1,8 @@
 const {test}=require('node:test');
 const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const path=require('node:path');
+const Zip=require('../public/vendor/jszip-3.10.1.min.js');
 const {preparar,entrar,hayNavegador}=require('./_navegador');
 
 test('del Word sintético a seis borradores, edición de diagrama, búsqueda y exportación', {skip:!hayNavegador,timeout:60000},async()=>{
@@ -13,6 +16,7 @@ test('del Word sintético a seis borradores, edición de diagrama, búsqueda y e
     await page.getByRole('heading',{name:'Detectamos 6 procesos candidatos'}).waitFor();
     const nombre=page.locator('[data-mr-candidato]').first();
     assert.equal(await nombre.locator('select[name=etapa]').inputValue(),'ADQ');
+    await nombre.locator('select[name=tipo]').selectOption('POEV');
     await page.getByRole('button',{name:'Crear borradores seleccionados'}).click();
     await page.getByRole('button',{name:'Compra Ágil',exact:true}).click();
     await page.getByText('El plazo declarado es 25 y los pasos suman 23 días hábiles.').waitFor();
@@ -32,6 +36,25 @@ test('del Word sintético a seis borradores, edición de diagrama, búsqueda y e
     const resultado=page.locator('#gsr a[href^="#analizar-"]').first();
     await resultado.click();
     await page.locator('summary').filter({hasText:'1. Solicitud de Pedido revisada'}).waitFor();
+    const procedimiento=page.url();
+    await page.getByRole('button',{name:'Agregar foto a un paso'}).click();
+    await page.locator('[data-mr-foto] input[type=file]').setInputFiles(path.join(__dirname,'../public/icons/icon-192.png'));
+    await page.getByRole('button',{name:'Guardar foto'}).click();
+    await page.getByText('Cambios guardados').first().waitFor();
+    await page.goto(e.url+'/#respaldo');
+    const descarga=page.waitForEvent('download');
+    await page.getByRole('button',{name:'Descargar respaldo completo'}).click();
+    const zip=await Zip.loadAsync(await fs.readFile(await (await descarga).path()));
+    const respaldo=JSON.parse(await zip.file('respaldo.json').async('string'));
+    const compra=respaldo.multirubro.datos.procesos.find(x=>x.modelo.proceso.nombre==='Compra Ágil');
+    const foto=compra.modelo.proceso.metadatos_rubro.fotos_por_paso.p1;
+    assert.ok(zip.file('archivos/'+foto));
+    assert.ok(zip.file('archivos/'+respaldo.multirubro.datos.analisis[0].blob));
+    await page.goto(procedimiento);
+    await page.locator('summary').filter({hasText:'1. Solicitud de Pedido revisada'}).click();
+    await page.locator('[data-mr-quitar="0"]').click();
+    await page.getByRole('button',{name:'Guardar proceso'}).click();
+    await page.getByText('Proceso guardado').first().waitFor();
     assert.deepEqual(errores,[]);
   } finally {await e.cerrar();}
 });
