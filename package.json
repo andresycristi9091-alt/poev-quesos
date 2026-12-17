@@ -5,10 +5,16 @@
   "description": "Kairoth · Estandarización y eficiencia operativa. Un proyecto de Aether.",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "orden": "node scripts/orden.js"
+    "orden": "node scripts/orden.js",
+    "migrate:multirubro": "node scripts/migrar-multirubro.js"
   },
   "dependencies": {
-    "@neondatabase/serverless": "^0.10.4"
+    "@neondatabase/serverless": "^0.10.4",
+    "@xmldom/xmldom": "^0.9.12",
+    "csv-parse": "^6.2.1",
+    "pdfjs-dist": "^5.7.284",
+    "yauzl": "^3.4.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@electric-sql/pglite": "^0.6.3"

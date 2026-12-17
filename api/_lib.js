@@ -4,7 +4,7 @@ const SS = require('./_supersuite');
 const LEG = require('./_legado');
 const sql = neon(process.env.DATABASE_URL);
 const SECRET = process.env.AUTH_SECRET || '';
-const ROLES = ['admin', 'aprobador', 'editor', 'lector'];
+const ROLES = ['admin', 'aprobador', 'editor', 'validador', 'lector'];
 const DAYS = 30, HOURS_SHORT = 12; // sesión recordada: 30 días deslizantes · sin recordar: 12 h y se borra al cerrar el navegador
 /* Accesos (usuarios) por empresa: nunca más de MAX_ACCESOS. La Supersuite puede bajar el tope de una empresa (1 a MAX_ACCESOS). */
 const MAX_ACCESOS = 3;

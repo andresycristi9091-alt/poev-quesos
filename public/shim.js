@@ -4,8 +4,8 @@
 new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=(t&&t.rows[0]&&t.rows[0].cells[i]&&t.rows[0].cells[i].textContent)||''}}).observe(document,{childList:true,subtree:true});
 try{const f=localStorage.getItem('poev.fs'),t=localStorage.getItem('poev.th');if(f)document.documentElement.style.setProperty('--fs',f);if(t)document.documentElement.dataset.theme=t}catch(e){}
 
-const ROLES={admin:'Administrador',aprobador:'Aprobador',editor:'Editor',lector:'Solo lectura'};
-const ROLDESC={admin:'Todo, incluida la configuración y los usuarios',aprobador:'Edita y además aprueba o retira documentos',editor:'Crea y edita borradores, procesos y fuentes',lector:'Solo consulta (operadores en planta)'};
+const ROLES={admin:'Administrador',aprobador:'Aprobador',editor:'Editor',validador:'Validador / Operador',lector:'Solo lectura'};
+const ROLDESC={admin:'Todo, incluida la configuración y los usuarios',aprobador:'Edita y además aprueba o retira documentos',editor:'Crea y edita borradores, procesos y fuentes',validador:'Revisa hallazgos y valida procedimientos',lector:'Solo consulta (operadores en planta)'};
 const J=async(url,opt)=>{let r;try{r=await fetch(url,{credentials:'same-origin',...opt})}catch(x){const e=new Error('Sin conexión con el servidor');e.offline=true;throw e}let d=null;try{d=await r.json()}catch(e){}if(!r.ok){const e=new Error((d&&d.error)||('Error '+r.status));e.status=r.status;if(d&&d.conflict)e.conflict=d.conflict;throw e}return d};
 const post=(url,b)=>J(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
 const esc=window.escapeHTML=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -373,10 +373,10 @@ window.claude={async use(n){
   if(!ready)ready=arranque();
   try{await ready}catch(e){const m=document.getElementById('main');if(m)m.innerHTML='<div class="card"><h2>No se pudo abrir la plataforma</h2><p>'+esc(e.message)+'</p><p><button class="p">Reintentar</button></p></div>';const b=m&&m.querySelector('button');if(b)b.addEventListener('click',()=>location.reload());throw e}
   if(n==='db')return db;
-  if(n==='assets')return ME.role==='lector'||OFF?null:assets;
+  if(n==='assets')return ['lector','validador'].includes(ME.role)||OFF?null:assets;
   if(n==='downloads')return dl;
   if(n==='audit')return OFF?null:audit;
-  if(n==='user')return{can:async()=>ME.role!=='lector'&&!OFF,canEdit:async()=>ME.role==='admin'&&!OFF,canApprove:()=>(ME.role==='admin'||ME.role==='aprobador')&&!OFF,me:()=>({...ME}),roles:ROLES,offline:()=>OFF,brand:()=>BRAND};
+  if(n==='user')return{can:async()=>!['lector','validador'].includes(ME.role)&&!OFF,canEdit:async()=>ME.role==='admin'&&!OFF,canApprove:()=>(ME.role==='admin'||ME.role==='aprobador')&&!OFF,me:()=>({...ME}),roles:ROLES,offline:()=>OFF,brand:()=>BRAND};
   return null;
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
