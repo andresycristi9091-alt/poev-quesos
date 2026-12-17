@@ -244,3 +244,67 @@ La revisión automática (Codex) dejó seis observaciones. Las seis se comprobar
 1. Probar en producción con un usuario real de la empresa, en computador y en celular, sin crear datos de prueba en la empresa real (para practicar está el ejemplo).
 2. Piloto corto con tres o cinco personas, con datos ficticios y una sesión en celular: «documentar una máquina» frente a «incorporar una línea», «sumar una foto a un documento que ya existe» y «encontrar el procedimiento vigente». Registrar tiempos, intentos y dudas sin inventar resultados.
 3. Fase 3 del prompt maestro.
+
+## Fase 3 · Editor en dos modos sobre el mismo documento
+
+Rama `claude/gracious-ptolemy-u880kf`, partiendo de `main` 2ee355f (incluye #22, #24 y #25). No está fusionada ni publicada.
+
+### Hallazgos y cambios
+
+| # | Hallazgo | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|
+| 3.1a | El editor mostraba las 24 secciones juntas; una persona nueva no sabía por dónde empezar | Modo **Paso a paso**: siete pantallas con una pregunta cada una (Identificar, Preparar, Describir, Adjuntar, Verificar, Completar, Revisar). Botones Anterior, «Guardar y salir» y Continuar. El índice lateral pasa a las siete pantallas e indica cuántas secciones faltan en cada una | `public/pasoapaso.js`, `public/app.js`, `public/styles.css` | `test/pasoapaso.test.js`; `editor-guiado.test.js` · prueba 1 | Implementado y probado |
+| 3.1b | Cambiar de modo no debía crear otro documento ni perder datos | **Paso a paso** y **Editor completo** editan el mismo documento; el modo elegido se recuerda en el navegador (`poev.edmodo`). Un documento nuevo abre en Paso a paso; uno existente, en el último modo usado | `public/app.js` | prueba 1 (cambio de modo con título, pasos y foto intactos) | Implementado y probado |
+| 3.1c | El avance del documento se confundía con el avance en el asistente | Se muestran por separado: «Paso N de 7» y «Contenido listo del documento: X de Y secciones obligatorias. Es distinto del paso en que vas» | `public/app.js` | prueba 1 | Implementado y probado |
+| 3.1d | Las secciones propias de cada empresa debían seguir apareciendo | Cada sección de la plantilla cae en una sola pantalla; las que el sistema no conoce van a «Completar» con la marca «Propia de tu plantilla». Portada, código, versión y control de cambios no se preguntan porque se generan solos | `public/pasoapaso.js` | `test/pasoapaso.test.js`; `editor-guiado.test.js` · prueba 2 | Implementado y probado |
+| 3.1e | Lo que falta en una pantalla no bloquea un borrador | Recuadro «En esta pantalla falta…» con un botón que lo deja anotado en «Pendientes para validar» y continúa. No se inventa el dato | `public/app.js` | revisión manual | Implementado |
+| 3.1f | «Ir al campo» desde la revisión o desde otra pantalla debía llevar al lugar correcto en el modo guiado | Antes de enfocar un campo, el editor abre la pantalla que lo contiene | `public/app.js` | prueba 1 | Implementado y probado |
+| 3.2a | La redacción de cada paso solo tenía el aviso de largo máximo | **Sugerencias de redacción** en cada paso, con la razón y una propuesta: verbo en infinitivo («Apertura de la válvula…» → «Abrir la válvula…»), frase larga (lo que sigue a «para», «hasta» o «mientras» se propone mover a Punto clave), palabras vagas («correctamente», «bien») y punto final. Se aplican solo con «Usar la propuesta»; «Ignorar» las oculta. Todo se calcula en el navegador, sin servicios externos | `public/redaccion.js`, `public/app.js` | `test/pasoapaso.test.js` · sugerencias; prueba 1 | Implementado y probado |
+| 3.2b | Al mover o borrar pasos se podían perder referencias | Cada paso tiene un identificador estable; mover con flechas o arrastrando conserva la foto y los «volver al paso N». Borrar un paso con foto o con pasos que vuelven a él pide confirmación, y queda «Deshacer» mientras el editor siga abierto | `public/app.js` | prueba 1 (la foto se mueve con el paso y queda en el mismo paso en el servidor) | Implementado y probado |
+| 3.2c | Las fotos se cargaban desde la tarjeta de cada paso | Pantalla **Adjuntar**: una foto por paso, «Usar una foto ya cargada» (reutiliza sin subir otra vez) y origen o fuente del paso. Las fotos se reducen a 1600 px en JPEG antes de subirse, como antes | `public/app.js` | prueba 1 | Implementado y probado |
+| 3.2d | Cada paso no decía qué le faltaba | Línea de estado por paso: acción, punto clave, foto y origen | `public/app.js` | prueba 1 | Implementado y probado |
+| 3.2e | El enlace a la guía sacaba del editor | «Ver la guía completa sin salir del editor» abre la guía encima; lo escrito sigue ahí | `public/app.js` | prueba 2 | Implementado y probado |
+| 3.3a | El editor no decía si lo escrito estaba en el servidor o solo en el equipo | Estado visible: «Sin cambios», «Guardado en este equipo · HH:MM · todavía no se envía al servidor», «Guardando…», «No se pudo guardar · HH:MM… Lo escrito sigue guardado en este equipo». Al guardar bien: «Guardado … · sincronizado HH:MM» | `public/app.js`, `public/styles.css` | prueba 3 | Implementado y probado |
+| 3.3b | Un corte de red al guardar mostraba un error técnico | «Sin conexión: no se pudo guardar. Lo escrito no se perdió…»; el editor sigue abierto y la copia queda en el equipo | `public/app.js` | prueba 3 (corte real con `setOffline`) | Implementado y probado |
+| 3.3c | Recuperar una copia local reemplazaba lo del servidor sin mostrar qué cambiaba | La copia guarda la versión del servidor sobre la que se trabajó. Al volver se muestra quién, cuándo y **qué cambia** (título, etapa, pasos, secciones, pendientes) y si alguien guardó después en el servidor. «Recuperar mi copia» o «Descartar mi copia»; si el servidor cambió, al guardar aparece el diálogo de conflicto existente en vez de pisar | `public/app.js` | prueba 3 | Implementado y probado |
+| 3.3d | Salir con «Atrás», cambiar de pantalla o cerrar la pestaña podía perder lo último escrito | Lo escrito se guarda en el equipo al salir por cualquiera de esos caminos | `public/app.js` | revisión manual | Implementado |
+
+### Criterios de aceptación
+
+| Criterio | Cómo se comprobó | Resultado |
+|---|---|---|
+| Crear en Paso a paso con dos pasos y una foto, reordenar, cambiar de modo, guardar y volver a abrir sin perder datos; la ficha conserva el orden | `editor-guiado.test.js` · prueba 1: compara lo guardado en el servidor (orden, foto en el paso correcto, identificadores) y el orden en la ficha | Probado |
+| Una sección propia de la plantilla aparece en el modo guiado | prueba 2 | Probado |
+| Un corte de red muestra el estado real y se recupera sin perder ni pisar | prueba 3 | Probado |
+| Una persona nueva completa un documento sin ayuda | — | **Falta comprobarlo con personas** |
+
+### Cómo probarlo sin conocimientos técnicos
+
+1. `npm run dev`, abrir `http://localhost:5173` y entrar como `demo.editor` (contraseña `Prueba-Local-2026`).
+2. Documentos → **+ Nuevo documento**. Se abre «Paso 1 de 7 · Identificar». Escribir un título, elegir etapa y tocar **Continuar** hasta «Describir».
+3. Agregar dos pasos. Escribir «Apertura de la válvula de entrada»: aparece una sugerencia; tocar **Usar la propuesta**.
+4. **Continuar** a «Adjuntar» y agregar una foto al paso 1. Volver con **Anterior** y mover el paso 2 hacia arriba: la foto viaja con su paso.
+5. Tocar **Editor completo**: está todo lo escrito. Volver a **Paso a paso**, ir a «Revisar» y **Guardar y salir**.
+6. Para ver la recuperación: abrir un documento, cambiar un paso, apagar el wifi y tocar **Guardar**. Aparece «No se pudo guardar». Cerrar, encender el wifi y volver a abrir: aparece la copia con lo que cambia; tocar **Recuperar mi copia** y **Guardar**.
+
+### Comandos y resultados (fase 3)
+
+```bash
+npm test
+```
+77 de 77 pruebas pasan (74 anteriores + 3 nuevas en `test/pasoapaso.test.js`).
+
+```bash
+npm run test:e2e
+```
+52 de 52 pruebas pasan (49 anteriores + 3 nuevas en `test-e2e/editor-guiado.test.js`).
+
+### Riesgos y cómo revertir (fase 3)
+
+- **Los documentos nuevos abren en Paso a paso.** Quien prefiera todo junto toca «Editor completo» una vez y queda recordado en ese navegador.
+- **Las sugerencias de redacción son reglas simples**, no un corrector: pueden no reconocer un verbo poco común o proponer algo torpe. Nunca cambian el texto sin que la persona toque «Usar la propuesta».
+- **Identificador por paso:** los pasos guardados antes reciben uno al abrirse en el editor. Una versión anterior de la app lo ignora. Las observaciones de supervisión siguen ubicando los pasos por número, como antes: si se reordenan los pasos, una observación abierta puede quedar apuntando a otro paso (riesgo que ya existía).
+- **Arrastrar pasos** funciona con mouse; en celular se usan las flechas, que siguen disponibles.
+- **Caché de la app:** `kairoth-v25`. Archivos nuevos: `pasoapaso.js` y `redaccion.js`. Sin cambios en el servidor ni en el esquema.
+- **No probado:** Safari en iPhone, lectores de pantalla reales y la comprensión con personas.
+- **Revertir:** revertir el commit de la fase 3; no hay datos que deshacer.

@@ -855,3 +855,13 @@ nav.tabs a{white-space:nowrap}
 @media(max-width:1000px){nav.tabs .tl2{display:none}}
 @media(max-width:1440px){nav.tabs.n7 .tl2{display:none}} /* con Supervisión o Mi trabajo en el menú, «Subir» va corto hasta 1440 px */
 details.ejg{margin:0 0 10px}details.ejg summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;color:var(--blue)}details.ejg p{margin:4px 0}
+/* Fase 3 · editor paso a paso */
+.edm{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px}.edm button{min-height:44px}.edm button[aria-pressed=true]{background:var(--navy,#0e1a3a);color:#fff;border-color:var(--navy,#0e1a3a)}
+.edg-h{display:grid;gap:6px;margin-bottom:12px}.edg-h h3{margin:0;font-size:1.25rem}.edg-n{font-weight:700;color:var(--mut);font-size:.9rem}
+.edg-c{display:grid;gap:12px}.edg-f{background:var(--soft);border-radius:12px;padding:10px 12px}
+.edg-nav{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;padding:10px 0;background:var(--surf);border-top:1px solid var(--line);margin-top:14px}.edg-nav button{min-height:48px;min-width:120px}
+.sug{display:grid;gap:4px;margin:4px 0;padding:8px 10px;border-left:4px solid var(--gold,#c9a227);background:light-dark(#fff8e1,#2a2410);border-radius:8px;font-size:.92rem}.sug .row{gap:6px}
+.edg-pv{border:1px solid var(--line);border-radius:12px;padding:10px;max-height:340px;overflow:auto}.edg-sf,.edg-pd{display:grid;gap:4px}.edg-tipos{display:grid;gap:6px}
+.undo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 12px;border-radius:10px;background:light-dark(#e9f6ee,#10291a);margin-bottom:8px}
+.pst{margin:2px 0 0}.edgrip{cursor:grab;align-self:center}.se.arr{opacity:.5;outline:2px dashed var(--gold,#c9a227)}
+#edst{font-size:.9rem;font-weight:600}#edst[data-estado=error]{color:var(--red,#b42318)}#edst[data-estado=local]{color:var(--mut)}
