@@ -104,7 +104,7 @@ test('el lector ve el estado sin botones para editar ni aprobar', opc, async () 
 
 test('las pantallas existentes siguen abriendo sin errores (prueba de humo)', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'demo.admin');
-  const rutas = ['inicio', 'pendientes?tipo=datos', 'pendientes?tipo=fotos', 'procesos', 'proceso-REC', 'sipoc', 'diagramas', 'quesos', 'maquinas', 'subir', 'manuales', 'manuales?etapa=REC', 'poev-poev-rec-001', 'entrenar-poev-pas-001', 'maestra', 'mas', 'fuentes', 'guia', 'respaldo', 'ajustes', 'empresa', 'auditoria', 'puesta', 'nuevo-proceso', 'borrar', 'sistema'];
+  const rutas = ['inicio', 'pendientes?tipo=datos', 'pendientes?tipo=fotos', 'procesos', 'proceso-REC', 'sipoc', 'diagramas', 'quesos', 'maquinas', 'subir', 'manuales', 'manuales?etapa=REC', 'poev-poev-rec-001', 'entrenar-poev-pas-001', 'maestra', 'mas', 'fuentes', 'guia', 'respaldo', 'ajustes', 'empresa', 'auditoria', 'puesta', 'nuevo-proceso', 'borrar', 'sistema', 'buscar', 'buscar?q=recepcion&vig=1'];
   for (const r of rutas) {
     await page.goto(E.url + '/#' + r);
     await page.waitForTimeout(250);

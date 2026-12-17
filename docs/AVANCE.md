@@ -1,7 +1,15 @@
 # Kairoth · Registro de avance de las mejoras
 
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
-Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. La fase 1 se publicó en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción»).
+Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. La fase 1 se publicó en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción»). **La fase 2 está en la rama `claude/gracious-ptolemy-u880kf`, sin publicar y sin fusionar.**
+
+## Estado al cierre de la fase 2 (17-12-2026)
+
+- **Rama:** `claude/gracious-ptolemy-u880kf`, reiniciada desde `main` después de fusionar la fase 1 y luego rebasada sobre el `main` actual, que durante la fase 2 recibió Multirubro (#17, #18) y el aviso de publicación de Vercel (#14). La fase 2 no cambia el servidor (`api/`) ni el esquema de base de datos (no agrega migraciones).
+- **Producción:** sin cambios. La fase 2 no se ha publicado ni probado en Vercel.
+- **Fases 0, 1 y 2:** implementadas y probadas automáticamente. **Fases 3 a 6:** pendientes.
+- **Pruebas sobre el código combinado (`main` + fase 2):** `npm test` → 63 de 63 (52 de las fases 0 a 2 + 11 de Multirubro). `npm run test:e2e` → 35 de 35 (34 de las fases 1 y 2 + 1 de Multirubro). Antes de rebasar, en la rama sola, hubo una corrida con 2 fallos por tiempo de espera; ver «Comandos y resultados (fase 2)».
+- **Pendiente de validar con personas:** si alguien nuevo distingue «Registrar una máquina» de «Incorporar una línea», si encuentra cómo sumar una foto a un documento existente y si entiende «vigente» en la búsqueda. No hay resultados con usuarios.
 
 ## Estado al cierre de la fase 1 (17-12-2026)
 
@@ -86,7 +94,89 @@ Las tres pruebas fallan con el código anterior y pasan con el corregido.
 - **No probado:** Safari en iPhone, lectores de pantalla, tema oscuro revisado a ojo, rendimiento con muchas fotos y documentos reales, y la comprensión con personas.
 - **Revertir:** en Vercel, volver al despliegue anterior de producción (`dpl_EK6KMnzhvewU7ozmcr93tmXuU82u`, commit `dc25ab7`), o `git revert 04361dd` en `main`. No hay datos que deshacer: la fase 1 no cambió el esquema.
 
-## Próxima prioridad
+## Próxima prioridad (al cierre de la fase 1)
 
 1. Piloto con cinco personas, datos ficticios y una sesión en celular, sobre las tareas «Navegación», «Estandarización» y «Seguimiento» de la tabla 10/10. Registrar tiempos, intentos y dudas sin inventar resultados.
 2. Fase 2 · «Hacer que el primer uso se explique solo» (2.1 Inicio adaptado a cada persona, 2.2 una entrada común para crear sin duplicar, 2.3 navegación, búsqueda y ayuda).
+
+## Fase 2 · Hacer que el primer uso se explique solo
+
+### Hallazgos
+
+| # | Hallazgo | Causa confirmada | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|---|
+| 2.1a | En una empresa sin datos, Inicio mostraba cuatro indicadores en cero, una lista que partía por «Datos de la empresa» (logo y firmantes) y la próxima acción «Ir a Procesos». No preguntaba qué se quería documentar | Inicio era la misma pantalla para todos y el arranque partía por la configuración | Recuadro «¿Qué quieres documentar?» con tres caminos: **Registrar mi primera operación** (nombre, etapa y primer paso en un formulario; crea la etapa si no existe y guarda un borrador), **Ya tengo fotos o un manual** (pide la etapa y lleva a «Subir material») y **Ver un ejemplo**. Sin indicadores en cero; logo y firmantes quedan como «más adelante, cuando quieras imprimir o aprobar» | `public/inicio.js`, `public/crear.js`, `public/styles.css` | `bienvenida.test.js` · «sin documentos…»; `primer-uso.test.js` · «empresa vacía: registrar la primera operación…»; `indicadores.test.js` · «empresa sin pasos» | Implementado y probado |
+| 2.1b | Con trabajo iniciado no había un lugar para retomar lo propio ni accesos rápidos; «Qué falta hacer» mezclaba lo de todos | Una sola lista para el equipo | «Continuar donde quedé» (prioriza lo propio y lo más reciente), «Mis pendientes» (y «Pendientes del equipo» plegado), «Acciones rápidas» según permisos, avance por etapa y accesos de administración solo para quien administra | `public/inicio.js` | `recorrido.test.js` · «Inicio → Continuar Recepción…»; `primer-uso.test.js` · anchos | Implementado y probado |
+| 2.1c | Quien consulta o revisa veía lo mismo que quien documenta | Inicio no distinguía situaciones | Lector: «Buscar procedimiento vigente» con buscador y lista de vigentes. Aprobador con documentos en revisión: «Documentos que debo revisar». Selector «Ver Inicio para: Documentar / Revisar / Consultar» con el aviso «Solo cambia lo que ves primero: tus permisos son los mismos»; solo ofrece las vistas que el rol puede usar y se recuerda por usuario en el navegador. No crea roles ni permisos | `public/inicio.js` | `primer-uso.test.js` · «Inicio según la situación…» | Implementado y probado |
+| 2.2a | Para crear había cuatro entradas separadas («+ Nuevo documento», «Ingresar proceso», «Subir y armar», Máquinas) sin explicar en qué se diferencian; nada distinguía documentar una máquina de incorporar una línea | Cada función se agregó por su lado | Entrada común **Crear o registrar** (en Inicio y en Documentos) con seis opciones explicadas: documentar una operación existente, incorporar una línea o proceso nuevo, registrar una máquina, agregar fotos, notas o un manual, agregar una etapa al flujo y aprender una operación. Solo la ve quien puede editar; quien solo consulta tiene «Buscar procedimiento vigente» en Inicio y el ejemplo en Ayuda. Las entradas anteriores siguen funcionando | `public/crear.js`, `public/app.js`, `public/inicio.js` | `primer-uso.test.js` · «Crear o registrar explica cada opción y separa máquina de línea nueva» (incluye que el lector no ve la entrada) | Implementado y probado |
+| 2.2b | Se podían crear documentos repetidos | Ninguna de las seis formas de crear (editor, asistente de proceso, subir y armar, máquinas, agregar documento a un proceso, duplicar) revisaba lo existente; el código se calculaba en el navegador y se escribía sin comprobar que estuviera libre (si dos personas creaban a la vez en la misma etapa, la segunda escritura podía reemplazar a la primera); el botón no se bloqueaba mientras se guardaba | Antes de crear se compara nombre, etapa, tipo y productos con lo existente (sin obsoletos) y, si hay algo parecido, se explica por qué: **Continuar existente**, **Ver diferencias** o **Crear otro**. Nunca se une nada solo. La creación es «solo si no existe»: si el código ya está ocupado, el servidor la rechaza y la app usa el siguiente libre. Cada intento lleva una marca propia, de modo que un doble clic o un reintento crean uno solo. Si la etapa tiene el documento vacío de la carga inicial, se llena ese en vez de crear otro. En el asistente, cada documento parecido se pregunta aparte («Usar el existente y no crear este»). Máquinas avisa si ya hay una con el mismo nombre | `public/parecidos.js`, `public/app.js`, `public/extra.js`, `public/pro.js`, `public/maquinas.js` | `test/parecidos.test.js` (8 pruebas); `primer-uso.test.js` · «antes de crear se avisa lo parecido… (una sola vez)»; prueba manual del asistente con «Salado en salmuera» (1 aviso, 2 creados, 1 omitido) | Implementado y probado |
+| 2.2c | Una foto de un documento ya empezado terminaba en un borrador nuevo | «Subir y armar» solo sabía armar borradores nuevos | «Agregar fotos, notas o un manual» → «A un documento que ya existe»: se busca el borrador, se elige el paso (o un paso nuevo al final, o el anexo fotográfico) y se guarda ahí. Si otra persona guardó el documento mientras tanto, no se pisa: se avisa. También enlazado desde «Subir material» («Agrégala directo a su paso») | `public/crear.js`, `public/extra.js` | `primer-uso.test.js` · «una foto se adjunta al paso correcto… sin crear otro» (cuenta los documentos en el servidor antes y después) | Implementado y probado |
+| 2.3a | «Subir» en el menú y «Subir y armar» en la página; el lector veía «Subir» para encontrarse con «Tu usuario es de solo lectura»; no se decía dónde van los manuales de máquina | Nombres puestos en momentos distintos; el menú no miraba permisos | «Subir material» en el menú, el título y la página («Subir» en la barra inferior del celular, con el nombre completo para lectores de pantalla). Oculto para el lector. «Subir material» y Más → Fuentes indican que los manuales de una máquina van en su ficha, en Máquinas; la ficha nombra su primera pestaña «1. Manuales de la máquina» y el formulario explica para qué sirve asociarla a una etapa. Se mantiene el menú superior: con seis secciones cabe en una línea desde 1024 px y bajo 1000 px se acorta; en celular sigue la barra inferior | `public/app.js`, `public/extra.js`, `public/maquinas.js`, `public/styles.css` | `primer-uso.test.js` · lector sin «Subir»; medición del menú a 901, 1024 y 1366 px | Implementado y probado |
+| 2.3b | La búsqueda no encontraba máquinas ni productos dentro de los documentos; no mostraba tipo ni si el documento rige; al cerrarla se perdía lo escrito | El índice solo tenía código y título; la búsqueda era una ventana sin dirección propia | Busca por nombre, código, máquina, etapa, producto y estado, sin importar tildes ni mayúsculas. Cada resultado dice tipo, vigencia («Vigente · versión 1», «Borrador · sin versión aprobada · todavía no rige», «hay una versión nueva en preparación») y contexto (etapa · productos). «Ver todos los resultados con filtros» abre la página Buscar, con filtros por tipo y «Solo vigentes»; la búsqueda queda en la dirección, así que «Atrás» vuelve a ella. En la vista de consulta los vigentes van primero | `public/buscar.js`, `public/app.js` | `primer-uso.test.js` · «la búsqueda encuentra… y conserva el contexto al volver» y «Solo vigentes…» | Implementado y probado |
+| 2.3c | La guía tenía las reglas de redacción, pero no explicaba la app, no había glosario ni un lugar para practicar sin riesgo; «Borrar datos» estaba entre las tarjetas comunes de Más | — | «Ayuda y guía»: **Guía de 1 minuto** (5 pasos, se omite, se recorre con teclado, Esc la cierra y se vuelve a abrir desde Ayuda), **Ver un ejemplo** y **Glosario** (POEV, POE, SIPOC, BPMN, EPP, etapa, levantamiento, dato autorizado y otros), seguidos de las reglas de siempre. En el paso a paso del editor, «Ver un ejemplo de la Guía». «Borrar datos» pasa a un grupo aparte, «Acciones que borran datos» | `public/app.js`, `public/inicio.js`, `public/styles.css` | `primer-uso.test.js` · «guía de 1 minuto…» | Implementado y probado |
+| 2.3d | No había un espacio de práctica | — | «Ver un ejemplo» abre «Quesería de Ejemplo (demostración)» con datos ficticios cargados en el navegador. Todo lo que se haga ahí queda en esa pestaña: ninguna llamada llega al servidor; una franja dice «Estás en un ejemplo» con «Volver a mi empresa». Si alguien forzara el envío, el servidor lo rechaza (401) | `public/demo.js`, `public/shim.js`, `public/index.html`, `public/sw.js` | `primer-uso.test.js` · «la demostración nunca escribe en la empresa real ni llama a su servidor» (ninguna llamada a `/api`, rechazo del servidor y datos del servidor idénticos antes y después) | Implementado y probado |
+| T | Anchos, zoom y tamaño de botones | — | Inicio sin desplazamiento lateral, acción principal visible en la primera pantalla y botones de al menos 44 × 44 px (también los pequeños) | `public/styles.css` | `primer-uso.test.js` · 360, 390, 683 (≈ 1366 al 200 %), 768, 1366 y 1920 px | Probado en Chromium |
+
+### Criterios de aceptación
+
+| Criterio | Cómo se comprobó | Resultado |
+|---|---|---|
+| Una persona nueva distingue cómo documentar una máquina de cómo incorporar una línea | Cada opción de «Crear o registrar» dice qué hace y a dónde lleva; la prueba verifica los textos y que cada una abre su formulario | Probado automáticamente. **Falta comprobarlo con personas** |
+| Puede entrar con una foto y adjuntarla al documento correcto sin crear otro | Prueba de navegador: foto al paso 2 de POEV-REC-001; el servidor tiene la misma cantidad de documentos antes y después y el paso 2 tiene la foto | Probado |
+| Al abandonar una búsqueda y volver, mantiene el contexto | Prueba de navegador: buscar, abrir un resultado, «Atrás» → misma búsqueda y filtros (página y ventana) | Probado |
+| El ejemplo nunca suma registros, aprobaciones o métricas de la empresa real | Prueba de navegador: crear y guardar en el ejemplo; cero llamadas a `/api`; el servidor rechaza la empresa ficticia; los datos de la empresa real son idénticos al salir | Probado |
+
+### Cómo probarlo sin conocimientos técnicos
+
+1. En el equipo de desarrollo, abrir una terminal en la carpeta del proyecto y escribir `npm run dev`. Abrir `http://localhost:5173`.
+2. Entrar como `vacia.admin` (contraseña `Prueba-Local-2026`). Inicio pregunta «¿Qué quieres documentar?». Tocar **Registrar mi primera operación**, escribir por ejemplo «Recepción de leche», el nombre de la etapa («Recepción»), un primer paso y **Guardar y seguir**. Se abre el borrador; al volver a Inicio aparece «Continuar donde quedé».
+3. En Inicio, tocar **Ver un ejemplo**: se abre una quesería ficticia con una franja arriba. Crear o cambiar lo que se quiera y tocar **Volver a mi empresa**: nada de eso aparece en la empresa.
+4. Entrar como `demo.editor`. Tocar **Crear o registrar** → **Agregar fotos, notas o un manual** → **A un documento que ya existe** → POEV-REC-001 → elegir «Paso 2» → elegir una foto → **Guardar en POEV-REC-001**. En Documentos sigue habiendo la misma cantidad de documentos y el paso 2 tiene la foto.
+5. Con el mismo usuario: **Crear o registrar** → **Documentar una operación existente** → Recepción → **Crear un documento nuevo en esta etapa**, escribir «Recepción de leche e insumos» y **Guardar**. Aparece «Ya existe algo parecido» con POEV-REC-001: probar **Ver diferencias**, luego **Continuar existente**. No se crea nada.
+6. Tocar **Buscar** (o la tecla /), escribir «recepcion» sin tilde: aparece el documento con su tipo, vigencia y etapa. Tocar «Ver todos los resultados con filtros», abrir un resultado y volver con la flecha del navegador: la búsqueda sigue ahí.
+7. Entrar como `demo.lector`: Inicio muestra «Buscar procedimiento vigente»; no aparecen «Subir material» ni «Crear o registrar». Entrar como `ver.aprobador`: Inicio muestra «Documentos que debo revisar»; con «Ver Inicio para: Documentar» cambia lo que se ve primero, no lo que se puede hacer.
+8. En **Más → Ayuda y guía**, tocar **Ver la guía de 1 minuto**: avanza con «Siguiente», retrocede con «Anterior» y se cierra con Esc o «Cerrar».
+
+### Comandos y resultados (fase 2)
+
+```bash
+npm test
+```
+52 pruebas, 52 correctas (44 anteriores + 8 de `test/parecidos.test.js`).
+
+```bash
+npm run test:e2e
+```
+34 pruebas, 34 correctas: las 24 anteriores (3 ajustadas porque el Inicio de una empresa vacía y el del lector cambiaron a propósito) y 10 nuevas en `test-e2e/primer-uso.test.js`. Antes de ajustar esas 3, la corrida dio 21 de 24: fallaban exactamente por el diseño nuevo («Crear mi primer borrador» y los indicadores en cero ya no existen en una empresa vacía; el lector ve «Buscar procedimiento vigente»). `CAPTURAS=carpeta npm run test:e2e` guarda también las capturas de Inicio en sus cuatro situaciones y de «Crear o registrar».
+
+**Sobre el código combinado (`main` + fase 2), después de `npm ci`:** `npm test` → 63 de 63; `npm run test:e2e` → 35 de 35 (incluye el paso `npm run build` que agregó Multirubro).
+
+**Pruebas inestables (sin resolver):** se hicieron tres corridas completas con el mismo código (la segunda, después de cambiar solo el texto «versión 0» por «primera versión» / «sin versión aprobada»). La primera y la tercera dieron 34 de 34. La segunda dio 32 de 34: «primera aprobación: ver el documento vigente…» (`bienvenida.test.js`) esperó 30 segundos a que el documento quedara aprobado, y «una dirección desconocida…» (`recorrido.test.js`) encontró el foco fuera del contenido después de «Saltar al contenido». Las dos son pruebas de la fase 1 y prueban código que la fase 2 no tocó. Corridas solas, esos dos archivos dieron 11 de 11 tres veces seguidas. La causa no está confirmada; lo más probable es la carga del equipo durante la corrida completa. Queda pendiente estabilizarlas, por ejemplo esperando a que termine de dibujarse la pantalla antes de pulsar Tab.
+
+### Integración con Multirubro (llegó a `main` durante la fase 2)
+
+| Punto de contacto | Qué se hizo | Evidencia |
+|---|---|---|
+| Búsqueda | Los «Procedimientos importados» de Multirubro siguen apareciendo en la búsqueda rápida y ahora también en la página Buscar, como grupo y filtro propios. Se piden al servidor aparte y se suman cuando llegan. No cuentan como vigentes: con «Solo vigentes» no aparecen, porque su estado no es la aprobación de la planta | `test-e2e/multirubro.test.js` (búsqueda «compra agil» en el diálogo); sonda manual con la empresa municipal ficticia: página, filtro, «Solo vigentes» y «Atrás» conservan la búsqueda |
+| Rol «Validador / Operador» | No edita documentos: su Inicio es el de consulta y, además, enlaza «Procedimientos importados», donde está su trabajo. No ve «Crear o registrar». Sin cambios de permisos | Sonda manual con `daf.validador` |
+| «Subir material» para quien no edita | La página conserva el botón «Analizar procedimientos» que agregó Multirubro. El menú no muestra «Subir material» a quien no edita; esos procedimientos también están en Procesos → «Procedimientos importados» | Revisión del código |
+| Caché y archivos | `kairoth-v21` con los archivos de las dos ramas | `public/sw.js` |
+| Dependencias | Multirubro agregó paquetes (`zod`, `bpmn-js` y otros) y un paso `npm run build` antes de las pruebas de navegador. En una copia ya instalada hay que correr `npm ci` | `npm ci` y luego las dos corridas de pruebas |
+
+**Por decidir:** «Analizar procedimientos» de Multirubro es otra forma de traer un manual escrito (Word o PDF) y convertirlo en procesos. «Crear o registrar» todavía no la ofrece. No la agregué para no decidir sobre una función recién incorporada por otra persona. Conviene definir con quien la mantiene si va como séptima opción, dentro de «Agregar fotos, notas o un manual».
+
+### Riesgos y cómo revertir (fase 2)
+
+- **Inicio cambió para todos.** Quien estaba acostumbrado a ver los indicadores arriba ahora ve primero su próxima tarea; los indicadores siguen más abajo. En una empresa vacía no hay indicadores hasta que exista el primer documento.
+- **Avisos de parecidos:** pueden aparecer cuando no corresponde (por ejemplo, dos documentos legítimos con nombres casi iguales en etapas distintas) o no aparecer con nombres muy distintos para lo mismo. Nunca bloquean: «Crear otro» siempre está. Conviene revisar con personas reales si el umbral es razonable.
+- **«Subir material» ya no aparece para el lector** (antes veía la sección y un aviso de solo lectura).
+- **Ejemplo:** funciona solo en la pestaña donde se abrió y se borra al cerrarla. Si el navegador está sin conexión, al salir del ejemplo la página se recarga.
+- **Caché de la app:** `kairoth-v21` (Multirubro había dejado `v20`). Preferencias nuevas en el navegador, en la misma clave de la fase 1 (`kairoth.bienvenida.<empresa>:<usuario>`): vista elegida y si la guía se vio u omitió. El ejemplo usa `sessionStorage` (`kairoth.demo`) y su propio respaldo del editor (`poev.ed.demo`). Se pueden borrar sin efecto.
+- **Sin cambios en el servidor ni en el esquema.** La creación «solo si no existe» usa la comprobación de versión que el servidor ya tenía.
+- **No probado:** Safari en iPhone, lectores de pantalla reales, zoom real del navegador (se emuló con 683 px de ancho), conexión lenta en el ejemplo y la comprensión con personas.
+- **Revertir:** antes de fusionar, basta no fusionar la rama. Si se fusiona y publica, `git revert` del commit de la fase 2 en `main` o volver en Vercel al despliegue anterior. No hay datos que deshacer.
+
+### Próxima prioridad
+
+1. Piloto corto con tres o cinco personas, con datos ficticios y una sesión en celular: «documentar una máquina» frente a «incorporar una línea», «sumar una foto a un documento que ya existe» y «encontrar el procedimiento vigente». Registrar tiempos, intentos y dudas sin inventar resultados.
+2. Fase 3 del prompt maestro.

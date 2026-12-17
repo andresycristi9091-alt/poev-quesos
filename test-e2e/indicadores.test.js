@@ -115,9 +115,9 @@ test('lector: «Ver dónde» lleva a la sección o fila exacta del documento com
 test('empresa sin pasos: «Aún no hay pasos registrados» y ningún número indefinido', opc, async () => {
   const { page, ctx } = await entrar(E, 'vacia.admin');
   const t = await texto(page, '#main');
-  assert.match(await kpi(page, 3).innerText(), /Aún no hay pasos registrados/);
+  assert.equal(await page.locator('.kpis').count(), 0, 'fase 2.1: sin documentos no se muestran indicadores en cero');
   assert.doesNotMatch(t, /undefined|NaN/);
-  await kpi(page, 3).click();
+  await page.goto(E.url + '/#pendientes?tipo=fotos');
   await page.waitForSelector('h1:has-text("Pasos sin foto")');
   assert.match(await texto(page, '#main'), /Aún no hay pasos registrados/);
   await ctx.close();
