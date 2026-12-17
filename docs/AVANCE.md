@@ -163,6 +163,6 @@ Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Tercera ent
 
 **Pruebas:** `npm test` 55 de 55. Suite de navegador completa: 44 pruebas, 7 nuevas. La corrida completa dio 42 de 44: fallaron dos pruebas de `bienvenida.test.js` por el tiempo de espera de `cambiarEstado`, el fallo intermitente ya conocido; esa prueba sola pasó 5 de 5 en la segunda corrida.
 
-**Caché:** el service worker pasó a `kairoth-v23`.
+**Caché:** el service worker pasó a `kairoth-v23` (`kairoth-v24` al unir los cambios de main).
 
 **Pendiente:** la prueba comparativa con cinco personas (sección «Prueba comparativa sugerida» de la auditoría). Ninguna de las tres entregas se ha probado con personas, en un teléfono físico ni con lector de pantalla.

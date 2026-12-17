@@ -923,15 +923,63 @@ function vRespaldo(){const R=(S.config||{}).respaldo||{},dias=R.ultimo?Math.floo
   <p class="sm mut">Ambos respaldos incluyen los registros históricos de personas, capacitación, tareas y bitácora.</p>
   ${window.CFG.respaldo()}
   ${dl?'':'<p class="mut">Las descargas no están disponibles en esta vista.</p>'}
-  ${isAdmin?'<section class="card" style="margin-top:18px"><h2 style="margin-top:0">Restaurar respaldo</h2><p class="mut">Acepta el ZIP completo o el JSON. Escribe cada registro del archivo sobre lo que haya (y sube los archivos que falten); no borra lo que no esté en el respaldo. Las firmas y fechas de aprobación se conservan tal como estaban.</p><label for="rest">Archivo de respaldo</label><input type="file" id="rest" accept=".json,.zip,application/json,application/zip"></section>':''}`}
+  ${isAdmin?'<section class="card" style="margin-top:18px"><h2 style="margin-top:0">Restaurar respaldo</h2><p class="mut">Acepta el ZIP completo o el JSON. Actualiza los registros históricos y sube los archivos faltantes. En Multirubro agrega los registros que falten y conserva los que ya existen. Las firmas y fechas de aprobación se conservan tal como estaban.</p><label for="rest">Archivo de respaldo</label><input type="file" id="rest" accept=".json,.zip,application/json,application/zip"></section>':''}`}
 /* respaldo: ids de archivos subidos (fotos de pasos y anexos, diagramas, logo, archivos de fuentes) */
 const BKEYS=new Set(['foto','diagrama','logo','blob']);
-function blobIds(o,acc=new Set()){if(Array.isArray(o))o.forEach(x=>blobIds(x,acc));else if(o&&typeof o==='object')for(const [k,v] of Object.entries(o)){if(BKEYS.has(k)&&typeof v==='string'&&/^[A-Za-z0-9_.~-]{1,100}$/.test(v))acc.add(v);else if(v&&typeof v==='object')blobIds(v,acc)}return acc}
+function blobIds(o,acc=new Set()){
+  const id=v=>typeof v==='string'&&/^[A-Za-z0-9_.~-]{1,100}$/.test(v);
+  if(Array.isArray(o))o.forEach(x=>blobIds(x,acc));
+  else if(o&&typeof o==='object')for(const [k,v] of Object.entries(o)){
+    if(BKEYS.has(k)&&id(v))acc.add(v);
+    else if(k==='fotos_por_paso'&&v&&typeof v==='object')Object.values(v).filter(id).forEach(x=>acc.add(x));
+    else if(v&&typeof v==='object')blobIds(v,acc);
+  }
+  return acc;
+}
+async function respaldoMultirubro(){
+  const {api}=window.MRUI;
+  const {colecciones}=await api(null,'?respaldo=1');
+  if(!colecciones.length)return;
+  const datos={};
+  for(const coleccion of colecciones){
+    let desde=0;datos[coleccion]=[];
+    do{
+      const lote=await api(null,`?respaldo=1&coleccion=${encodeURIComponent(coleccion)}&desde=${desde}`);
+      datos[coleccion].push(...lote.datos);desde=lote.siguiente;
+    }while(desde!==null);
+  }
+  return {version:1,datos};
+}
+async function restaurarMultirubro(respaldo){
+  if(respaldo.version!==1||!respaldo.datos)throw new Error('Formato de respaldo multirubro incompatible.');
+  const {api}=window.MRUI;
+  const {colecciones}=await api(null,'?respaldo=1');
+  if(!colecciones.length)throw new Error('Habilita Multirubro antes de restaurar este respaldo.');
+  let n=0,existentes=0;
+  for(const coleccion of colecciones){
+    const filas=respaldo.datos[coleccion];
+    if(!Array.isArray(filas))throw new Error('Falta una colección del respaldo multirubro.');
+    let lote=[],peso=2;
+    const enviar=async()=>{
+      if(!lote.length)return;
+      const r=await api({accion:'restaurar',coleccion,datos:lote});
+      n+=r.guardados;existentes+=r.existentes;lote=[];peso=2;
+    };
+    for(const fila of filas){
+      const bytes=new TextEncoder().encode(JSON.stringify(fila)).length+1;
+      if(peso+bytes>3000000||lote.length>=25)await enviar();
+      lote.push(fila);peso+=bytes;
+    }
+    await enviar();
+  }
+  return {n,existentes};
+}
 async function snapshotAll(){const o={exportado:today(),exportadoEn:new Date().toISOString(),versiones:{}};
   /* se lee todo directo del servidor (no de la copia en pantalla), para que el respaldo incluya lo último guardado por cualquiera */
   const cs=await Promise.all(RESPALDO.map(c=>db.collection(c).get()));
   RESPALDO.forEach((c,i)=>{o[c]={};cs[i].docs.forEach(d=>o[c][d.id]=d.data())});
   for(const c of Object.keys(o.poev)){const v=await db.collection('poev/'+c+'/versiones').get();if(!v.empty){o.versiones[c]={};v.docs.forEach(d=>o.versiones[c][d.id]=d.data())}}
+  const multirubro=await respaldoMultirubro();if(multirubro)o.multirubro=multirubro;
   return o}
 async function backup(full){
   toast('Preparando respaldo…');let o,falt=0,nf=0;
@@ -943,6 +991,7 @@ async function backup(full){
       const z=new JSZip(),ids=[...blobIds(o)],meta={};
       for(let i=0;i<ids.length;i++){banner(`Respaldo: descargando archivo ${i+1} de ${ids.length}…`);
         try{const r=await fetch(img(ids[i]),{credentials:'same-origin'});if(!r.ok)throw new Error(r.status);const b=await r.blob();meta[ids[i]]=(b.type||'application/octet-stream').split(';')[0];z.file('archivos/'+ids[i],b);nf++}catch(e){falt++}}
+      if(falt)throw new Error('Faltan '+falt+' archivos. Reintenta el ZIP o descarga el respaldo solo datos.');
       banner('Respaldo: comprimiendo…');
       z.file('respaldo.json',JSON.stringify(o,null,1),{compression:'DEFLATE'});
       z.file('archivos.json',JSON.stringify(meta,null,1));
@@ -964,11 +1013,13 @@ document.addEventListener('change',async e=>{if(e.target.id!=='rest')return;cons
     if(!o||typeof o!=='object'||!RESPALDO.some(c=>o[c]))throw new Error('no parece un respaldo de esta app');
     const regs=[];for(const c of RESPALDO)for(const [id,d] of Object.entries(o[c]||{}))regs.push([c+'/'+id,d]);
     for(const [c,vs] of Object.entries(o.versiones||{}))for(const [id,d] of Object.entries(vs||{}))regs.push([`poev/${c}/versiones/${id}`,d]);
-    if(!confirm(`Restaurar el respaldo del ${o.exportado?fmtD(o.exportado):'(sin fecha)'}:\n\n• ${regs.length} registros${files?`\n• ${files.length} archivos (fotos, diagramas, logo, fuentes)`:''}\n\nSe escriben sobre lo que haya hoy; lo que no esté en el respaldo no se borra. ¿Continuar?`))return;
+    if(!confirm(`Restaurar el respaldo del ${o.exportado?fmtD(o.exportado):'(sin fecha)'}:\n\n• ${regs.length} registros${files?`\n• ${files.length} archivos (fotos, diagramas, logo, fuentes)`:''}\n\nSe actualizan los registros históricos. Los registros existentes de Multirubro se conservan. ¿Continuar?`))return;
     let n=0,nf=0,bad=0;
     if(files)for(let i=0;i<files.length;i++){banner(`Restaurando archivo ${i+1} de ${files.length}…`);const x=files[i];try{await assets.restore(x.id,new Blob([await x.f.async('arraybuffer')],{type:x.mime}));nf++}catch(err){bad++;console.error(err)}}
+    if(bad&&o.multirubro)throw new Error('Algunos archivos no se pudieron restaurar. Reintenta antes de restaurar los procedimientos.');
+    const mr=o.multirubro?await restaurarMultirubro(o.multirubro):{n:0,existentes:0};
     for(let i=0;i<regs.length;i++){if(i%10===0)banner(`Restaurando registro ${i+1} de ${regs.length}…`);if(await write(regs[i][0],regs[i][1],false,{restore:true}))n++}
-    toast(`${n} registros${files?` y ${nf} archivos`:''} restaurados${bad?` (${bad} archivos con error)`:''}`);
+    toast(`${n+mr.n} registros${files?` y ${nf} archivos`:''} restaurados${bad?` (${bad} archivos con error)`:''}${mr.existentes?` · ${mr.existentes} registros multirubro ya existentes`:''}`);
   }catch(err){toast('No se pudo restaurar: '+err.message)}finally{banner('')}});
 
 /* ---------- clicks ---------- */

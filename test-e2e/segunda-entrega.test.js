@@ -12,7 +12,7 @@ test.after(async () => { if (E) await E.cerrar() });
 
 const ancho = (page, sel) => page.evaluate(s => document.querySelector(s).getBoundingClientRect().width, sel);
 /* el ancho del lateral cambia con una transición corta */
-const mide = async (page, px) => { await page.waitForFunction(p => Math.round(document.getElementById('lat').getBoundingClientRect().width) === p, px, { timeout: 3000 }).catch(() => {}); return ancho(page, '#lat') };
+const mide = async (page, px) => { await page.waitForFunction(p => Math.round(document.getElementById('lat').getBoundingClientRect().width) === p, px, { timeout: 3000 }).catch(() => {}); return Math.round(await ancho(page, '#lat')) };
 const visible = (page, sel) => page.evaluate(s => { const e = document.querySelector(s); return !!e && getComputedStyle(e).display !== 'none' && getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0 }, sel);
 
 test('escritorio: lateral de 224 px, se pliega a 64 px y lo recuerda al recargar', opc, async () => {

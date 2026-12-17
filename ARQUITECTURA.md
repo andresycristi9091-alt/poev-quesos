@@ -40,6 +40,12 @@ npm test
 
 Define `KAIROTH_MIGRATION_URL` para la rama elegida antes de ejecutar. `npm run migrate:multirubro -- down` revierte una migración por vez y conserva las tablas del módulo con sufijo `_resguardo`. La reversión manual pausa la instalación automática. Ejecutar `up` manualmente recupera esos datos y reanuda la instalación automática. Los cambios proyectados en el catálogo histórico siguen siendo legibles por el código anterior. Para una validación completa, compara conteos, firmas, versiones vigentes, usuarios, fuentes y archivos de la copia antes y después. Documenta si corresponde asignar Alimentos – Lácteos a `principal` antes de activar el paquete.
 
+## Respaldo y recuperación desde la aplicación
+
+El ZIP de respaldo incluye los análisis, procesos, versiones, firmas, historial, catálogos y referencias de archivos de Multirubro. El JSON contiene los mismos datos y referencias. Las fotos y los originales viajan en la carpeta `archivos/` del ZIP.
+
+La restauración requiere una cuenta administradora y añade los registros multirubro faltantes dentro de la organización de la sesión. Los registros existentes se conservan. La restauración se puede reintentar si falla un lote. El destino conserva su política de IA y su licencia.
+
 ## Vercel
 
 El build copia los recursos del editor a `public/vendor/multirubro-v1`. Despliega la rama `feature/multirubro` como Preview. Las variables `KAIROTH_PREVIEW_DATABASE_URL` y `KAIROTH_PREVIEW_AUTH_SECRET` se configuran solo en Preview con una rama de prueba y una clave nueva. Una preview sin estas variables responde con estado 503 en la API. Para las órdenes de alta de esa vista usa `KAIROTH_PREVIEW_SUPERSUITE_WEBHOOK_SECRET`. La telemetría de Supersuite se desactiva en previews.
