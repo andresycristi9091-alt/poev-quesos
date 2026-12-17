@@ -1,0 +1,84 @@
+# Kairoth · Registro de avance de las mejoras
+
+Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
+Todo se hizo y probó en desarrollo, con datos ficticios. Nada se desplegó ni se tocaron datos reales.
+
+## Estado al cierre de la fase 1 (17-12-2026)
+
+- **Rama:** `claude/gracious-ptolemy-u880kf`. Sin cambios de esquema de base de datos (no hay migración).
+- **Fases 0 y 1:** implementadas y probadas automáticamente. **Fases 2 a 6:** pendientes.
+- **Pruebas:** `npm test` → 44 de 44 (antes: 36 de 36, sin fallos previos). `npm run test:e2e` → 24 de 24 en Chromium sin ventana (incluye las correcciones de la revisión del pull request).
+- **Pendiente de validar con personas:** todo lo que mide comprensión (tabla «Cómo comprobar si la experiencia se acerca al 10/10» del prompt maestro). No se ha hecho ningún piloto; no hay resultados con usuarios.
+
+## Fase 0 · Referencia
+
+- **Arquitectura:** app web sin compilar (`public/`, JavaScript, rutas con `#`), funciones de servidor en `api/` (Vercel) y Postgres (Neon). Sesión con cookie; roles lector, editor, aprobador y administrador; cada consulta filtrada por empresa. Los borradores sin guardar se respaldan en el equipo (`localStorage`); la copia sin conexión, en IndexedDB.
+- **Entorno aislado:** `npm run dev` (nuevo, `scripts/dev.js`) levanta la app con un Postgres en memoria (PGlite) y datos ficticios (`scripts/semilla.js`). No usa Neon ni variables de producción (las borra al iniciar).
+- **Datos ficticios:** «Lácteos Ficticios Demo» (11 etapas; 9 borradores: 2 con pasos y 7 sin levantar; 6 pasos sin foto; 2 documentos con etapas que no existen, EST y MOL; 3 datos por validar en 1 documento), «Empresa Vacía Demo» y «Conservas Ficticias Demo» (versión aprobada vigente, versión nueva en borrador con la anterior rigiendo, en revisión y obsoleta). Aislamiento comprobado (prueba `otra empresa no ve estas etapas ni documentos` y `test/multiempresa.test.js`).
+- **Dónde se calculaba cada cosa (antes):** progreso en `progreso()` de `public/app.js` (secciones con texto, contaba un paso vacío como «Paso a paso» completo); pendientes en `pendCount()` (marcas en todo el documento) y `calidad()`; enviar a revisión sin condiciones; aprobar: el navegador exigía datos pendientes, fuentes, autorizaciones y secciones, y el servidor solo secciones vacías; la revisión del modelo del diagrama (`FLOW.revisar`) era otra lista distinta.
+- **Pasos medidos por inspección en el entorno local (no son mediciones con personas):**
+
+| Tarea | Antes | Después |
+|---|---|---|
+| Retomar el documento empezado en el primer dato que falta | Inicio → fila del documento → Editar → buscar el paso en el editor → tocar el campo (4 acciones y búsqueda manual) | Inicio → «Completar paso 2» (1 acción; el campo queda enfocado) |
+| Encontrar un dato pendiente | El indicador no era un enlace: Documentos → documento → Editar → buscar el texto marcado (3 acciones y búsqueda manual) | «Datos por validar» → «Ir al dato» (2 acciones; el campo queda enfocado) |
+| Abrir la versión vigente de un documento con versión nueva en preparación | Documentos → documento → «Ver versión vigente» (3) | Sin cambios en esta fase (3). Corresponde a la fase 5 |
+
+## Fase 1 · Hallazgos
+
+| # | Hallazgo | Causa confirmada | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|---|
+| 1.1 | Desde Inicio, Recepción no abría la etapa correcta | **No se reprodujo** en esta versión (clic, enlace directo, recarga, atrás, adelante, base lenta, inicio de sesión desde el enlace y celular). Sí se confirmaron tres mecanismos que producen síntomas parecidos: (a) al abrir un enlace a una etapa sin copia local, durante la carga decía «No existe la etapa REC»; (b) cualquier dirección desconocida mostraba Inicio sin avisar; (c) «Saltar al contenido» cambiaba la dirección a `#main` y volvía a Inicio | Una sola ruta por etapa (`rutaEtapa`, `rutaDocsEtapa`) usada en Inicio y Procesos; rótulos «Continuar levantamiento» y «Ver documentos de la etapa»; «Cargando la etapa…» mientras se leen los datos; etapa retirada explicada con sus documentos y salidas; «No encontramos esta página»; el salto enfoca el contenido; los filtros de Documentos viajan en la dirección y al volver se recupera la posición | `public/app.js`, `public/procesos.js`, `public/inicio.js` | `test-e2e/recorrido.test.js` (5 pruebas) | Implementado y probado (defecto original: no reproducido) |
+| 1.2 | «Primera aprobación» era un callejón sin salida (llevaba a la lista) | El último paso era fijo, sin mirar estado ni permisos | El último paso depende del documento elegido y del rol: crear el primer borrador, continuar y ver qué falta, revisar y enviar, consultar estado y responsable, abrir la revisión, corregir lo observado, ver vigente y contraer. Criterio visible, «Elegir otro», «Míos» / «Del equipo». Ningún atajo aprueba | `public/inicio.js` | `test-e2e/bienvenida.test.js` (5 pruebas, incluye lector, devuelto con observaciones y sin documentos) | Implementado y probado |
+| 1.3 | La ficha, el editor, el diagrama y el servidor decían cosas distintas sobre lo que falta | Cuatro reglas separadas (ver fase 0); un paso vacío contaba como completo; el ★ sin «qué hacer si no cumple» usaba una frase genérica que parecía una instrucción autorizada; «3 puntos del diagrama por completar» figuraban como requisito para aprobar mientras la revisión decía que no bloqueaban; el editor permitía marcar «No aplica» en el paso a paso (encontrado por una prueba nueva) | Módulo común `public/evaluacion.js`, usado por la ficha, el editor, el diagrama, la lista, Inicio y el servidor. Cada observación lleva documento, versión, lugar, motivo, gravedad, acción que bloquea y destino. Tres grupos: «Impide enviar a revisión», «Impide aprobar», «Sugerencias». Cifras con nombre («Secciones con contenido: 4 de 17 obligatorias», «Pasos con foto: 0 de 4»). El diagrama marca lo pendiente como `[POR COMPLETAR]` en vez de inventar una respuesta. «No aplica» sección por sección, con el efecto a la vista, sin «Seleccionar todas» y con registro de quién y cuándo. El servidor rechaza aprobar con pendientes | `public/evaluacion.js`, `public/app.js`, `public/flujos.js`, `public/secciones.js`, `api/db.js`, `public/pro.js` | `test/evaluacion.test.js` (8 pruebas, incluye el rechazo en el servidor), `test/bpmn.test.js`, prueba de humo | Implementado y probado |
+| 1.4 | Los indicadores no llevaban a ninguna parte | Eran tarjetas sin enlace; «Qué falta» decía «toca Editar» sin botón | Indicadores como enlaces: aprobados y en revisión → lista filtrada; datos por validar → Pendientes agrupado por documento; pasos con foto → «Pasos sin foto». Cada fila abre el campo o paso exacto con foco visible y, al guardar o cerrar, vuelve a la misma lista, en el mismo lugar. «Aún no hay pasos registrados» cuando corresponde | `public/inicio.js`, `public/app.js` | `test-e2e/indicadores.test.js` (4 pruebas: 3 datos en 1 documento; 0 de 6 → 6 faltantes; tras una foto 1 de 6 y quedan 5; empresa vacía sin «undefined») | Implementado y probado |
+| 1.5 | Etapas y documentos no cuadraban (EST y MOL, «9 borradores») | Dos documentos de la carga inicial mencionan etapas que no están en Procesos; la lista mostraba «EST · EST»; Inicio no separaba estado documental de avance de captura | «Etapa por verificar» solo para quien puede editar; revisión con vista previa y confirmación para reasignar (el código se conserva y queda línea en el historial y en la auditoría) o crear la etapa; nada se cambia solo. Inicio separa «Estado documental» y «Avance de captura» y explica «Los 9 borradores incluyen 7 sin iniciar» | `public/app.js`, `public/inicio.js`, `public/procesos.js` | `test-e2e/etapas.test.js` (lector, aislamiento, EST, MOL) | Implementado y probado |
+| 1.6 | No se veía la próxima acción y el mapa se cortaba | El mapa era una tira con desplazamiento interno (a 1366 px la última etapa quedaba cortada) y no había una tarea destacada | «Próxima acción» arriba del mapa, con el botón que abre el destino y que se reemplaza al resolverla. Mapa en filas ordenadas (lista compacta en celular), principal y apoyo por separado, nombre completo, estado y cantidad de documentos | `public/inicio.js`, `public/styles.css` | `test-e2e/etapas.test.js` con 11 y 25 etapas a 360, 390, 683 (zoom 200 %), 768, 1366 y 1920 px; `test-e2e/recorrido.test.js` | Implementado y probado |
+
+## Cómo probarlo sin conocimientos técnicos
+
+1. En el equipo de desarrollo, abrir una terminal en la carpeta del proyecto y escribir `npm run dev`. Abrir `http://localhost:5173` en el navegador.
+2. Entrar como `demo.editor` con la contraseña `Prueba-Local-2026`.
+3. En Inicio, arriba, el recuadro **Próxima acción** dice «Continuar Recepción de leche e insumos · El paso 2 todavía no indica qué se hace». Tocar **Completar paso 2**: se abre el editor con el cursor en el paso 2 y un aviso «Vienes de Inicio».
+4. Escribir una acción (por ejemplo «Registrar la temperatura de la leche») y tocar **Guardar**. Se vuelve a Inicio y la próxima acción cambia a la siguiente tarea («Escribir el criterio del paso 3»).
+5. Tocar el indicador **Pasos con foto** (0 de 6): aparece la lista de pasos sin foto. Tocar **Agregar foto**, elegir cualquier imagen, «Usar foto» y **Guardar**: se vuelve a la lista, que ahora dice «1 de 6. Faltan 5».
+6. En **Etapas del proceso**, tocar «Continuar levantamiento» en Recepción: se abre esa etapa. Volver con la flecha del navegador: se vuelve a Inicio.
+7. Entrar como `demo.admin`: en «Etapas por verificar» aparecen EST y MOL. «Revisar y reasignar» muestra qué cambiaría antes de confirmar. Entrar como `demo.lector`: no aparecen botones para editar, aprobar ni reasignar.
+8. Para empezar de nuevo, cerrar la terminal y volver a escribir `npm run dev` (la base se borra al cerrar).
+
+## Comandos y resultados
+
+```bash
+npm test
+```
+44 pruebas, 44 correctas (36 previas + 8 nuevas de `test/evaluacion.test.js`). Antes de los cambios: 36 de 36.
+
+```bash
+npm run test:e2e
+```
+24 pruebas, 24 correctas: recorrido (6), indicadores (5), bienvenida (5), etapas y mapa (8). Requiere Playwright con Chromium en el equipo; si falta, las pruebas se omiten con un aviso. `CAPTURAS=carpeta npm run test:e2e` guarda capturas del mapa y de la vista previa de reasignación.
+
+## Correcciones de la revisión del pull request
+
+| Observación | Causa | Cambio | Evidencia |
+|---|---|---|---|
+| Al volver atrás a «Documentos» sin filtros quedaban los filtros anteriores, y la dirección se reescribía con ellos | Los filtros se leían de la dirección solo cuando traía alguno | En «Documentos» la dirección manda siempre: sin filtros en la dirección, lista sin filtros | `indicadores.test.js` · «Aprobados y En revisión…» (atrás y adelante entre `#manuales` y `#manuales?estado=Aprobado`) |
+| Reasignar la etapa podía borrar un cambio que otra persona guardó mientras se revisaba | La actualización se enviaba sin la versión leída | Se envía la versión leída; si otra persona guardó después, no se reasigna y se avisa «otra persona lo guardó mientras revisabas» | `etapas.test.js` · «reasignar no pisa lo que otra persona guardó…» |
+| «Ver dónde» (lector o documento no editable) abría el documento completo arriba, sin mostrar el lugar | Se descartaban la sección y la fila | Marca y enfoca el título de la sección y, si es una tabla, la fila | `indicadores.test.js` · «lector: Ver dónde lleva a la sección o fila exacta» |
+
+Las tres pruebas fallan con el código anterior y pasan con el corregido.
+
+## Riesgos y cómo revertir
+
+- **El servidor ahora rechaza aprobar** si algo impide aprobar. Además de lo que ya exigía el navegador, ahora bloquean: un paso sin acción, un ★ sin «cómo se sabe que cumple» y un ★ sin «qué hacer si no cumple» (salvo que el documento lo indique en sus fallas o parámetros). Los documentos ya aprobados no cambian, pero su próxima versión deberá completar eso. Conviene validarlo con calidad antes de publicar.
+- **«No aplica» en el paso a paso** que alguien haya marcado antes ya no se acepta: el documento vuelve a mostrar ese bloqueo y el editor lo explica.
+- **Direcciones desconocidas** ahora muestran «No encontramos esta página» en vez de Inicio. Enlaces viejos mal formados lo mostrarán.
+- **Caché de la app:** la versión del service worker pasó a `kairoth-v13`; los equipos toman la nueva al recargar.
+- **Sin cambios de esquema** ni migraciones. Preferencia nueva en el navegador: `kairoth.bienvenida.<empresa>:<usuario>` (bienvenida contraída y documento elegido); se puede borrar sin efecto.
+- **No probado:** Safari en iPhone, lectores de pantalla, tema oscuro revisado a ojo, rendimiento con muchas fotos y documentos reales, y la comprensión con personas.
+- **Revertir:** `git revert` del commit de la fase 1 en la rama. No hay datos que deshacer.
+
+## Próxima prioridad
+
+1. Piloto con cinco personas, datos ficticios y una sesión en celular, sobre las tareas «Navegación», «Estandarización» y «Seguimiento» de la tabla 10/10. Registrar tiempos, intentos y dudas sin inventar resultados.
+2. Fase 2 · «Hacer que el primer uso se explique solo» (2.1 Inicio adaptado a cada persona, 2.2 una entrada común para crear sin duplicar, 2.3 navegación, búsqueda y ayuda).

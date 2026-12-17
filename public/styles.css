@@ -592,3 +592,69 @@ pre.txt{white-space:pre-wrap;max-height:60vh;overflow:auto;font-size:.85rem}
 body.mr-imprimir #modal button,body.mr-imprimir #modal details{display:none!important}}
 .mr-pendiente{border-inline-start:3px solid #b87912!important}
 #modal .box:has(#mr-lienzo),#modal .box:has(#mr-mermaid){width:min(1360px,96vw);max-width:none}
+
+/* ---------- Fase 1: requisitos comunes, foco al campo, Inicio en filas y Pendientes ---------- */
+/* panel «Qué falta»: impide enviar · impide aprobar · sugerencias */
+.req{margin:12px 0}.req .rq-h{font-size:1.2rem;margin:0 0 6px}
+.req .rq-met{margin:0 0 4px}
+.rqgs{display:grid;gap:8px;margin:10px 0 6px}
+.rqg{border:1px solid var(--line);border-radius:12px;padding:8px 12px;background:var(--surf)}
+.rqg>summary{cursor:pointer;min-height:40px;display:flex;align-items:center;gap:8px}
+.rqg-b{border-left:5px solid var(--red)}.rqg-ok{border-left:5px solid var(--ok)}
+.rqn{display:inline-grid;place-items:center;min-width:28px;height:24px;padding:0 6px;border-radius:99px;background:var(--soft);font-weight:800;font-size:.85rem}
+.rqg-b .rqn{background:var(--red);color:#fff}
+.rq{list-style:none;margin:6px 0 0;padding:0}
+.rq li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.rq li:first-child{border-top:0}
+.rq .rq-u{grid-column:1;font-weight:700;font-size:.92rem}
+.rq .rq-m{grid-column:1;font-size:.9rem;color:var(--mut);overflow-wrap:anywhere}
+.rq li>button{grid-column:2;grid-row:1/span 2}
+@media(max-width:560px){.rq li{grid-template-columns:minmax(0,1fr)}.rq li>button{grid-column:1;grid-row:auto;justify-self:start}}
+.rq-mas>summary{cursor:pointer;padding:6px 0}
+/* el campo al que se llegó desde un pendiente queda marcado y visible */
+.foco{outline:3px solid var(--gold);outline-offset:4px;border-radius:12px;box-shadow:0 0 0 8px light-dark(#e0b05033,#e0b05022)}
+.foco-c{outline:3px solid var(--blue)!important;outline-offset:2px}
+.edvuelta{background:light-dark(#fff6dc,#2a2410);border:1px solid #c99a3c;border-radius:10px;padding:8px 12px;margin:0 0 10px}
+/* etapa mencionada por documentos que no está en Procesos */
+.chip.etvc{background:light-dark(#fff1cc,#3a2e00);color:light-dark(#7a5200,#ffd36b)}
+.etv{background:light-dark(#fff8e6,#231d08);border:1px dashed #c99a3c;border-radius:10px;padding:8px 12px;margin:0 0 8px}
+/* próxima acción */
+.nxt{margin:0 0 18px;border-left:6px solid var(--gold)}.nxt h2{font-size:1.35rem;margin:4px 0 0}
+/* indicadores que llevan a su tarea */
+a.kpi-a{display:block;text-decoration:none;color:var(--ink);border:1px solid var(--line)}
+a.kpi-a:hover{border-color:var(--gold)}
+a.kpi-a>small{color:var(--blue)!important;text-decoration:underline;text-underline-offset:3px}
+/* estado documental y avance de captura, lado a lado */
+.metro .mbar{display:grid;gap:12px}.metro .estd b{color:#fff}
+/* mapa de etapas en filas ordenadas (escritorio) y lista compacta (móvil): sin desplazamiento horizontal */
+.etg{color:#fff;font-size:1rem;margin:16px 0 8px}.etg small{color:var(--navymut);font-weight:500}
+.ets{list-style:none;margin:0;padding:0;display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(min(100%,250px),1fr))}
+.etr{display:flex;gap:12px;align-items:flex-start;background:var(--navy2);border:1px solid var(--navyline);border-radius:14px;padding:12px}
+.etr.etv{border-style:dashed;border-color:var(--gold);background:var(--navy2)}
+.etn{flex:none;width:34px;height:34px;border-radius:50%;background:var(--gold);color:var(--navy);display:grid;place-items:center;font-weight:800}
+.etb{display:grid;gap:4px;min-width:0}
+.etnm{color:#fff;line-height:1.25;overflow-wrap:anywhere}
+.etmeta{font-size:.85rem;color:var(--navymut)}
+.etl{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:.9rem}
+.etl a{color:var(--gold);font-weight:700}.etl button{min-height:36px}
+.chip.lv0{background:#4a5b8a;color:#fff}.chip.lv1{background:#8a6a00;color:#fff}.chip.lv2{background:#1f5fbf;color:#fff}.chip.lv3{background:#157347;color:#fff}
+@media(max-width:560px){.ets{gap:6px}.etr{padding:10px;gap:10px}.etn{width:28px;height:28px;font-size:.85rem}}
+/* lo que falta: botón de la primera tarea en cada fila */
+.tl .tlb{flex-basis:100%;display:flex;justify-content:flex-end}
+/* bienvenida: último paso según el estado */
+.start .ult{grid-column:1/-1}
+.start .bv-u{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--gold);border-radius:12px}
+.start .bv-u select{max-width:480px}
+/* Pendientes */
+.pdg{margin:12px 0}.pdh{font-size:1.05rem;margin:0 0 4px}
+a.btn.on{background:var(--steel);color:#fff;border-color:var(--steel)}
+.start small b{display:inline}
+/* mapa: título arriba y las dos barras lado a lado; botones legibles sobre azul marino */
+.metro .mh{grid-template-columns:minmax(0,1fr);align-items:start}
+.metro .mbar{grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px 28px}
+.etmeta{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
+.etl button{background:transparent;color:var(--gold);border:1.5px solid var(--gold)}.etl button:hover{background:var(--navyline)}
+.rqg-s{border-left:5px solid var(--gold)}.rqg-s .rqn{background:var(--gold);color:var(--navy)}
+/* foco visible sobre azul marino y enlaces de las etapas con área táctil de 44 px en pantallas chicas */
+.metro :focus-visible{outline-color:var(--gold)}
+@media(max-width:760px){.etl a{display:inline-flex;align-items:center;min-height:44px}}

@@ -22,7 +22,9 @@
 ## Estructura
 ```
 public/              App (HTML, JS y CSS sin compilar)
-  app.js             Pantallas principales y editor de documentos
+  app.js             Pantallas principales, rutas y editor de documentos
+  inicio.js          Inicio (próxima acción, bienvenida, indicadores, mapa de etapas) y Pendientes
+  evaluacion.js      Evaluación común de requisitos: qué impide enviar, qué impide aprobar y sugerencias (compartida con el servidor)
   shim.js            Inicio de sesión, Mi cuenta, sincronización y copia sin conexión
   extra.js           Subir y armar, motor de borradores, ayudas y preferencias
   pro.js             PDF, ficha de estación, modo capacitación, procesos nuevos, empresa
@@ -45,7 +47,11 @@ api/                 Funciones de servidor (Vercel), todas filtradas por la empr
   supersuite/        Órdenes firmadas de la Supersuite
   _lib.js            Sesión, permisos, auditoría, tablas y migración
 scripts/orden.js     Envía una orden firmada como la Supersuite (npm run orden)
+scripts/dev.js       Servidor local con base en memoria y datos ficticios (npm run dev)
+scripts/semilla.js   Datos ficticios de prueba (tres empresas de demostración)
 test/                Pruebas con Postgres en memoria (PGlite)
+test-e2e/            Pruebas en navegador (Playwright) sobre el servidor local
+docs/AVANCE.md       Registro de avance de las mejoras por fases
 datos-iniciales/     Datos con que partió la planta original (la app no los carga)
 vercel.json          Rutas y cabeceras de seguridad (CSP, HSTS, noindex)
 ```
@@ -57,7 +63,19 @@ npm install
 ```bash
 npm test
 ```
-Las pruebas usan un Postgres en memoria: no necesitan Neon ni tocan producción. Cubren la migración, el aislamiento entre empresas, el tope de accesos, las órdenes de la Supersuite, la validez de cada diagrama BPMN, la revisión del modelo y el cruce de máquinas.
+Las pruebas usan un Postgres en memoria: no necesitan Neon ni tocan producción. Cubren la migración, el aislamiento entre empresas, el tope de accesos, las órdenes de la Supersuite, la validez de cada diagrama BPMN, la revisión del modelo, el cruce de máquinas y la evaluación común de requisitos (incluido el rechazo de una aprobación con pendientes en el servidor).
+
+Servidor local con datos ficticios (no usa Neon, no envía nada fuera del equipo; la base se borra al cerrarlo):
+```bash
+npm run dev
+```
+Abre http://localhost:5173. Todos los usuarios usan la contraseña `Prueba-Local-2026`: `demo.admin`, `demo.editor` y `demo.lector` (Lácteos Ficticios Demo, con 11 etapas, 9 borradores y 2 etapas por verificar), `vacia.admin` (empresa sin datos) y `ver.admin`, `ver.aprobador`, `ver.editor` (Conservas Ficticias Demo, con versiones aprobadas, en revisión y obsoletas).
+
+Pruebas en navegador (necesitan Playwright con Chromium en el equipo; si no está, se omiten):
+```bash
+npm run test:e2e
+```
+Recorren Inicio → Continuar Recepción → resolver un pendiente → volver a Inicio, la navegación a etapas (recarga, atrás, adelante, carga lenta, dirección inválida), los indicadores, la bienvenida según estado y permisos, la conciliación de etapas y el mapa con 11 y 25 etapas en 360 a 1920 px. Con `CAPTURAS=carpeta` guardan capturas.
 
 ## Variables de entorno
 En Vercel, de tipo «sensible»; nunca en el código.
@@ -116,10 +134,10 @@ Por compatibilidad se mantienen los nombres internos `poev` (cookie de sesión y
 Para probar con una base local descartable
 
 1. Ejecuta `npm ci`, `npm test` y `npm run preview:multirubro` con Node.js 22.16 o posterior.
-2. Abre `http://localhost:3000/#analizar` e inicia sesión como `demo` con la contraseña temporal que imprime esa instancia local.
-3. Descarga `http://localhost:3000/muestra-daf.docx` y súbela en **Analizar material**. Confirma los seis candidatos en Adquisiciones. La muestra es sintética y conserva la estructura del caso descrito.
+2. Abre `http://localhost:5173/#analizar` e inicia sesión como `daf.admin` con la contraseña de datos ficticios que imprime el servidor local.
+3. Descarga `http://localhost:5173/muestra-daf.docx` y súbela en **Analizar material**. Confirma los seis candidatos en Adquisiciones. La muestra es sintética y conserva la estructura del caso descrito.
 4. Abre **Compra Ágil**. Comprueba sus seis pasos y la alerta de 25 días declarados frente a 23 calculados. Prueba **Editar BPMN**, **SIPOC y RACI**, **Descargar PDF** y **Descargar Word**.
-5. Completa objetivo y alcance e inicia **Enviar a validación → Validar y enviar a revisión → Aprobar y firmar**. El administrador de la demo puede probar las tres transiciones. Para comprobar los permisos por separado, crea un editor y un validador desde **Usuarios**.
+5. Completa objetivo y alcance e inicia **Enviar a validación → Validar y enviar a revisión → Aprobar y firmar**. El administrador de la demo puede probar las tres transiciones. Para comprobar los permisos por separado, usa las cuentas `daf.editor` y `daf.validador`.
 6. Desde **Configuración → Catálogos y rubros**, activa **Laboratorio clínico / Salud** y revisa sus etapas.
 
 Consulta [Arquitectura](ARQUITECTURA.md) para las migraciones, la política de IA y la configuración de Preview. La guía [Cómo agregar un rubro](COMO_AGREGAR_UN_RUBRO.md) cubre paquetes, plantillas y licencias.

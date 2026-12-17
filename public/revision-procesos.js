@@ -273,5 +273,5 @@
     }
   });
   window.MRRevision={ ejecutar,abrir,recargar,render,estado:s,rubros,unidades };
-  window.XV={...window.XV,analizar:vista};
+  window.XV={...window.XV,analizar:id=>vista(typeof id==='string'?id:undefined)};
 })();

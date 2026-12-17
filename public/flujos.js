@@ -165,10 +165,13 @@ function destino(s,i,n){
  return{k:'repite',t:'Repetir este paso'};
 }
 
-/* qué hacer si un ★ no cumple y el paso no lo dice: la acción del parámetro crítico o de la falla, o la general */
+/* qué hacer si un ★ no cumple y el paso no lo dice: solo lo que el propio documento indica (acción del parámetro crítico o
+   de la falla). Si el documento no lo dice, queda marcado como pendiente: una frase genérica escrita por la app nunca debe
+   leerse como una instrucción autorizada de planta. */
+const PEND=()=>(A()&&A().PC)||'[PENDIENTE DE VALIDACIÓN]';
 function fueraDe(p){
  const crit=(p.parametros||[]).find(x=>x&&x.critico&&x.accion),fall=(p.fallas||[]).find(x=>x&&x.accion);
- return clip(crit?crit.accion:fall?fall.accion:'Detener, corregir y avisar al supervisor; registrar la desviación',110);
+ return clip(crit?crit.accion:fall?fall.accion:PEND()+' qué hacer si no cumple',110);
 }
 
 /* revisión del modelo, como la validación de Bizagi: qué le falta a cada paso para que el diagrama
@@ -190,7 +193,7 @@ function revisar(p,lim){
   }
   if(/aproximad|\baprox\b|más o menos|un poco|\bharto\b/i.test([ac,pk,q.crit].join(' ')))add('aviso',i,`Paso ${N}: evita «aproximadamente» o «un poco»; escribe el valor con su unidad y rango.`,'punto');
   if(sim.includes('★')&&!q.crit)add('error',i,`Paso ${N} es punto crítico ★ pero no dice cómo se sabe que cumple: el diagrama pregunta «¿Cumple?» sin criterio.`,'control');
-  if(sim.includes('★')&&!sino)add('aviso',i,`Paso ${N} ★: falta qué hacer si no cumple; mientras tanto el diagrama usa «${clip(fuera,60)}».`,'sino');
+  if(sim.includes('★')&&!sino)add('aviso',i,`Paso ${N} ★: falta qué hacer si no cumple; ${fuera.startsWith(PEND())?'el diagrama lo marca como pendiente':'mientras tanto el diagrama usa «'+clip(fuera,60)+'», tomado del propio documento'}.`,'sino');
   if(sim.includes('⚠')&&!q.riesgo)add('aviso',i,`Paso ${N} ⚠: falta el riesgo y cómo evitarlo.`,'riesgo');
   if(sim.includes('✋')&&!pk)add('aviso',i,`Paso ${N} ✋ requiere habilidad: explica en el punto clave cómo se hace y por qué.`,'punto');
   else if(!pk&&ac)sinPunto.push(i);
@@ -232,7 +235,7 @@ function docModel(p){
    tip:[`Paso ${i+1}: ${s.accion||''}`,s.punto&&'Punto clave: '+s.punto,q.crit&&'★ Cómo se sabe que cumple: '+q.crit,q.riesgo&&'⚠ Riesgo y cómo evitarlo: '+q.riesgo,sino&&'Si no resulta: '+sino+' → '+destino(s,i,ps.length).t].filter(Boolean).join('\n')}));
   // un ★ siempre se controla; cualquier otro paso, solo si se anotó qué hacer cuando no resulta
   if(!star&&!sino)return;
-  const id='p'+i,d=add({id:'d'+i,shape:'dec',label:star?'¿Cumple? '+clip(q.crit||'criterio del punto crítico',70):'¿Resultó bien?',paso:i});link(id,d);
+  const id='p'+i,d=add({id:'d'+i,shape:'dec',label:star?'¿Cumple? '+clip(q.crit||PEND()+' criterio',70):'¿Resultó bien?',paso:i});link(id,d);
   const to=destino(s,i,ps.length);
   const no=add({id:'n'+i,paso:i,shape:'proc',side:1,fill:ST.bad.f,stroke:ST.bad.s,textColor:ST.bad.t,label:(star?'No cumple: ':'No resulta: ')+clip(sino||fuera,80),sub:'Luego: '+to.t.toLowerCase()});link(d,no,'No');
   if(to.k==='fin')link(no,add({id:'x'+i,shape:'term',side:1,label:'Proceso detenido',sub:'Avisar al supervisor'}));

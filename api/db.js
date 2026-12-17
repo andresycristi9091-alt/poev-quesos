@@ -1,6 +1,7 @@
 const L = require('./_lib');
 const SS = require('./_supersuite');
-const { estructura, faltantes } = require('../public/secciones');
+const { estructura } = require('../public/secciones');
+const EV = require('../public/evaluacion');
 /* Documentos tipo Firestore: ruta "col/id" o "poev/CODIGO/versiones/vN".
    Reglas de control documental (se aplican aquí, en el servidor; la app solo las refleja):
    - lector: solo lee.
@@ -149,9 +150,10 @@ module.exports = async (req, res) => {
           if (otros.length) return res.status(403).json({ error: 'Este documento está ' + (was === 'Aprobado' ? 'aprobado' : 'obsoleto') + ': para cambiarlo crea una nueva versión', aprobado: true, campos: otros });
         }
         if (est === 'Aprobado' && was !== est) {
-          const [cfg] = await L.sql`select data from docs where emp = ${u.e} and col = 'config' and id = 'estructura'`;
-          const pendientes = faltantes(neu, estructura(cfg?.data || {}, neu.tipo || 'POEV'));
-          if (pendientes.length) return res.status(400).json({ error: 'Secciones obligatorias vacías: ' + pendientes.join(', ') });
+          // la misma evaluación que muestra la app (public/evaluacion.js): lo que «impide aprobar» lo rechaza también el servidor
+          const cfg = Object.fromEntries((await L.sql`select id, data from docs where emp = ${u.e} and col = 'config' and id in ('estructura', 'campos')`).map(r => [r.id, r.data || {}]));
+          const bl = EV.bloqueos({ ...neu, codigo: id }, 'aprobar', { secciones: estructura(cfg.estructura || {}, neu.tipo || 'POEV'), tablas: EV.tablasDe(cfg.campos || {}) });
+          if (bl.length) return res.status(400).json({ error: `No se puede aprobar: ${bl.length} ${bl.length === 1 ? 'pendiente impide' : 'pendientes impiden'} aprobar. ` + bl.slice(0, 6).map(o => o.motivo).join('; ') + (bl.length > 6 ? `; y ${bl.length - 6} más` : '') + '.', bloqueos: bl.map(o => ({ regla: o.regla, ubic: o.ubic, motivo: o.motivo, campo: o.donde.campo })) });
         }
         const r = firma(u, old, neu, was, est);
         neu = { ...neu, ...r.fix };
