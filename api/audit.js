@@ -26,7 +26,7 @@ module.exports = async (req, res) => {
       const rows = await L.sql`select id, at, usr, rol, op, col, did, info from audit where emp = ${u.e} and col = ${s.slice(0, i)} and did = ${s.slice(i + 1)} order by id desc limit ${lim}`;
       return res.json({ rows });
     }
-    if (!L.canApprove(u)) return res.status(403).json({ error: 'Solo el administrador o un aprobador puede ver el registro completo' });
+    if (!L.canApprove(u)) return res.status(403).json({ error: 'Solo el supervisor o un aprobador puede ver el registro completo' });
     const col = q.col ? String(q.col) : null, usr = q.usr ? String(q.usr) : null, op = q.op ? String(q.op) : null;
     const desde = q.desde ? String(q.desde) : null, hasta = q.hasta ? String(q.hasta) : null, txt = q.q ? '%' + String(q.q).toLowerCase() + '%' : null;
     const rows = await L.sql`select id, at, usr, rol, op, col, did, info, ip from audit

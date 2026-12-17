@@ -2,12 +2,15 @@ const L = require('./_lib');
 const SS = require('./_supersuite');
 const { estructura } = require('../public/secciones');
 const EV = require('../public/evaluacion');
+const RV = require('../public/revisiones');
 /* Documentos tipo Firestore: ruta "col/id" o "poev/CODIGO/versiones/vN".
    Reglas de control documental (se aplican aquí, en el servidor; la app solo las refleja):
    - lector: solo lee.
    - editor: crea y edita borradores.
    - aprobador: además aprueba o deja obsoletos documentos (firma electrónica con su usuario y hora del servidor).
-   - admin: todo, incluida la configuración del sistema y borrar documentos ya controlados.
+   - admin (en la app, «Supervisor»): todo, incluida la configuración del sistema y borrar documentos ya controlados.
+   - Supervisión: las observaciones de revisión (revisiones), el responsable (asignado) y el plazo de un documento los escribe
+     solo api/revision.js con sus reglas; aquí se conservan tal como están aunque la app mande otra copia.
    Cada escritura queda en la tabla audit (quién, cuándo, qué cambió).
    Multiempresa: TODA consulta lleva `emp = u.e` (la empresa del usuario de la sesión); nunca se lee ni escribe otra empresa. */
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
@@ -103,7 +106,7 @@ module.exports = async (req, res) => {
   try {
     await L.ensure();
     const u = await L.me(req); if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
-    if (req.method === 'GET') { SS.presencia(u.e, u.id); return await get(req, res, u); }
+    if (req.method === 'GET') { SS.presencia(u.e, u.id); const pr = L.presencia(u, req.headers && req.headers['x-kairoth-donde']); await get(req, res, u); return await pr; }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
     if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
     const b = await L.body(req);
@@ -128,7 +131,7 @@ module.exports = async (req, res) => {
     }
 
     /* --- permisos --- */
-    if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.isAdmin(u)) return res.status(403).json({ error: 'Solo el administrador puede cambiar la configuración del sistema' });
+    if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.isAdmin(u)) return res.status(403).json({ error: 'Solo el supervisor puede cambiar ' + (id === 'empresa' ? 'los datos de la empresa' : 'la configuración del sistema') });
     const restore = !!b.restore && L.isAdmin(u); // restaurar respaldo o mover un documento: conserva todo tal como viene
     if (HISTORICAS.includes(col) && !(restore && op === 'set'))
       return res.status(403).json({ error: 'Solo se pueden recuperar registros históricos desde un respaldo' });
@@ -136,12 +139,28 @@ module.exports = async (req, res) => {
     if (P.top === 'versiones' && !L.isAdmin(u)) return res.status(403).json({ error: 'Las versiones archivadas no se pueden modificar: el servidor las guarda al aprobar' });
     let neu = op === 'delete' ? null : op === 'update' ? { ...(old || {}), ...data } : data;
     let snap = null, retirar = null, previo = null;
+    if (col === 'poev' && neu && !restore) {
+      // Supervisión: observaciones, responsable y plazo los escribe api/revision.js. Al crear, el responsable es quien crea
+      // (o la persona del equipo indicada) y no se traen observaciones de otro documento.
+      const fijo = {};
+      if (old) for (const k of ['revisiones', 'asignado', 'plazo']) fijo[k] = old[k] == null ? null : old[k];
+      else {
+        const pedido = String(neu.asignado || '').trim();
+        const real = pedido ? (await L.sql`select name from users where emp = ${u.e} and lower(name) = lower(${pedido})`)[0] : null;
+        fijo.revisiones = null; fijo.asignado = real ? real.name : u.n;
+        fijo.plazo = L.canApprove(u) && RV.FECHA.test(String(neu.plazo || '')) ? neu.plazo : null;
+      }
+      neu = { ...neu, ...fijo };
+      if (op === 'update') data = { ...data, ...fijo };
+      else { data = { ...data, ...fijo }; for (const k of Object.keys(fijo)) if (data[k] === null) delete data[k]; }
+      for (const k of Object.keys(fijo)) if (neu[k] === null) delete neu[k];
+    }
     if (col === 'poev') {
       const was = old ? old.estado || 'Borrador' : null, est = neu ? neu.estado || 'Borrador' : null;
       if (neu && est !== was && (est === 'Aprobado' || est === 'Obsoleto') && !L.canApprove(u))
-        return res.status(403).json({ error: 'Solo un aprobador o el administrador puede ' + (est === 'Aprobado' ? 'aprobar' : 'dejar obsoleto') + ' un documento' });
+        return res.status(403).json({ error: 'Solo un aprobador o el supervisor puede ' + (est === 'Aprobado' ? 'aprobar' : 'dejar obsoleto') + ' un documento' });
       if (op === 'delete' && old && ((was && was !== 'Borrador') || (+old.version || 0) > 0) && !L.isAdmin(u))
-        return res.status(403).json({ error: 'Solo el administrador puede borrar un documento que ya fue revisado o aprobado' });
+        return res.status(403).json({ error: 'Solo el supervisor puede borrar un documento que ya fue revisado o aprobado' });
       if (neu && !restore) {
         // Un documento aprobado u obsoleto no se cambia en el lugar: se abre una versión nueva (la anterior queda archivada)
         if ((was === 'Aprobado' || was === 'Obsoleto') && est === was && !L.isAdmin(u)) {

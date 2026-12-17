@@ -83,7 +83,7 @@ function vAjustes(){
  if(C.tab==='guia'){C.tab='general';C.dirty=false}
  if(!C.dirty)C.d=null;
  const b={general:tGeneral,empresa:()=>window.XV.empresa(true),tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant}[C.tab]||tGeneral;
- return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1><p><a class="btn" href="#multirubro">Catálogos y rubros</a></p>${A().isAdmin?'':'<p class="rec" role="note">Solo el <b>administrador</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
+ return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1><p><a class="btn" href="#multirubro">Catálogos y rubros</a></p>${A().isAdmin?'':'<p class="rec" role="note">Solo el <b>supervisor</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
  <div class="subtabs" role="tablist">${TABS.map(([k,l])=>`<button class="${C.tab===k?'on':''}" data-ct="${k}" role="tab" aria-selected="${C.tab===k}">${l}</button>`).join('')}</div><div id="cfgb">${b()}</div>`;
 }
 

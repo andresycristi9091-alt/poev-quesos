@@ -56,7 +56,7 @@ function printOut(){
 }
 
 /* ---------- registro de auditoría ---------- */
-const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',sesiones_cerradas:'Cerró sus sesiones en otros equipos',purge:'Liberó espacio',error_cliente:'Error en la app'};
+const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',sesiones_cerradas:'Cerró sus sesiones en otros equipos',purge:'Liberó espacio',error_cliente:'Error en la app',revision_devuelta:'Devolvió con observaciones',revision_comentario:'Dejó observaciones',revision_nota_aprobacion:'Dejó nota de aprobación',observacion_corregida:'Marcó una observación como corregida',observacion_abierta:'Deshizo una corrección',observacion_verificada:'Verificó una corrección',observacion_reabierta:'Reabrió una observación',asignado:'Asignó responsable o plazo',evaluacion_registrada:'Registró una evaluación',evaluacion_borrada:'Borró una evaluación'};
 const COLN={poev:'Documentos',etapas:'Etapas',quesos:'Productos',personas:'Personas',capac:'Capacitación',fuentes:'Fuentes',config:'Configuración',tareas:'Tareas',bitacora:'Bitácora',textos:'Textos subidos',users:'Usuarios',blobs:'Archivos',app:'App (navegador)'};
 const colN=c=>c?COLN[c]||(/^poev\/.+\/versiones$/.test(c)?'Versiones archivadas':c):'Sesión';
 function detalle(r){const i=r.info||{},p=[];
@@ -64,6 +64,9 @@ function detalle(r){const i=r.info||{},p=[];
   if(i.titulo)p.push(i.titulo);
   if(i.campos&&i.campos.length&&!i.de)p.push('campos: '+i.campos.slice(0,8).join(', ')+(i.campos.length>8?'…':''));
   if(r.op==='error_cliente')p.push(String(i.msg||'')+(i.src?' ('+i.src+')':''));
+  if(i.obs!=null&&/^revision_/.test(r.op))p.push(i.obs+' '+(i.obs===1?'observación':'observaciones'));
+  if(r.op==='asignado')p.push('responsable: '+(i.asignado||'sin asignar')+(i.plazo?' · plazo '+i.plazo:''));
+  if(i.periodo)p.push('período: '+i.periodo);
   if(i.restore)p.push('restaurado desde respaldo');
   if(i.cambiar)p.push('debe cambiar la clave al entrar');
   if(i.rol)p.push('permiso: '+i.rol);if(i.usuario)p.push('usuario: '+i.usuario);if(i.mime)p.push(i.mime+' · '+Math.round((i.bytes||0)/1024)+' KB');if(r.op==='purge')p.push((i.n||0)+' archivo(s) sin uso · '+Math.round((i.bytes||0)/1024)+' KB');
@@ -78,7 +81,7 @@ async function cargar(mas){
 }
 function vAuditoria(){
   const a=A();
-  if(!a.canAprob)return'<p class="sm"><a href="#mas">← Más</a></p><h1>Registro de auditoría</h1><div class="empty">Solo el administrador o un aprobador puede ver el registro completo. El historial de cada documento está en su pestaña «Versiones».</div>';
+  if(!a.canAprob)return'<p class="sm"><a href="#mas">← Más</a></p><h1>Registro de auditoría</h1><div class="empty">Solo el supervisor o un aprobador puede ver el registro completo. El historial de cada documento está en su pestaña «Versiones».</div>';
   if(!a.audit)return'<h1>Registro de auditoría</h1><div class="empty">Sin conexión con el servidor.</div>';
   if(!AU.loaded&&!AU.loading)setTimeout(()=>cargar(false),0);
   const f=AU.f,opt=(o,v)=>o.map(([k,t])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(t)}</option>`).join('');
@@ -128,5 +131,5 @@ window.XAFTER=function(r,m){if(prevAfter)prevAfter(r,m);
 };
 window.XV=Object.assign(window.XV||{},{maestra:vMaestra,auditoria:vAuditoria});
 (window.XHOMES=window.XHOMES||[]).push(home);
-window.CONTROL={rows,resumen};
+window.CONTROL={rows,resumen,OPS,colN,detalle};
 })();

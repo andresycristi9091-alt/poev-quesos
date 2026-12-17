@@ -390,7 +390,7 @@ async function dupOk(code){
  const a=A(),src=structuredClone(a.S().poev[code]),t=a.val('dt'),et=a.val('de');if(!t){a.toast('Escribe el título');return}
  const tp=a.tipoDe(src),nc=a.nextCode(et,tp),base=a.blankDoc(et,tp),fo=$('#dfo').checked,pa=$('#dpa').checked;
  const d={...src,titulo:t,etapa:et,version:0,estado:'Borrador',firmas:base.firmas,actualizado:a.today(),cambios:[{v:0,fecha:a.today(),desc:`Creado a partir de ${code} v${src.version||0}`,resp:a.yo()}]};
- delete d.fechaAprob;if(!fo){(d.pasos||[]).forEach(s=>s.foto='');(d.anexos||[]).forEach(x=>x.foto='');d.diagrama=''}
+ delete d.fechaAprob;delete d.revisiones;delete d.asignado;delete d.plazo;delete d.envioRevision;delete d.aprobacion;delete d.vigente;if(!fo){(d.pasos||[]).forEach(s=>s.foto='');(d.anexos||[]).forEach(x=>x.foto='');d.diagrama=''}
  if(!pa){d.parametros=[];d.pq=[]}else d.parametros=(d.parametros||[]).map(r=>({...r,origen:''}));
  d.pendientes=[`Copiado desde ${code}: confirmar que cada paso, parámetro y foto aplica a este documento.`,src.pendientes||''].filter(Boolean).join('\n');
  if(await a.write('poev/'+nc,d)){a.closeModal();a.toast('Borrador '+nc+' creado');a.EVT('doc_nuevo',{codigo:nc,...d});location.hash='poev-'+nc.toLowerCase()}}
@@ -406,7 +406,7 @@ function vEmpresa(enAjustes=false){
  <label>Logo</label><div class="lgbox">${lg?`<img src="${a.img(lg)}" alt="Logo actual">`:'<span class="nl">SIN LOGO</span>'}</div>${a.isAdmin&&a.assets?`<div class="row" style="margin-top:8px"><button class="sm" data-pa="logo">${lg?'Cambiar logo':'Subir logo'}</button>${lg?'<button class="x sm" data-pa="logo-del">Quitar</button>':''}</div><p class="sm mut">PNG o JPG con fondo blanco o transparente. Se ajusta solo.</p>`:''}
  ${f('pie','Nota al pie de cada página','Copia impresa no controlada…')}</fieldset></div>
  <div>${pair('elabN','elabC','Elabora (por defecto)','Vacío = la persona que crea el documento')}${pair('revN','revC','Revisa (calidad / supervisión)')}${pair('aprobN','aprobC','Aprueba (personal autorizado)')}</div></div>
- ${a.isAdmin?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">Solo el administrador puede cambiar estos datos.</p>'}
+ ${a.isAdmin?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">Solo el supervisor puede cambiar estos datos.</p>'}
  <section><h2>Vista previa del encabezado</h2><div class="sheet" style="padding:12px;border-radius:8px">${docHead({codigo:'POEV-PRO-001',titulo:'Carga de materia prima en la mezcladora',tipo:'POEV',version:1,estado:'Aprobado',actualizado:a.today(),firmas:{aprobo:{f:a.today()}}},srcLive)}</div></section>`;
 }
 async function pickLogo(){const a=A(),i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const file=i.files[0];if(!file)return;

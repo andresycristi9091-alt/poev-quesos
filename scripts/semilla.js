@@ -1,7 +1,7 @@
 /* Datos ficticios para desarrollo y pruebas de recorrido (fase 0 del plan de mejora).
    Nunca se carga en producción: lo usan scripts/dev.js y las pruebas de test/. Ningún nombre corresponde a una empresa real.
 
-   Tres empresas aisladas:
+   Cuatro empresas aisladas:
    - demo-lacteos  «Lácteos Ficticios Demo»: 11 etapas (9 principales y 2 de apoyo), 9 documentos en borrador v0:
        2 con pasos iniciados (REC con 4 pasos, PAS con 2: 6 pasos en total, todos sin foto)
        7 sin levantar, de los cuales 2 llevan referencias de etapa antiguas (EST y MOL) que ya no están entre las 11.
@@ -10,16 +10,22 @@
    - demo-vacia    «Empresa Vacía Demo»: sin datos.
    - demo-versiones «Conservas Ficticias Demo»: versiones vigentes, archivadas, obsoletas y en revisión, creadas con la API
      (el servidor pone versión, firmas y archivo como en producción).
+   - demo-equipo «Quesería Ficticia Equipo»: supervisión del trabajo. Una supervisora y dos personas que crean documentos;
+     responsables y plazos (relativos a hoy: uno vencido y otro por vencer), un documento devuelto con observaciones (una
+     ya marcada como corregida), uno en revisión, uno aprobado a la primera y otro aprobado tras una devolución, con una
+     nota de aprobación; uno sin responsable y actividad de las últimas dos semanas. Todo por la API, como en producción.
 
    Usuarios (contraseña común CLAVE, solo para el entorno local):
      demo.admin (admin), demo.editor (editor), demo.lector (lector)          → demo-lacteos
      vacia.admin (admin)                                                    → demo-vacia
-     ver.admin (admin), ver.aprobador (aprobador), ver.editor (editor)      → demo-versiones */
+     ver.admin (admin), ver.aprobador (aprobador), ver.editor (editor)      → demo-versiones
+     eq.supervisora (admin), eq.ana (editor), eq.bruno (editor)             → demo-equipo */
 const CLAVE = 'Prueba-Local-2026';
 const EMPRESAS = [
   { id: 'demo-lacteos', nombre: 'Lácteos Ficticios Demo', usuarios: [['demo.admin', 'admin'], ['demo.editor', 'editor'], ['demo.lector', 'lector']] },
   { id: 'demo-vacia', nombre: 'Empresa Vacía Demo', usuarios: [['vacia.admin', 'admin']] },
-  { id: 'demo-versiones', nombre: 'Conservas Ficticias Demo', usuarios: [['ver.admin', 'admin'], ['ver.aprobador', 'aprobador'], ['ver.editor', 'editor']] }
+  { id: 'demo-versiones', nombre: 'Conservas Ficticias Demo', usuarios: [['ver.admin', 'admin'], ['ver.aprobador', 'aprobador'], ['ver.editor', 'editor']] },
+  { id: 'demo-equipo', nombre: 'Quesería Ficticia Equipo', usuarios: [['eq.supervisora', 'admin'], ['eq.ana', 'editor'], ['eq.bruno', 'editor']] }
 ];
 const PC = '[PENDIENTE DE VALIDACIÓN]';
 const HOY = '2026-12-01';
@@ -135,7 +141,68 @@ async function sembrar(A, llamar, cookieDe) {
   await w(ed, 'poev/POEV-ENV-002', completo('ENV', 'Etiquetado manual (método antiguo)', ['Pegar la etiqueta']));
   await aprobar('POEV-ENV-002');
   { const d = await doc('demo-versiones', 'POEV-ENV-002'); await w(ap, 'poev/POEV-ENV-002', { ...d, estado: 'Obsoleto' }); }
+  await sembrarEquipo(A, llamar, login, w, sql);
   return { ya: false };
+}
+
+/* demo-equipo: supervisión. Fechas relativas a hoy (Chile), para que siempre haya un plazo vencido y otro por vencer. */
+const diaCL = n => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date(Date.now() + n * 864e5));
+async function sembrarEquipo(A, llamar, login, w, sql) {
+  const E = 'demo-equipo', sup = await login('eq.supervisora'), ana = await login('eq.ana'), bruno = await login('eq.bruno');
+  const doc = async c => (await sql`select data from docs where emp = ${E} and col = 'poev' and id = ${c}`)[0].data;
+  const rv = async (cookie, body) => { const r = await llamar(A.revision, { method: 'POST', cookie, body }); if (r.statusCode !== 200) throw new Error('semilla revisión ' + body.codigo + ': ' + JSON.stringify(r.body)); return r.body };
+  const estado = async (cookie, c, estado, extra = {}) => w(cookie, 'poev/' + c, { ...(await doc(c)), estado, ...extra });
+  const conCambios = (d, resp) => ({ ...d, cambios: [{ v: 0, fecha: diaCL(-12), desc: 'Creación del documento', resp }] });
+  await w(sup, 'config/empresa', { nombre: 'Quesería Ficticia Equipo', planta: 'Planta de prueba', aprobN: 'Supervisora de prueba', aprobC: 'Jefatura de calidad' });
+  for (const [i, [id, nombre, lev]] of [['REC', 'Recepción de leche', 'Validado'], ['PAS', 'Pasteurización', 'Levantado'], ['MDE', 'Moldeo y prensado', 'En levantamiento'], ['ENV', 'Envasado', 'Levantado'], ['MAD', 'Maduración', 'Por levantar']].entries())
+    await w(sup, 'etapas/' + id, { nombre, tipo: 'principal', orden: i + 1, lev, actividades: [] });
+  await w(sup, 'fuentes/F-001', { titulo: 'Manual del pasteurizador (ficticio)', estado: 'vigente', orig: 'Autorizado', fecha: diaCL(-20) });
+  // Ana: aprobado a la primera
+  await w(ana, 'poev/POEV-REC-001', conCambios(completo('REC', 'Recepción y muestreo de leche', ['Tomar la muestra del estanque', 'Medir la temperatura', 'Registrar el resultado']), 'eq.ana'));
+  await rv(sup, { action: 'asignar', codigo: 'POEV-REC-001', asignado: 'eq.ana', plazo: diaCL(10) });
+  await estado(ana, 'POEV-REC-001', 'En revisión', { firmas: { reviso: { n: 'Supervisora de prueba' } } });
+  await estado(sup, 'POEV-REC-001', 'Aprobado', { firmas: { reviso: { n: 'Supervisora de prueba' }, aprobo: { n: 'Supervisora de prueba' } } });
+  // Ana: devuelto con dos observaciones; una ya marcada como corregida. Plazo por vencer.
+  await w(ana, 'poev/POEV-PAS-001', conCambios(completo('PAS', 'Pasteurización HTST', ['Verificar la temperatura de pasteurización', 'Registrar en el termógrafo', 'Desviar el flujo si baja la temperatura']), 'eq.ana'));
+  await rv(sup, { action: 'asignar', codigo: 'POEV-PAS-001', asignado: 'eq.ana', plazo: diaCL(3) });
+  await estado(ana, 'POEV-PAS-001', 'En revisión', { firmas: { reviso: { n: 'Supervisora de prueba' } } });
+  await rv(sup, { action: 'devolver', codigo: 'POEV-PAS-001', comentario: 'Buen avance. Falta precisar el criterio del paso 1 y la acción si el termógrafo falla.', obs: [
+    { tipo: 'falta', texto: 'Indicar el rango de temperatura aceptable (°C) y el tiempo mínimo de retención.', donde: { ubic: 'Paso 1: Verificar la temperatura de pasteurización', campo: 'pasos.0.accion' } },
+    { tipo: 'corregir', texto: 'El paso 3 debe decir quién autoriza volver a la producción normal.', donde: { ubic: 'Paso 3: Desviar el flujo si baja la temperatura', campo: 'pasos.2.accion' } },
+    { tipo: 'mejorar', texto: 'Agregar una foto del panel del pasteurizador.', donde: { ubic: 'Todo el documento' } }] });
+  { const p = await doc('POEV-PAS-001'), r = p.revisiones[0];
+    await rv(ana, { action: 'responder', codigo: 'POEV-PAS-001', ronda: r.id, obs: r.obs[1].id, estado: 'corregida', texto: 'Agregué que autoriza la jefatura de turno.' }); }
+  // Ana: borrador con contenido y un comentario de seguimiento
+  await w(ana, 'poev/POEV-REC-002', conCambios({ ...completo('REC', 'Limpieza de estanques de recepción', ['Vaciar el estanque', 'Enjuagar con agua potable']), tipo: 'LYM' }, 'eq.ana'));
+  await rv(sup, { action: 'comentar', codigo: 'POEV-REC-002', decision: 'comentario', comentario: 'Revisa la concentración del detergente con la ficha técnica antes de enviarlo.', obs: [] });
+  // Bruno: en revisión, con plazo
+  await w(bruno, 'poev/POEV-PAS-002', conCambios(completo('PAS', 'Control del termógrafo', ['Revisar el papel del termógrafo', 'Firmar el registro diario']), 'eq.bruno'));
+  await rv(sup, { action: 'asignar', codigo: 'POEV-PAS-002', asignado: 'eq.bruno', plazo: diaCL(5) });
+  await estado(bruno, 'POEV-PAS-002', 'En revisión', { firmas: { reviso: { n: 'Supervisora de prueba' } } });
+  // Bruno: borrador incompleto con el plazo vencido
+  await w(bruno, 'poev/POEV-MDE-001', conCambios({ tipo: 'POEV', titulo: 'Moldeo y prensado', etapa: 'MDE', quesos: [], estado: 'Borrador', sec: { objetivo: { t: 'Dar forma al queso y eliminar el suero.', origen: 'Observado en planta' } }, pasos: [{ accion: 'Llenar los moldes', punto: '' }], pq: [], anexos: [], firmas: {}, pendientes: '' }, 'eq.bruno'));
+  await rv(sup, { action: 'asignar', codigo: 'POEV-MDE-001', asignado: 'eq.bruno', plazo: diaCL(-2) });
+  // Bruno: devuelto una vez, corregido y aprobado; con una nota de aprobación
+  await w(bruno, 'poev/POEV-ENV-001', conCambios(completo('ENV', 'Envasado al vacío', ['Ubicar el queso en la bolsa', 'Sellar al vacío', 'Rotular con el lote']), 'eq.bruno'));
+  await estado(bruno, 'POEV-ENV-001', 'En revisión', { firmas: { reviso: { n: 'Supervisora de prueba' } } });
+  await rv(sup, { action: 'devolver', codigo: 'POEV-ENV-001', comentario: '', obs: [{ tipo: 'falta', texto: 'Falta el formato del rótulo (lote y fecha).', donde: { ubic: 'Paso 3: Rotular con el lote', campo: 'pasos.2.accion' } }] });
+  { const p = await doc('POEV-ENV-001'), r = p.revisiones[0];
+    await rv(bruno, { action: 'responder', codigo: 'POEV-ENV-001', ronda: r.id, obs: r.obs[0].id, estado: 'corregida', texto: 'Agregué el formato LOTE-AAAAMMDD.' });
+    await rv(sup, { action: 'verificar', codigo: 'POEV-ENV-001', ronda: r.id, obs: r.obs[0].id, estado: 'verificada' }); }
+  await estado(bruno, 'POEV-ENV-001', 'En revisión', { firmas: { reviso: { n: 'Supervisora de prueba' } } });
+  await estado(sup, 'POEV-ENV-001', 'Aprobado', { firmas: { reviso: { n: 'Supervisora de prueba' }, aprobo: { n: 'Supervisora de prueba' } } });
+  await rv(sup, { action: 'comentar', codigo: 'POEV-ENV-001', decision: 'aprobado', comentario: '', obs: [{ texto: 'En la próxima versión, agregar la temperatura de la cámara de almacenamiento.' }] });
+  // sin responsable y sin contenido
+  await w(sup, 'poev/POEV-MAD-001', { tipo: 'POEV', titulo: 'Volteo de quesos en maduración', etapa: 'MAD', quesos: [], estado: 'Borrador', sec: {}, pasos: [], pq: [], anexos: [], firmas: {}, pendientes: '', cambios: [{ v: 0, fecha: diaCL(-12), desc: 'Creación del documento', resp: 'eq.supervisora' }] });
+  await rv(sup, { action: 'asignar', codigo: 'POEV-MAD-001', asignado: '' });
+  // actividad de las dos últimas semanas (lo que dejaría el trabajo diario) y presencia de hace un rato
+  const ops = [['eq.ana', [3, 5, 0, 4, 6, 2, 0, 0, 5, 7, 3, 4, 2, 0]], ['eq.bruno', [1, 0, 2, 0, 0, 3, 0, 0, 1, 0, 0, 2, 0, 0]], ['eq.supervisora', [1, 2, 1, 0, 2, 1, 0, 0, 2, 3, 1, 1, 2, 0]]];
+  for (const [usr, serie] of ops) for (const [i, n] of serie.entries()) for (let k = 0; k < n; k++) {
+    const did = usr === 'eq.bruno' ? ['POEV-MDE-001', 'POEV-PAS-002'][k % 2] : usr === 'eq.ana' ? ['POEV-PAS-001', 'POEV-REC-002', 'POEV-REC-001'][k % 3] : 'POEV-PAS-001';
+    await sql`insert into audit(emp, usr, rol, op, col, did, info, at) values(${E}, ${usr}, ${usr === 'eq.supervisora' ? 'admin' : 'editor'}, 'update', 'poev', ${did}, '{"campos":["pasos"]}'::jsonb, now() - make_interval(days => ${14 - i}) + make_interval(hours => ${9 + k}))`;
+  }
+  await sql`update users set visto = now() - interval '25 minutes', donde = 'poev-poev-pas-001', last_login = now() - interval '2 hours' where emp = ${E} and name = 'eq.ana'`;
+  await sql`update users set visto = now() - interval '3 days', donde = 'inicio', last_login = now() - interval '3 days' where emp = ${E} and name = 'eq.bruno'`;
 }
 
 module.exports = { sembrar, CLAVE, EMPRESAS, ETAPAS, docsLacteos, completo };
