@@ -32,6 +32,18 @@
       <button ${fila ? '' : 'class="p"'}>${fila ? 'Guardar' : 'Agregar'}</button>
     </form>`;
   }
+  function asistencia() {
+    const c = S.datos.config;
+    if (!c || !A().isAdmin) return '';
+    return `<section class="card"><h2>Procesamiento y codificación</h2>
+      <form data-mr-ajustes class="mr-panel">
+        ${campo('Formato de código',`<input name="formato_codigo" required value="${h(c.formato_codigo)}">`)}
+        <p class="sm mut">Variables disponibles {AREA}, {TIPO} y {NNN}.</p>
+        ${campo('IA externa',`<select name="ia">${select({desactivada:'Desactivada',gratuita:'Credenciales de plan gratuito',pago:'Credenciales de plan de pago'},c.ia)}</select>`)}
+        <p class="sm mut">En el plan gratuito de Gemini, Google puede usar el contenido para mejorar sus productos. Cada carga requiere confirmar el envío. Las claves se administran en el servidor.</p>
+        <div><button class="p">Guardar ajustes</button></div>
+      </form></section>`;
+  }
   function vista() {
     if (!S.datos && !S.error) cargar();
     const datos = S.datos?.catalogos || [];
@@ -45,7 +57,7 @@
       <section class="card"><h2>${clases[S.filtro]}</h2>
         ${datos.filter(x => x.clase === S.filtro).map(x => admin ? formulario(S.filtro,x) :
           `<p>${h(x.codigo)} · ${h(x.nombre)} ${x.archivado ? ' (archivado)' : ''}</p>`).join('') || '<p class="mut">Todavía no hay registros.</p>'}
-      </section>`}`;
+      </section>${asistencia()}`}`;
   }
   document.addEventListener('change', event => {
     if (event.target.matches('[data-mr-tipo]')) { S.filtro = event.target.value; A().render(); }
@@ -54,6 +66,17 @@
     if (event.target.closest('[data-mr-recargar]')) cargar();
   });
   document.addEventListener('submit', async event => {
+    if (event.target.matches('[data-mr-ajustes]')) {
+      event.preventDefault();
+      const form=event.target, boton=form.querySelector('button');
+      boton.disabled=true;
+      try {
+        S.datos.config=(await api({accion:'ajustes',...Object.fromEntries(new FormData(form))})).config;
+        A().toast('Ajustes guardados'); A().render();
+      } catch (error) { A().toast(error.message); }
+      finally { boton.disabled=false; }
+      return;
+    }
     if (!event.target.matches('[data-mr-catalogo]')) return;
     event.preventDefault();
     const form = event.target;

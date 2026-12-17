@@ -89,7 +89,7 @@
             ${input('Nombre','nombre',nombre,'maxlength="240"')}
             ${combo('Tipo de documento','tipo',tipo(),confiable ? c.tipo : '')}
             ${combo('Rubro','rubro',{'':'Seleccionar',...rubros},confiable ? c.rubro : '')}
-            ${combo('Etapa','etapa',etapas(),ed?.[0])}
+            ${combo('Etapa','etapa',etapas(),ed?.[0] || (confiable ? c.etapa : ''))}
             ${c.rubro==='municipal' && !ed ? '<p class="sm"><button type="button" data-mr-sugerir="ADQ">Agregar ADQ · Adquisiciones</button></p>' : ''}
             ${Object.keys(opciones('producto')).length ? campo('Productos o servicios',`<select name="productos" multiple>${select(opciones('producto'))}</select>`) : ''}
           </fieldset>`;

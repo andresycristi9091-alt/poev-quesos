@@ -72,3 +72,26 @@ test('analizar, confirmar por lotes y reintentar conserva un borrador por candid
   assert.equal(cambio.modelo.trazabilidad.evidencia_por_campo['proceso.nombre'],undefined);
   await assert.rejects(a.guardar(uno.id,uno.revision,uno.modelo),{status:409});
 });
+
+const { crearIA,enriquecer } = require('../lib/multirubro/ia');
+test('reintenta cuota, cambia a Groq y exige evidencia para conservar pasos extraídos',async()=>{
+  let gemini=0,groq=0;
+  const ia=crearIA({env:{GEMINI_API_KEY:'prueba',GROQ_API_KEY:'prueba'},esperar:async()=>{},
+    fetcher:async url=>{
+      if (url.includes('googleapis')) {gemini++;return new Response('{}',{status:429});}
+      groq++;
+      return Response.json({choices:[{message:{content:JSON.stringify({segmentos:[{indice:0,tipo:'IT',rubro:'generico',etapa:null,productos:[],confianza:0.8}]})}}]});
+    }});
+  const r=await ia.responder('gratuita','clasificar',{texto:{segmentos:[]}});
+  assert.equal(r.segmentos[0].tipo,'IT');assert.equal(gemini,3);assert.equal(groq,1);
+  const doc=await interpretar('Nota.txt',Buffer.from('1. Revisar el ingreso.\nResponsable: Secretaría'));
+  const d=candidatos(doc);
+  const out=await enriquecer({doc,bytes:Buffer.alloc(0),mime:'text/plain',config:{ia:'gratuita'},detectados:d},
+    {responder:async (_,op)=>op==='clasificar'?r:{segmentos:[{indice:0,nombre:null,objetivo:null,alcance:null,pasos:[
+      {actividad:{texto:'Revisar el ingreso',cita:'Revisar el ingreso',bloque:0},responsable:{texto:'Secretaría',cita:'Responsable: Secretaría',bloque:1},plazo:null,plataforma:null,registro:null},
+      {actividad:{texto:'Inventado',cita:'Inventado',bloque:1},responsable:null,plazo:null,plataforma:null,registro:null}
+    ]}]}});
+  assert.equal(out.candidatos[0].modelo.pasos.length,1);
+  assert.equal(out.candidatos[0].modelo.pasos[0].responsable,'Secretaría');
+  assert.equal(out.candidatos[0].modelo.pasos[0].plazo.valor,null);
+});

@@ -1,6 +1,7 @@
 const L = require('./_lib');
 const { catalogos, ErrorMultirubro } = require('../lib/multirubro/catalogos');
 const { acceso } = require('../lib/multirubro/repositorio');
+const { crearIA,enriquecer } = require('../lib/multirubro/ia');
 const { indicadores } = require('../lib/multirubro/interpretar');
 
 module.exports = async (req,res) => {
@@ -36,7 +37,11 @@ module.exports = async (req,res) => {
       return res.json({ fila });
     }
     if (!L.canWrite(usuario)) throw new ErrorMultirubro(403,'Se requieren permisos de edición.');
-    if (body.accion === 'analizar') return res.json({ analisis:await repo.analizar(body) });
+    if (body.accion === 'analizar') {
+      const opciones = (await catalogo.listar()).filter(x=>!x.archivado);
+      const ia = crearIA({ sql:L.sql,emp:usuario.e });
+      return res.json({ analisis:await repo.analizar(body, datos=>enriquecer({...datos,opciones},ia)) });
+    }
     if (body.accion === 'confirmar') {
       const procesos = await repo.confirmar(body.id,body.seleccion);
       return res.json({ procesos });
