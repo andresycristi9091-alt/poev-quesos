@@ -84,16 +84,18 @@ test('reintenta cuota, cambia a Groq y exige evidencia para conservar pasos extr
     }});
   const r=await ia.responder('gratuita','clasificar',{texto:{segmentos:[]}});
   assert.equal(r.segmentos[0].tipo,'IT');assert.equal(gemini,3);assert.equal(groq,1);
-  const doc=await interpretar('Nota.txt',Buffer.from('1. Revisar el ingreso.\nResponsable: Secretaría'));
+  const doc=await interpretar('Nota.txt',Buffer.from('1. Revisar el ingreso.\nResponsable: Secretaría\n2. Revisar el ingreso.\nResponsable: Finanzas'));
   const d=candidatos(doc);
   const out=await enriquecer({doc,bytes:Buffer.alloc(0),mime:'text/plain',config:{ia:'gratuita'},detectados:d},
     {responder:async (_,op)=>op==='clasificar'?r:{segmentos:[{indice:0,nombre:null,objetivo:null,alcance:null,pasos:[
       {actividad:{texto:'Revisar el ingreso',cita:'Revisar el ingreso',bloque:0},responsable:{texto:'Secretaría',cita:'Responsable: Secretaría',bloque:1},plazo:null,plataforma:null,registro:null},
+      {actividad:{texto:'Revisar el ingreso',cita:'Revisar el ingreso',bloque:2},responsable:{texto:'Finanzas',cita:'Responsable: Finanzas',bloque:3},plazo:null,plataforma:null,registro:null},
       {actividad:{texto:'Inventado',cita:'Inventado',bloque:1},responsable:null,plazo:null,plataforma:null,registro:null}
     ]}]}});
-  assert.equal(out.candidatos[0].modelo.pasos.length,1);
+  assert.equal(out.candidatos[0].modelo.pasos.length,2);
   assert.equal(out.candidatos[0].modelo.pasos[0].responsable,'Secretaría');
   assert.equal(out.candidatos[0].modelo.pasos[0].plazo.valor,null);
+  assert.equal(out.candidatos[0].modelo.pasos[1].responsable,'Finanzas');
 });
 
 test('todos los procedimientos de la muestra producen BPMN con carriles, Mermaid, PDF y DOCX válidos',async()=>{
@@ -269,4 +271,50 @@ test('la instalación automática es idempotente y respeta una reversión manual
   assert.equal((await sql`select to_regclass('mr_eventos') is null archivada`)[0].archivada, true);
   assert.deepEqual(await migrar(sql,'up'), ['005-control.up.sql']);
   assert.equal((await sql`select to_regclass('mr_eventos') is not null restaurada`)[0].restaurada, true);
+});
+
+test('el respaldo conserva modelos, firmas, fotos e historial y se restaura una sola vez por empresa',async t=>{
+  const {db,sql}=await montar();t.after(()=>db.close());
+  await cargarApi().L.ensure();await migrar(sql,'up');
+  await sql`insert into empresas(id,nombre) values ('origen','Origen'),('destino','Destino')`;
+  const {colecciones,exportar,restaurar}=require('../lib/multirubro/respaldo');
+  const {control,verificar}=require('../lib/multirubro/control');
+  const bytes=(await crearDAF()).toString('base64');
+  await sql`insert into blobs(emp,id,mime,data) values
+    ('origen','foto123','image/jpeg',decode('AQID','base64')),
+    ('origen','daf123','application/octet-stream',decode(${bytes},'base64'))`;
+  const servicio=acceso(sql,{e:'origen'});
+  const admin=control(sql,{e:'origen',n:'sol',r:'admin'});
+  await catalogos(sql,'origen').guardar({clase:'etapa',codigo:'ADQ',nombre:'Adquisiciones'});
+  const a=await servicio.analizar({nombre:'DAF.docx',blob:'daf123'});
+  const [p]=await servicio.confirmar(a.id,[{indice:0,tipo:'POEV',etapa:'ADQ',rubro:'municipal',productos:[],nombre:'Compra Ágil'}]);
+  const {modelo}=await servicio.obtener(p.id);
+  Object.assign(modelo.proceso,{objetivo:'Comprar',alcance:'DAF',unidad_responsable:'Compras',nivel_acceso:'interno'});
+  modelo.proceso.metadatos_rubro.fotos_por_paso={p1:'foto123'};
+  assert.doesNotThrow(()=>verificar({modelo},{obligatorias:['responsable','acceso','plazo']}));
+  modelo.proceso.plazo_total.unidad=null;
+  assert.throws(()=>verificar({modelo},{obligatorias:['plazo']}),{status:400});
+  modelo.proceso.plazo_total.unidad='dias_habiles';
+  await servicio.guardar(p.id,0,modelo);
+  await admin.transicion(p.id,1,'En validación');
+  await admin.transicion(p.id,2,'En revisión');
+  await admin.transicion(p.id,3,'Aprobado');
+  await sql`update mr_organizaciones set ia='pago',licencia='{"usuariosMax":5,"modulos":["ia"]}' where emp='origen'`;
+  for (const tipo of colecciones) {
+    const exp=await exportar(sql,'origen',tipo,0);
+    if (!exp.datos.length) continue;
+    assert.ok(exp.datos.every(f=>!Object.hasOwn(f,'emp')));
+    await restaurar(sql,'destino',tipo,exp.datos);
+    await restaurar(sql,'destino',tipo,exp.datos);
+  }
+  const recuperado=await acceso(sql,{e:'destino'}).obtener(p.id);
+  assert.equal(recuperado.estado,'Aprobado');
+  assert.equal(recuperado.modelo.proceso.metadatos_rubro.fotos_por_paso.p1,'foto123');
+  assert.equal(recuperado.blob,'daf123');
+  const historial=await control(sql,{e:'destino'}).historial(p.id);
+  assert.equal(historial.eventos.length,3);
+  assert.equal(historial.versiones[0].firmas.aprobo,'sol');
+  const config=await acceso(sql,{e:'destino'}).ajustes();
+  assert.equal(config.ia,'desactivada');
+  assert.equal(config.licencia,null);
 });

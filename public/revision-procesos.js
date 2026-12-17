@@ -266,6 +266,7 @@
           s.pasoAbierto=x.id;m.pasos.push(x);
         } else {
           const [borrado]=m.pasos.splice(Number(b.dataset.mrQuitar),1);
+          if (m.proceso.metadatos_rubro.fotos_por_paso) delete m.proceso.metadatos_rubro.fotos_por_paso[borrado.id];
           m.documentos=m.documentos.filter(x=>x.paso_origen!==borrado.id);
           m.pasos.forEach(x=>{x.siguiente=x.siguiente.filter(y=>y!==borrado.id);if(x.condiciones)delete x.condiciones[borrado.id];});
         }
