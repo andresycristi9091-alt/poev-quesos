@@ -36,39 +36,41 @@ const pct=cov=>{const v=cov.filter(c=>c.estado!=='na');return v.length?Math.roun
 function vMaquinas(){
  const a=A(),L=lista();if(!M.texts)cargarTextos();
  const card=m=>{const x=getM(m.id),cov=K().cobertura(x,analisis(x)),p=pct(cov),fal=cov.filter(c=>c.estado==='vacio'||c.estado==='soloPlanta').length;
-  return`<a class="card mqc" href="#maquina-${encodeURIComponent(m.id)}"><div class="row" style="justify-content:space-between;align-items:flex-start"><h3 style="margin:0">${esc(m.nombre||m.id)}</h3><span class="chip">${p}% cubierto</span></div>
+  return`<a class="card mqc" data-buscar="${esc([m.id,m.nombre,m.marca,m.modelo,m.serie,m.ubicacion,m.etapa,m.etapa?a.etName(m.etapa):''].join(' '))}" href="#maquina-${encodeURIComponent(m.id)}"><div class="row" style="justify-content:space-between;align-items:flex-start"><h3 style="margin:0">${esc(m.nombre||m.id)}</h3><span class="chip">${p}% cubierto</span></div>
   <p class="sm mut" style="margin:6px 0">${esc([m.marca,m.modelo].filter(Boolean).join(' · ')||'Sin marca ni modelo')}${m.etapa?' · '+esc(m.etapa+' '+a.etName(m.etapa)):''}</p>
   <div class="bar lt"><span style="width:${p}%;background:var(--ok)"></span></div>
-  <p class="sm" style="margin:8px 0 0">${x.fuentes.length} manual(es)/diagrama(s) · ${x.obs.length} observación(es)${fal?` · <b class="pc">${fal} tema(s) sin cubrir</b>`:''}</p></a>`};
+  <p class="sm" style="margin:8px 0 0">${x.fuentes.length} ${x.fuentes.length===1?'archivo':'archivos'} · ${x.obs.length} ${x.obs.length===1?'observación':'observaciones'}${fal?` · <b class="pc">${fal} ${fal===1?'tema':'temas'} sin cubrir</b>`:''}</p></a>`};
  return`<div class="pgh"><h1>Máquinas</h1>${a.canW?`<div class="row">${L.some(m=>(getM(m.id).obs||[]).length)?'<button data-mq="xall">Planilla de todas</button>':''}<button data-mq="nueva">+ Agregar una máquina</button><button class="p" data-mq="anotar" data-id="">Anotar (texto o fotos)</button></div>`:''}</div>
  ${tBandeja()}
- ${L.length?`<div class="grid">${L.map(card).join('')}</div>`:`<div class="empty">Todavía no hay máquinas. ${a.canW?'Toca «Agregar una máquina» para empezar: solo pide el nombre. O toca «Anotar» y escribe lo que ves; después decides a qué máquina va.':'Pide a quien edita que agregue la primera.'}</div>`}
+ ${L.length?`${a.buscadorLista('Máquina, marca o modelo')}<div class="grid">${L.map(card).join('')}</div>`:`<div class="empty sin-registros">${NAVEG.icono('maquinas')}<h2>Todavía no hay máquinas</h2><p>${a.canW?'Solo necesitas el nombre para crear la primera ficha. También puedes anotar lo que ves y asociarlo a una máquina más tarde.':'Pide a quien edita que agregue la primera.'}</p></div>`}
  ${a.canW?'<button class="mqfab" data-mq="anotar" data-id="" aria-label="Anotar texto o fotos">+ Anotar</button>':''}`;
 }
 
 function formMaquina(m){
- m=m||{};
+ const edita=!!m;m=m||{};
  return`<label for="mqn">Nombre de la máquina *</label><input id="mqn" value="${esc(m.nombre||'')}" placeholder="Ej.: Envasadora de bolsas 1" autocomplete="off">
+ <label for="mqe">Etapa del proceso</label><select id="mqe" aria-describedby="mqeh">${opt(etOpts(),m.etapa||'','Elegir después…')}</select>
+ <p class="sm mut" id="mqeh">Asociarla a una etapa hace que su manual aparezca junto a los documentos de esa etapa. Si no lo sabes, elígela después desde la ficha.</p>
+ <label for="mqf">Para qué sirve (opcional)</label><textarea id="mqf" placeholder="Ej.: Llena y sella bolsas de 1 L de leche">${esc(m.funcion||'')}</textarea>
+ <details class="more mq-tecnica" ${edita?'open':''}><summary>Datos técnicos opcionales</summary>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))">
  <label>Marca<input id="mqm" value="${esc(m.marca||'')}" placeholder="Ej.: Tetra Pak"></label>
  <label>Modelo<input id="mqo" value="${esc(m.modelo||'')}" placeholder="Ej.: A3/Flex"></label>
  <label>N.º de serie<input id="mqs" value="${esc(m.serie||'')}"></label>
  <label>Ubicación / línea<input id="mqu" value="${esc(m.ubicacion||'')}" placeholder="Ej.: Sala de envasado, línea 2"></label></div>
- <label for="mqe">Etapa del proceso</label><select id="mqe" aria-describedby="mqeh">${opt(etOpts(),m.etapa||'','Elegir después…')}</select>
- <p class="sm mut" id="mqeh">Asociarla a una etapa hace que su manual aparezca junto a los documentos de esa etapa. Si no lo sabes, elígela después desde la ficha.</p>
- <label for="mqf">Para qué sirve (opcional)</label><textarea id="mqf" placeholder="Ej.: Llena y sella bolsas de 1 L de leche">${esc(m.funcion||'')}</textarea>`;
+ </details>`;
 }
 const leerForm=()=>{const a=A();return{nombre:a.val('mqn'),marca:a.val('mqm'),modelo:a.val('mqo'),serie:a.val('mqs'),ubicacion:a.val('mqu'),etapa:a.val('mqe'),funcion:a.val('mqf')}};
 
 /* ---------- ficha de una máquina ---------- */
 function vMaquina(id){
  const a=A(),m=getM(id);
- if(!m)return`<p><a href="#maquinas">← Máquinas</a></p><div class="empty">Esta máquina no existe o fue borrada.</div>`;
+ if(!m)return`<p><a href="${esc(a.volverLista('maquinas'))}">← Máquinas</a></p><div class="empty">Esta máquina no existe o fue borrada.</div>`;
  if(!M.texts)cargarTextos();
  const an=analisis(m),cov=K().cobertura(m,an),p=pct(cov);
  const tab=M.tab[id]||(m.fuentes.length||m.obs.length?'planta':'docs');
  const body={docs:tDocs,planta:tPlanta,cruce:tCruce,final:tFinal}[tab](m,an,cov);
- return`<p class="sm"><a href="#maquinas">← Máquinas</a></p>
+ return`<p class="sm"><a href="${esc(a.volverLista('maquinas'))}">← Máquinas</a></p>
  <div class="pgh"><div><h1 style="margin:0">${esc(m.nombre||id)}</h1>
  <p class="mut" style="margin:4px 0">${esc([m.marca,m.modelo,m.serie&&'serie '+m.serie,m.ubicacion].filter(Boolean).join(' · ')||'Sin datos de marca y modelo')}${m.etapa?' · Etapa '+esc(m.etapa+' '+a.etName(m.etapa)):''}</p></div>
  <div class="row"><button class="sm" data-mq="sacar" data-id="${esc(id)}">Sacar información</button>${a.canW?`<button class="sm" data-mq="editar" data-id="${esc(id)}">Editar datos</button><button class="sm x" data-mq="borrar" data-id="${esc(id)}">Borrar</button>`:''}</div></div>

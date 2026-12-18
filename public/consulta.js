@@ -30,10 +30,12 @@ function resolver(code){const a=A(),p=a.S().poev[code];if(!p)return{estado:'no-e
 function buscar(){return`<div class="pgh"><h1>Consultar un procedimiento</h1></div><p class="mut">Escribe el código que aparece bajo el QR (por ejemplo POEV-REC-001). Siempre se abre la versión vigente.</p>
   <form class="row" data-cq="buscar"><label for="cqc" class="sr">Código del documento</label><input id="cqc" placeholder="POEV-REC-001" style="max-width:260px;text-transform:uppercase" autocomplete="off"><button class="p">Abrir</button></form>`}
 function vConsulta(code,q){const a=A();if(typeof code!=='string')return buscar();
-  q=q||new URLSearchParams();const R=resolver(code),p=a.S().poev[code];
-  const volver=`<p class="sm"><a href="#consulta">← Buscar otro código</a>${p&&a.canW?` · <a href="#poev-${h(code.toLowerCase())}">Vista de autor</a>`:''}</p>`;
+  q=q||new URLSearchParams();const R=resolver(code),p=a.S().poev[code],lista=a.volverLista('buscar');
+  const volver=`<p class="sm">${lista!=='#buscar'?`<a href="${h(lista)}">← Resultados</a> · `:'← '}<a href="#consulta">Buscar otro código</a>${p&&a.canW?` · <a href="#poev-${h(code.toLowerCase())}">Vista de autor</a>`:''}</p>`;
   if(R.estado==='no-existe')return volver+`<div class="card" role="alert"><h1 style="font-size:1.5rem">No existe el documento ${h(code)}</h1><p>Revisa el código bajo el QR. ${h(canal())}</p></div>`;
-  const cab=`<p class="eyebrow">${h(code)}</p><h1 style="margin-top:0">${h(p.titulo||'(sin título)')}</h1>`;
+  // Si se está editando otra versión, tampoco se debe usar su título para operar o imprimir.
+  const titulo=R.d?R.d.titulo:R.estado==='sin-vigente'?p.titulo:'';
+  const cab=titulo?`<p class="eyebrow">${h(code)}</p><h1 style="margin-top:0">${h(titulo)}</h1>`:`<h1>${h(code)}</h1>`;
   if(R.estado==='cargando')return volver+cab+`<p role="status" class="card">Verificando qué versión está vigente (v${h(R.v)})…</p>`;
   if(R.estado==='sin-verificar')return volver+cab+`<div class="card trw bad" role="alert"><b>No se pudo verificar la versión vigente.</b> ${h(R.err)}. Lo que hay en preparación es un borrador y no se muestra aquí: no lo uses para operar. ${h(canal())} <button class="sm" data-cq="reintentar" data-c="${h(code)}">Reintentar</button></div>`;
   if(R.estado==='sin-vigente')return volver+cab+`<div class="card trw bad" role="alert"><h2 style="margin-top:0">No hay un procedimiento vigente disponible</h2><p>${h(R.motivo)}</p><p><b>Qué hacer:</b> ${h(canal())}</p></div>`;
@@ -53,7 +55,7 @@ function vConsulta(code,q){const a=A();if(typeof code!=='string')return buscar()
    <div class="cqb">${body}</div>
    <p class="sm mut">Consultar este procedimiento no registra capacitación ni autoriza a operar.</p>`}
 function qrSVG(txt){const q=window.qrcode(0,'M');q.addData(txt);q.make();return q.createSvgTag({cellSize:6,margin:16})}
-function qr(code){const a=A(),p=a.S().poev[code]||{},u=enlace(code),svg=qrSVG(u);
+function qr(code){const a=A(),p=resolver(code).d||{},u=enlace(code),svg=qrSVG(u);
   const hoja=`<!doctype html><html lang="es"><meta charset="utf-8"><title>QR ${h(code)}</title><body style="font-family:system-ui,sans-serif;text-align:center;padding:24px"><h1 style="margin:0">${h(p.titulo||code)}</h1>${svg}<p style="font-size:28px;font-weight:800;letter-spacing:2px;margin:8px 0">${h(code)}</p><p>Escanea con la cámara e inicia sesión. Siempre abre la versión vigente.<br>Sin cámara: Kairoth → Buscar → ${h(code)}</p></body></html>`;
   a.modal('QR de '+code,`<div style="text-align:center"><div class="sv-qr">${svg}</div><p style="font-size:1.6rem;font-weight:800;letter-spacing:2px;margin:6px 0">${h(code)}</p>
    <p class="sm">El enlace es estable: siempre abre la versión vigente autorizada. No incluye contraseñas: quien lo escanea debe iniciar sesión.</p><p class="sm mut" style="word-break:break-all">${h(u)}</p>

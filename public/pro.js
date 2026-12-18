@@ -458,7 +458,6 @@ const prevAfter=window.XAFTER;
 window.XAFTER=function(r,m){
  if(prevAfter)prevAfter(r,m);const a=A();
  if(r.startsWith('entrenar-')){document.title='Capacitación · '+r.slice(9).toUpperCase();const i=m.querySelector('.intro');if(i)i.remove();return}
- if(r==='manuales'&&a.dl&&a.poevs().length){const ac=m.querySelector('.pgh>.row');if(ac)ac.insertAdjacentHTML('afterbegin','<button data-pa="lote" aria-describedby="lote-h" title="Genera una ficha de estación imprimible (PDF) por cada documento que se ve en la lista, con su código QR de capacitación">Imprimir fichas de estación</button><span class="sr" id="lote-h">Genera una ficha de estación imprimible por cada documento que se ve ahora en la lista, según los filtros aplicados.</span>')}
  if(r==='puesta'||r.startsWith('puesta-'))document.title=(r==='puesta'?'Puesta en marcha':'Proceso nuevo')+' · Kairoth';
  if(r==='nuevo-proceso')document.title='Nuevo proceso · Kairoth';
  if(r==='empresa')document.title='Empresa · Kairoth';

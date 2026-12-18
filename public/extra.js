@@ -12,7 +12,9 @@ const ICF='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="c
 
 /* ---------- ayudas por pantalla: una frase; se apagan en Mi cuenta → Preferencias ---------- */
 const HELP={
- inicio:'Arriba está lo que sigue según lo que haces: documentar, revisar o consultar. Debajo, tus pendientes, el avance por etapa y los accesos rápidos. Para encontrar cualquier cosa usa Buscar (tecla /).',
+ inicio:'Inicio muestra tu siguiente tarea según la vista que elijas. Cambiar de vista conserva tus permisos. Pulsa / para buscar en toda la aplicación.',
+ capturar:'Puedes elegir una máquina o etapa antes de guardar. También puedes clasificar tus notas más tarde.',
+ bandeja:'Elige una pestaña para ver tus tareas, asignar trabajo o revisar los plazos del equipo.',
  pendientes:'Cada fila abre el campo o paso exacto. Al guardar vuelves aquí, en el mismo lugar.',
  subir:'Sube fotos, PDF, Word o notas y arma un borrador por etapa. Lo que falte queda marcado [PENDIENTE DE VALIDACIÓN]: la app no inventa datos.',
  manuales:'Solo los documentos aprobados están vigentes. Busca por código o palabra, o filtra por etapa, producto, tipo y estado.',
@@ -39,9 +41,13 @@ const HELP={
 const helpKey=r=>r.startsWith('maquina-')?'maquina':r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;
 const helpOn=()=>{try{return localStorage.getItem('poev.help')!=='0'}catch(e){return true}};
 function XAFTER(r,m){
- const H=helpOn()&&(r==='inicio'&&A().canW&&!A().activos().length?'Empieza aquí: crea la primera etapa y luego tu primer borrador. Para encontrar cualquier cosa usa Buscar (tecla /).':HELP[helpKey(r)]),pre=H?`<aside class="intro" aria-label="Ayuda de esta pantalla"><svg class="ic" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="8.2" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M10 9v5M10 6.2v.1" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg><p>${esc(H)}</p><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></aside>`:'';
- if(pre)m.insertAdjacentHTML('afterbegin',pre);
- const T={inicio:'Inicio',pendientes:'Pendientes',subir:'Subir material',buscar:'Buscar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Ayuda y guía',respaldo:'Respaldo',procesos:'Procesos',maquinas:'Máquinas',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
+ const H=helpOn()&&HELP[helpKey(r)],ayuda=document.getElementById('ayuda-pagina');
+ if(ayuda)ayuda.hidden=!H;
+ if(H)m.insertAdjacentHTML('afterbegin',`<aside id="pista" class="intro" popover aria-label="Ayuda de esta pantalla">
+   <button type="button" class="cerrar-pista" popovertarget="pista" popovertargetaction="hide" aria-label="Cerrar ayuda">${NAVEG.icono('cerrar')}</button>
+   <b>Ayuda de esta pantalla</b><p>${esc(H)}</p>
+   <div class="row"><a href="#guia">Ayuda y guía</a><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></div></aside>`);
+ const T={inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',notas:'Notas de terreno',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',subir:'Subir material',buscar:'Buscar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Ayuda y guía',respaldo:'Respaldo',procesos:'Procesos',maquinas:'Máquinas',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
  document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):r.startsWith('maquina-')?'Máquina':'Kairoth'))+' · Kairoth';
 }
 window.XAFTER=XAFTER;
@@ -425,7 +431,7 @@ const PG=k=>{try{return localStorage.getItem(k)}catch(e){return null}},PS=(k,v)=
 const PFS={fs:['Tamaño del texto',[['100%','Normal'],['112%','Grande'],['125%','Muy grande']],'100%'],th:['Tema',[['auto','Automático'],['light','Claro'],['dark','Oscuro']],'auto']};
 function prefsHTML(){
  return Object.entries(PFS).map(([k,[l,ops,d]])=>{const v=PG('poev.'+k)||d;return`<div class="pfr"><span id="pf-${k}">${l}</span><div class="pfs" role="group" aria-labelledby="pf-${k}">${ops.map(([o,t])=>`<button type="button" class="sm${o===v?' on':''}" aria-pressed="${o===v}" data-pf="${k}" data-v="${o}">${t}</button>`).join('')}</div></div>`}).join('')
-  +`<label class="ckl"><input type="checkbox" data-pf="help"${helpOn()?' checked':''}><span>Mostrar ayudas en cada pantalla<small>Una frase al inicio de cada pantalla que explica para qué sirve.</small></span></label>`;
+  +`<label class="ckl"><input type="checkbox" data-pf="help"${helpOn()?' checked':''}><span>Mostrar ayudas en cada pantalla<small>Activa el botón de ayuda de la cabecera en las pantallas con instrucciones.</small></span></label>`;
 }
 function prefsWire(box){if(!box)return;
  box.addEventListener('click',e=>{const b=e.target.closest('button[data-pf]');if(!b)return;const k=b.dataset.pf,v=b.dataset.v,r=document.documentElement;PS('poev.'+k,v);

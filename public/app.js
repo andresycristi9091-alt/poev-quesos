@@ -197,6 +197,7 @@ function render(){
   }catch(e){html='<p class="pc">Error al dibujar: '+h(e.message)+'</p>';console.error(e);window.reportErr&&reportErr(e.message,'pantalla '+r,e.stack)}
   m.innerHTML=html;
   if(r==='manuales')listManuales();
+  if(r==='procesos'||r==='maquinas')filtrarLista();
   if(window.XAFTER)try{window.XAFTER(r,m)}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'después de '+r,e.stack)}
 }
 const POS={},PILA=[location.hash||'#inicio'];
@@ -206,6 +207,57 @@ addEventListener('hashchange',()=>{const hs=location.hash||'#inicio',atras=PILA.
 /* cambiar la dirección sin dibujar de nuevo (búsqueda en curso) o dejar un punto de regreso antes de salir de un diálogo */
 const rutaReemplazar=hs=>{history.replaceState(history.state,'',hs);PILA[PILA.length-1]=hs};
 const rutaApilar=hs=>{if((location.hash||'#inicio')===hs)return;history.pushState(null,'',hs);PILA.push(hs)};
+/* Las fichas vuelven a la lista que las abrió, incluidos búsqueda y filtros. */
+function volverLista(base){
+  const previa=PILA.at(-2);
+  return previa&&previa.startsWith('#'+base+'?')?previa:'#'+base;
+}
+
+/* Búsqueda local en etapas y máquinas. Un cambio de filtro no reconstruye los
+   controles ni agrega una entrada al historial por cada tecla. */
+function buscadorLista(ejemplo,estados=[]){
+  const q=qp(),estado=q.get('estado');
+  return `<div class="explorar">
+    <label class="buscar-local">${NAVEG.icono('buscar')}<input id="lista-q" type="search" value="${h(q.get('q')||'')}" aria-label="Buscar por ${h(ejemplo.toLowerCase())}" placeholder="${h(ejemplo)}"></label>
+    ${estados.length?`<select id="lista-estado" aria-label="Filtrar por estado del levantamiento"><option value="">Todos los estados</option>${estados.map(e=>`<option ${e===estado?'selected':''}>${h(e)}</option>`).join('')}</select>`:''}
+    <button type="button" id="lista-limpiar" class="sm" hidden>Limpiar filtros</button>
+    <span class="sm mut" role="status" id="lista-cuenta"></span>
+  </div>
+  <div class="empty" id="lista-vacia" hidden>Sin resultados. Prueba con otro nombre o quita los filtros.</div>`;
+}
+function filtrarLista(){
+  const campo=$('#lista-q');if(!campo)return;
+  const normalizar=t=>t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
+  const palabras=normalizar(campo.value).split(/\s+/).filter(Boolean);
+  const estado=$('#lista-estado')?.value||'',filtrado=!!(campo.value||estado);
+  const filas=document.querySelectorAll('#main [data-buscar]');let n=0;
+  // El orden corresponde a la lista completa. Evita desplazar una fila oculta.
+  for(const b of document.querySelectorAll('.grupo-etapas button[data-orden]')){
+    b.disabled=filtrado||b.dataset.orden==='limite';
+    b.title=filtrado?'Quita los filtros para cambiar el orden':'';
+  }
+  for(const fila of filas){
+    const texto=normalizar(fila.dataset.buscar);
+    fila.hidden=!!((estado&&fila.dataset.estado!==estado)||palabras.some(t=>!texto.includes(t)));
+    if(!fila.hidden)n++;
+  }
+  for(const grupo of document.querySelectorAll('#main .grupo-etapas'))grupo.hidden=!grupo.querySelector('tr[data-buscar]:not([hidden])');
+  $('#lista-cuenta').textContent=n+' de '+filas.length+' '+(cur()==='procesos'?plq(filas.length,'etapa','etapas'):plq(filas.length,'máquina','máquinas'));
+  $('#lista-vacia').hidden=n>0;
+  $('#lista-limpiar').hidden=!filtrado;
+  const params=qp();
+  for(const [key,value] of [['q',campo.value],['estado',estado]])value?params.set(key,value):params.delete(key);
+  const destino='#'+cur()+(params.size?'?'+params:'');
+  if(location.hash!==destino)rutaReemplazar(destino);
+}
+document.addEventListener('input',e=>{if(e.target.id==='lista-q')filtrarLista()});
+document.addEventListener('change',e=>{if(e.target.id==='lista-estado')filtrarLista()});
+document.addEventListener('click',e=>{
+  if(e.target.id!=='lista-limpiar')return;
+  const q=$('#lista-q'),estado=$('#lista-estado');q.value='';if(estado)estado.value='';
+  filtrarLista();q.focus();
+});
+
 /* «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla (antes cambiaba la dirección a #main) */
 document.addEventListener('click',e=>{const s=e.target.closest&&e.target.closest('a.skip');if(!s)return;e.preventDefault();const m=$('#main');m.focus();m.scrollIntoView()});
 
@@ -220,11 +272,19 @@ const tabRuta=()=>{const q=new URLSearchParams();if(F.etapa)q.set('etapa',F.etap
 const nFiltros=()=>[F.etapa,F.estado,F.tipo,F.queso,F.nl].filter(Boolean).length;
 function vManuales(){
   const nl=Object.values(S.poev).some(p=>p.nuevaLinea),vacia=!poevs().length&&!nFiltros()&&!F.q,nf=nFiltros();
-  const cab=`<div class="pgh"><h1>Documentos</h1><div class="row">${vacia?'':`<div class="seg" role="group" aria-label="Vista"><a class="btn sm on" href="#manuales" aria-current="page">Lista</a><a class="btn sm" href="${h(tabRuta())}">Tablero</a></div>`}${canW?`<button data-cr="abrir" aria-haspopup="dialog">Crear o registrar</button>${vacia?'':'<button class="p" data-act="nuevo">+ Nuevo documento</button>'}`:''}</div></div>`;
+  const cab=`<div class="pgh biblioteca"><h1>Documentos</h1>
+    ${canW?`<div class="row"><button data-cr="abrir" aria-haspopup="dialog">Crear o registrar</button>${vacia?'':'<button class="p" data-act="nuevo">+ Nuevo documento</button>'}</div>`:''}</div>
+    <nav class="vistas-doc" aria-label="Vistas de documentos">
+      <a href="${h(location.hash)}" id="doc-lista" aria-current="page">${NAVEG.icono('manuales')}Lista</a>
+      ${vacia?'':`<a id="doc-tablero" href="${h(tabRuta())}">${NAVEG.icono('tablero')}Tablero</a>`}
+      <a href="#maestra">${NAVEG.icono('maestra')}Lista maestra</a>
+      <a href="#fuentes">${NAVEG.icono('fuentes')}Fuentes</a>
+      ${dl&&poevs().length?`<button data-pa="lote" aria-describedby="lote-h" title="Una ficha con QR por cada documento de la lista">Imprimir fichas de estación</button><span class="sr" id="lote-h">Genera una ficha de estación imprimible por cada documento de la lista, según los filtros aplicados.</span>`:''}
+    </nav>`;
   /* biblioteca vacía: no se muestran buscador ni filtros que no tienen sobre qué actuar */
   if(vacia)return cab+'<div id="list"></div>';
   return`${cab}
-  <div class="fbar"><input id="fq" type="search" placeholder="Buscar por código, título o paso" aria-label="Buscar documentos" value="${h(F.q)}"></div>
+  <div class="fbar"><label class="buscar-local">${NAVEG.icono('buscar')}<input id="fq" type="search" placeholder="Código, título o paso" aria-label="Buscar documentos" value="${h(F.q)}"></label><span id="doc-cuenta" class="sm mut" role="status"></span></div>
   <details class="fbox" id="fbox" ${nf||innerWidth>=820?'open':''}><summary><span>Filtros</span><span id="fcnt" class="fcnt">${nf?`${nf} ${plq(nf,'activo','activos')}`:''}</span></summary>
   <div class="filters fsel">
   <select id="fe" aria-label="Etapa"><option value="">Todas las etapas</option>${etapas().map(e=>`<option value="${h(e.id)}" ${F.etapa===e.id?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}${[...new Set(poevs().map(p=>p.etapa).filter(c=>c&&!S.etapas[c]))].map(c=>`<option value="${h(c)}" ${F.etapa===c?'selected':''}>${h(c)} · no está en Procesos</option>`).join('')}</select>
@@ -242,6 +302,10 @@ function listManuales(){
   const nz=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),q=nz(F.q.trim()).split(/\s+/).filter(Boolean);
   const L=poevs().filter(p=>(!F.etapa||p.etapa===F.etapa)&&(!F.tipo||tipoDe(p)===F.tipo)&&(!F.queso||(p.quesos||[]).includes(F.queso)||(p.quesos||[]).includes('TOD'))&&(F.estado?p.estado===F.estado:p.estado!=='Obsoleto')&&(!F.nl||p.nuevaLinea)&&(!q.length||(t=>q.every(w=>t.includes(w)))(nz([p.codigo,p.titulo,...(p.pasos||[]).map(s=>s.accion)].join(' ')))));
   const el=$('#list');if(!el)return;fHash();
+  if($('#doc-lista'))$('#doc-lista').href=location.hash;
+  if($('#doc-tablero'))$('#doc-tablero').href=tabRuta();
+  if($('#doc-cuenta'))$('#doc-cuenta').textContent=L.length+' '+plq(L.length,'documento','documentos');
+  const imprimir=$('#main [data-pa=lote]');if(imprimir)imprimir.disabled=!L.length;
   const nf=nFiltros(),fa=$('#fact'),fc=$('#fcnt');if(fa)fa.hidden=!(nf||F.q);if(fc)fc.textContent=nf?`${nf} ${plq(nf,'activo','activos')}`:'';
   /* tres casos distintos: biblioteca vacía, sin resultados por filtros y solo obsoletos */
   if(!L.length){
@@ -307,7 +371,7 @@ function reqLista(L,code,max=8){if(!L.length)return'';const a=L.slice(0,max),r=L
 function panelReq(P){const e=EVAL(P,true),m=e.metricas,est=P.estado||'Borrador',rev=(P.firmas&&P.firmas.reviso&&P.firmas.reviso.n)||'';
   const sug=[...e.revisar,...e.sugerencias];
   const g=(t,id,L,vacio,open)=>`<details class="rqg ${!L.length?'rqg-ok':id==='s'?'rqg-s':'rqg-b'}" ${open?'open':''}><summary><b>${t}</b> <span class="rqn" aria-label="${L.length} ${plq(L.length,'pendiente','pendientes')}">${L.length}</span></summary>${L.length?reqLista(L,P.codigo):`<p class="sm mut">${vacio}</p>`}</details>`;
-  return`<section class="card req" aria-labelledby="rq-h-${h(P.codigo)}"><h2 id="rq-h-${h(P.codigo)}" class="rq-h">${e.listo.aprobar?'Nada impide aprobarlo':`Para aprobarlo ${plq(e.aprobar.length,'falta','faltan')} ${e.aprobar.length} ${plq(e.aprobar.length,'cosa','cosas')}`}</h2>
+  return`<section class="card req" aria-labelledby="rq-h-${h(P.codigo)}"><h2 id="rq-h-${h(P.codigo)}" class="rq-h">${e.listo.aprobar?'Nada impide aprobarlo':`${e.aprobar.length} ${plq(e.aprobar.length,'requisito pendiente','requisitos pendientes')} para aprobar`}</h2>
   <p class="sm rq-met"><b>Secciones con contenido: ${m.secciones.con} de ${m.secciones.total}</b> obligatorias (las ${m.secciones.auto} automáticas se generan solas) · <b>Pasos con foto: ${m.pasos.total?`${m.pasos.conFoto} de ${m.pasos.total}`:'aún no hay pasos registrados'}</b>. Un documento completo sigue en ${h(est.toLowerCase())} hasta que lo apruebe un aprobador o el supervisor.</p>
   <p class="sm mut">Completa quien edita (creador de documentos, aprobador o supervisor). ${rev?`Revisa: <b>${h(rev)}</b>. `:''}Aprueba un aprobador o el supervisor, con firma electrónica.</p>
   <div class="rqgs">${g('Impide enviar a revisión','e',e.enviar,'Nada impide enviarlo. Quien revisa verá lo que falta para aprobar.',e.enviar.length>0)}${g('Impide aprobar','a',e.aprobar,'Nada impide aprobarlo.',e.aprobar.length>0&&!e.enviar.length)}${g('Sugerencias (no bloquean)','s',sug,'Sin sugerencias.',false)}</div>
@@ -357,7 +421,7 @@ function vPoev(code){
   const tabs=[['pasos','Paso a paso'],['ficha','Ficha rápida'],['flujo','Diagrama de flujo'],['completo','Documento completo'],['eval','Evaluación'],['hist','Versiones']];
   const acts=[],more=[];
   if(canW){
-    if(est==='Borrador'||est==='En revisión')acts.push('<button data-act="editar">Editar</button>');
+    if(est==='Borrador'||est==='En revisión')acts.push('<button class="d" data-act="editar">Editar</button>');
     more.push(`<a class="btn" href="#consulta-${h(code.toLowerCase())}">Vista de consulta y QR</a>`,`<button data-tn="anotar" data-doc="${h(code)}">Anotar en terreno</button>`,`<button data-tn="tarea" data-doc="${h(code)}">Crear una tarea</button>`);
     if(est==='Borrador')acts.push('<button class="p" data-act="flujo" data-to="En revisión">Enviar a revisión</button>');
     if(est==='En revisión'){if(canAprob)acts.push('<button class="p" data-act="flujo" data-to="Aprobado">Aprobar</button>',`<button data-sv="devolver" data-c="${h(code)}">Devolver con observaciones</button>`);
@@ -371,15 +435,16 @@ function vPoev(code){
   if(window.BORRAR&&BORRAR.puedeDoc(p))more.push(`<button class="x" data-bx="doc" data-id="${h(code)}">Borrar documento</button>`);
   const PR=window.PRO||{},body=tab==='ficha'?(PR.ficha?PR.ficha(P):fichaHTML(P)):tab==='flujo'?flowTab(P):tab==='completo'?(PR.paper?PR.paper(P):blocksHTML(model(P))):tab==='eval'?evalHTML(P):tab==='hist'?histHTML(P):pasosHTML(P);
   const vg=vigenteDe(p);
-  const ban=est==='Aprobado'?'':`<div class="card" style="background:${est==='Obsoleto'?'#777;color:#fff':'var(--y);color:var(--yi)'};margin:12px 0"><b>${est==='Obsoleto'?'OBSOLETO':'BORRADOR v'+h(p.version||0)}</b> · ${est==='Obsoleto'?'no usar, solo referencia':est==='En revisión'?'en revisión: no vigente hasta su aprobación':'no vigente hasta su aprobación'}</div>${vg?`<div class="card vig" role="note"><b>En planta rige la v${h(vg.v)}</b>, aprobada${vg.fecha?' el '+fmtD(vg.fecha):''}${vg.n?' por '+h(vg.n):''}. ${canW?'Lo que ves aquí es la versión nueva en preparación.':'Para operar usa la versión vigente.'} <button class="p sm" data-act="vervig">Ver versión vigente (v${h(vg.v)})</button> <button class="sm" data-act="cmpvig">⇄ Qué cambia</button></div>`:''}`;
-  return`<p class="sm"><a href="#manuales">← Documentos</a> · ${h(p.etapa)} ${h(etName(p.etapa))}</p>
+  const ban=est==='Aprobado'?'':`<div class="card aviso-version ${est==='Obsoleto'?'retirado':''}"><b>${est==='Obsoleto'?'OBSOLETO':'BORRADOR v'+h(p.version||0)}</b> · ${est==='Obsoleto'?'no usar, solo referencia':est==='En revisión'?'en revisión: no vigente hasta su aprobación':'no vigente hasta su aprobación'}</div>${vg?`<div class="card vig" role="note"><b>En planta rige la v${h(vg.v)}</b>, aprobada${vg.fecha?' el '+fmtD(vg.fecha):''}${vg.n?' por '+h(vg.n):''}. ${canW?'Lo que ves aquí es la versión nueva en preparación.':'Para operar usa la versión vigente.'} <button class="p sm" data-act="vervig">Ver versión vigente (v${h(vg.v)})</button> <button class="sm" data-act="cmpvig">⇄ Qué cambia</button></div>`:''}`;
+  return`<p class="sm"><a href="${h(volverLista('manuales'))}">← Documentos</a> · ${h(p.etapa)} ${h(etName(p.etapa))}</p>
   <div class="row"><b>${h(code)}</b><span class="${stCls(est)}">${h(est)} · v${h(p.version||0)}</span><span class="chip">${h(tipoNom(tipoDe(p)))}</span>${p.nuevaLinea?'<span class="chip">Nueva línea</span>':''}</div><h1 style="margin-top:6px">${h(p.titulo)}</h1><p class="mut" style="margin:0">${(p.quesos||[]).map(qName).map(h).join(', ')||'Sin producto asignado'}${p.actualizado?' · actualizado '+fmtD(p.actualizado):''}</p>
-  ${ban}${window.SUP?safe(SUP.panelDoc,P):''}${est==='Aprobado'||est==='Obsoleto'?'':panelReq(P)}
+  ${ban}
   <div class="row doc-actions">${acts.join('')}
     <details class="doc-more"><summary aria-label="Más acciones del documento" title="Más acciones">⋯</summary>
       <div>${more.join('')}${use.join('')}</div>
     </details>
   </div>
+  ${window.SUP?safe(SUP.panelDoc,P):''}${est==='Aprobado'||est==='Obsoleto'?'':panelReq(P)}
   <div class="subtabs">${tabs.map(([k,t])=>`<button class="${k===tab?'on':''}" data-act="ptab" data-t="${k}">${t}</button>`).join('')}</div>${body}`;
 }
 function flowTab(p){if(!window.FLOW)return'<p class="mut">El generador de diagramas no se cargó.</p>';if(!(p.pasos||[]).length)return'<div class="empty">El diagrama de flujo se dibuja solo cuando el documento tiene pasos. Toca Editar para agregarlos.</div>';
@@ -1262,7 +1327,7 @@ document.addEventListener('click',e=>{
    edlive:()=>{const l=$('#edl');edLiveSet(!(l&&l.classList.contains('live')))},
    revgo:()=>pasoGo(b.dataset.c||'',+b.dataset.i,b.dataset.k),
    etverif:()=>etVerif(b.dataset.et),'etverif-ok':()=>etVerifOk(b.dataset.et),
-   fclear:()=>{Object.assign(F,{etapa:'',queso:'',estado:'',tipo:'',q:'',nl:false});history.replaceState(null,'','#manuales');render();const q=$('#fq');if(q)q.focus()},
+   fclear:()=>{Object.assign(F,{etapa:'',queso:'',estado:'',tipo:'',q:'',nl:false});rutaReemplazar('#manuales');render();const q=$('#fq');if(q)q.focus()},
    ircampo:()=>{const r=cur(),ret=b.dataset.ret||(b.id?'#'+CSS.escape(b.id):'');irCampo(b.dataset.c,b.dataset.k,b.dataset.a,b.dataset.volver!=null||!r.startsWith('poev-')?{hash:location.hash||'#inicio',y:scrollY,foco:ret,nombre:NOMBRE_RUTA(r)}:null)},
    backup:()=>backup(false),backupzip:()=>backup(true),
    fuente:()=>fuenteForm(b.dataset.id),'fuente-ok':()=>fuenteOk(b.dataset.id),'fuente-del':()=>window.BORRAR?BORRAR.fuenteForm(b.dataset.id):confirm('¿Borrar esta fuente?')&&del('fuentes/'+b.dataset.id).then(ok=>{if(ok){closeModal();toast('Borrado')}})
@@ -1278,7 +1343,7 @@ addEventListener('beforeunload',e=>{if(D&&Ddirty){sync();edStore();e.preventDefa
 function agregarPaso(code,paso){if(!(D&&$('#ed')&&D.codigo===code))openEditor(code);if(!D)return;sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:'',...paso});Ddirty=true;
   if(EDM==='guiado'&&window.PasoAPaso)EDP=window.PasoAPaso.indice('describir');drawEditor();const n=D.pasos.length-1;edStore();
   setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);if(f){f.focus();f.scrollIntoView({block:'center'})}},120);toast(`Nota agregada como paso ${n+1}. Revísala y toca Guardar.`)}
-window.APP={flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={buscadorLista,volverLista,flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}

@@ -126,7 +126,6 @@ const prevAfter=window.XAFTER;
 window.XAFTER=function(r,m){if(prevAfter)prevAfter(r,m);
   const E=A().EMP(),og=document.getElementById('org'),key=(E.logo||'')+'|'+(E.nombre||'');   // empresa (logo y nombre) junto a la marca Kairoth en la barra superior
   if(og&&og.dataset.k!==key){og.dataset.k=key;og.hidden=!(E.logo||E.nombre);og.title=E.nombre||'';og.innerHTML=(E.logo?`<i class="img"><img src="${A().img(E.logo)}" alt=""></i>`:'')+(E.nombre?`<span>${esc(E.nombre)}</span>`:'')}
-  if(r==='manuales'){const ac=m.querySelector('.pgh>.row');if(ac&&!m.querySelector('[href="#maestra"].btn'))ac.insertAdjacentHTML('afterbegin','<a class="btn" href="#maestra">Lista maestra</a>')}
   if(r!=='auditoria'&&!AU.loading)AU.loaded=false; // al volver a la pantalla se recarga
 };
 window.XV=Object.assign(window.XV||{},{maestra:vMaestra,auditoria:vAuditoria});

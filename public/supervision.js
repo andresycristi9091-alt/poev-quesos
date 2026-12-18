@@ -46,7 +46,14 @@ function cargarEquipo(force){
   EQp=fetch('/api/equipo',{credentials:'same-origin'}).then(J).then(d=>{EQ=d;EQt=Date.now();return d}).catch(()=>{EQerr=Date.now();return EQ}).finally(()=>{EQp=null});return EQp}
 const MIAS=r=>r==='supervision'||r==='tablero'||r==='mi-avance'||r==='inicio'||r.startsWith('persona-')||r.startsWith('poev-');
 function redibujar(){const a=A();if(!a||!MIAS(a.cur()))return;const ae=document.activeElement,m=document.getElementById('main');
-  if(ae&&m&&m.contains(ae)&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName))return;a.render()}
+  if(ae&&m&&m.contains(ae)&&/INPUT|SELECT|TEXTAREA/.test(ae.tagName))return;
+  // Una respuesta tardía del equipo no debe quitar el foco al dato que abrió el lector.
+  if(a.cur().startsWith('poev-')){
+    const panel=m.querySelector('.sv-doc'),codigo=a.cur().slice(5).toUpperCase(),p=a.S().poev[codigo];
+    if(panel&&p&&!panel.contains(ae))panel.outerHTML=panelDoc({...p,codigo});
+    return;
+  }
+  a.render()}
 const pedir=()=>{if(!EQ||Date.now()-EQt>=20e3)cargarEquipo().then(d=>{if(d)redibujar()})};
 setInterval(()=>{const a=A();if(!a||document.hidden||!a.db)return;const r=a.cur();if(r==='supervision'||r==='tablero'||r==='mi-avance'||r.startsWith('persona-'))cargarEquipo(true).then(d=>{if(d)redibujar()})},30e3);
 const gente=()=>(EQ&&EQ.equipo)||[];

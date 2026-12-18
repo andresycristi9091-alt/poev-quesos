@@ -53,7 +53,7 @@ const EYE_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
 /* f = {id, label, ac (autocomplete), meter, match (id del campo a repetir), gen (botón generar), req, user (id del campo usuario)} */
 function pwField(f){
-  return `<div class="pwf"><label for="${f.id}">${f.label}</label><div class="pwi"><span class="pwbox"><input id="${f.id}" name="${f.name||f.id}" type="password" autocomplete="${f.ac||'current-password'}" autocapitalize="none" autocorrect="off" spellcheck="false"${f.req===false?'':' required'}${f.min?` minlength="${f.min}"`:''}${f.meter?` aria-describedby="${f.id}-m"`:''}${f.match?` data-match="${f.match}" aria-describedby="${f.id}-c"`:''}${f.user?` data-user="${f.user}"`:''}><button type="button" class="eye" data-eye="${f.id}" aria-controls="${f.id}" aria-pressed="false" aria-label="Mostrar contraseña" title="Mostrar contraseña">${EYE_ON}</button></span>${f.gen?`<button type="button" class="gen sm" data-gen="${f.id}" title="Crear una contraseña segura al azar">Generar</button>`:''}</div>${f.meter?`<div class="pwm" id="${f.id}-m" data-meter="${f.id}" aria-live="polite"><span><i></i></span><small></small></div>`:''}${f.match?`<small class="match" id="${f.id}-c" aria-live="polite"></small>`:''}<small class="caps" data-caps="${f.id}" hidden>⇪ Bloq Mayús está activado</small></div>`;
+  return `<div class="pwf"><label for="${f.id}">${f.label}</label><div class="pwi"><span class="pwbox"><input id="${f.id}" name="${f.name||f.id}" type="password" ${f.id==='lgp'?'placeholder="Tu contraseña"':''} autocomplete="${f.ac||'current-password'}" autocapitalize="none" autocorrect="off" spellcheck="false"${f.req===false?'':' required'}${f.min?` minlength="${f.min}"`:''}${f.meter?` aria-describedby="${f.id}-m"`:''}${f.match?` data-match="${f.match}" aria-describedby="${f.id}-c"`:''}${f.user?` data-user="${f.user}"`:''}><button type="button" class="eye" data-eye="${f.id}" aria-controls="${f.id}" aria-pressed="false" aria-label="Mostrar contraseña" title="Mostrar contraseña">${EYE_ON}</button></span>${f.gen?`<button type="button" class="gen sm" data-gen="${f.id}" title="Crear una contraseña segura al azar">Generar</button>`:''}</div>${f.meter?`<div class="pwm" id="${f.id}-m" data-meter="${f.id}" aria-live="polite"><span><i></i></span><small></small></div>`:''}${f.match?`<small class="match" id="${f.id}-c" aria-live="polite"></small>`:''}<small class="caps" data-caps="${f.id}" hidden>⇪ Bloq Mayús está activado</small></div>`;
 }
 const COMUNES=new Set(['12345678','123456789','1234567890','87654321','11111111','00000000','password','password1','contraseña','contrasena','qwertyui','qwerty123','asdfghjk','abcd1234','abc12345','iloveyou','admin123','administrador','12341234','11223344','queso123','kairoth','aether123']);
 function fuerza(p,u){
@@ -108,23 +108,37 @@ const hace=t=>{if(!t)return'';const d=Math.round((Date.now()-t)/864e5);return d<
 const fdt=s=>s?new Date(s).toLocaleString('es-CL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
 
 /* ---------- inicio de sesión ---------- */
+function marcaAcceso(clave=false){
+  return `<div class="lgb">
+    <img class="lgv" src="/marca/kairoth-compacto.svg" alt="Kairoth" width="170" height="48">
+    <div class="lg-copy">
+      <p class="tag2">Procesos claros.<br><em>Equipos preparados.</em></p>
+      <p>${clave?'Tu contraseña es tu firma electrónica. Solo tú debes conocerla.':'Documenta cada operación, revisa procedimientos y capacita a tu equipo desde un solo lugar.'}</p>
+    </div>
+    <img class="lg-art" src="/marca/planta.svg" alt="" width="800" height="462">
+  </div>`
+}
+const LGF=()=>`<div class="foot"><span>© ${new Date().getFullYear()} Kairoth · Un proyecto de <a href="https://aetherp.online" target="_blank" rel="noopener noreferrer">Aether</a></span></div>`;
 function loginUI(info){return new Promise(res=>{
   const d=document.createElement('div');d.id='lg';
   const B=info.brand||{};
-  const emp=B.nombre?`<p class="eb">${esc(B.nombre)}${B.planta?' · '+esc(B.planta):''}</p>`:'<p class="eb">Acceso</p>';
+  const emp=B.nombre?`<p class="eb">${esc(B.nombre)}${B.planta?' · '+esc(B.planta):''}</p>`:'';
   const rec=pref.get('recordar',true),keep=pref.get('mantener',true);
   d.innerHTML=`<div class="lgw">
-   <div class="lgb"><picture><source media="(max-width:860px)" srcset="/marca/kairoth-horizontal.svg"><img class="lgv" src="/marca/kairoth-vertical.svg" alt="Kairoth · Estandarización y eficiencia operativa" width="300" height="274"></picture><div class="rule"></div><p class="tag2">Procesos levantados, documentos al día y <em>personas capacitadas</em>.</p><ul class="pts"><li>Procedimientos estándar visuales y control documental</li><li>Diagramas de flujo y fichas de estación</li><li>Modo capacitación en tablet y celular</li></ul></div>
-   <form aria-labelledby="lgt" novalidate>${emp}<h1 id="lgt">Iniciar sesión</h1><p class="lead">Ingresa con tu usuario y contraseña.</p>
+   ${marcaAcceso()}
+   <form aria-labelledby="lgt" novalidate>${emp}<h1 id="lgt">Iniciar sesión</h1><p class="lead">Usa tu cuenta de Kairoth para continuar.</p>
    <div class="saved" id="lgs"></div>
-   <label for="lgn">Usuario</label><input id="lgn" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+   <label for="lgn">Usuario</label><div class="login-user"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><input id="lgn" placeholder="Tu usuario" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
    ${pwField({id:'lgp',name:'password',label:'Contraseña',ac:'current-password',user:'lgn',min:1})}
-   <label class="ckl"><input type="checkbox" id="lgr"${rec?' checked':''}><span>Recordar mi usuario en este equipo<small>Aparece listo la próxima vez y el navegador te ofrece guardar la contraseña.</small></span></label>
-   <label class="ckl"><input type="checkbox" id="lgk"${keep?' checked':''}><span>Mantener la sesión iniciada<small>Hasta 30 días. Desmárcalo en equipos compartidos: la sesión se cierra al cerrar el navegador.</small></span></label>
+   <label class="ckl"><input type="checkbox" id="lgr"${rec?' checked':''}><span>Recordar mi usuario en este equipo</span></label>
+   <label class="ckl"><input type="checkbox" id="lgk"${keep?' checked':''}><span>Mantener la sesión iniciada<small>Hasta 30 días. Desmarca ambas opciones si compartes el equipo.</small></span></label>
    <div class="er" role="alert" aria-live="assertive"></div>
    <button class="p" type="submit">Entrar</button>
-   <p class="fine">Acceso solo para personal autorizado. Cada cambio queda registrado con el usuario, la fecha y la hora. ¿Primera vez? Abre el enlace de activación que te entregaron para crear tu contraseña.</p></form>
-   <div class="foot"><span>© ${new Date().getFullYear()} Kairoth · un proyecto de <b>AETHER</b></span><a href="https://aetherp.online" target="_blank" rel="noopener noreferrer">aetherp.online</a></div></div>`;
+   <details class="lg-help"><summary>¿Es tu primer ingreso?</summary>
+     <p class="fine">Abre el enlace de activación que te entregaron para crear tu contraseña. Si ya tienes una contraseña temporal, ingrésala aquí para cambiarla.</p>
+   </details>
+   <p class="fine lg-info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg>Solo para personal autorizado. Cada cambio se registra con tu usuario, la fecha y la hora.</p></form>
+   ${LGF()}</div>`;
   document.body.appendChild(d);
   const f=d.querySelector('form'),n=f.querySelector('#lgn'),p=f.querySelector('#lgp'),er=f.querySelector('.er');
   wirePw(f);
@@ -152,11 +166,9 @@ function loginUI(info){return new Promise(res=>{
 /* ---------- enlace de activación (#activar=CÓDIGO): lo entrega la Supersuite al habilitar una empresa o restablecer un acceso.
    La persona crea su propia contraseña; el código se usa una sola vez y se quita de la barra de direcciones al abrirlo. ---------- */
 function tomarEnlace(){const m=/^#activar=([A-Za-z0-9_-]{20,100})$/.exec(location.hash||'');if(!m)return null;try{history.replaceState(null,'',location.pathname+location.search+'#inicio')}catch(e){}return m[1]}
-const LGB='<div class="lgb"><picture><source media="(max-width:860px)" srcset="/marca/kairoth-horizontal.svg"><img class="lgv" src="/marca/kairoth-vertical.svg" alt="Kairoth · Estandarización y eficiencia operativa" width="300" height="274"></picture><div class="rule"></div><p class="tag2">Tu contraseña es tu <em>firma electrónica</em>: solo tú debes conocerla.</p></div>';
-const LGF=()=>`<div class="foot"><span>© ${new Date().getFullYear()} Kairoth · un proyecto de <b>AETHER</b></span><a href="https://aetherp.online" target="_blank" rel="noopener noreferrer">aetherp.online</a></div>`;
 function activarUI(token){return new Promise(async res=>{
   const d=document.createElement('div');d.id='lg';
-  d.innerHTML=`<div class="lgw">${LGB}<form aria-labelledby="act" novalidate><p class="eb">Activar acceso</p><h1 id="act">Comprobando el enlace…</h1></form>${LGF()}</div>`;
+  d.innerHTML=`<div class="lgw">${marcaAcceso(true)}<form aria-labelledby="act" novalidate><p class="eb">Activar acceso</p><h1 id="act">Comprobando el enlace…</h1></form>${LGF()}</div>`;
   document.body.appendChild(d);
   const f=d.querySelector('form');
   let info;
@@ -191,7 +203,7 @@ function activarUI(token){return new Promise(async res=>{
 function cambioObligatorio(){return new Promise(res=>{
   const d=document.createElement('div');d.id='lg';
   d.innerHTML=`<div class="lgw">
-   <div class="lgb"><picture><source media="(max-width:860px)" srcset="/marca/kairoth-horizontal.svg"><img class="lgv" src="/marca/kairoth-vertical.svg" alt="Kairoth · Estandarización y eficiencia operativa" width="300" height="274"></picture><div class="rule"></div><p class="tag2">Tu contraseña es tu <em>firma electrónica</em>: solo tú debes conocerla.</p></div>
+   ${marcaAcceso(true)}
    <form aria-labelledby="cot" novalidate><p class="eb">Primer ingreso</p><h1 id="cot">Crea tu contraseña personal</h1><p class="lead">Hola, <b>${esc(ME.name)}</b>. La contraseña con que entraste la puso el supervisor: cámbiala por una que solo tú conozcas para poder seguir.</p>
    <input type="text" name="username" autocomplete="username" value="${esc(ME.name)}" hidden>
    ${pwField({id:'ca',label:'Contraseña que te entregaron',ac:'current-password'})}
@@ -201,7 +213,7 @@ function cambioObligatorio(){return new Promise(res=>{
    <div class="er" role="alert" aria-live="assertive"></div>
    <button class="p" type="submit">Guardar y entrar</button>
    <button type="button" class="x" id="cs">Cerrar sesión</button></form>
-   <div class="foot"><span>© ${new Date().getFullYear()} Kairoth · un proyecto de <b>AETHER</b></span></div></div>`;
+   ${LGF()}</div>`;
   document.body.appendChild(d);
   const f=d.querySelector('form'),er=f.querySelector('.er'),a=f.querySelector('#ca'),n=f.querySelector('#cn'),r=f.querySelector('#cr');
   wirePw(f);setTimeout(()=>{if(!f.contains(document.activeElement))a.focus()},50);
@@ -219,7 +231,7 @@ async function salir(){try{sessionStorage.removeItem('kairoth.demo')}catch(e){}t
 /* ---------- Mi cuenta ---------- */
 function userMenu(){
   const box=document.getElementById('usr');if(!box)return;
-  box.innerHTML=`<button id="ub" class="sm" aria-haspopup="dialog" aria-label="Mi cuenta: ${esc(ME.name)}, ${esc(ROLES[ME.role]||ME.role)}"><span class="av" aria-hidden="true">${esc(ini(ME.name))}</span><span class="un">${esc(ME.name)}</span></button>`;
+  box.innerHTML=`<button id="ub" class="sm" aria-haspopup="dialog" aria-label="Mi cuenta: ${esc(ME.name)}, ${esc(ROLES[ME.role]||ME.role)}"><span class="av" aria-hidden="true">${esc(ini(ME.name))}</span><span class="un">${esc(ME.name)}<small>${esc(ROLES[ME.role]||ME.role)}</small></span></button>`;
   box.querySelector('#ub').onclick=abrirCuenta;
 }
 function cerrarCuenta(){const m=document.querySelector('.um'),bg=document.querySelector('.umbg');if(m)m.remove();if(bg)bg.remove();const b=document.getElementById('ub');if(b)b.focus()}

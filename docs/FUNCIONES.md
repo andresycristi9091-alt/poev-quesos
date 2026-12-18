@@ -3,8 +3,10 @@
 Detalle de lo que hace la plataforma, pantalla por pantalla. Para instalar y operar, ver el [README](../README.md); para habilitar empresas, [`IMPLEMENTACION.md`](IMPLEMENTACION.md) y [`SUPERSUITE.md`](SUPERSUITE.md).
 
 ## Navegación
-- **Cabecera compacta**: empresa, la ruta en que estás (por ejemplo «Máquinas › Envasadora 1»), **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**.
-- **Lateral** (desde 1200 px de ancho): **Capturar** arriba y luego cuatro grupos: *Trabajo diario* (Inicio, **Supervisión** —quien aprueba o supervisa— o **Mi trabajo** —quien crea documentos— con un número cuando hay algo que atender, Pendientes con la cantidad que puedes resolver, Procesos, Máquinas, Documentos), *Documentos* (Tablero, Lista maestra, Fuentes), *Ayuda* (Ayuda y guía) y *Administración* (Configuración, Auditoría, Respaldo, Estado del sistema y Gestión de datos, según tus permisos). Mide 224 px y se pliega a 64 px solo con íconos con «Plegar menú»; cada equipo recuerda la preferencia. En los diagramas y la capacitación se pliega solo, sin cambiar la preferencia.
+- La **cabecera** muestra la empresa, la ruta de la pantalla, la búsqueda, la ayuda y la cuenta según el espacio disponible. Desde una ficha, el enlace a la sección recupera los filtros de la lista de origen.
+- Abre **Buscar** con `/`, Ctrl+K o ⌘+K. Puedes escribir el nombre de una sección, un código o una palabra sin tildes. El filtro **Solo vigentes** lleva a la consulta de la versión aprobada, incluso si hay una versión posterior en preparación.
+- A partir de 1200 px, el **menú lateral** reúne el trabajo diario, la gestión documental, la administración y la ayuda. Según tu perfil, puedes entrar directamente en la bandeja, el tablero, la capacitación y los indicadores. El botón **Capturar** queda a mano mientras recorres la lista.
+- **Plegar menú** reduce el ancho de 224 a 64 px. El equipo recuerda tu preferencia. En los diagramas y durante una capacitación el menú se pliega temporalmente.
 - **Entre 768 y 1199 px**: el botón **Menú** de la cabecera abre el mismo lateral superpuesto, con nombres. El foco entra al panel; Escape, tocar fuera o elegir una sección lo cierran y el foco vuelve al botón.
 - **En el celular** (menos de 768 px): barra inferior con **Inicio**, **Procesos**, **Capturar**, **Documentos** y **Menú** (que abre el panel). Para un usuario de consulta, Capturar se reemplaza por Máquinas.
 - Las direcciones de siempre siguen funcionando (`#mas`, `#subir`, `#borrar`, etc.) y los permisos no cambian: el lateral solo muestra lo que cada perfil ya podía abrir.
@@ -14,17 +16,19 @@ Una sola entrada (`#capturar`) para **Foto**, **Nota**, **Archivo** (o **Manual 
 
 Una dirección que no existe muestra «No encontramos esta página» con enlaces a Inicio, Procesos y Documentos (antes mostraba Inicio sin avisar). «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla.
 
-Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en *Mi cuenta → Preferencias*, junto con el tamaño del texto y el tema (automático, claro u oscuro). Estas preferencias se guardan en cada equipo.
+El botón **Ayuda de esta pantalla** abre las instrucciones sin salir del trabajo. Pulsa Escape o toca fuera para cerrarlas. En *Mi cuenta → Preferencias* puedes ocultar o recuperar el botón, ampliar el texto y elegir el tema. Las preferencias se guardan en cada equipo.
 
 ## Inicio
-- **Empresa sin documentos** (quien puede editar): una sola tarjeta «Para empezar» con un único botón principal. Sin etapas, «Crear primera etapa» abre el formulario corto ahí mismo; con etapas, «Crear el primer documento» pide tipo, etapa y título. «Registrar una nota» queda como alternativa (se anota sin clasificar). No se muestran indicadores en cero, barras vacías ni «Nada pendiente».
+- **Documentar**, **Revisar** y **Consultar** organizan Inicio según la tarea y los permisos del usuario. Cambiar de vista conserva esos permisos.
+- Cuando todavía no hay documentos, puedes registrar la primera operación, subir material o explorar un ejemplo. Los datos administrativos se pueden completar después.
+- Al documentar, **Mis pendientes** distingue los documentos propios de los del equipo. **Acciones rápidas** reúne la creación de documentos, las notas en terreno, la carga de material, el ingreso de procesos y la bandeja de trabajo.
 - **Primeros pasos**: datos de la empresa, etapas y primer documento. El **último paso depende del estado real** del documento elegido y de los permisos: «Crear mi primer borrador», «Continuar el borrador y ver qué falta», «Revisar requisitos y enviar a revisión», «Consultar estado y responsable» (en revisión, sin permiso de aprobar), «Abrir la revisión de esta versión» (con permiso), «Corregir lo observado y volver a enviar» (devuelto con observaciones) y, tras la primera aprobación, «Ver documento vigente» y «Contraer la bienvenida». Se muestra por qué se eligió ese documento (criterio visible) y se puede elegir otro, separados en «Míos» y «Del equipo». Ningún atajo aprueba: la aprobación se hace dentro del documento, con firma.
 - **Próxima acción** (arriba del mapa): la tarea concreta siguiente, con su botón. Ej.: «Continuar Recepción de leche e insumos · El paso 2 todavía no indica qué se hace · [Completar paso 2]». El botón abre el campo exacto; al guardar se vuelve a Inicio y la tarea se reemplaza por la siguiente.
 - **Indicadores que llevan a su tarea**: «Documentos aprobados» y «En revisión» abren la lista filtrada; «Datos por validar» abre Pendientes agrupado por documento; «Pasos con foto» abre «Pasos sin foto». Sin pasos se lee «Aún no hay pasos registrados».
 - **Estado documental** (aprobado, en revisión, borrador) separado del **avance de captura** (completo, en captura, sin iniciar). Ej.: «Los 9 borradores incluyen 7 sin iniciar». Un documento completo puede seguir en borrador.
 - **Etapas del proceso**: filas ordenadas (lista compacta en el celular), etapas principales y de apoyo por separado, con nombre completo, estado del levantamiento, cantidad de documentos y dos enlaces: «Continuar levantamiento» (abre la etapa por su código) y «Ver documentos de la etapa» (lista filtrada). Sin desplazamiento horizontal, también con 25 etapas.
 - **Etapas por verificar**: si un documento menciona una etapa que no está en Procesos, quien puede editar la ve marcada y puede revisarla: reasignar los documentos a otra etapa (con vista previa; el código del documento se conserva y queda registro) o crear la etapa. Nada se cambia solo. El lector la ve como «Otros documentos».
-- **Qué falta hacer**: una fila por documento con el botón de su primera tarea; avance del levantamiento; revisiones periódicas y respaldo.
+- Cada documento pendiente incluye un acceso a su primera tarea. La parte inferior reúne el avance del levantamiento, las revisiones periódicas y el respaldo.
 
 ## Pendientes
 - `#pendientes?tipo=datos`: cada [PENDIENTE DE VALIDACIÓN] o [CONTRADICCIÓN], agrupado por documento, con su lugar exacto y el botón «Ir al dato».
@@ -44,6 +48,7 @@ Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en 
 - Contraseñas de 8 a 128 caracteres, sin el nombre de usuario ni claves comunes. Quien recibe una clave del supervisor debe cambiarla al entrar; hasta entonces es solo lectura.
 
 ## Procesos
+- Busca etapas por nombre, código o responsable y combina la búsqueda con el estado del levantamiento. Para reordenarlas, quita los filtros y comprueba la posición de todas las etapas.
 - Cada etapa se levanta con su ficha: SIPOC, actividades, decisiones, responsables, equipos y riesgos.
 - **Nueva etapa**: pide primero el nombre (lo único obligatorio, marcado con *) y propone el código y el orden, que se pueden cambiar; el código muestra cómo quedará en los documentos (POEV-COD-001). Levantamiento, SIPOC, Actividades y Siguiente etapa vienen plegados, con un resumen de lo completado («2 de 5 datos», «3 actividades»), y quedan abiertos mientras se edita. Cada etiqueta está unida a su campo; si falta un dato, el campo queda marcado y recibe el foco.
 - Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo; orden, nombre y «siguiente etapa» editables.
@@ -58,6 +63,8 @@ Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en 
 - **Paquete ZIP**: todos los diagramas en HTML (para imprimir o guardar como PDF), el `.bpmn` de cada uno y un `LEAME.txt`. Cuando todas las etapas quedan Levantado o Validado, el paquete sale como versión FINAL.
 
 ## Máquinas
+Busca por nombre, marca, modelo, ubicación o etapa. Al crear una ficha puedes desplegar los datos técnicos o completarlos más adelante.
+
 Una ficha por máquina (`#maquinas`), en cuatro pasos:
 1. **Manuales y diagramas**: PDF, Word, fotos o texto pegado (manuales del fabricante, instructivos, diagramas antiguos, foto de la placa). Quedan como fuentes F-00N con su texto leído. Un botón busca el manual en internet con marca y modelo.
 2. **En planta**: anotar en el momento un paso del operador, un error o alarma, un botón apretado por error, un mando, un valor, un riesgo o una diferencia con el manual, con foto, hora y usuario.
@@ -73,6 +80,7 @@ Una ficha por máquina (`#maquinas`), en cuatro pasos:
 Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se reducen solas). Si aún no hay etapas lo dice en el mismo lugar y permite crearla sin salir: la etapa nueva queda elegida en lo que no tenía etapa y se conservan los archivos, el título y el tipo. Al elegir una etapa, la app arma un borrador con todas las secciones del manual y marca lo que falta como `[PENDIENTE DE VALIDACIÓN]`. No inventa datos ni usa IA externa.
 
 ## Documentos
+- El acceso al **Tablero** conserva la etapa, el tipo y el texto de búsqueda. En la ficha, las acciones de edición y revisión aparecen junto al estado y la versión, antes de la lista de requisitos.
 - **Crear etapa sin salir de la pantalla**: todo selector de etapa (Nuevo documento, editor, Subir y armar, notas) ofrece «+ Crear etapa…». Pide el nombre y propone un código único y el orden, ambos editables. La primera vez muestra el ejemplo de vocabulario (proceso, etapa, máquina, documento).
 - **Nuevo documento** pide antes del editor solo tipo, etapa y título, y muestra el código que tendrá.
 - Lista con búsqueda a la vista y filtros por etapa, producto, tipo y estado, agrupada por etapa. Los filtros ocupan filas completas y no se recortan; en pantallas angostas se pliegan en «Filtros» con la cantidad activa.

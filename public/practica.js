@@ -248,7 +248,11 @@ window.supervision=function(me){
       const p=await consulta();if(g!==generacion||busy)return;
       panel=p;
       const cantidad=p.lista.filter(nuevo).length;
-      if(entrada)entrada.textContent='Supervisión de práctica'+(cantidad?' · '+cantidad+' nuevas':'');
+      if(entrada){
+        const texto='Supervisión de práctica'+(cantidad?' · '+cantidad+' nuevas':'');
+        entrada.setAttribute('aria-label',texto);entrada.title=texto;
+        entrada.querySelector('span').textContent=cantidad||'';
+      }
       if(!abierta())return;
       const actual=p.lista.find(x=>x.clave===clave);
       if(clave && !actual)return abrir();
@@ -270,8 +274,11 @@ window.supervision=function(me){
   }else{
     document.body.append(root);
     const bar=document.createElement('div');bar.id='sv-entry';bar.innerHTML=btn('inicio','Supervisión de práctica');
-    document.querySelector('header.top').after(bar);
-    entrada=bar.firstElementChild;entrada.onclick=()=>{root.showModal();abrir()};
+    document.getElementById('ayuda-pagina').before(bar);
+    entrada=bar.firstElementChild;
+    entrada.title='Supervisión de práctica';entrada.setAttribute('aria-label',entrada.title);
+    entrada.innerHTML=NAVEG.icono('capacitacion')+'<span aria-hidden="true"></span>';
+    entrada.onclick=()=>{root.showModal();abrir()};
     novedades();
   }
   setInterval(novedades,20000);
