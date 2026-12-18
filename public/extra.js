@@ -58,7 +58,7 @@ async function docxText(file){
 }
 async function pdfText(file){
  if(!window.pdfjsLib){await loadScript('/vendor/pdf-3.11.174.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='/vendor/pdf.worker-3.11.174.min.js'}
- const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise;let out='';
+ const doc=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer()),isEvalSupported:false,disableFontFace:true}).promise;let out='';
  for(let i=1;i<=Math.min(doc.numPages,60);i++){const c=await (await doc.getPage(i)).getTextContent();let y=null;for(const it of c.items){const yy=it.transform?it.transform[5]:0;if(y!==null&&Math.abs(yy-y)>3)out+='\n';else if(y!==null&&it.str&&!/\s$/.test(out))out+=' ';out+=it.str;y=yy}out+='\n\n'}
  return out;
 }

@@ -1,6 +1,6 @@
 {
   "name": "kairoth",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "description": "Kairoth · Estandarización y eficiencia operativa. Un proyecto de Aether.",
   "scripts": {
@@ -10,17 +10,18 @@
     "dev": "node scripts/dev.js",
     "migrate:multirubro": "node scripts/migrar-multirubro.js",
     "build": "node scripts/preparar-visual.js",
-    "preview:multirubro": "npm run build && node scripts/dev.js --multirubro"
+    "preview:multirubro": "npm run build && node scripts/dev.js --multirubro",
+    "verificar": "node scripts/verificar.js"
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
     "@xmldom/xmldom": "^0.9.12",
     "bpmn-js": "^18.33.1",
-    "csv-parse": "^6.2.1",
+    "csv-parse": "^7.0.3",
     "docx": "^9.17.0",
     "jspdf": "^4.2.1",
-    "mermaid": "^11.17.2",
-    "pdfjs-dist": "^5.7.284",
+    "mermaid": "^13.0.0",
+    "pdfjs-dist": "^6.5.438",
     "pdfkit": "^0.18.0",
     "yauzl": "^3.4.0",
     "zod": "^4.6.7"

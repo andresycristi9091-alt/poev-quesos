@@ -54,6 +54,8 @@ test('Paso a paso: dos pasos y una foto, reordenar, cambiar de modo, guardar y v
   assert.match(await texto(page, '#sug-0'), /Abrir la válvula de entrada/);
   await page.click('#sug-0 [data-act=edsug][data-r=verbo]');
   assert.equal(await valor(page, 'pasos.0.accion'), 'Abrir la válvula de entrada');
+  // el estado del paso se redibuja al terminar de escribir: se espera ese redibujo en vez de leerlo al instante
+  await page.waitForFunction(() => /Punto clave: listo/.test((document.querySelector('#ep-1 .pst') || {}).textContent || ''), null, { timeout: 5000 }).catch(() => {});
   assert.match(await texto(page, '#ep-1 .pst'), /Acción: lista · Punto clave: listo · Foto: falta/);
   // pantalla 4: la foto va al paso 1
   await siguiente(page);

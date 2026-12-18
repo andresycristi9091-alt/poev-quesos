@@ -1,5 +1,5 @@
 const L = require('./_lib');
-const WIN = 15, LIM_USER = 5, LIM_IP = 50, LIM_ACT = 20; // minutos de bloqueo; fallos permitidos por usuario en un equipo, por red (la planta suele salir por una sola IP) y de enlaces de activación por red
+const WIN = 15, LIM_USER = 5, LIM_IP = 50, LIM_ACT = 20, LIM_CUENTA = 30; // minutos de bloqueo; fallos permitidos por usuario en un equipo, por red (la planta suele salir por una sola IP) y de enlaces de activación por red
 const DUMMY = L.hashPw('x'.repeat(12));
 const SUSPENDIDA = 'El acceso de tu empresa a Kairoth está suspendido. Habla con quien te entregó la cuenta.';
 
@@ -45,19 +45,22 @@ module.exports = async (req, res) => {
       // Ya no hay «crear el primer administrador»: las empresas y su primer acceso los habilita la Supersuite
       return res.json({ user: u ? { name: u.n, role: u.r, rm: u.rm, prev, cambiar: !!u.cambiar, empresa: { id: u.e, nombre: u.en, accesos: acc } } : null, setup: false, brand });
     }
+    if (L.origenAjeno(req)) return res.status(403).json({ error: 'Pedido de otro sitio rechazado' });
     const b = await L.body(req);
     const a = b.action;
     if (a === 'logout') { if (u) await L.audit(req, u, 'logout'); L.clearSession(res); return res.json({ ok: true }); }
     if (a === 'setup') return res.status(403).json({ error: 'Las empresas y su primer acceso se habilitan desde la Supersuite de Aether.' });
     if (a === 'login') {
-      const name = String(b.name || '').trim(), kU = 'u:' + name.toLowerCase() + '|' + L.ip(req), kI = 'ip:' + L.ip(req);
-      if (await bloqueado([kU, kI])) return res.status(429).json({ error: `Demasiados intentos fallidos. Por seguridad, espera ${WIN} minutos o pide al supervisor que revise tu clave.` });
+      /* tres topes: la cuenta en un equipo (5), la red (50) y la cuenta desde cualquier red (30, contra intentos repartidos
+         entre muchas direcciones). El de la cuenta no se borra al entrar: vence solo, a los 15 minutos */
+      const name = String(b.name || '').trim().slice(0, 120), kU = 'u:' + name.toLowerCase() + '|' + L.ip(req), kI = 'ip:' + L.ip(req), kC = 'c:' + name.toLowerCase();
+      if (await bloqueado([kU, kI, kC])) return res.status(429).json({ error: `Demasiados intentos fallidos. Por seguridad, espera ${WIN} minutos o pide al supervisor que revise tu clave.` });
       const r = await L.sql`select u.id, u.name, u.pw, u.role, u.sv, u.emp, e.estado from users u left join empresas e on e.id = u.emp where lower(u.name) = lower(${name})`;
       const ok = L.checkPw(String(b.password || '').slice(0, 200), r.length ? r[0].pw : DUMMY) && r.length > 0;
       if (!ok) {
-        const lu = await fallo(kU, LIM_USER), li = await fallo(kI, LIM_IP);
-        await L.audit(req, null, 'login_fallido', null, null, { usuario: name.slice(0, 60) }, r.length ? r[0].emp : null);
-        return res.status(lu || li ? 429 : 401).json({ error: lu || li ? `Demasiados intentos fallidos. Espera ${WIN} minutos.` : 'Usuario o contraseña incorrectos' });
+        const lu = await fallo(kU, LIM_USER), li = await fallo(kI, LIM_IP), lc = await fallo(kC, LIM_CUENTA);
+        await L.audit(req, null, 'login_fallido', null, null, { usuario: name.slice(0, 60), ...(lc ? { cuentaBloqueada: true } : {}) }, r.length ? r[0].emp : null);
+        return res.status(lu || li || lc ? 429 : 401).json({ error: lu || li || lc ? `Demasiados intentos fallidos. Espera ${WIN} minutos.` : 'Usuario o contraseña incorrectos' });
       }
       const x = r[0];
       // la suspensión se informa solo a quien sabe la contraseña: así no se revela a terceros
@@ -116,6 +119,7 @@ module.exports = async (req, res) => {
     }
     /* ---- administración de usuarios: solo el administrador y SOLO dentro de su empresa ---- */
     if (u.r !== 'admin') return res.status(403).json({ error: 'Solo el supervisor administra los usuarios' });
+    if (u.cambiar) return res.status(403).json({ error: 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' });
     if (a === 'list') {
       return res.json({ users: await L.sql`select name, role, last_login, cambiar from users where emp = ${u.e} order by id`, accesos: await L.accesos(u.e) });
     }

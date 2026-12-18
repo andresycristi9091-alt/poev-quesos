@@ -482,3 +482,15 @@ Antes de publicar, la rama de las tres entregas se puso al día con main, que ya
   - Las pruebas de las fases 3 y 6 ahora pasan por el formulario corto y abren el grupo «Paso a paso» del editor completo.
   - La prueba de #19 sobre los grupos fija el modo «Editor completo», porque los grupos pertenecen a ese modo.
 - **Resultado después de la fusión:** `npm test` 85/85 y `npm run test:e2e` 79/79.
+
+## Auditoría técnica integral (18-12-2026)
+
+Rama `claude/youthful-fermat-dxsab5`, partiendo de `main` `cff77da`. No está fusionada ni publicada. Detalle completo, con gravedad, evidencia, lo que se revisó y está bien, y lo que no se hizo y por qué: [`docs/AUDITORIA_TECNICA.md`](AUDITORIA_TECNICA.md).
+
+- **Seguridad:** PDF.js del navegador con la mitigación del CVE-2024-4367; `pdfjs-dist`, `csv-parse` y `mermaid` actualizados (`npm audit`: de 4 avisos, uno alto, a 0); tope de 30 intentos por cuenta desde cualquier red; pedidos de otro sitio sin sesión; imágenes y PDF comprobados por sus primeros bytes; 503 claro si falta `AUTH_SECRET`; quien debe cambiar su clave no administra; filtros del registro validados.
+- **Rendimiento y fiabilidad:** la consulta de cambios cada 6 s va en un solo pedido a la base (antes tres); reintentos espaciados hasta 60 s si el servidor no responde; el service worker ya no guarda páginas de error (`kairoth-v31`); `GET /api/salud` para monitoreo.
+- **Operación:** flujo *Pruebas* en GitHub para cada pull request (verificación, unitarias, `npm audit` y navegador) y `npm run verificar`.
+- **Sin cambios de esquema** ni de datos. Versión `1.2.0` (la informa `/api/salud`).
+- **Pruebas:** `npm test` → 94 de 94 (9 nuevas en `test/seguridad.test.js`). `npm run test:e2e` → 79 de 79, con una comprobación nueva del diagrama Mermaid 13 en `test-e2e/multirubro.test.js`. La línea base antes de los cambios también fue 79 de 79.
+- **Prueba inestable corregida:** «Paso a paso: dos pasos y una foto…» falló una vez en tres corridas completas porque leía el estado del paso antes de que la app lo redibujara. Pasó 3 de 3 al repetirla sola; ahora espera el redibujo (`test-e2e/editor-guiado.test.js`). La app no cambia.
+- **Sin probar:** con personas, en Safari de iPhone y en producción. Mirar a ojo un diagrama Mermaid y un PDF subido en producción después de publicar.

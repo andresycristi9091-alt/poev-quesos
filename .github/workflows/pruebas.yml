@@ -1,0 +1,53 @@
+# Corre la verificación y las pruebas en cada pull request y en cada cambio que llega a main.
+# No usa Neon ni secretos: las pruebas levantan un Postgres en memoria (PGlite) con datos ficticios.
+name: Pruebas
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruebas-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unitarias:
+    name: Verificación, pruebas y dependencias
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Sintaxis, uso sin conexión y cabeceras de seguridad
+        run: npm run verificar
+      - name: Pruebas con Postgres en memoria
+        run: npm test
+      - name: Dependencias sin vulnerabilidades altas
+        run: npm audit --omit=dev --audit-level=high
+
+  navegador:
+    name: Pruebas en navegador (Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Instalar Playwright y Chromium (solo para la prueba, no es dependencia de Kairoth)
+        run: |
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+      - name: Recorridos en navegador
+        run: npm run test:e2e

@@ -39,17 +39,22 @@ async function get(req, res, u) {
   const cols = String(req.query.cols || '').split(',').filter(Boolean);
   if (!cols.length || cols.length > 20 || !cols.every(okCol)) return res.status(400).json({ error: 'Colección no válida' });
   // Formato incremental: solo lo que cambió desde "since" (ms del servidor), más los borrados
-  const since = Number(req.query.since) || 0;
-  const [{ t }] = await L.sql`select floor(extract(epoch from clock_timestamp())*1000)::bigint t`;
+  const since = Math.max(0, Number(req.query.since) || 0);
   const d = {}, v = {}, del = {}; for (const c of cols) { d[c] = {}; v[c] = {}; }
-  const rows = since
-    ? await L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols}) and updated_at > to_timestamp(${(since - OVERLAP) / 1000})`
-    : await L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols})`;
+  /* La app consulta cada 6 s: la hora, los cambios y los borrados viajan juntos en UN pedido a la base (antes eran tres),
+     de solo lectura y sobre la misma fotografía de los datos. */
+  const desde = (since - OVERLAP) / 1000;
+  const [[{ t }], rows, dr] = await L.sql.transaction([
+    L.sql`select floor(extract(epoch from clock_timestamp())*1000)::bigint t`,
+    since
+      ? L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols}) and updated_at > to_timestamp(${desde})`
+      : L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols})`,
+    since
+      ? L.sql`select distinct col, did from audit where emp = ${u.e} and op = 'delete' and col = any(${cols}) and at > to_timestamp(${desde})`
+      : L.sql`select null col, null did where false`
+  ], { readOnly: true, isolationLevel: 'RepeatableRead' });
   for (const x of rows) { d[x.col][x.id] = x.data; v[x.col][x.id] = Number(x.v) || 0; }
-  if (since) {
-    const dr = await L.sql`select distinct col, did from audit where emp = ${u.e} and op = 'delete' and col = any(${cols}) and at > to_timestamp(${(since - OVERLAP) / 1000})`;
-    for (const x of dr) if (!(x.did in d[x.col])) (del[x.col] = del[x.col] || []).push(x.did);
-  }
+  for (const x of dr) if (!(x.did in d[x.col])) (del[x.col] = del[x.col] || []).push(x.did);
   res.json({ t: Number(t), full: !since, d, v, del });
 }
 

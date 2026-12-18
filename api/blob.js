@@ -91,7 +91,7 @@ module.exports = async (req, res) => {
     for await (const c of req) { n += c.length; if (n > 4e6) return res.status(413).json({ error: 'Archivo de más de 4 MB' }); chunks.push(c); }
     const buf = Buffer.concat(chunks); if (!buf.length) return res.status(400).json({ error: 'Archivo vacío' });
     const ct = String(req.headers['content-type'] || '').split(';')[0].trim();
-    const mime = OK[ct] ? ct : 'application/octet-stream';
+    const mime = L.tipoReal(OK[ct] ? ct : 'application/octet-stream', buf);
     // restaurar un respaldo completo: el administrador vuelve a subir cada archivo con su id original
     const rid = String(req.query.id || '');
     if (rid) {

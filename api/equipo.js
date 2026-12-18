@@ -71,6 +71,7 @@ module.exports = async (req, res) => {
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
     if (!L.isSupervisor(u)) return res.status(403).json({ error: 'Solo el supervisor registra evaluaciones del desempeño' });
+    if (u.cambiar) return res.status(403).json({ error: 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' });
     const b = await L.body(req);
     if (b.action === 'evaluar') {
       const usr = cut(b.usr, 60);

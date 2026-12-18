@@ -30,7 +30,9 @@ module.exports = async (req, res) => {
     }
     if (!L.canApprove(u)) return res.status(403).json({ error: 'Solo el supervisor o un aprobador puede ver el registro completo' });
     const col = q.col ? String(q.col) : null, usr = q.usr ? String(q.usr) : null, op = q.op ? String(q.op) : null;
-    const desde = q.desde ? String(q.desde) : null, hasta = q.hasta ? String(q.hasta) : null, txt = q.q ? '%' + String(q.q).toLowerCase() + '%' : null;
+    // fechas solo AAAA-MM-DD (otra cosa haría fallar la consulta) y el texto se busca literal: % y _ no son comodines
+    const fecha = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(Date.parse(String(v))) ? String(v) : null;
+    const desde = fecha(q.desde), hasta = fecha(q.hasta), txt = q.q ? '%' + String(q.q).toLowerCase().slice(0, 200).replace(/[\\%_]/g, '\\$&') + '%' : null;
     const rows = await L.sql`select id, at, usr, rol, op, col, did, info, ip from audit
       where emp = ${u.e}
         and (${before}::bigint is null or id < ${before}::bigint)
