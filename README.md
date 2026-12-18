@@ -11,6 +11,7 @@
 | [`docs/FUNCIONES.md`](docs/FUNCIONES.md) | Qué hace cada pantalla |
 | [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md) | Instalación, alta de empresas y configuración estándar |
 | [`docs/SUPERSUITE.md`](docs/SUPERSUITE.md) | Órdenes de la Supersuite y migración multiempresa |
+| [`docs/AUDITORIA_TECNICA.md`](docs/AUDITORIA_TECNICA.md) | Seguridad, rendimiento, dependencias y operación: hallazgos, cambios y pendientes |
 
 ## En pocas palabras
 - **Procesos**: cada etapa se levanta con su ficha (SIPOC, actividades, decisiones, responsables).
@@ -51,12 +52,15 @@ api/                 Funciones de servidor (Vercel), todas filtradas por la empr
   revision.js        Devolver con observaciones, comentar, corregir, verificar y asignar responsable y plazo
   equipo.js          Equipo en línea, actividad por persona y evaluaciones del desempeño
   audit.js           Registro de auditoría y errores de la app
-  blob.js            Fotos y archivos (máx. 4 MB)
+  blob.js            Fotos y archivos (máx. 4 MB; el tipo de imágenes y PDF se comprueba por sus primeros bytes)
+  salud.js           Estado del servicio para monitoreo (sin sesión, sin datos de empresas)
   supersuite/        Órdenes firmadas de la Supersuite
   _lib.js            Sesión, permisos, auditoría, tablas y migración
 scripts/orden.js     Envía una orden firmada como la Supersuite (npm run orden)
 scripts/dev.js       Servidor local con base en memoria y datos ficticios (npm run dev)
 scripts/semilla.js   Datos ficticios de prueba (cuatro empresas de demostración)
+scripts/verificar.js Sintaxis, recursos sin conexión y cabeceras de seguridad (npm run verificar)
+.github/workflows/   Pruebas en cada pull request y aviso si Vercel no publica main
 test/                Pruebas con Postgres en memoria (PGlite)
 test-e2e/            Pruebas en navegador (Playwright) sobre el servidor local
 docs/AVANCE.md       Registro de avance de las mejoras por fases
@@ -69,8 +73,13 @@ vercel.json          Rutas y cabeceras de seguridad (CSP, HSTS, noindex)
 npm install
 ```
 ```bash
+npm run verificar
+```
+```bash
 npm test
 ```
+GitHub corre lo mismo (más `npm audit` y las pruebas en navegador) en cada pull request: flujo *Pruebas*.
+
 Las pruebas usan un Postgres en memoria: no necesitan Neon ni tocan producción. Cubren la migración, el aislamiento entre empresas, el tope de accesos, las órdenes de la Supersuite, la validez de cada diagrama BPMN, la revisión del modelo, el cruce de máquinas y la evaluación común de requisitos (incluido el rechazo de una aprobación con pendientes en el servidor).
 
 Servidor local con datos ficticios (no usa Neon, no envía nada fuera del equipo; la base se borra al cerrarlo):
@@ -101,7 +110,7 @@ En Vercel, de tipo «sensible»; nunca en el código.
 2. Agregar `DATABASE_URL`, `AUTH_SECRET` y `SUPERSUITE_WEBHOOK_SECRET` y desplegar.
 3. Crear la primera empresa con la orden `empresa.crear` (Supersuite o `npm run orden`) y abrir el enlace de activación que responde.
 
-Cada cambio en `main` se publica solo. El control *Verificar despliegue en Vercel* avisa si Vercel no lo publica y, con el secreto `VERCEL_DEPLOY_HOOK`, vuelve a desplegarlo. Detalle en [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md), sección 4.
+Cada cambio en `main` se publica solo. Para monitorear la disponibilidad, `GET /api/salud` responde 200 si la base contesta y 503 si no. El control *Verificar despliegue en Vercel* avisa si Vercel no lo publica y, con el secreto `VERCEL_DEPLOY_HOOK`, vuelve a desplegarlo. Detalle en [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md), sección 4.
 
 ## Base de datos
 Las tablas se crean solas la primera vez que se usa la API:

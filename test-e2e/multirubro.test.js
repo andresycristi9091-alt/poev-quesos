@@ -22,6 +22,12 @@ test('del Word sintético a seis borradores, edición de diagrama, búsqueda y e
     await page.getByText('El plazo declarado es 25 y los pasos suman 23 días hábiles.').waitFor();
     const pdf=await ctx.request.get(e.url+await page.getByRole('link',{name:'Descargar PDF',exact:true}).getAttribute('href'));
     assert.equal((await pdf.body()).subarray(0,5).toString(),'%PDF-');
+    // Mermaid (versión 13 desde la auditoría técnica) dibuja el flujo simple con la CSP de producción
+    await page.getByRole('button',{name:'Ver flujo simple'}).click();
+    await page.locator('#mr-mermaid svg').waitFor({timeout:20000});
+    assert.ok((await page.locator('#mr-mermaid svg').innerHTML()).includes('Compra'),'el diagrama muestra los pasos');
+    await page.keyboard.press('Escape');
+    await page.locator('#mr-mermaid').waitFor({state:'detached'});
     await page.getByRole('button',{name:'Editar BPMN'}).click();
     const figura=page.locator('.djs-element[data-element-id="Paso_p1"]').first();
     await figura.dblclick();

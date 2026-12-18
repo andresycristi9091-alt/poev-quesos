@@ -178,7 +178,23 @@ function cookie(req, n) { const m = (req.headers.cookie || '').split(/;\s*/).fin
    esa sesión. Si no coincide, se responde como sin sesión (401) y la app se recarga con la cuenta actual. */
 const sesionDe = u => u.e + ':' + encodeURIComponent(u.n);
 
+/* Defensa adicional contra pedidos de otro sitio (CSRF). La cookie ya es SameSite=Strict; además, un pedido que escribe y
+   declara venir de otro origen (cabecera Origin o Sec-Fetch-Site) se trata como sin sesión. Los pedidos sin esas cabeceras
+   (servidor a servidor, pruebas, navegadores antiguos) siguen igual. */
+const LECTURA = new Set(['GET', 'HEAD', 'OPTIONS']);
+function origenAjeno(req) {
+  if (!req || !req.headers || LECTURA.has(String(req.method || 'GET').toUpperCase())) return false;
+  const h = req.headers, sitio = String(h['sec-fetch-site'] || '').toLowerCase();
+  if (sitio === 'cross-site') return true;
+  const o = h.origin; if (!o) return false;
+  if (o === 'null') return true;
+  let host; try { host = new URL(String(o)).host.toLowerCase() } catch { return true }
+  const propios = [h['x-forwarded-host'], h.host].map(x => String(x || '').split(',')[0].trim().toLowerCase()).filter(Boolean);
+  return !propios.includes(host);
+}
+
 async function me(req) {
+  if (origenAjeno(req)) return null;
   const u = await meCookie(req);
   const esperada = req && req.headers && req.headers['x-kairoth-sesion'];
   return u && esperada && String(esperada) !== sesionDe(u) ? null : u;
@@ -196,6 +212,8 @@ async function meCookie(req) {
 }
 /* rm (recordar) = true: cookie persistente de 30 días. rm = false: cookie de sesión (sin Max-Age), vale 12 h como máximo */
 function setSession(res, u, rm = true) {
+  // sin secreto, la cookie no se podría verificar y la persona quedaría entrando y saliendo: se avisa claro y no se emite
+  if (!SECRET) throw Object.assign(new Error('Falta configurar AUTH_SECRET en el servidor: no se pueden abrir sesiones.'), { code: 'KAIROTH_SIN_SECRETO' });
   const exp = Date.now() + (rm ? DAYS * 864e5 : HOURS_SHORT * 36e5);
   res.setHeader('Set-Cookie', `poev=${sign({ id:Number(u.id), n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 })}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
 }
@@ -260,6 +278,15 @@ async function fichaEmpresa(emp) {
 }
 
 /* ---------- utilidades ---------- */
+/* El tipo de un archivo lo declara el navegador; para los que se muestran en pantalla (imágenes y PDF) se comprueba que los
+   primeros bytes correspondan. Si no, se guarda como binario genérico: se descarga, nunca se muestra. */
+const FIRMAS = {
+  'image/jpeg': b => b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff,
+  'image/png': b => b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])),
+  'image/webp': b => b.length > 12 && b.subarray(0, 4).toString('latin1') === 'RIFF' && b.subarray(8, 12).toString('latin1') === 'WEBP',
+  'application/pdf': b => b.length > 5 && b.subarray(0, 1024).toString('latin1').includes('%PDF-')
+};
+function tipoReal(mime, buf) { const f = FIRMAS[mime]; return !f || f(buf) ? mime : 'application/octet-stream' }
 function ip(req) { return String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || '').split(',')[0].trim().slice(0, 64); }
 async function body(req) { if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body; try { return JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString() : (req.body || '{}')) } catch { return {} } }
 /* Auditoría: cada registro queda en la empresa del usuario (o en `emp` si se indica: órdenes de la Supersuite, intentos fallidos).
@@ -272,11 +299,11 @@ async function audit(req, u, op, col, did, info, emp) {
 }
 /* Errores: el detalle queda en el registro del servidor; al navegador va un mensaje y un código para buscarlo */
 function fail(res, e) {
-  if (e.code==='KAIROTH_PREVIEW_DB' && !res.headersSent) return res.status(503).json({error:e.message});
+  if ((e.code==='KAIROTH_PREVIEW_DB' || e.code==='KAIROTH_SIN_SECRETO') && !res.headersSent) { if (e.code==='KAIROTH_SIN_SECRETO') console.error(e.message); return res.status(503).json({error:e.message}); }
   const ref = crypto.randomBytes(4).toString('hex');
   console.error('ERR', ref, e);
   if (!res.headersSent) res.status(500).json({ error: 'Error del servidor (ref. ' + ref + '). Intenta de nuevo; si sigue, avisa al supervisor de tu empresa.' });
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

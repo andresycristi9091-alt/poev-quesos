@@ -327,16 +327,21 @@ async function sync(force){
 }
 /* presencia: en qué pantalla está esta persona (o qué documento edita). Lo ve solo quien supervisa; nunca datos del documento */
 const donde=()=>{let d='';try{d=window.kDonde?window.kDonde():''}catch(e){}if(!d)d=(location.hash||'#inicio').slice(1).split('?')[0]||'inicio';return String(d).replace(/[^A-Za-z0-9._:%-]/g,'').slice(0,80)};
+/* si el servidor no responde o no hay red, las consultas automáticas se espacian (6, 12, 24, 48 y hasta 60 s) para no
+   insistir en vano; al volver la red o la pestaña, o al guardar, se consulta de inmediato */
+let fallos=0,espera=0;
 async function poll(force){
   if(document.hidden&&!force)return;
+  if(!force&&Date.now()<espera)return;
   try{const touched=await sync(force);
+    fallos=0;espera=0;
     if(OFF){location.reload();return} // volvió la conexión después de abrir sin red
     net('');
     for(const c of TOP)if(force||touched.has(c))emit(c,force===true);
     if(touched.size)persist();
   }catch(e){
     if(e.status===401){location.reload();return}
-    if(e.offline||e.status>=500){net(e.offline?'Sin conexión: mostrando lo último guardado. Los cambios no se pueden guardar hasta que vuelva la red.':'El servidor no responde; reintentando…','off');return}
+    if(e.offline||e.status>=500){fallos++;espera=Date.now()+Math.min(60e3,6e3*2**Math.min(fallos-1,4));net(e.offline?'Sin conexión: mostrando lo último guardado. Los cambios no se pueden guardar hasta que vuelva la red.':'El servidor no responde; reintentando…','off');return}
     subs.forEach(a=>a.forEach(f=>f.err&&f.err(e)));
   }
 }
@@ -352,7 +357,7 @@ const db={
     onSnapshot(ok,err){const a=subs.get(p)||[];const f={ok:(o,fc)=>ok(snap(o,fc)),err};a.push(f);subs.set(p,a);
       if(DEMO){f.ok(CACHE[p]||{});return()=>{a.splice(a.indexOf(f),1)}}
       if(OFF)f.ok(CACHE[p]||{});else{if(T&&CACHE[p])f.ok(CACHE[p],true);clearTimeout(kick);kick=setTimeout(()=>poll(true),0)}
-      if(!timer){timer=setInterval(()=>poll(false),6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll(false)});addEventListener('online',()=>poll(false))}
+      if(!timer){timer=setInterval(()=>poll(false),6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){espera=0;poll(false)}});addEventListener('online',()=>{espera=0;poll(false)})}
       return()=>{a.splice(a.indexOf(f),1)}}
   }},
   /* set(data,{base,force}) y update(data,{base}): base = versión que se abrió para editar; si otro guardó después, el servidor responde 409 */
@@ -435,7 +440,7 @@ window.claude={async use(n){
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
 /* versión nueva: el service worker se actualiza solo; se avisa para recargar (útil en tablets que quedan abiertas todo el turno) */
-const APPV='2026.12.7';
+const APPV='2026.12.8';
 if('serviceWorker'in navigator)addEventListener('load',()=>{
   const had=!!navigator.serviceWorker.controller;let last=Date.now(),shown=false;
   navigator.serviceWorker.register('/sw.js').then(r=>{const up=()=>{if(Date.now()-last<6e5)return;last=Date.now();r.update().catch(()=>{})};setInterval(up,36e5);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()})}).catch(()=>{});

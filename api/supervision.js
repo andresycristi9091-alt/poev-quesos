@@ -153,6 +153,7 @@ async function solicitud(req,res){
   if(!get && a==='vincular'){
     const {supervisor,autor}=b;
     exigir(admin && Number.isInteger(supervisor) && supervisor!==autor);
+    exigir(autor==null || autor===0 || (Number.isInteger(autor) && autor>0),400,'Selecciona una persona válida.');
     if(!autor) await sql`delete from sv_vinculos where emp=${e} and supervisor=${supervisor}`;
     else {
       const [v]=await sql`insert into sv_vinculos(emp,supervisor,autor,crear,delegar)
