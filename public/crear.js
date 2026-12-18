@@ -107,15 +107,14 @@ function aprender(){const a=A(),demo=window.KDEMO;
 
 /* registro rápido de la primera operación: solo lo necesario para guardar el primer avance */
 function rapido(){const a=A(),E=a.etapas();C.idc=C.idc||a.rid()+a.rid();
- a.modal('Registrar mi primera operación',`<p class="sm mut" style="margin-top:0">Tres datos y queda guardado como borrador. Las firmas, el formato y el resto se completan después; nada se aprueba solo.</p>
- <label for="rqt">¿Qué operación quieres documentar? *</label><input id="rqt" autocomplete="off" placeholder="Ej.: Recepción de leche">
- <label for="rqe">¿En qué etapa del proceso ocurre? *</label>
- ${E.length?`<select id="rqe"><option value="">Elegir etapa…</option>${E.map(e=>`<option value="${esc(e.id)}">${esc(e.id+' · '+e.nombre)}</option>`).join('')}<option value="+">Es una etapa nueva…</option></select>`:''}
- <div id="rqnw" ${E.length?'hidden':''}><label for="rqn">${E.length?'Nombre de la etapa nueva':'Nombre de la etapa'}</label><input id="rqn" autocomplete="off" placeholder="Ej.: Recepción"></div>
- <p class="sm mut">Una etapa es un tramo grande del proceso, como Recepción o Salado. Dentro de cada etapa van sus operaciones.</p>
- <label for="rqp">¿Qué se hace primero? (opcional)</label><input id="rqp" autocomplete="off" placeholder="Ej.: Registrar el número de guía y el proveedor">
+ a.modal('Registrar mi primera operación',`<p class="sm mut" style="margin-top:0">Solo necesitas la operación y la etapa. Guardar crea un borrador que puedes completar después.</p>
+ <label for="rqt">¿Qué operación quieres documentar? *</label><input id="rqt" required autocomplete="off" placeholder="Ej.: Verificar la temperatura de la leche">
+ ${E.length?`<label for="rqe">¿En qué etapa del proceso ocurre? *</label><select id="rqe" required aria-describedby="rq-ayuda"><option value="">Elegir etapa…</option>${E.map(e=>`<option value="${esc(e.id)}">${esc(e.id+' · '+e.nombre)}</option>`).join('')}<option value="+">Es una etapa nueva…</option></select>`:''}
+ <div id="rqnw" ${E.length?'hidden':''}><label for="rqn">${E.length?'Nombre de la etapa nueva *':'¿En qué etapa del proceso ocurre? *'}</label><input id="rqn" ${E.length?'':'required'} aria-describedby="rq-ayuda" autocomplete="off" placeholder="Ej.: Recepción"></div>
+ <p class="sm mut" id="rq-ayuda">La etapa agrupa operaciones relacionadas. Por ejemplo, verificar la temperatura forma parte de la recepción de leche.</p>
+ <label for="rqp">¿Qué se hace primero? (opcional)</label><input id="rqp" autocomplete="off" placeholder="Ej.: Identificar el lote de leche">
  <p class="sm mut">Empieza con un verbo y usa menos de 15 palabras. Si no lo sabes todavía, déjalo en blanco.</p>`,
- '<button class="p" data-cr="rapido-ok">Guardar y seguir</button>');
+ '<button class="p" data-cr="rapido-ok">Guardar borrador</button>');
  foco('#rqt')}
 function codigoEtapa(nombre){const E=A().S().etapas||{},base=nz(nombre).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3)||'ETA';let c=base,i=1;while(E[c])c=base.slice(0,3)+(++i);return c}
 async function rapidoOk(){const a=A();if(C.busy)return;
@@ -170,7 +169,7 @@ document.addEventListener('click',e=>{
 });
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='crf'||t.id==='crfc'){verFoto(t.files&&t.files[0]);t.value='';return}
- if(t.id==='rqe'){const w=$('#rqnw');if(w){w.hidden=t.value!=='+';if(!w.hidden)foco('#rqn')}}});
+ if(t.id==='rqe'){const w=$('#rqnw');if(w){w.hidden=t.value!=='+';$('#rqn').required=!w.hidden;if(!w.hidden)foco('#rqn')}}});
 document.addEventListener('input',e=>{if(e.target.id!=='crq')return;C.q=e.target.value;const l=$('#crdl');if(l)l.innerHTML=filaDocs(borradores())});
 
 /* al llegar a Máquinas o Procesos desde «Crear o registrar», se abre el formulario correspondiente */
