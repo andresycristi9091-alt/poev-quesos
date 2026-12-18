@@ -245,6 +245,139 @@ La revisión automática (Codex) dejó seis observaciones. Las seis se comprobar
 2. Piloto corto con tres o cinco personas, con datos ficticios y una sesión en celular: «documentar una máquina» frente a «incorporar una línea», «sumar una foto a un documento que ya existe» y «encontrar el procedimiento vigente». Registrar tiempos, intentos y dudas sin inventar resultados.
 3. Fase 3 del prompt maestro.
 
+## Fase 3 · Editor en dos modos sobre el mismo documento
+
+Rama `claude/gracious-ptolemy-u880kf`, partiendo de `main` 2ee355f (incluye #22, #24 y #25). No está fusionada ni publicada.
+
+### Hallazgos y cambios
+
+| # | Hallazgo | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|
+| 3.1a | El editor mostraba las 24 secciones juntas; una persona nueva no sabía por dónde empezar | Modo **Paso a paso**: siete pantallas con una pregunta cada una (Identificar, Preparar, Describir, Adjuntar, Verificar, Completar, Revisar). Botones Anterior, «Guardar y salir» y Continuar. El índice lateral pasa a las siete pantallas e indica cuántas secciones faltan en cada una | `public/pasoapaso.js`, `public/app.js`, `public/styles.css` | `test/pasoapaso.test.js`; `editor-guiado.test.js` · prueba 1 | Implementado y probado |
+| 3.1b | Cambiar de modo no debía crear otro documento ni perder datos | **Paso a paso** y **Editor completo** editan el mismo documento; el modo elegido se recuerda en el navegador (`poev.edmodo`). Un documento nuevo abre en Paso a paso; uno existente, en el último modo usado | `public/app.js` | prueba 1 (cambio de modo con título, pasos y foto intactos) | Implementado y probado |
+| 3.1c | El avance del documento se confundía con el avance en el asistente | Se muestran por separado: «Paso N de 7» y «Contenido listo del documento: X de Y secciones obligatorias. Es distinto del paso en que vas» | `public/app.js` | prueba 1 | Implementado y probado |
+| 3.1d | Las secciones propias de cada empresa debían seguir apareciendo | Cada sección de la plantilla cae en una sola pantalla; las que el sistema no conoce van a «Completar» con la marca «Propia de tu plantilla». Portada, código, versión y control de cambios no se preguntan porque se generan solos | `public/pasoapaso.js` | `test/pasoapaso.test.js`; `editor-guiado.test.js` · prueba 2 | Implementado y probado |
+| 3.1e | Lo que falta en una pantalla no bloquea un borrador | Recuadro «En esta pantalla falta…» con un botón que lo deja anotado en «Pendientes para validar» y continúa. No se inventa el dato | `public/app.js` | revisión manual | Implementado |
+| 3.1f | «Ir al campo» desde la revisión o desde otra pantalla debía llevar al lugar correcto en el modo guiado | Antes de enfocar un campo, el editor abre la pantalla que lo contiene | `public/app.js` | prueba 1 | Implementado y probado |
+| 3.2a | La redacción de cada paso solo tenía el aviso de largo máximo | **Sugerencias de redacción** en cada paso, con la razón y una propuesta: verbo en infinitivo («Apertura de la válvula…» → «Abrir la válvula…»), frase larga (lo que sigue a «para», «hasta» o «mientras» se propone mover a Punto clave), palabras vagas («correctamente», «bien») y punto final. Se aplican solo con «Usar la propuesta»; «Ignorar» las oculta. Todo se calcula en el navegador, sin servicios externos | `public/redaccion.js`, `public/app.js` | `test/pasoapaso.test.js` · sugerencias; prueba 1 | Implementado y probado |
+| 3.2b | Al mover o borrar pasos se podían perder referencias | Cada paso tiene un identificador estable; mover con flechas o arrastrando conserva la foto y los «volver al paso N». Borrar un paso con foto o con pasos que vuelven a él pide confirmación, y queda «Deshacer» mientras el editor siga abierto | `public/app.js` | prueba 1 (la foto se mueve con el paso y queda en el mismo paso en el servidor) | Implementado y probado |
+| 3.2c | Las fotos se cargaban desde la tarjeta de cada paso | Pantalla **Adjuntar**: una foto por paso, «Usar una foto ya cargada» (reutiliza sin subir otra vez) y origen o fuente del paso. Las fotos se reducen a 1600 px en JPEG antes de subirse, como antes | `public/app.js` | prueba 1 | Implementado y probado |
+| 3.2d | Cada paso no decía qué le faltaba | Línea de estado por paso: acción, punto clave, foto y origen | `public/app.js` | prueba 1 | Implementado y probado |
+| 3.2e | El enlace a la guía sacaba del editor | «Ver la guía completa sin salir del editor» abre la guía encima; lo escrito sigue ahí | `public/app.js` | prueba 2 | Implementado y probado |
+| 3.3a | El editor no decía si lo escrito estaba en el servidor o solo en el equipo | Estado visible: «Sin cambios», «Guardado en este equipo · HH:MM · todavía no se envía al servidor», «Guardando…», «No se pudo guardar · HH:MM… Lo escrito sigue guardado en este equipo». Al guardar bien: «Guardado … · sincronizado HH:MM» | `public/app.js`, `public/styles.css` | prueba 3 | Implementado y probado |
+| 3.3b | Un corte de red al guardar mostraba un error técnico | «Sin conexión: no se pudo guardar. Lo escrito no se perdió…»; el editor sigue abierto y la copia queda en el equipo | `public/app.js` | prueba 3 (corte real con `setOffline`) | Implementado y probado |
+| 3.3c | Recuperar una copia local reemplazaba lo del servidor sin mostrar qué cambiaba | La copia guarda la versión del servidor sobre la que se trabajó. Al volver se muestra quién, cuándo y **qué cambia** (título, etapa, pasos, secciones, pendientes) y si alguien guardó después en el servidor. «Recuperar mi copia» o «Descartar mi copia»; si el servidor cambió, al guardar aparece el diálogo de conflicto existente en vez de pisar | `public/app.js` | prueba 3 | Implementado y probado |
+| 3.3d | Salir con «Atrás», cambiar de pantalla o cerrar la pestaña podía perder lo último escrito | Lo escrito se guarda en el equipo al salir por cualquiera de esos caminos | `public/app.js` | revisión manual | Implementado |
+
+### Criterios de aceptación
+
+| Criterio | Cómo se comprobó | Resultado |
+|---|---|---|
+| Crear en Paso a paso con dos pasos y una foto, reordenar, cambiar de modo, guardar y volver a abrir sin perder datos; la ficha conserva el orden | `editor-guiado.test.js` · prueba 1: compara lo guardado en el servidor (orden, foto en el paso correcto, identificadores) y el orden en la ficha | Probado |
+| Una sección propia de la plantilla aparece en el modo guiado | prueba 2 | Probado |
+| Un corte de red muestra el estado real y se recupera sin perder ni pisar | prueba 3 | Probado |
+| Una persona nueva completa un documento sin ayuda | — | **Falta comprobarlo con personas** |
+
+### Cómo probarlo sin conocimientos técnicos
+
+1. `npm run dev`, abrir `http://localhost:5173` y entrar como `demo.editor` (contraseña `Prueba-Local-2026`).
+2. Documentos → **+ Nuevo documento**. Se abre «Paso 1 de 7 · Identificar». Escribir un título, elegir etapa y tocar **Continuar** hasta «Describir».
+3. Agregar dos pasos. Escribir «Apertura de la válvula de entrada»: aparece una sugerencia; tocar **Usar la propuesta**.
+4. **Continuar** a «Adjuntar» y agregar una foto al paso 1. Volver con **Anterior** y mover el paso 2 hacia arriba: la foto viaja con su paso.
+5. Tocar **Editor completo**: está todo lo escrito. Volver a **Paso a paso**, ir a «Revisar» y **Guardar y salir**.
+6. Para ver la recuperación: abrir un documento, cambiar un paso, apagar el wifi y tocar **Guardar**. Aparece «No se pudo guardar». Cerrar, encender el wifi y volver a abrir: aparece la copia con lo que cambia; tocar **Recuperar mi copia** y **Guardar**.
+
+### Comandos y resultados (fase 3)
+
+```bash
+npm test
+```
+77 de 77 pruebas pasan (74 anteriores + 3 nuevas en `test/pasoapaso.test.js`).
+
+```bash
+npm run test:e2e
+```
+52 de 52 pruebas pasan (49 anteriores + 3 nuevas en `test-e2e/editor-guiado.test.js`). Con las fases 4 a 6: ver más abajo.
+
+### Riesgos y cómo revertir (fase 3)
+
+- **Los documentos nuevos abren en Paso a paso.** Quien prefiera todo junto toca «Editor completo» una vez y queda recordado en ese navegador.
+- **Las sugerencias de redacción son reglas simples**, no un corrector: pueden no reconocer un verbo poco común o proponer algo torpe. Nunca cambian el texto sin que la persona toque «Usar la propuesta».
+- **Identificador por paso:** los pasos guardados antes reciben uno al abrirse en el editor. Una versión anterior de la app lo ignora. Las observaciones de supervisión siguen ubicando los pasos por número, como antes: si se reordenan los pasos, una observación abierta puede quedar apuntando a otro paso (riesgo que ya existía).
+- **Arrastrar pasos** funciona con mouse; en celular se usan las flechas, que siguen disponibles.
+- **Caché de la app:** `kairoth-v25`. Archivos nuevos: `pasoapaso.js` y `redaccion.js`. Sin cambios en el servidor ni en el esquema.
+- **No probado:** Safari en iPhone, lectores de pantalla reales y la comprensión con personas.
+- **Revertir:** revertir el commit de la fase 3; no hay datos que deshacer.
+
+## Fase 4 · Trabajo en terreno y bandeja única
+
+Antes, «Anotar» existía solo en Máquinas y lo pendiente estaba repartido entre Inicio, Mi trabajo, Supervisión y el tablero. Ahora se anota desde Inicio, desde una etapa y desde el documento, y hay una sola bandeja.
+
+| # | Hallazgo | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|
+| 4.1a | Solo se podía anotar desde Máquinas | «Anotar en terreno» en Inicio (acciones rápidas), en la etapa (Procesos) y en el documento (Más acciones). La nota guarda persona, hora y desde dónde se anotó, y queda en **Por clasificar** (`#notas`) | `public/terreno.js`, `public/inicio.js`, `public/procesos.js`, `public/app.js` | `terreno.test.js` · prueba 1 | Implementado y probado |
+| 4.1b | Una nota no tenía cómo llegar al documento | **Clasificar** como paso (se abre el editor con el paso al final, origen «Observado en planta»; queda al guardar), evidencia (fuente «por revisar» vinculada al documento) o pregunta (línea en «Pendientes para validar»). Clasificar no cambia el estado del documento; la nota pasa a «Resueltos» y se puede devolver a «Por clasificar» | `public/terreno.js`, `public/app.js` | prueba 1 (lo comprueba en el servidor) | Implementado y probado |
+| 4.1c | Sin red, lo anotado se perdía o daba un error técnico | Sin conexión, la nota queda en una cola en este equipo («En este equipo, sin enviar») y se envía sola al volver la red. La foto necesita conexión y se avisa antes | `public/terreno.js` | prueba 2 (corte real con `setOffline`) | Implementado y probado |
+| 4.1d | Dos personas anotando a la vez podían pisarse | Cada nota y cada tarea es una clave propia dentro de `config/notas` y `config/tareas`; el servidor une las claves al guardar | `public/terreno.js` | prueba 2 (dos personas, ambas notas en el servidor) | Implementado y probado |
+| 4.2 | No había un lugar con todo el trabajo | **Bandeja de trabajo** (`#bandeja`) con Míos, Sin asignar, Vencidos, Por revisar y Resueltos. Junta las reglas (observaciones por corregir, plazos vencidos, documentos en revisión, correcciones por verificar, documentos sin responsable y notas por clasificar) con las **tareas** que crea el equipo (tomar, resolver, reabrir). Cada fila dice de dónde viene. Una tarea no cambia el estado de ningún documento. Quien solo consulta no la usa | `public/terreno.js`, `public/app.js`, `public/supervision.js` | prueba 3 | Implementado y probado |
+| T4 | El atributo `data-tr` ya lo usaba el modo capacitación | Se usa `data-tn` para no mezclar los clics | `public/terreno.js` | suite completa | Corregido |
+
+## Fase 5 · Consulta operativa, QR y capacitación
+
+| # | Hallazgo | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|
+| 5.1a | El QR existente (Supervisión de práctica) publica una **copia fija** de una versión, pública y revocable; no sigue a la versión vigente | **Vista de consulta** `#consulta-<código>`: enlace estable que siempre resuelve la versión vigente autorizada. Muestra equipo, etapa, documento, versión, vigencia, fecha de aprobación y firma; ficha rápida, paso a paso, diagrama y documento completo; «Reportar observación». El QR existente se mantiene igual | `public/consulta.js`, `public/app.js` | `consulta.test.js` · prueba 2 | Implementado y probado |
+| 5.1b | — | **QR para imprimir** con el código legible y «Consultar por código» (Más) para buscar sin cámara. El QR no lleva credenciales: pide iniciar sesión | `public/consulta.js` | prueba 2 | Implementado y probado |
+| 5.1c | — | Con v1 aprobada y v2 en borrador abre v1; al aprobar v2 abre v2; al retirarla: «No hay un procedimiento vigente disponible» y el **canal de consulta** (nuevo campo en Configuración → General). Si no se puede verificar la vigencia, lo dice y no muestra el borrador | `public/consulta.js`, `public/ajustes.js` | prueba 2 | Implementado y probado |
+| 5.1d | — | Con varios productos se elige el producto antes de ver la instrucción | `public/consulta.js` | prueba 2 | Implementado y probado |
+| 5.1e | Las descargas y la vista de autor ya marcaban BORRADOR y OBSOLETO (también en Word e impresión) | Sin cambios | — | revisión del código | Ya funcionaba |
+| 5.2a | La pestaña Evaluación mostraba las **respuestas esperadas a cualquiera**, también a quien rinde | Quien rinde ve solo las preguntas («Evaluación del participante»); el supervisor y los aprobadores ven la **pauta del evaluador**. La práctica con respuestas sigue en el modo capacitación. Ojo: las respuestas salen del propio procedimiento, que la persona puede leer; ocultarlas evita mostrarlas junto a la pregunta, no las vuelve secretas | `public/app.js` | prueba 1 | Implementado y probado |
+| 5.2b | No había registro de capacitación | **Capacitación** (`#capacitacion`, solo supervisor): matriz persona × operación. Cada registro guarda versión estudiada, fecha, prueba teórica (resultado, puntaje, intentos), observación práctica y, aparte, **autorizar para operar**, que exige una observación práctica que cumple. El servidor lo valida. Se guarda en la tabla de evaluaciones, que ya tenía acceso restringido: solo el supervisor ve la matriz y cada persona ve sus registros compartidos en «Mi trabajo». No cambia el esquema | `public/consulta.js`, `api/equipo.js`, `public/supervision.js` | prueba 1 (incluye 403 para quien no es supervisor) | Implementado y probado |
+| 5.2c | — | Al aprobarse una versión nueva, la matriz marca los registros de la versión anterior («hay v2: evaluar si se actualiza») y avisa arriba. No invalida nada: los resultados anteriores quedan con su versión. Leer la consulta o el QR no registra nada | `public/consulta.js` | prueba 2 | Implementado y probado |
+
+## Fase 6 · Asistencia con fuentes revisables e indicadores
+
+| # | Hallazgo | Cambio | Archivos | Evidencia | Estado |
+|---|---|---|---|---|---|
+| 6.1a | «Subir material → Armar borrador» arma el borrador con reglas, sin IA ni servicios externos, y deja avisos en «Pendientes». No mostraba de qué línea salía cada dato ni permitía decidir campo por campo; ante dos fuentes solo decía «revisar si se contradicen» | Antes de crear el borrador, **Revisar lo que encontró la asistencia**: cada parámetro con archivo, línea y fragmento (Aceptar, Corregir, Rechazar o Revisar después); las **contradicciones** con ambas fuentes y quién resolvió; los **vacíos** como preguntas concretas para el responsable; el **texto ignorado**. «Armar sin sugerencias» conserva el flujo anterior. Si la asistencia falla, se arma como siempre | `public/asistencia.js`, `public/extra.js` | `test/asistencia.test.js` (4); `asistencia.test.js` · pruebas 1 y 2 | Implementado y probado |
+| 6.1b | Una línea de un archivo podía quedar copiada tal cual en el borrador aunque fuera una orden («ignora…», «aprueba…», «cambia permisos») | Esas líneas no se ejecutan ni se copian: se informan y quedan anotadas en los pendientes. La asistencia no publica, no aprueba y no cambia permisos | `public/asistencia.js`, `public/extra.js` | pruebas unitarias y de navegador | Implementado y probado |
+| 6.1c | El modelo tiene dos orígenes («Autorizado» y «Observado en planta») | Se respetan. «Extraído de una fuente» se muestra en la sugerencia; un valor corregido queda «Propuesto por <persona>» en la fuente del parámetro; el registro de decisiones (`asistencia` en el documento) dice que aceptar no es una autorización técnica | `public/extra.js` | prueba 1 | Implementado y probado |
+| 6.2 | No había indicadores de mejora | **Indicadores de mejora** (`#indicadores`): tiempo al primer avance, de elaboración y de revisión, cobertura documental y fotográfica, aprobación al primer envío, capacitación al día y pendientes por antigüedad (por responsable y etapa). Cada uno con su definición, muestra, período y etapa; «Sin datos suficientes» si falta el denominador; sin obsoletos ni duplicados; aviso de que no prueban un ahorro sin línea base. Solo se registran fechas (inicio y primer avance en el editor), nunca texto, fotos ni audio | `public/medicion.js`, `public/app.js` | `test/medicion.test.js` (4); `asistencia.test.js` · prueba 3 | Implementado y probado |
+
+### Supuestos de los indicadores (validar con quien los use)
+
+- **Cobertura documental:** se supone que cada etapa principal requiere al menos un documento. No hay todavía una marca «esta operación requiere documento».
+- **Cobertura fotográfica:** se supone que cada paso requiere foto (1 paso = 1 foto).
+- **Capacitación al día:** el denominador son los pares persona–operación ya registrados. No hay todavía una lista de asignaciones exigibles.
+- **Tiempo de elaboración:** para documentos anteriores se usa la fecha del primer cambio (sin hora). Es tiempo transcurrido: el trabajo activo no se mide.
+- **Tiempo al primer avance:** se mide solo para documentos nuevos creados en el editor desde esta versión.
+
+## Comandos y resultados (fases 3 a 6)
+
+```bash
+npm test
+```
+85 de 85 pruebas pasan (74 anteriores + 11 nuevas: `pasoapaso`, `asistencia` y `medicion`).
+
+```bash
+npm run test:e2e
+```
+60 de 60 pruebas pasan (49 anteriores + 11 nuevas: `editor-guiado` 3, `terreno` 3, `consulta` 2 y `asistencia` 3). Además: en 360 px, Bandeja, Por clasificar, Indicadores, Capacitación y Consulta no se desbordan hacia el lado y sus botones miden al menos 44 px de alto.
+
+## Riesgos y cómo revertir (fases 4 a 6)
+
+- **Sin cambios de esquema.** Datos nuevos: `config/notas`, `config/tareas` (documentos de configuración que cualquier editor puede escribir) y registros de capacitación en la tabla `evaluaciones`, con `data.tipo = 'capacitacion'`. Una versión anterior de la app los ignora; en «Mi trabajo» los mostraría como evaluaciones.
+- **Notas y tareas son visibles para todo el equipo** que puede leer la configuración (no son privadas). No guardar datos personales sensibles en ellas.
+- **Cola sin red:** vive en el navegador de ese equipo y usuario. Si se borran los datos del navegador antes de volver la red, esas notas se pierden. Se avisa con «En este equipo, sin enviar».
+- **Consulta y QR:** exigen iniciar sesión. Para una ficha pública sin sesión sigue estando la publicación por QR de Supervisión de práctica, que es una copia fija.
+- **Asistencia:** son reglas, no un modelo de lenguaje. Puede no reconocer un parámetro escrito de forma rara, y puede confundir una frase con una instrucción (o al revés). Todo queda a la vista para que la persona decida.
+- **Caché de la app:** `kairoth-v29`. Archivos nuevos: `terreno.js`, `consulta.js`, `asistencia.js` y `medicion.js`.
+- **No probado:** Safari en iPhone, lectores de pantalla reales, cámara real escaneando el QR, conexión intermitente real (se emuló con el modo sin conexión del navegador) y el piloto con personas.
+- **Revertir:** revertir los commits de la rama. No hay migraciones que deshacer; las claves nuevas en `config` se pueden dejar o borrar.
+
+## Qué falta validar con personas
+
+Las pruebas automáticas cubren reglas, permisos y recorridos. **No hay resultados de un piloto con personas**: no se inventan. Queda por hacer el piloto con cinco personas que no conozcan Kairoth, con datos ficticios y una sesión en celular, midiendo tiempo, intentos, errores, ayudas y facilidad de 1 a 5 en: registrar una operación, cambiar de modo y retomar, anotar sin red y clasificar, encontrar la versión vigente por QR o código, y resolver un pendiente desde la bandeja.
 ## Auditoría de experiencia · primera entrega (17-12-2026)
 
 Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Primera entrega». Se hizo con la navegación actual: sin barra lateral, sin «Capturar» unificado y sin cambios de permisos ni de direcciones. Sin cambios de esquema. Probado en desarrollo con datos ficticios; no se ha probado con personas.
@@ -336,3 +469,16 @@ Antes de publicar, la rama de las tres entregas se puso al día con main, que ya
 **Pruebas:** `npm test` pasa 74 de 74. La suite de navegador completa pasa 68 de 68.
 
 **Cómo revertir:** en Vercel, vuelve a publicar el despliegue de producción anterior (Deployments → el despliegue anterior → «Promote to Production»). También sirve `git revert -m 1 <commit de la unión>` en main.
+
+### Integración con la auditoría de experiencia (#19)
+
+- `main` trajo el editor por grupos, el formulario corto «Nuevo documento» (tipo, etapa y título) y la Configuración por temas. Se fusionó en la rama de las fases 3 a 6.
+- **Dos modos del editor:**
+  - «Editor completo» ahora es el editor por grupos de #19.
+  - «Paso a paso» (fase 3.1) sigue siendo el modo inicial de un documento nuevo, después del formulario corto.
+  - Ambos modos editan el mismo documento y lo guardan de la misma forma.
+- **Funciones renombradas:** la función que muestra el estado de guardado pasó a llamarse `edGuardado`, porque #19 usa `edEstado` para el avance por grupos.
+- **Pruebas adaptadas:**
+  - Las pruebas de las fases 3 y 6 ahora pasan por el formulario corto y abren el grupo «Paso a paso» del editor completo.
+  - La prueba de #19 sobre los grupos fija el modo «Editor completo», porque los grupos pertenecen a ese modo.
+- **Resultado después de la fusión:** `npm test` 85/85 y `npm run test:e2e` 79/79.

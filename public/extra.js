@@ -291,8 +291,18 @@ async function createFrom(ms){
  const a=A(),g=X.gen;
  if(X.creando)return;X.creando=true; // doble clic o reintento: un solo borrador
  try{
-  const texts=await loadTexts();
+  const texts0=await loadTexts();
+  /* fase 6.1: asistencia con fuentes revisables. Si falla, se arma como siempre (flujo manual) */
+  let rev=null,texts=texts0;
+  if(window.Asistencia)try{
+   const fs=ms.filter(f=>f.rol==='manual'||f.rol==='nota').sort((x,y)=>x.id.localeCompare(y.id)).map(f=>({id:f.id,titulo:f.titulo||f.archivo||f.id,texto:(texts0[f.id]||{}).texto||'',orig:f.orig}));
+   rev=Asistencia.analizar(fs,{titulo:g.titulo});rev.ajenas=rev.ajenas.map(x=>({id:x.fuente,titulo:x.titulo,linea:x.linea,fragmento:x.fragmento}));
+   texts=Object.fromEntries(Object.entries(texts0).map(([k,v])=>[k,{...v,texto:Asistencia.limpiar((v||{}).texto)}]));
+  }catch(e){rev=null;texts=texts0;a.toast('La asistencia no respondió: el borrador se arma como siempre, sin sugerencias')}
   const {doc,stats}=buildDraft(g,ms,texts);
+  if(rev&&(rev.sugerencias.length||rev.contradicciones.length||rev.ajenas.length||rev.vacios.length)){
+   const ok=await revisarAsistencia(doc,rev);if(!ok)return;
+   stats.params=doc.parametros.length;stats.pend=(doc.pendientes||'').split('\n').filter(Boolean).length}
   doc.actualizado=a.today();doc.idc=g.idc||(g.idc=a.rid()+a.rid());
   const C=a.parecidosA?a.parecidosA(doc):[];
   if(C.length){const r=await a.avisoParecidos(doc,C,{nota:'Lo que subiste queda guardado como fuentes de la etapa: si continúas el existente, ábrelo en el editor y usa esas fotos y textos ahí.'});
@@ -308,6 +318,53 @@ async function createFrom(ms){
  finally{X.creando=false}
 }
 function modalNote(t,body){A().modal(t,body)}
+
+/* ---------- fase 6.1: revisar las sugerencias campo por campo antes de crear el borrador ---------- */
+let AS_RES=null;
+function revisarAsistencia(doc,rev){const a=A();
+ const fr=f=>`<span class="sm mut">${esc(f.id)} · ${esc(f.titulo)} · línea ${esc(f.linea)}</span><blockquote class="asq">${esc(f.fragmento)}</blockquote>`;
+ const libres=rev.sugerencias.filter(s=>!s.enContradiccion);
+ const fila=s=>`<fieldset class="asf" data-as="${esc(s.id)}"><legend>${esc(s.param)}</legend><p class="sm"><b>Valor:</b> ${esc(s.valor)} · <span class="chip">${esc(s.estado)}</span> <span class="chip">${esc(s.origen)}</span></p>${fr(s.fuente)}
+  <div class="row"><label class="ck"><input type="radio" name="as-${esc(s.id)}" value="pendiente" checked> Revisar después</label><label class="ck"><input type="radio" name="as-${esc(s.id)}" value="aceptar"> Aceptar</label><label class="ck"><input type="radio" name="as-${esc(s.id)}" value="corregir"> Corregir</label><label class="ck"><input type="radio" name="as-${esc(s.id)}" value="rechazar"> Rechazar</label></div>
+  <input class="asc" data-asc="${esc(s.id)}" placeholder="Valor corregido" aria-label="Valor corregido para ${esc(s.param)}" hidden></fieldset>`;
+ const cfila=c=>`<fieldset class="asf asx" data-asx="${esc(c.id)}"><legend>Las fuentes no coinciden: ${esc(c.clave)}</legend>${c.opciones.map((o,i)=>`<label class="ck"><input type="radio" name="ax-${esc(c.id)}" value="${i}"> <span><b>${esc(o.valor)}</b> ${fr(o.fuente)}</span></label>`).join('')}
+  <label class="ck"><input type="radio" name="ax-${esc(c.id)}" value="pendiente" checked> Dejar pendiente: preguntar al responsable</label><p class="sm mut">Elegir una registra quién resolvió la diferencia. No se elige por cuántas veces aparece.</p></fieldset>`;
+ a.modal('Revisar lo que encontró la asistencia',`<p class="sm">Todo sale de lo que subiste; nada se inventa. Aceptar una sugerencia no es una autorización técnica: el documento sigue en borrador y pasa por revisión y aprobación.</p>
+  ${rev.contradicciones.length?`<h3>Fuentes que no coinciden (${rev.contradicciones.length})</h3>${rev.contradicciones.map(cfila).join('')}`:''}
+  ${libres.length?`<h3>Parámetros encontrados (${libres.length})</h3>${libres.map(fila).join('')}`:''}
+  ${rev.vacios.length?`<h3>Falta información (${rev.vacios.length})</h3><ul>${rev.vacios.map(v=>`<li>${esc(v.pregunta)}</li>`).join('')}</ul><p class="sm mut">Quedan como preguntas en «Pendientes para validar».</p>`:''}
+  ${rev.ajenas.length?`<h3>Texto ignorado (${rev.ajenas.length})</h3><p class="sm">Estas líneas parecen instrucciones para el sistema. No se ejecutaron ni se copiaron al borrador.</p>${rev.ajenas.map(x=>`<div>${fr(x)}</div>`).join('')}`:''}`,
+  `<button data-as-fin="manual">Armar sin sugerencias</button><button class="p" data-as-fin="ok">Crear borrador con estas decisiones</button>`,'#modal','masis');
+ return new Promise(res=>{AS_RES=r=>{AS_RES=null;if(r==='ok')aplicarAsistencia(doc,rev);else if(r==='manual')aplicarAsistencia(doc,rev,true);res(r==='ok'||r==='manual')}})}
+function aplicarAsistencia(doc,rev,manual){const a=A(),P=a.PC,yo=a.yo(),ts=new Date().toISOString(),pend=[],dec=[];
+ const val=n=>(document.querySelector(`input[name="${CSS.escape(n)}"]:checked`)||{}).value;
+ const fte=f=>`${f.id}, línea ${f.linea}`;
+ const prm=(s,objetivo,origen,fuente)=>({param:s.param,critico:false,objetivo,rango:P,frec:P,quien:P,accion:P,origen,fuente});
+ const out=[];
+ for(const s of rev.sugerencias.filter(s=>!s.enContradiccion)){const d=manual?'pendiente':val('as-'+s.id)||'pendiente';
+  if(d==='rechazar'){dec.push({clave:s.clave,valor:s.valor,fuente:fte(s.fuente),decision:'rechazada',por:yo,ts});continue}
+  if(d==='corregir'){const v=((document.querySelector(`[data-asc="${CSS.escape(s.id)}"]`)||{}).value||'').trim();
+   if(v){out.push(prm(s,v,'Observado en planta','Propuesto por '+yo+' (la fuente '+fte(s.fuente)+' decía '+s.valor+')'));dec.push({clave:s.clave,valor:s.valor,corregido:v,fuente:fte(s.fuente),decision:'corregida',por:yo,ts});continue}}
+  out.push(prm(s,s.valor,s.origen,fte(s.fuente)));
+  dec.push({clave:s.clave,valor:s.valor,fuente:fte(s.fuente),decision:d==='aceptar'?'aceptada':'pendiente',por:d==='aceptar'?yo:'',ts});
+  if(d!=='aceptar')pend.push(`Confirmar «${s.param}» (${s.valor}), extraído de ${fte(s.fuente)}.`)}
+ const con=[];
+ for(const c of rev.contradicciones){const d=manual?'pendiente':val('ax-'+c.id)||'pendiente',L=c.opciones.map(o=>`${o.valor} (${fte(o.fuente)}: «${o.fuente.fragmento}»)`).join(' / ');
+  if(d!=='pendiente'){const o=c.opciones[+d];out.push({param:c.clave,critico:false,objetivo:o.valor,rango:P,frec:P,quien:P,accion:P,origen:o.fuente.id&&rev.sugerencias.find(s=>s.id===o.sug)?.origen||'Observado en planta',fuente:fte(o.fuente)});
+   con.push({clave:c.clave,opciones:c.opciones.map(o=>({valor:o.valor,fuente:fte(o.fuente)})),resuelta:{elegido:o.valor,fuente:fte(o.fuente),por:yo,ts}});
+   pend.push(`Diferencia entre fuentes en «${c.clave}»: ${L}. Resuelta por ${yo} el ${a.fmtD(a.today())}: se usó ${o.valor}. Confirmar con quien aprueba.`)}
+  else{out.push({param:c.clave,critico:false,objetivo:a.CT,rango:P,frec:P,quien:P,accion:P,origen:'Observado en planta',fuente:c.opciones.map(o=>fte(o.fuente)).join(' / ')});
+   con.push({clave:c.clave,opciones:c.opciones.map(o=>({valor:o.valor,fuente:fte(o.fuente)})),resuelta:null});
+   pend.push(`${a.CT} Las fuentes no coinciden en «${c.clave}»: ${L}. Pregunta para el responsable: ¿cuál es el valor correcto?`)}}
+ for(const v of rev.vacios)pend.push(`${P} Pregunta para el responsable: ${v.pregunta}`);
+ for(const x of rev.ajenas)pend.push(`Se ignoró en ${fte(x)} un texto que parecía una instrucción para el sistema: «${x.fragmento.slice(0,140)}». No se ejecutó ni se copió.`);
+ doc.parametros=out;
+ const prev=String(doc.pendientes||'').split('\n').map(l=>l.replace(/^\d+\.\s*/,'')).filter(l=>l&&!/^Se detectaron \d+ parámetros/.test(l));
+ doc.pendientes=[...prev,...pend].map((x,i)=>(i+1)+'. '+x).join('\n');
+ doc.asistencia={ts,por:yo,modo:manual?'sin sugerencias':'revisada',decisiones:dec,contradicciones:con,ajenas:rev.ajenas.map(x=>({fuente:fte(x),fragmento:x.fragmento})),vacios:rev.vacios.map(v=>v.pregunta),nota:'Sugerencias aceptadas por quien redacta: no equivalen a una autorización técnica.'}}
+document.addEventListener('click',e=>{if(AS_RES&&e.target.closest('#modal [data-act=cerrar]')){AS_RES('cancelar');return}const b=e.target.closest('[data-as-fin]');if(b&&AS_RES){e.preventDefault();const r=b.dataset.asFin;const f=AS_RES;f(r);A().closeModal()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&AS_RES)setTimeout(()=>{if(AS_RES&&!document.querySelector('#modal .masis, #modal [data-as-fin]'))AS_RES('cancelar')},50)});
+document.addEventListener('change',e=>{const t=e.target;if(t.name&&t.name.startsWith('as-')){const i=document.querySelector(`[data-asc="${CSS.escape(t.name.slice(3))}"]`);if(i){i.hidden=t.value!=='corregir';if(!i.hidden)i.focus()}}});
 
 /* ---------- eventos ---------- */
 document.addEventListener('click',async e=>{

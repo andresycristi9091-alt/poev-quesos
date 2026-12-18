@@ -102,7 +102,9 @@ async function write(path,data,merge,opt){
   if(!db){toast('Sin conexión a la base de datos');return false}
   try{merge?await db.doc(path).update(data,opt):await db.doc(path).set(data,opt);return true}
   catch(e){if(e&&e.status===409&&opt&&opt.onConflict)return opt.onConflict(e);
-    if(e&&e.code==='invalid_argument'&&!merge){canW=false;render()}toast('No se pudo guardar: '+(e&&e.message||e));return false}
+    if(e&&e.code==='invalid_argument'&&!merge){canW=false;render()}
+    const red=e&&(e.offline||e instanceof TypeError||/fetch|network|load failed/i.test(e.message||''));
+    toast(red?'Sin conexión: no se pudo guardar. Lo escrito no se perdió; vuelve a intentar cuando vuelva la red.':'No se pudo guardar: '+(e&&e.message||e));return false}
 }
 /* Crear un documento nuevo (fase 2.2), desde cualquier pantalla: nunca reemplaza otro documento y no duplica por doble clic
    ni por reintento. Cada creación lleva un identificador (idc): si un intento anterior ya llegó al servidor, se abre ese en vez
@@ -155,7 +157,7 @@ async function del(path){try{await db.doc(path).delete();return true}catch(e){to
 const SVG=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
 const NAV=[['inicio','Inicio',SVG('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>')],['procesos','Procesos',SVG('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/>')],['maquinas','Máquinas',SVG('<path d="M2 20V9l6 4V9l6 4V4h6v16z"/><path d="M6 17h2M11 17h2M16 17h2"/>')],['subir','Subir material',SVG('<path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/>')],['manuales','Documentos',SVG('<path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6"/>')],['mas','Más',SVG('<circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/>')]];
 const navTop=r=>(window.SUP&&SUP.top(r))||navTop0(r);
-const navTop0=r=>r.startsWith('poev-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema','multirubro'].includes(r)?'mas':r==='maestra'?'manuales':r.startsWith('maquina-')?'maquinas':r==='pendientes'?'inicio':r;
+const navTop0=r=>r.startsWith('poev-')||r.startsWith('consulta-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['bandeja','notas'].includes(r)?'inicio':r==='indicadores'?'mas':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema','multirubro'].includes(r)?'mas':r==='maestra'?'manuales':r.startsWith('maquina-')?'maquinas':r==='pendientes'?'inicio':r;
 const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'sección de '+cur(),e.stack);return''}};
 const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
 let pending=false;
@@ -184,6 +186,7 @@ function render(){
   const m=$('#main');let html='';
   try{
     if(r.startsWith('poev-'))html=vPoev(r.slice(5).toUpperCase());
+    else if(r.startsWith('consulta-')&&XV.consulta)html=XV.consulta(r.slice(9).toUpperCase(),q);
     else if(r.startsWith('entrenar-')&&XV.entrenar)html=XV.entrenar(r.slice(9).toUpperCase());
     else if(r.startsWith('maquina-')&&XV.maquina)html=XV.maquina(decodeURIComponent(r.slice(8)));
     else if(r.startsWith('persona-')&&window.SUP)html=SUP.vPersona(decodeURIComponent(r.slice(8)));
@@ -355,6 +358,7 @@ function vPoev(code){
   const acts=[],more=[];
   if(canW){
     if(est==='Borrador'||est==='En revisión')acts.push('<button data-act="editar">Editar</button>');
+    more.push(`<a class="btn" href="#consulta-${h(code.toLowerCase())}">Vista de consulta y QR</a>`,`<button data-tn="anotar" data-doc="${h(code)}">Anotar en terreno</button>`,`<button data-tn="tarea" data-doc="${h(code)}">Crear una tarea</button>`);
     if(est==='Borrador')acts.push('<button class="p" data-act="flujo" data-to="En revisión">Enviar a revisión</button>');
     if(est==='En revisión'){if(canAprob)acts.push('<button class="p" data-act="flujo" data-to="Aprobado">Aprobar</button>',`<button data-sv="devolver" data-c="${h(code)}">Devolver con observaciones</button>`);
       else{acts.push('<span class="chip" title="Solo un aprobador o el supervisor puede aprobar">Espera aprobación</span>');more.push('<button data-act="flujo" data-to="Borrador">Retirar de revisión</button>')}}
@@ -398,7 +402,7 @@ const flash=el=>{el.classList.remove('flash');void el.offsetWidth;el.classList.a
 function whenEl(id,fn,n=25){const el=document.getElementById(id);if(el)fn(el);else if(n>0)setTimeout(()=>whenEl(id,fn,n-1),60)}
 /* abre los grupos plegados que contienen un elemento del editor (y lo recuerda al redibujar) */
 function abreEn(el){for(let d=el&&el.closest('details');d;d=d.parentElement&&d.parentElement.closest('details')){d.open=true;if(d.matches('.edg'))EDG.add(d.dataset.g)}}
-function edStep(i,k){const el=document.getElementById('ep-'+i);if(!el){toast('Ese paso ya no existe');return}abreEn(el);
+function edStep(i,k){edAsegurar('pasos.'+i+'.accion');const el=document.getElementById('ep-'+i);if(!el){toast('Ese paso ya no existe');return}abreEn(el);
   if(innerWidth<1180){const l=$('#edl');if(l&&l.classList.contains('live'))edLiveSet(false)}
   el.scrollIntoView({behavior:'smooth',block:'center'});flash(el);
   const f=k==='foto'?el.querySelector('[data-act=foto]'):el.querySelector(`[data-k="pasos.${i}.${k&&k!=='foto'?k:'accion'}"]`);
@@ -415,7 +419,7 @@ function pasoGo(code,i,k){
 let VOLVER=null;
 const NOMBRE_RUTA=r=>r==='inicio'?'Inicio':r.startsWith('pendientes')?'Pendientes':r.startsWith('manuales')?'Documentos':r.startsWith('proceso-')?'la etapa':r.startsWith('poev-')?'el documento':'la pantalla anterior';
 function enfocar(k,a){
-  let el=null;
+  edAsegurar(k,a);let el=null;
   if(k){const m=/^pasos\.(\d+)\.foto$/.exec(k);el=m?document.querySelector(`#ep-${m[1]} [data-act=foto]`):document.querySelector(`#ed [data-k="${CSS.escape(k)}"]`)}
   if(!el&&a){const c=document.getElementById(a);if(c)el=c.querySelector('textarea,input:not([type=checkbox]),select,button')||c}
   if(!el)return false;
@@ -510,7 +514,10 @@ function evalQs(p){
 function evalHTML(p){
   const q=evalQs(p);
   return`<p class="mut">Preguntas y observación práctica para verificar que la persona aprendió la operación. Se generan solas desde los parámetros críticos, los pasos ★/⚠, el EPP y los registros del documento; se imprimen junto con el documento.</p>${p.estado!=='Aprobado'?'<p class="warn">Este documento sigue en borrador: úsalo solo como práctica hasta que se apruebe.</p>':''}
-  <h3>A. Preguntas (${q.length})</h3>${tbl(['N°','Pregunta','Respuesta esperada'],q.map((x,i)=>[String(i+1),pc(x.q),pc(x.a)]))}
+  ${canAprob?`<p class="sm" role="note"><b>Pauta del evaluador.</b> Solo el supervisor y los aprobadores ven las respuestas esperadas. Quien rinde ve solo las preguntas. Para practicar con respuestas está el <a href="#entrenar-${h(String(p.codigo).toLowerCase())}">modo capacitación</a>. Los resultados y la autorización para operar se registran en <a href="#capacitacion">Capacitación</a>.</p>
+  <h3>A. Preguntas (${q.length})</h3>${tbl(['N°','Pregunta','Respuesta esperada'],q.map((x,i)=>[String(i+1),pc(x.q),pc(x.a)]))}`
+  :`<p class="sm" role="note"><b>Evaluación del participante.</b> Responde estas preguntas a quien te evalúa. Las respuestas esperadas las tiene el evaluador. Para practicar antes, usa el <a href="#entrenar-${h(String(p.codigo).toLowerCase())}">modo capacitación</a>: ahí puedes ver la respuesta después de intentarlo.</p>
+  <h3>A. Preguntas (${q.length})</h3><ol>${q.map(x=>`<li>${pc(x.q)}</li>`).join('')}</ol>`}
   <h3>B. Observación práctica</h3>${tbl(['Paso','Acción','★/⚠'],(p.pasos||[]).map((s,i)=>[String(i+1),pc(s.accion),symHTML(s.sim)]))}`;
 }
 function histHTML(p){
@@ -640,12 +647,15 @@ function openEditor(code,pre){
   Dnew=!code;D=code?structuredClone({...S.poev[code],codigo:code}):{...blankDoc((pre&&pre.etapa)||window.__etapaNueva||F.etapa||'',(pre&&pre.tipo)||F.tipo||'POEV'),codigo:'',idc:rid()+rid(),...(window.__docNuevo||{})};window.__etapaNueva='';window.__docNuevo=null;
   if(!code&&pre&&pre.titulo)D.titulo=pre.titulo;
   [...Object.keys(tablas()),'pq','pasos','anexos'].forEach(k=>{if(!Array.isArray(D[k]))D[k]=[]});D.firmas=D.firmas||{};D.sec=D.sec||{};
-  D.pasos.forEach(s=>{if(s&&s.riesgo==null){const q=partes(s);s.control=q.crit;s.riesgo=q.riesgo}});
+  D.pasos.forEach(s=>{if(s&&s.riesgo==null){const q=partes(s);s.control=q.crit;s.riesgo=q.riesgo}if(s&&!s.id)s.id=rid()});
   Ddirty=false;Dbase=code&&db&&db.ver?db.ver('poev/'+code):null;
+  if(Dnew&&D&&!D.medicion)D.medicion={inicio:new Date().toISOString()};
+  {const pf=edModoPref(),f=window.__edModo;window.__edModo='';EDM=window.PasoAPaso?(f||pf||(Dnew?'guiado':'completo')):'completo';EDP=0;EDUNDO=null}
   EDG=new Set(['ident']);EDSEC='';try{const E=edEstado(),f=EGRUPOS.find(([g])=>E.G[g].some(s=>['no','pc'].includes(E.st.get(s))));if(f&&!Dnew)EDG.add(f[0])}catch(e){}
   modal(Dnew?'Nuevo documento':'Editar '+code,`<div class="edl${edLiveOn()?' live':''}" id="edl"><nav class="edx" id="edx" aria-label="Secciones del documento"></nav><div>${VOLVER&&!Dnew?`<p class="sm edvuelta" role="note">Vienes de <b>${h(VOLVER.nombre)}</b>. Al guardar o cerrar vuelves ahí, en el mismo lugar.</p>`:''}<div id="edobs"></div><div id="edrec"></div><div id="ed"></div></div><aside class="edlive" id="edlive" aria-label="Diagrama en vivo"></aside></div>`,`<span class="sm mut" id="edst" aria-live="polite"></span><button class="sm edsx" data-act="edsx" aria-haspopup="dialog">Secciones</button><button class="sm" data-act="edlive" aria-pressed="${edLiveOn()}" title="Ver el diagrama y la revisión del modelo mientras escribes">Diagrama en vivo</button><button class="sm" data-act="ins" data-m="p">+ PENDIENTE</button><button class="sm" data-act="ins" data-m="c">+ CONTRADICCIÓN</button><button class="p" data-act="guardar">Guardar</button>`,'#modal','wide');drawEditor();
   if(code&&window.SUP)$('#edobs').innerHTML=safe(SUP.panelEditor,code);
-  const k=edSaved(code);if(k)$('#edrec').innerHTML=`<div class="rec" role="status"><b>Hay cambios sin guardar de este documento</b> (del ${new Date(k.t).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}), guardados en este equipo.<div class="row" style="margin-top:8px"><button class="p sm" data-act="edrec">Recuperarlos</button><button class="sm" data-act="edrec-no">Descartarlos</button></div></div>`;
+  const k=edSaved(code);if(k)$('#edrec').innerHTML=recHTML(k,code);
+  edGuardado(k?'':'abierto');
 }
 /* diagrama en vivo y revisión del modelo mientras se edita */
 /* sin preferencia guardada, el diagrama en vivo se abre en pantallas anchas solo cuando ya hay pasos que dibujar */
@@ -665,7 +675,11 @@ document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.matches&&d.match
 /* autoguardado local del editor: si se cierra la pestaña o se corta la conexión, los cambios no se pierden */
 const EDK=window.KDEMO?'poev.ed.demo':'poev.ed'; // lo escrito en la demostración no pisa el respaldo del editor real
 let Ddirty=false,edT=null;
-function edStore(){try{if(D&&Ddirty)localStorage.setItem(EDK,JSON.stringify({code:Dnew?'':D.codigo,t:Date.now(),u:edUser(),D}));const e=$('#edst');if(e&&Ddirty)e.textContent='Cambios sin guardar · respaldo local '+new Date().toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit'})}catch(e){}}
+function edStore(){try{if(D&&Ddirty){localStorage.setItem(EDK,JSON.stringify({code:Dnew?'':D.codigo,t:Date.now(),u:edUser(),base:Dbase,D}));edGuardado('local')}}catch(e){edGuardado('sin-local')}}
+/* fase 3.3: lo que realmente pasó con lo escrito, con hora local */
+const hora=t=>new Date(t||Date.now()).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function edGuardado(k,det){const e=$('#edst');if(!e)return;e.dataset.estado=k||'';
+  e.textContent=k==='local'?`Guardado en este equipo · ${hora()} · todavía no se envía al servidor`:k==='guardando'?'Guardando…':k==='error'?`No se pudo guardar · ${hora()}. ${det||''} Lo escrito sigue guardado en este equipo.`:k==='sin-local'?'No se pudo guardar en este equipo (sin espacio o modo privado): guarda pronto.':k==='abierto'?'Sin cambios':''}
 function edClear(){try{localStorage.removeItem(EDK)}catch(e){}}
 /* el respaldo local es de quien lo dejó: en un equipo compartido no se ofrece a otra persona ni a otra empresa
    (los anteriores a la versión multiempresa, sin dueño, son de la empresa principal) */
@@ -707,9 +721,21 @@ function edSiguiente(){const{st,G}=edEstado(),orden=EGRUPOS.flatMap(([g])=>G[g])
   const i0=act?orden.findIndex(s=>'es-'+sk(s.id)===act.id):-1,L=[...orden.slice(i0+1),...orden.slice(0,i0+1)],s=L.find(x=>['no','pc'].includes(st.get(x)));
   if(!s){toast(D.pendientes&&conTexto(D.pendientes)?'No quedan secciones por completar. Revisa «Pendientes para validar».':'No quedan secciones por completar.');return}
   const t=document.getElementById('es-'+sk(s.id));if(!t)return;closeModal('#modal2');abreEn(t);t.scrollIntoView({block:'start'});const f=t.querySelector('textarea,input:not([type=checkbox]),select,button');if(f)f.focus({preventScroll:true})}
-function drawIndex(){const e=$('#edx');if(!e||!D)return;const E=edEstado();e.innerHTML=idxHTML(E);
+function drawIndex(){const e=$('#edx');if(!e||!D)return;
+  if(EDM==='guiado'&&window.PasoAPaso){const P=window.PasoAPaso,g=P.agrupar(secciones(D.tipo||'POEV')),m=EVAL(D).metricas.secciones;
+    e.innerHTML=`<div class="edp"><b>Paso ${EDP+1} de ${P.total}</b>${pgBar(Math.round((EDP+1)/P.total*100),'Pantalla del paso a paso')}<span class="sm mut">Contenido listo: ${m.con} de ${m.total} secciones obligatorias (${m.pct} %)</span></div>`+P.PANTALLAS.map((x,i)=>{const f=x.id==='revisar'?0:faltanEn(g[x.id]).length;return`<a href="#" data-act="edirp" data-p="${i}" class="e-${i===EDP?'ok':f?'no':'ok'}" ${i===EDP?'aria-current="step"':''}><i aria-hidden="true">${i+1}</i>${h(x.t)}${f?`<span class="sm mut"> · ${f} por completar</span>`:''}</a>`}).join("");return}
+  const E=edEstado();e.innerHTML=idxHTML(E);
   document.querySelectorAll('#ed details.edg').forEach(d=>{const r=d.querySelector(':scope>summary .edgr');if(r)r.textContent=grupoRes(d.dataset.g,E.G,E.st)})}
-document.addEventListener('input',e=>{if(!D||!e.target.closest||!e.target.closest('#ed'))return;Ddirty=true;clearTimeout(edT);edT=setTimeout(()=>{if(!D)return;sync();drawIndex();edLive();edStore()},500)});
+document.addEventListener('input',e=>{if(!D||!e.target.closest||!e.target.closest('#ed'))return;Ddirty=true;clearTimeout(edT);edT=setTimeout(()=>{if(!D)return;sync();drawIndex();edLive();edStore();document.querySelectorAll('#ed [id^="sug-"]').forEach(c=>{const x=sugHTML(+c.id.slice(4));if(c.innerHTML!==x)c.innerHTML=x})},500)});
+/* lo escrito se guarda en este equipo de inmediato si se sale del editor por otro camino (atrás, otra pantalla, cerrar la pestaña) */
+const edFlush=()=>{if(D&&Ddirty&&$('#ed')){clearTimeout(edT);sync();edStore()}};
+addEventListener('hashchange',edFlush);addEventListener('pagehide',edFlush);document.addEventListener('visibilitychange',()=>{if(document.hidden)edFlush()});
+document.addEventListener('change',e=>{const t=e.target;if(!D||!t.matches||!t.matches('#ed [data-edfoto]')||!t.value)return;sync();const i=+t.dataset.edfoto;D.pasos[i].foto=t.value;Ddirty=true;drawEditor();toast('Foto reutilizada en el paso '+(i+1)+'. Recuerda Guardar.')});
+let edDrag=null;
+document.addEventListener('dragstart',e=>{const c=e.target.closest&&e.target.closest('#ed .se[data-pid]');if(!c||!D)return;if(/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();return}edDrag=+c.id.slice(3);try{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',c.dataset.pid)}catch(x){}c.classList.add('arr')});
+document.addEventListener('dragover',e=>{if(edDrag==null)return;const c=e.target.closest&&e.target.closest('#ed .se[data-pid]');if(c)e.preventDefault()});
+document.addEventListener('drop',e=>{if(edDrag==null)return;const c=e.target.closest&&e.target.closest('#ed .se[data-pid]');const i=edDrag;edDrag=null;if(!c)return;e.preventDefault();sync();const j=+c.id.slice(3);moverPaso(i,j);Ddirty=true;drawEditor();toast(`Paso ${i+1} movido a la posición ${j+1}`)});
+document.addEventListener('dragend',()=>{edDrag=null;document.querySelectorAll('#ed .se.arr').forEach(x=>x.classList.remove('arr'))});
 // el nombre de un paso se ve al tiro en las listas «Después: volver al paso N · …» de los demás
 document.addEventListener('input',e=>{const t=e.target,m=D&&t.dataset&&/^pasos\.(\d+)\.accion$/.exec(t.dataset.k||'');if(!m||!t.closest('#ed'))return;const n=+m[1]+1,v=t.value.slice(0,40);
   document.querySelectorAll(`#ed select[data-k$=".vuelve"] option[value="${n}"]`).forEach(o=>{o.textContent=o.textContent.replace(/ · .*$/,'')+(v?' · '+v:'')})});
@@ -730,15 +756,16 @@ function vueltaOpts(i,v){const o=[['','Después: repetir este paso'],['sigue','D
   const sel=o.some(x=>x[0]===String(v||''))?String(v||''):'';return o.map(x=>`<option value="${h(x[0])}" ${x[0]===sel?'selected':''}>${h(x[1])}</option>`).join('')}
 // al mover o borrar pasos, «volver al paso N» sigue apuntando al mismo paso
 function remapVuelve(f){D.pasos.forEach(s=>{const v=String(s.vuelve||'');if(!/^\d+$/.test(v))return;const r=f(+v);s.vuelve=r?String(r):''})}
-function pasosEd(){const ej=(guia().ejemplos||[])[0];return`<p class="sm mut">1 paso = 1 foto = 1 acción. Verbo primero, máximo ${G().maxPalabras} palabras. El detalle va en Punto clave (cómo + por qué). Marca si es práctica observada o procedimiento autorizado.</p>${ej?`<details class="ejg sm"><summary>Ver un ejemplo de la Guía</summary><p><b>Así no:</b> ${h(ej.no)}<br><b>Así sí:</b> ${h(ej.si)}</p><p class="mut" style="margin:0">Más ejemplos en <a href="#guia">Más → Ayuda y guía</a>.</p></details>`:''}${symLeg()}<div id="edrev"></div>
-  <div style="display:grid;gap:10px">${D.pasos.map((s,i)=>{const w=(s.accion||'').trim().split(/\s+/).filter(Boolean).length;return`<div class="se" id="ep-${i}"><div><div class="th">${s.foto?`<img src="${img(s.foto)}" alt="">`:'Sin foto'}</div><div class="row" style="margin-top:6px;gap:4px">${assets?`<button class="sm" data-act="foto" data-i="${i}">${s.foto?'Cambiar foto':'Agregar foto'}</button>`:''}${s.foto?`<button class="x sm" data-act="fotodel" data-i="${i}">Quitar</button>`:''}</div></div>
-  <div><b>Paso ${i+1}</b><input data-k="pasos.${i}.accion" value="${h(s.accion)}" placeholder="Verbo + objeto (Abrir, Verificar, Agregar…)" aria-label="Acción" style="margin:4px 0">${w>G().maxPalabras?`<div class="warn">${w} palabras: máximo ${G().maxPalabras}</div>`:''}
-  <textarea data-k="pasos.${i}.punto" placeholder="Punto clave: cómo + por qué" aria-label="Punto clave" style="min-height:60px">${h(s.punto)}</textarea>
+function pasosEd(){const ej=(guia().ejemplos||[])[0];return`<p class="sm mut">1 paso = 1 foto = 1 acción. Verbo primero, máximo ${G().maxPalabras} palabras. El detalle va en Punto clave (cómo + por qué). Marca si es práctica observada o procedimiento autorizado.</p>${ej?`<details class="ejg sm"><summary>Ver un ejemplo de la Guía</summary><p><b>Así no:</b> ${h(ej.no)}<br><b>Así sí:</b> ${h(ej.si)}</p><p class="mut" style="margin:0"><button type="button" class="lnk" data-act="edguia">Ver la guía completa sin salir del editor</button></p></details>`:''}${symLeg()}<div id="edrev"></div>
+  ${EDUNDO?`<div class="undo" role="status">Borraste el paso ${EDUNDO.k+1}${EDUNDO.s.accion?' «'+h(EDUNDO.s.accion.slice(0,50))+'»':''}. <button type="button" class="sm" data-act="edundo">Deshacer</button></div>`:''}
+  <div style="display:grid;gap:10px">${D.pasos.map((s,i)=>{const w=(s.accion||'').trim().split(/\s+/).filter(Boolean).length;return`<div class="se" id="ep-${i}" data-pid="${h(s.id||'')}" draggable="true"><div><div class="th">${s.foto?`<img src="${img(s.foto)}" alt="">`:'Sin foto'}</div><div class="row" style="margin-top:6px;gap:4px">${assets?`<button class="sm" data-act="foto" data-i="${i}">${s.foto?'Cambiar foto':'Agregar foto'}</button>`:''}${s.foto?`<button class="x sm" data-act="fotodel" data-i="${i}">Quitar</button>`:''}</div></div>
+  <div><b>Paso ${i+1}</b><input data-k="pasos.${i}.accion" value="${h(s.accion)}" placeholder="Verbo + objeto (Abrir, Verificar, Agregar…)" aria-label="Acción del paso ${i+1}" style="margin:4px 0"><div id="sug-${i}" aria-live="polite">${window.Redaccion?sugHTML(i):w>G().maxPalabras?`<div class="warn">${w} palabras: máximo ${G().maxPalabras}</div>`:''}</div>
+  <textarea data-k="pasos.${i}.punto" placeholder="Punto clave: cómo + por qué" aria-label="Punto clave del paso ${i+1}" style="min-height:60px">${h(s.punto)}</textarea><p class="sm mut pst">${estadoPaso(s)}</p>
   <div class="row symck" style="gap:2px 14px">${SYMS.map(x=>`<label class="ck" title="${h(SYMX[x[0]][0]+': '+SYMX[x[0]][1])}"><input type="checkbox" data-sim="${x[0]}" data-i="${i}" ${(s.sim||'').includes(x[0])?'checked':''}> <span class="sym ${x[1]}" aria-hidden="true">${x[0]}</span> ${h(SYMX[x[0]][0])}</label>`).join('')}</div>
   ${sfld(s,i,'control','★','Cómo se sabe que cumple','Criterio medible. Ej.: pH 6,5–6,7 · cubos de 1 cm')}${sfld(s,i,'riesgo','⚠','Riesgo y cómo evitarlo','Ej.: vapor en la camisa: usar guantes térmicos')}
   <div class="sinoed"><b class="sm">Si este paso no resulta <span class="mut">(opcional)</span></b><textarea data-k="pasos.${i}.sino" placeholder="Qué se hace. Ej.: esperar 5 min y volver a probar; si sigue mal, avisar al jefe de turno" aria-label="Si el paso ${i+1} no resulta: qué se hace" style="min-height:52px">${h(s.sino)}</textarea><select data-k="pasos.${i}.vuelve" aria-label="Si el paso ${i+1} no resulta, después">${vueltaOpts(i,s.vuelve)}</select></div>
   <div class="row" style="flex-wrap:nowrap;margin-top:6px">${selO(`pasos.${i}.origen`,s.origen,'Origen')}${inp(`pasos.${i}.fuente`,s.fuente,'Fuente (F-001…)','src')}</div>
-  <div class="row" style="margin-top:6px;gap:4px"><button class="sm" data-act="mv" data-i="${i}" data-d="-1" ${i?'':'disabled'} aria-label="Subir">↑</button><button class="sm" data-act="mv" data-i="${i}" data-d="1" ${i<D.pasos.length-1?'':'disabled'} aria-label="Bajar">↓</button><button class="x sm" data-act="pdel" data-i="${i}">Borrar paso</button></div></div></div>`}).join('')}</div>
+  <div class="row" style="margin-top:6px;gap:4px"><button class="sm" data-act="mv" data-i="${i}" data-d="-1" ${i?'':'disabled'} aria-label="Subir">↑</button><button class="sm" data-act="mv" data-i="${i}" data-d="1" ${i<D.pasos.length-1?'':'disabled'} aria-label="Bajar">↓</button><button class="x sm" data-act="pdel" data-i="${i}">Borrar paso</button><span class="sm mut edgrip" aria-hidden="true">⠿ También puedes arrastrarlo</span></div></div></div>`}).join('')}</div>
   <button class="d" data-act="padd" style="margin-top:10px">+ Agregar paso</button>`}
 function anexosEd(){return`<p class="sm mut">Los pasos sin foto aparecen solos como fotos sugeridas. Aquí agregas fotos adicionales: título y descripción de lo que debe mostrar.</p><div style="display:grid;gap:10px">${D.anexos.map((a,i)=>`<div class="se"><div><div class="th">${a.foto?`<img src="${img(a.foto)}" alt="">`:'Sin foto'}</div><div class="row" style="margin-top:6px;gap:4px">${assets?`<button class="sm" data-act="foto" data-i="ax${i}">${a.foto?'Cambiar foto':'Agregar foto'}</button>`:''}${a.foto?`<button class="x sm" data-act="fotodel" data-i="ax${i}">Quitar</button>`:''}</div></div><div>${inp(`anexos.${i}.titulo`,a.titulo,'Título de la foto')}<textarea data-k="anexos.${i}.desc" placeholder="Descripción: qué debe mostrar" aria-label="Descripción" style="min-height:60px;margin-top:4px">${h(a.desc)}</textarea>${inp(`anexos.${i}.ubic`,a.ubic,'Ubicación sugerida (sección / paso)')}<button class="x sm" data-act="rowdel" data-key="anexos" data-i="${i}">Borrar</button></div></div>`).join('')}</div><button class="d" data-act="rowadd" data-key="anexos" style="margin-top:10px">+ Agregar foto</button>`}
 function secEd(s){
@@ -759,26 +786,100 @@ function secEd(s){
   else if(auto)b+='<p class="sm mut">Se completa automáticamente con los datos del documento.</p>';
   return`<fieldset id="es-${h(sk(s.id))}"><legend>${h(s.t)}${s.opcional?' · Opcional':''}</legend>${b}</fieldset>`;
 }
-function drawEditor(){
-  const e=$('#ed');if(!e)return;const tipo=D.tipo||'POEV',E=edEstado();
-  const grp=(g,n,t,d,cuerpo)=>`<details class="edg" id="eg-${g}" data-g="${g}" ${EDG.has(g)?'open':''}><summary><span class="edgt">${n}. ${h(t)}</span><span class="sm mut edgd">${h(d)}</span><span class="sm edgr">${h(grupoRes(g,E.G,E.st))}</span></summary><div class="edgc">${cuerpo}</div></details>`;
-  const cuerpo={};EGRUPOS.forEach(([g])=>cuerpo[g]=E.G[g].map(secEd).join(''));
-  cuerpo.ident=`<fieldset id="es-ident"><legend>Tipo, etapa y título</legend>
+function identEd(leg='Identificación'){const tipo=D.tipo||'POEV';return`<fieldset id="es-ident"><legend>${h(leg)}</legend>
   <label>Tipo de documento</label><select data-k="tipo">${tiposL().map(([c,n])=>`<option value="${h(c)}" ${tipo===c?'selected':''}>${h(n)}</option>`).join('')}${tiposL().some(x=>x[0]===tipo)?'':`<option selected value="${h(tipo)}">${h(tipo)}</option>`}</select>
   <label>Etapa</label><select data-k="etapa"><option value="">Elegir etapa…</option>${etapas().map(x=>`<option value="${h(x.id)}" ${D.etapa===x.id?'selected':''}>${h(x.id+' · '+x.nombre)}</option>`).join('')}${Dnew&&window.ETAPA?ETAPA.opcion():''}</select>
   ${Dnew?'<p class="sm mut">El código se asigna solo: TIPO-ETAPA-NNN. Todo documento nace como borrador.</p>':`<label>Código del documento</label><input data-k="codigoNuevo" value="${h(D.codigoNuevo||D.codigo)}" style="text-transform:uppercase"><p class="sm mut">v${h(D.version)} · ${h(D.estado)}. Si cambias el tipo, la etapa o el código, el documento se renombra y se trasladan las versiones archivadas. Los registros históricos conservan el código original.</p>`}
   <label>Título (una operación, un equipo o un tema)</label>${inp('titulo',D.titulo,'Ej.: Carga de materia prima en la mezcladora')}
   <label>Tipos de producto</label><div class="row">${[...quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-q="${h(q.id)}" ${(D.quesos||[]).includes(q.id)?'checked':''}> ${h(q.nombre)}</label>`).join('')}</div>
-  ${inp('nuevaLinea',D.nuevaLinea,'Estación de la nueva línea (prioridad)','chk')}</fieldset>`+cuerpo.ident;
-  cuerpo.evid+=`<fieldset id="es-pend"><legend>Pendientes para validar</legend>${inp('pendientes',D.pendientes,'Qué falta y con quién confirmarlo','ta')}</fieldset>`;
-  e.innerHTML=`<p class="sm mut">Reglas: no inventes ni supongas parámetros; cada dato técnico lleva su fuente y se marca como <b>Autorizado</b> o <b>Observado en planta</b>. Lo que falta se escribe ${h(PC)}; si dos fuentes se contradicen, ${h(CT)}.</p>
+  ${inp('nuevaLinea',D.nuevaLinea,'Estación de la nueva línea (prioridad)','chk')}</fieldset>`}
+const flList=()=>`<datalist id="fl">${Object.keys(S.fuentes).sort().map(f=>`<option value="${h(f)}">${h((S.fuentes[f]||{}).titulo||'')}</option>`).join('')}</datalist>`;
+const pendEd=()=>`<fieldset id="es-pend"><legend>Pendientes para validar</legend>${inp('pendientes',D.pendientes,'Qué falta y con quién confirmarlo','ta')}</fieldset>`;
+function drawEditor(){
+  const e=$('#ed');if(!e)return;
+  if(EDM==='guiado'&&window.PasoAPaso){drawGuiado();return}
+  const E=edEstado();
+  const grp=(g,n,t,d,cuerpo)=>`<details class="edg" id="eg-${g}" data-g="${g}" ${EDG.has(g)?'open':''}><summary><span class="edgt">${n}. ${h(t)}</span><span class="sm mut edgd">${h(d)}</span><span class="sm edgr">${h(grupoRes(g,E.G,E.st))}</span></summary><div class="edgc">${cuerpo}</div></details>`;
+  const cuerpo={};EGRUPOS.forEach(([g])=>cuerpo[g]=E.G[g].map(secEd).join(''));
+  cuerpo.ident=identEd('Tipo, etapa y título')+cuerpo.ident;
+  cuerpo.evid+=pendEd();
+  e.innerHTML=`${modoBar()}<p class="sm mut">Reglas: no inventes ni supongas parámetros; cada dato técnico lleva su fuente y se marca como <b>Autorizado</b> o <b>Observado en planta</b>. Lo que falta se escribe ${h(PC)}; si dos fuentes se contradicen, ${h(CT)}.</p>
   <p class="sm mut edgh">El documento se ordena en cinco grupos. Al imprimir o exportar se mantienen las secciones numeradas en su orden.</p>
   ${EGRUPOS.map(([g,t,d],n)=>grp(g,n+1,t,d,cuerpo[g])).join('')}
-  <datalist id="fl">${Object.keys(S.fuentes).sort().map(f=>`<option value="${h(f)}">${h((S.fuentes[f]||{}).titulo||'')}</option>`).join('')}</datalist>
+  ${flList()}
   <p><button class="p" data-act="guardar">Guardar</button></p>`;
   if(!edLivePref()){const l=$('#edl'),on=edLiveOn();if(l&&l.classList.contains('live')!==on){l.classList.toggle('live',on);document.querySelectorAll('[data-act=edlive][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',on))}}
   drawIndex();edLive(true);if(Ddirty)edStore();
 }
+/* ---------- fase 3.1: «Paso a paso» (7 pantallas) y «Editor completo» sobre el mismo documento ----------
+   Mismo D, mismo guardado, mismas reglas: cada pantalla muestra solo sus secciones y sync() lee solo lo que está a la vista,
+   así lo que está en otras pantallas no se toca. */
+const modoBar=()=>window.PasoAPaso?`<div class="edm" role="group" aria-label="Forma de editar"><button type="button" class="sm" data-act="edmodo" data-v="guiado" aria-pressed="${EDM==='guiado'}">Paso a paso</button><button type="button" class="sm" data-act="edmodo" data-v="completo" aria-pressed="${EDM==='completo'}">Editor completo</button><span class="sm mut">${EDM==='guiado'?'Siete pantallas con una pregunta cada una. Es el mismo documento: puedes cambiar cuando quieras sin perder lo escrito.':'Todas las secciones juntas. Es el mismo documento: lo escrito se conserva al cambiar.'}</span></div>`:'';
+const faltanEn=(L)=>(L||[]).filter(s=>!s.opcional&&window.Secciones.vacia(D,s));
+function tipoAyuda(){const gl=glosario();return`<details class="sm edg-tipos"><summary>¿Qué tipo de documento elegir?</summary><ul>${tiposL().map(([c,n])=>{const g=gl.find(x=>x[0]===n);return`<li><b>${h(n)}</b>${g?': '+h(g[1]):''}</li>`}).join('')}</ul><p class="mut">Ejemplos: «Carga de leche en la tina quesera» es un procedimiento con foto por paso; «Control de temperatura de cámaras» puede ser un procedimiento escrito.</p></details>`}
+const fotoNombre=f=>{const i=D.pasos.findIndex(s=>s.foto===f);if(i>=0)return'Foto del paso '+(i+1)+(D.pasos[i].accion?' · '+D.pasos[i].accion.slice(0,40):'');const a=D.anexos.find(x=>x.foto===f);return a?'Anexo · '+(a.titulo||'sin título'):'Foto de este documento'};
+function adjuntarEd(){if(!D.pasos.length)return`<p class="mut">Todavía no hay pasos. Agrégalos en «Describir» y vuelve aquí para la foto de cada uno.</p><button type="button" data-act="edirp" data-p="2">Ir a «Describir»</button>`;
+  const fotos=[...new Set([...D.pasos.map(s=>s.foto),...D.anexos.map(a=>a.foto)].filter(Boolean))];
+  return`<p class="sm mut">Una foto por paso. «Usar una foto ya cargada» reutiliza una foto de este documento sin subirla otra vez. Las fotos se reducen solas antes de subirse.</p><div style="display:grid;gap:10px">${D.pasos.map((s,i)=>{const otras=fotos.filter(f=>f!==s.foto);return`<div class="se" id="ea-${i}"><div><div class="th">${s.foto?`<img src="${img(s.foto)}" alt="Foto del paso ${i+1}">`:'Sin foto'}</div><div class="row" style="margin-top:6px;gap:4px">${assets?`<button class="sm" data-act="foto" data-i="${i}">${s.foto?'Cambiar foto':'Agregar foto'}</button>`:''}${s.foto?`<button class="x sm" data-act="fotodel" data-i="${i}">Quitar</button>`:''}</div></div>
+  <div><b>Paso ${i+1}.</b> ${h(s.accion||'(todavía sin acción)')}${otras.length?`<label class="sm" for="eaf-${i}">Usar una foto ya cargada</label><select id="eaf-${i}" data-edfoto="${i}"><option value="">Elegir…</option>${otras.map(f=>`<option value="${h(f)}">${h(fotoNombre(f))}</option>`).join('')}</select>`:''}
+  <div class="row" style="flex-wrap:nowrap;margin-top:6px">${selO(`pasos.${i}.origen`,s.origen,'Origen')}${inp(`pasos.${i}.fuente`,s.fuente,'Fuente (F-001…)','src')}</div></div></div>`}).join('')}</div>`}
+function revisarEd(ev){const est=D.estado||'Borrador',ps=D.pasos,f=D.firmas||{};
+  const li=o=>`<li class="rq-${o.grav}"><span class="rq-u">${h(o.ubic)}</span><span class="rq-m">${h(o.motivo)}</span>${o.donde&&(o.donde.campo||o.donde.ancla)?`<button type="button" class="sm" data-act="edircampo" data-k="${h(o.donde.campo||'')}" data-a="${h(o.donde.ancla||'')}">Ir al campo</button>`:''}</li>`;
+  const sig=est==='Borrador'?(ev.enviar.length?`Todavía no se puede enviar a revisión: ${ev.enviar.length} ${plq(ev.enviar.length,'cosa lo impide','cosas lo impiden')}. Puedes guardarlo como borrador y seguir después.`:'Guárdalo y, en la ficha del documento, usa «Enviar a revisión». Enviar no lo aprueba: lo revisa otra persona.'):est==='En revisión'?'Está en revisión: al guardar cambios vuelve a borrador y hay que enviarlo otra vez.':'';
+  return`<fieldset id="es-vista"><legend>Vista previa</legend><p><b>${h(D.titulo||'(sin título)')}</b> · ${h(D.tipo||'POEV')} · ${h(D.etapa?D.etapa+' '+etName(D.etapa):'sin etapa')} · ${Dnew?'el código se asigna al guardar':h(D.codigo)} · ${h(est)}</p>${ps.length?`<ol class="edg-pv">${ps.map(x=>`<li>${x.foto?`<img src="${img(x.foto)}" alt="">`:'<span class="edg-sf">Sin foto</span>'}<span><b>${h(x.accion||'(sin acción)')}</b>${x.punto?`<br><span class="sm mut">${h(x.punto)}</span>`:''}${x.origen?` <span class="chip">${h(x.origen)}</span>`:''}</span></li>`).join('')}</ol>`:'<p class="mut">Sin pasos todavía.</p>'}</fieldset>
+  <fieldset><legend>Lo que falta</legend>${ev.enviar.length?`<p class="sm"><b>Impide enviar a revisión</b></p><ul class="rq">${ev.enviar.map(li).join('')}</ul>`:'<p class="sm">Nada impide enviarlo a revisión.</p>'}${ev.aprobar.length?`<p class="sm"><b>Impide aprobar</b> (lo revisa quien aprueba)</p><ul class="rq">${ev.aprobar.slice(0,12).map(li).join('')}</ul>${ev.aprobar.length>12?`<p class="sm mut">Y ${ev.aprobar.length-12} más: los ves todos en el editor completo.</p>`:''}`:'<p class="sm">Nada impide aprobarlo.</p>'}${D.pendientes?`<p class="sm"><b>Pendientes anotados</b></p><pre class="edg-pd">${h(D.pendientes)}</pre>`:''}</fieldset>
+  <fieldset><legend>Quién interviene y qué sigue</legend><p class="sm">Elabora: <b>${h((f.elaboro||{}).n||'sin nombre')}</b> · Revisa: <b>${h((f.reviso||{}).n||'sin indicar')}</b> · Aprueba: <b>${h((f.aprobo||{}).n||'sin indicar')}</b></p><p class="sm" id="edg-sig">${sig}</p><p class="sm mut">«Guardar» deja el borrador guardado. «Enviar a revisión» y «Aprobar versión» son pasos distintos, en la ficha del documento, según tu permiso.</p></fieldset>`}
+function drawGuiado(){
+  const e=$('#ed'),P=window.PasoAPaso,g=P.agrupar(secciones(D.tipo||'POEV')),pt=P.PANTALLAS[EDP],ev=EVAL(D),m=ev.metricas.secciones,ult=EDP===P.total-1;
+  const marca=x=>P.propia(x)?secEd(x).replace('</legend>',' <span class="chip">Propia de tu plantilla</span></legend>'):secEd(x);
+  let b='';
+  if(pt.id==='identificar')b=identEd()+tipoAyuda()+g.identificar.map(secEd).join('');
+  else if(pt.id==='adjuntar')b=adjuntarEd();
+  else if(pt.id==='verificar')b=g.verificar.map(marca).join('')+pendEd()+'<p class="sm mut">¿Una duda o dos fuentes que no coinciden? Toca el campo y usa «+ PENDIENTE» o «+ CONTRADICCIÓN» (abajo). No inventes el dato.</p>';
+  else if(pt.id==='completar')b=g.completar.length?g.completar.map(marca).join(''):'<p class="mut">Tu plantilla no tiene más secciones por completar.</p>';
+  else if(pt.id==='revisar')b=revisarEd(ev)+g.revisar.map(secEd).join('');
+  else b=g[pt.id].map(marca).join('')||'<p class="mut">Tu plantilla no tiene secciones para esta pantalla. Puedes continuar.</p>';
+  const fal=pt.id==='revisar'?[]:faltanEn(g[pt.id]);
+  e.innerHTML=`${modoBar()}<div class="edg-h"><p class="edg-n">Paso ${EDP+1} de ${P.total} · ${h(pt.t)}</p><h3 id="edg-q" tabindex="-1">${h(pt.q)}</h3><p class="sm mut">${h(pt.ayuda)}</p><p class="sm edg-c">Contenido listo del documento: <b>${m.con} de ${m.total}</b> secciones obligatorias (${m.pct} %). Es distinto del paso en que vas.</p></div>
+  ${b}${flList()}
+  ${fal.length?`<div class="edg-f" role="note"><p class="sm"><b>En esta pantalla falta:</b> ${fal.map(x=>h(x.t)).join(' · ')}. Un borrador se puede guardar incompleto: puedes continuar y dejarlo anotado.</p><button type="button" class="sm" data-act="edpend">Continuar y anotarlo en Pendientes</button></div>`:''}
+  <nav class="edg-nav" aria-label="Pantallas del paso a paso"><button type="button" data-act="edpa" data-d="-1" ${EDP?'':'disabled'}>Anterior</button><button type="button" class="${ult?'p':''}" data-act="guardar">Guardar y salir</button>${ult?'':'<button type="button" class="p" data-act="edpa" data-d="1">Continuar</button>'}</nav>`;
+  drawIndex();edLive(true);if(Ddirty)edStore();
+}
+function edIr(i,foco=true){sync();EDP=Math.max(0,Math.min(window.PasoAPaso.total-1,i));drawEditor();const c=$('#ed');if(c&&c.closest('.box'))c.closest('.box').scrollTop=0;if(foco)setTimeout(()=>{const q=$('#edg-q');if(q)q.focus({preventScroll:false})},40)}
+function edPantallaDe(k,a){const P=window.PasoAPaso;if(!P||!D)return null;const sc=secciones(D.tipo||'POEV'),porSec=id=>{const x=sc.find(y=>'es-'+sk(y.id)===id||sk(y.id)===id);return x?P.pantallaDe(x):null};k=k||'';a=a||'';
+  if(/^pasos\./.test(k)||/^ep-/.test(a))return'describir';if(/^firmas\./.test(k))return'revisar';if(/^pq\./.test(k))return'verificar';
+  const m=/^sec\.([^.]+)\./.exec(k);if(m)return porSec(m[1]);const t=/^([a-z]+)\.\d+/i.exec(k);if(t){const x=sc.find(y=>y.tabla===t[1]);if(x)return P.pantallaDe(x)}
+  if(a==='es-ident'||['titulo','etapa','tipo','codigoNuevo'].includes(k))return'identificar';if(a==='es-pend'||k==='pendientes')return'verificar';return a?porSec(a):null}
+function edAsegurar(k,a){if(EDM!=='guiado'||!D||!window.PasoAPaso)return;const p=edPantallaDe(k,a);if(!p)return;const i=window.PasoAPaso.indice(p);if(i!==EDP)edIr(i,false)}
+/* ---------- fase 3.2: tarjetas de paso, sugerencias de redacción, mover con identificadores estables, deshacer ---------- */
+let EDM='completo',EDP=0,EDUNDO=null;const EDSUGNO=new Set(),EDMK='poev.edmodo';
+const edModoPref=()=>{try{return localStorage.getItem(EDMK)}catch(e){return null}};
+function sugHTML(i){const s=D.pasos[i];if(!s||!window.Redaccion)return'';const L=Redaccion.sugerencias(s.accion,{maxPalabras:G().maxPalabras}).filter(x=>!EDSUGNO.has(s.id+':'+x.regla+':'+s.accion));
+  return L.map(x=>`<div class="sug"><span class="sm"><b>Sugerencia:</b> ${h(x.razon)}${x.propuesta?` Propuesta: «${h(x.propuesta)}»${x.alPunto?` y pasar «${h(x.alPunto)}» a Punto clave`:''}.`:''}</span><span class="row" style="gap:4px">${x.propuesta?`<button type="button" class="sm" data-act="edsug" data-i="${i}" data-r="${x.regla}">Usar la propuesta</button>`:''}<button type="button" class="sm" data-act="edsugno" data-i="${i}" data-r="${x.regla}">Ignorar</button></span></div>`).join('')}
+function estadoPaso(s){const o=(s.origen||'').trim(),pc=String(s.punto||'').trim();return`Acción: ${String(s.accion||'').trim()?'lista':'falta'} · Punto clave: ${pc?'listo':'falta'} · Foto: ${s.foto?'lista':'falta'} · Origen: ${o||'sin clasificar'}`}
+/* mover un paso de i a j: el paso conserva su identificador, su foto y sus datos; «volver al paso N» sigue apuntando al mismo paso */
+function moverPaso(i,j){if(i===j||i<0||j<0||i>=D.pasos.length||j>=D.pasos.length)return;const ids=D.pasos.map(s=>s.id);const [x]=D.pasos.splice(i,1);D.pasos.splice(j,0,x);
+  const pos=new Map(D.pasos.map((s,k)=>[s.id,k+1]));remapVuelve(v=>pos.get(ids[v-1])||0);EDUNDO=null}
+function borrarPaso(k){const s=D.pasos[k];if(!s)return;const n=k+1,vuelven=D.pasos.map((x,j)=>String(x.vuelve||'')===String(n)&&j!==k?j+1:0).filter(Boolean),dep=[s.foto?'su foto':'',vuelven.length?(vuelven.length===1?'el paso '+vuelven[0]+' vuelve a él':'los pasos '+vuelven.join(', ')+' vuelven a él'):''].filter(Boolean);
+  if(dep.length&&!confirm(`El paso ${n} tiene ${dep.join(' y ')}. Si lo borras, ${vuelven.length?'esos pasos quedan con «repetir este paso» y ':''}la foto sale del documento. Podrás deshacerlo mientras no cierres el editor.\n\n¿Borrar el paso ${n}?`))return;
+  EDUNDO={s:structuredClone(s),k,vu:D.pasos.map(x=>x.vuelve)};D.pasos.splice(k,1);remapVuelve(v=>v===n?0:v>n?v-1:v)}
+function deshacerPaso(){if(!EDUNDO)return;const u=EDUNDO;EDUNDO=null;D.pasos.splice(u.k,0,u.s);D.pasos.forEach((x,j)=>{x.vuelve=u.vu[j]})}
+/* la guía se consulta sin salir del editor (así no se descarta lo escrito) */
+function edGuia(){const g=guia();modal('Guía de redacción',`<ul>${(g.reglas||[]).map(r=>`<li>${h(r)}</li>`).join('')}</ul>${(g.ejemplos||[]).slice(0,4).map(x=>`<p class="sm"><b>Así no:</b> ${h(x.no)}<br><b>Así sí:</b> ${h(x.si)}</p>`).join('')}<p class="sm mut">Lo que estás escribiendo sigue en el editor. Cierra este cuadro para volver.</p>`,'','#modal2')}
+/* 3.3 · dos copias: la de este equipo y la del servidor. Se muestran las diferencias y nada se reemplaza en silencio */
+function difCopias(a,b){const out=[],tx=v=>String(v??'').trim();if(!b)return['Documento nuevo que todavía no se guardaba en el servidor'];
+  if(tx(a.titulo)!==tx(b.titulo))out.push(`Título: «${tx(a.titulo)||'vacío'}» en tu copia; «${tx(b.titulo)||'vacío'}» en el servidor`);
+  if(tx(a.etapa)!==tx(b.etapa))out.push(`Etapa: ${tx(a.etapa)||'sin etapa'} en tu copia; ${tx(b.etapa)||'sin etapa'} en el servidor`);
+  const pa=a.pasos||[],pb=b.pasos||[];if(pa.length!==pb.length)out.push(`Pasos: ${pa.length} en tu copia; ${pb.length} en el servidor`);
+  pa.forEach((x,i)=>{const y=pb[i]||{};if(tx(x.accion)!==tx(y.accion)||tx(x.punto)!==tx(y.punto)||(x.foto||'')!==(y.foto||''))out.push(`Paso ${i+1}: «${tx(x.accion)||'sin acción'}» en tu copia${pb[i]?`; «${tx(y.accion)||'sin acción'}» en el servidor`:''}`)});
+  const sa=a.sec||{},sb=b.sec||{};secciones(a.tipo||'POEV').forEach(x=>{const q=sk(x.id);if(tx((sa[q]||{}).t)!==tx((sb[q]||{}).t)||!!(sa[q]||{}).na!==!!(sb[q]||{}).na)out.push('Sección '+x.t)});
+  if(tx(a.pendientes)!==tx(b.pendientes))out.push('Pendientes para validar');return out}
+function recHTML(k,code){const srv=code?S.poev[code]:null,dif=difCopias(k.D,srv),cambio=code&&k.base!=null&&db&&db.ver&&db.ver('poev/'+code)!==k.base,quien=(k.u||'').split(':').slice(1).join(':')||'este equipo';
+  return`<div class="rec" role="status"><b>Hay una copia de este documento guardada en este equipo</b> por ${h(quien)} el ${new Date(k.t).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}, que no llegó al servidor.${cambio?` <b>Ojo:</b> después de esa copia alguien guardó el documento en el servidor${srv&&srv.actualizado?' (el '+h(fmtD(srv.actualizado))+')':''}. Si recuperas tu copia, al guardar te preguntaremos antes de reemplazar lo suyo.`:''}
+  ${dif.length?`<details class="sm" ${dif.length<=4?'open':''}><summary>Qué cambia respecto del servidor (${dif.length})</summary><ul>${dif.slice(0,12).map(x=>`<li>${h(x)}</li>`).join('')}</ul></details>`:'<p class="sm mut">No hay diferencias con lo guardado en el servidor.</p>'}
+  <div class="row" style="margin-top:8px"><button class="p sm" data-act="edrec">Recuperar mi copia</button><button class="sm" data-act="edrec-no">Descartar mi copia</button></div></div>`}
+
 document.addEventListener('focusin',e=>{const t=e.target;if(t.closest&&t.closest('#ed')&&/TEXTAREA|INPUT/.test(t.tagName)&&t.type!=='checkbox'&&t.type!=='date'&&t.dataset.k)lastF=t});
 function insertMark(m){if(!lastF||!document.contains(lastF)){toast('Toca primero el campo donde va');return}const el=lastF,a=el.selectionStart??el.value.length,b=el.selectionEnd??a;el.value=el.value.slice(0,a)+m+el.value.slice(b);el.focus();try{el.setSelectionRange(a+m.length,a+m.length)}catch(e){}}
 function volverABorrador(data){data.estado='Borrador';data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Editado durante la revisión: vuelve a borrador',resp:yo()||G().elab}]}
@@ -787,15 +888,18 @@ async function saveEditor(){
   const old=D.codigo;let code=Dnew?codeFor(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
   if(!Dnew&&code!==old){if(!/^[A-Z0-9][A-Z0-9._-]*$/.test(code)){toast('Código inválido: usa letras, números y guiones');return}if(S.poev[code]){toast('Ya existe un documento '+code);return}}
   const data={...D};delete data.codigo;delete data.codigoNuevo;delete data.dupOk;data.actualizado=today();
+  /* fase 6.2: tiempo al primer avance (solo fechas; nada del contenido) */
+  if(data.medicion&&data.medicion.inicio&&!data.medicion.primerAvance&&(data.pasos||[]).some(x=>x&&String(x.accion||'').trim()))data.medicion={...data.medicion,primerAvance:new Date().toISOString()};
   if(!Dnew&&data.estado==='En revisión')volverABorrador(data);
   if(!Dnew&&code!==old)data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Código cambiado de '+old+' a '+code,resp:yo()||G().elab}];
-  const b=document.querySelectorAll('[data-act=guardar]');b.forEach(x=>x.disabled=true);
+  const b=document.querySelectorAll('[data-act=guardar]');b.forEach(x=>x.disabled=true);edGuardado('guardando');
   if(Dnew&&!D.dupOk){const C=parecidosA(data);if(C.length){const r=await avisoParecidos(data,C,{nota:'Lo que escribiste queda guardado en este equipo: si vuelves sin crear, lo recuperas al abrir «Nuevo documento».'});
-    if(r!=='otro'){b.forEach(x=>x.disabled=false);if(r==='existente'){edStore();closeModal();D=null}return}D.dupOk=true;code=codigoNuevo(D.etapa,D.tipo||'POEV',C)}}
+    if(r!=='otro'){b.forEach(x=>x.disabled=false);edGuardado(Ddirty?'local':'abierto');if(r==='existente'){edStore();closeModal();D=null}return}D.dupOk=true;code=codigoNuevo(D.etapa,D.tipo||'POEV',C)}}
   let creado=null;
   const ok=Dnew?!!(creado=await crearDoc(code,data)):!Dnew&&code!==old?await renameDoc(old,code,data):await write('poev/'+code,data,false,{base:Dbase,onConflict:e=>conflicto(e,code,data)});
   if(ok&&Dnew&&creado!==code){edClear();Ddirty=false;closeModal();D=null;toast('Guardado '+creado+' (el código '+code+' ya estaba ocupado)');location.hash='poev-'+creado.toLowerCase();return}
-  if(ok){edClear();Ddirty=false;closeModal();D=null;if(Dnew)EVT('doc_nuevo',{codigo:code,...data});if(VOLVER&&!Dnew&&code===old){const n=VOLVER.nombre;volverOrigen();toast('Guardado '+code+'. Volviste a '+n+'.')}else{VOLVER=null;toast('Guardado '+code);location.hash='poev-'+code.toLowerCase();render()}}else b.forEach(x=>x.disabled=false);
+  if(ok){edClear();Ddirty=false;closeModal();D=null;if(Dnew)EVT('doc_nuevo',{codigo:code,...data});if(VOLVER&&!Dnew&&code===old){const n=VOLVER.nombre;volverOrigen();toast('Guardado '+code+' · sincronizado '+hora()+'. Volviste a '+n+'.')}else{VOLVER=null;toast('Guardado '+code+' · sincronizado '+hora());location.hash='poev-'+code.toLowerCase();render()}}
+  else{b.forEach(x=>x.disabled=false);if(D){Ddirty=true;edStore();edGuardado('error','')}}
 }
 /* Renombrar el documento y sus versiones. El historial de otros módulos no se modifica. */
 async function renameDoc(old,neu,data){
@@ -948,13 +1052,17 @@ function vMas(){const c=(href,t,d)=>`<a class="card" href="#${href}"><h3>${t}</h
     ${c('supervision','Supervisión','Bandeja de revisión, equipo en línea, avance y evaluación de cada persona.')}
     ${c('tablero','Tablero','Documentos y procesos por etapa del flujo, con responsables y plazos.')}
     ${c('auditoria','Auditoría','Quién cambió, aprobó, observó o borró cada registro y cuándo.')}
+    ${c('bandeja','Bandeja de trabajo','Todo lo pendiente en un lugar: lo tuyo, sin asignar, vencido, por revisar y resuelto.')}${c('notas','Notas de terreno','Lo que anotaste en planta, por clasificar.')}${isAdmin?c('capacitacion','Capacitación','Matriz persona × operación con prueba, observación práctica y autorización para operar.'):''}
   </div>`:canW?`<h2>Mi trabajo</h2><div class="grid">
     ${c('mi-avance','Mi trabajo','Lo que te observaron, tus documentos, plazos y evaluaciones.')}
+    ${c('bandeja','Bandeja de trabajo','Todo lo pendiente en un lugar: lo tuyo, sin asignar, vencido, por revisar y resuelto.')}${c('notas','Notas de terreno','Lo que anotaste en planta, por clasificar como paso, evidencia o pregunta.')}
     ${c('tablero','Tablero','En qué va cada documento del equipo.')}
   </div>`:''}
   <h2>Documentos</h2><div class="grid">
     ${canW?c('subir','Subir material','Fotos, manuales o notas para crear documentos.'):''}
     ${c('maestra','Lista maestra','Versiones vigentes, aprobaciones y revisiones periódicas.')}
+    ${c('consulta','Consultar por código','Abre la versión vigente de un procedimiento con el código bajo su QR.')}
+    ${canW||canAprob?c('indicadores','Indicadores de mejora','Tiempos, coberturas, aprobación al primer envío, capacitación y pendientes por antigüedad, con su definición.'):''}
     ${c('fuentes','Fuentes','Manuales, instructivos y notas de referencia de las etapas. Los manuales de cada máquina se ven en Máquinas.')}
     ${c('guia','Ayuda y guía','Guía de 1 minuto, demostración para practicar, glosario y cómo escribir un procedimiento.')}
   </div>
@@ -1127,13 +1235,20 @@ document.addEventListener('click',e=>{
    'dup-dif':()=>dupDif(b.dataset.c,b),'dup-otro':()=>DUP&&DUP.fin('otro'),'dup-no':()=>DUP&&DUP.fin(null),
    na:()=>marcarNA(code),nuevo:()=>{VOLVER=null;nuevoDoc()},editar:()=>{VOLVER=null;openEditor(code)},guardar:saveEditor,cf:()=>CF&&CF(b.dataset.v==='1'),cerrar:()=>{if(b.dataset.m==='#modal'&&!leaveEditor())return;closeModal(b.dataset.m);if(b.dataset.m==='#modal'){const ed=!!D;D=null;if(ed)volverOrigen()}},
    edgo:()=>{if(b.closest('#modal2'))closeModal('#modal2');const t=document.getElementById(b.dataset.to);if(t){abreEn(t);t.scrollIntoView({behavior:'smooth',block:'start'});const f=t.querySelector('input,textarea,select');if(f)setTimeout(()=>f.focus({preventScroll:true}),350)}},
-   edrec:()=>{const k=edSaved(Dnew?'':D.codigo);if(k){D=k.D;Ddirty=true;drawEditor();$('#edrec').innerHTML='';toast('Cambios recuperados. Recuerda Guardar.')}},'edrec-no':()=>{edClear();$('#edrec').innerHTML=''},
+   edrec:()=>{const k=edSaved(Dnew?'':D.codigo);if(k){const cod=D.codigo;D=k.D;if(!Dnew)D.codigo=cod;(D.pasos||[]).forEach(x=>{if(x&&!x.id)x.id=rid()});if(!Dnew&&k.base!=null)Dbase=k.base;Ddirty=true;drawEditor();$('#edrec').innerHTML='';toast('Recuperaste tu copia. Recuerda Guardar: si alguien guardó después, te preguntaremos antes de reemplazar.')}},
+   edmodo:()=>{sync();EDM=b.dataset.v==='guiado'?'guiado':'completo';try{localStorage.setItem(EDMK,EDM)}catch(e){}drawEditor();setTimeout(()=>{const x=document.querySelector(`[data-act=edmodo][data-v="${EDM}"]`);if(x)x.focus()},30)},
+   edpa:()=>edIr(EDP+(+b.dataset.d)),edirp:()=>edIr(+b.dataset.p),
+   edpend:()=>{sync();const P=window.PasoAPaso,pt=P.PANTALLAS[EDP],f=faltanEn(P.agrupar(secciones(D.tipo||'POEV'))[pt.id]);const L=f.map(x=>`[PENDIENTE DE VALIDACIÓN] Completar «${x.t}» (pantalla «${pt.t}» del paso a paso)`).filter(l=>!String(D.pendientes||'').includes(l));if(L.length){D.pendientes=[String(D.pendientes||'').trim(),...L].filter(Boolean).join('\n');Ddirty=true}edIr(EDP+1)},
+   edircampo:()=>enfocar(b.dataset.k,b.dataset.a),edguia:edGuia,
+   edsug:()=>{sync();const i=+b.dataset.i,x=D.pasos[i],r=window.Redaccion&&Redaccion.sugerencias(x.accion,{maxPalabras:G().maxPalabras}).find(y=>y.regla===b.dataset.r);if(!r||!r.propuesta)return;x.accion=r.propuesta;if(r.alPunto){const t=r.alPunto.charAt(0).toUpperCase()+r.alPunto.slice(1);x.punto=[String(x.punto||'').trim(),t].filter(Boolean).join('. ')}Ddirty=true;drawEditor();setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${i}.accion"]`);if(f)f.focus()},30)},
+   edsugno:()=>{sync();const x=D.pasos[+b.dataset.i];EDSUGNO.add(x.id+':'+b.dataset.r+':'+x.accion);const c=$('#sug-'+b.dataset.i);if(c)c.innerHTML=sugHTML(+b.dataset.i);const f=document.querySelector(`#ed [data-k="pasos.${b.dataset.i}.accion"]`);if(f)f.focus()},
+   edundo:()=>{sync();deshacerPaso();Ddirty=true;drawEditor()},'edrec-no':()=>{edClear();$('#edrec').innerHTML=''},
    entrenar:()=>{location.hash='entrenar-'+code.toLowerCase()},fichapr:()=>window.PRO&&PRO.fichas([code]),duplicar:()=>window.PRO&&PRO.duplicar(code),
    ptab:()=>{T.poevTab=b.dataset.t;render()},
    rowadd:()=>{sync();D[b.dataset.key].push({});drawEditor()},rowdel:()=>{sync();D[b.dataset.key].splice(+b.dataset.i,1);drawEditor()},
    pqadd:()=>{sync();D.pq.push({param:'',v:{}});drawEditor()},pqdel:()=>{sync();D.pq.splice(+b.dataset.i,1);drawEditor()},
-   padd:()=>{sync();D.pasos.push({accion:'',punto:'',sim:'',control:''});drawEditor()},pdel:()=>{sync();const k=+b.dataset.i;D.pasos.splice(k,1);remapVuelve(v=>v===k+1?0:v>k+1?v-1:v);drawEditor()},
-   mv:()=>{sync();const i=+b.dataset.i,j=i+(+b.dataset.d);[D.pasos[i],D.pasos[j]]=[D.pasos[j],D.pasos[i]];remapVuelve(v=>v===i+1?j+1:v===j+1?i+1:v);drawEditor()},
+   padd:()=>{sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:''});EDUNDO=null;drawEditor();const n=D.pasos.length-1;setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);if(f)f.focus()},30)},pdel:()=>{sync();borrarPaso(+b.dataset.i);drawEditor()},
+   mv:()=>{sync();const i=+b.dataset.i,j=i+(+b.dataset.d);moverPaso(i,j);drawEditor();setTimeout(()=>{const x=document.querySelector(`#ep-${j} [data-act=mv][data-d="${b.dataset.d}"]:not([disabled])`)||document.querySelector(`#ep-${j} [data-k="pasos.${j}.accion"]`);if(x)x.focus()},30)},
    foto:()=>{sync();pickPhoto(b.dataset.i)},fotodel:()=>{sync();const t=b.dataset.i;if(t==='diag')D.diagrama='';else if(/^ax/.test(t))D.anexos[+t.slice(2)].foto='';else D.pasos[+t].foto='';drawEditor()},
    'ph-undo':()=>{PH.circles.pop();drawPh()},'ph-ok':savePhoto,
    flujo:()=>flujo(code,b.dataset.to),'flujo-ok':()=>flujoOk(b.dataset.c,b.dataset.to),nuevaver:()=>nuevaVer(code),'nuevaver-ok':()=>nuevaVerOk(b.dataset.c),
@@ -1152,14 +1267,18 @@ document.addEventListener('click',e=>{
    backup:()=>backup(false),backupzip:()=>backup(true),
    fuente:()=>fuenteForm(b.dataset.id),'fuente-ok':()=>fuenteOk(b.dataset.id),'fuente-del':()=>window.BORRAR?BORRAR.fuenteForm(b.dataset.id):confirm('¿Borrar esta fuente?')&&del('fuentes/'+b.dataset.id).then(ok=>{if(ok){closeModal();toast('Borrado')}})
   };
-  if(M[a]){if(D&&['rowadd','rowdel','pqadd','pqdel','padd','pdel','mv','fotodel'].includes(a))Ddirty=true;if(a==='nuevo'&&cur()!=='manuales'){location.hash='manuales'}M[a]()}
+  if(M[a]){if(D&&['rowadd','rowdel','pqadd','pqdel','padd','pdel','mv','fotodel','edundo'].includes(a))Ddirty=true;if(a==='nuevo'&&cur()!=='manuales'){location.hash='manuales'}M[a]()}
 });
 document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#modal2').innerHTML)closeModal('#modal2');else if($('#modal').innerHTML){if(!leaveEditor())return;const ed=!!D;closeModal();D=null;if(ed)volverOrigen()}}});
 function leaveEditor(){if(!D||!Ddirty)return true;sync();edStore();return confirm('Tienes cambios sin guardar.\n\nSi sales, quedan respaldados en este equipo y podrás recuperarlos al volver a abrir el editor. ¿Salir sin guardar?')}
 addEventListener('beforeunload',e=>{if(D&&Ddirty){sync();edStore();e.preventDefault();e.returnValue=''}});
 
 /* ---------- boot ---------- */
-window.APP={flujo,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+/* fase 4: una nota de terreno se convierte en paso: se abre el editor con el paso al final; queda al guardar */
+function agregarPaso(code,paso){if(!(D&&$('#ed')&&D.codigo===code))openEditor(code);if(!D)return;sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:'',...paso});Ddirty=true;
+  if(EDM==='guiado'&&window.PasoAPaso)EDP=window.PasoAPaso.indice('describir');drawEditor();const n=D.pasos.length-1;edStore();
+  setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);if(f){f.focus();f.scrollIntoView({block:'center'})}},120);toast(`Nota agregada como paso ${n+1}. Revísala y toca Guardar.`)}
+window.APP={flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}

@@ -72,7 +72,8 @@ test('«Ir al siguiente pendiente» y los enlaces del índice abren el grupo ple
 
 test('documento nuevo: «De plantilla: revisar» y el diagrama en vivo aparece al agregar el primer paso', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'demo.editor', '#manuales');
-  await page.evaluate(() => localStorage.removeItem('poev.edlive'));
+  // los grupos son del «Editor completo»; un documento nuevo abre en «Paso a paso» salvo que la persona haya elegido otro modo
+  await page.evaluate(() => { localStorage.removeItem('poev.edlive'); localStorage.setItem('poev.edmodo', 'completo') });
   await page.click('#main [data-act=nuevo]');
   await page.selectOption('#nd-e', 'REC');
   await page.fill('#nd-ti', 'Prueba de grupos');
