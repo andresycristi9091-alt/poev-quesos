@@ -378,3 +378,107 @@ npm run test:e2e
 ## Qué falta validar con personas
 
 Las pruebas automáticas cubren reglas, permisos y recorridos. **No hay resultados de un piloto con personas**: no se inventan. Queda por hacer el piloto con cinco personas que no conozcan Kairoth, con datos ficticios y una sesión en celular, midiendo tiempo, intentos, errores, ayudas y facilidad de 1 a 5 en: registrar una operación, cambiar de modo y retomar, anotar sin red y clasificar, encontrar la versión vigente por QR o código, y resolver un pendiente desde la bandeja.
+## Auditoría de experiencia · primera entrega (17-12-2026)
+
+Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Primera entrega». Se hizo con la navegación actual: sin barra lateral, sin «Capturar» unificado y sin cambios de permisos ni de direcciones. Sin cambios de esquema. Probado en desarrollo con datos ficticios; no se ha probado con personas.
+
+| Punto de la auditoría | Cambio | Archivos | Evidencia |
+|---|---|---|---|
+| Inicio sin datos: tres caminos compiten y dice «Nada pendiente» | Para quien edita y aún no tiene documentos, «Primeros pasos» y «Próxima acción» se unen en una tarjeta «Para empezar» con un único botón principal: «Crear primera etapa» (abre el formulario ahí mismo) y, con etapas, «Crear el primer documento». «Registrar una nota» queda como alternativa (Anotar, por ordenar). Sin indicadores en cero, barras vacías ni «Qué falta hacer». La ayuda de la pantalla se adapta | `public/inicio.js`, `public/extra.js` | `test-e2e/bienvenida.test.js`, `test-e2e/indicadores.test.js`, `test-e2e/primera-entrega.test.js` |
+| Etapa vacía en Nuevo documento | Antes del editor se piden solo tipo, etapa y título, con el código que tendrá. El selector ofrece «+ Crear etapa…»; si no hay etapas lo dice con un botón. Con una sola etapa, viene elegida | `public/app.js`, `public/etapa-rapida.js` | `primera-entrega.test.js` (crear, cancelar y conservar el título) |
+| Etapa vacía en Subir y armar | «Aún no hay etapas. Crea una para organizar este material» en el mismo lugar, con botón. Todos los selectores de etapa ofrecen «+ Crear etapa…». La etapa nueva se asigna a lo que no tenía etapa; los archivos de la lista, el título y el tipo se conservan | `public/extra.js`, `public/etapa-rapida.js` | `primera-entrega.test.js` |
+| Etapa vacía en Ingresar proceso | Sin etapas viene elegida «Crear una etapa nueva» y la otra opción queda deshabilitada con la razón. «Nueva línea» viene sin marcar y explica su efecto (marca y filtro en Documentos). «Cancelar» y el enlace superior vuelven a la pantalla de origen | `public/pro.js` | `primera-entrega.test.js` |
+| Enlace #2B4C9B sobre #0E1A3A (2,13 a 1) | Enlaces del panel azul en blanco subrayado, con foco visible; en la empresa vacía la repetición desaparece | `public/styles.css`, `public/inicio.js` | `primera-entrega.test.js` (color calculado) |
+| Filtros recortados a 390 y 1024 px | Búsqueda en una fila propia; filtros en filas completas que no se recortan; en pantallas angostas se pliegan en «Filtros» con la cantidad activa | `public/app.js`, `public/styles.css` | `primera-entrega.test.js` (mide el texto de cada selector; detecta el diseño anterior) |
+| Biblioteca vacía decía «no hay coincidencias» | Tres casos: «Aún no hay documentos · Crea tu primer documento» (sin buscador ni filtros), «Sin resultados · Limpiar filtros» y «todos obsoletos» | `public/app.js` | `primera-entrega.test.js` |
+| «Fichas de la lista» poco claro | Ahora «Imprimir fichas de estación», con explicación. Además se corrigió un defecto: buscaba filas `a.card` que la lista ya no usa (`a.drow`), por lo que siempre decía «No hay documentos para imprimir» | `public/pro.js` | Inspección y `primera-entrega.test.js` (filas presentes) |
+
+**Formulario común «Crear etapa»** (`public/etapa-rapida.js`): pide el nombre y propone un código único (2 a 6 letras o números) y el orden, ambos editables. Se abre encima de la pantalla, así no se pierde lo elegido. La primera vez muestra el ejemplo de vocabulario de la auditoría (proceso, etapa, máquina, documento). Un usuario de consulta recibe a quién pedir la etapa. El resto de la ficha (SIPOC, actividades) sigue en Procesos.
+
+**Pruebas:** `npm test` 55 de 55. `npm run test:e2e` 31 pruebas (6 nuevas); una corrida completa dio 31 de 31. Hay fallos intermitentes previos a estos cambios: en `bienvenida.test.js` el cambio de estado a veces no llega a tiempo, y «Pasos con foto» a veces no abre el selector de archivos. Se comprobó corriendo la suite sobre el código original (`9f38873`): falló en las mismas pruebas.
+
+**Caché:** el service worker pasó a `kairoth-v21` e incluye `etapa-rapida.js`.
+
+**Cambios que la auditoría pedía y que modifican pruebas anteriores:** «sin documentos: Crear mi primer borrador» y «empresa sin pasos» esperaban la bienvenida y los indicadores en cero; ahora verifican la tarjeta única y la ausencia de indicadores.
+
+**Pendiente tras la primera entrega:** se cubre en la sección siguiente (segunda entrega); la tercera sigue pendiente.
+
+## Auditoría de experiencia · segunda entrega (17-12-2026)
+
+Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Segunda entrega»: lateral y barra inferior, Capturar con rutas que conservan el contexto y Nueva etapa simplificada. Las direcciones y los permisos no cambian. Sin cambios de esquema. Probado en desarrollo con datos ficticios a 1366, 1024 y 390 px; no se ha probado con personas.
+
+| Punto de la auditoría | Cambio | Archivos | Evidencia |
+|---|---|---|---|
+| Lateral de 224 px plegable a 64 px desde 1200 px, que recuerda la preferencia | Capturar arriba, Trabajo diario, Documentos, Ayuda y Administración. «Plegar menú» deja solo íconos (con nombre accesible y título) y se guarda en el equipo. La sección actual queda marcada (`aria-current`) | `public/navegacion.js`, `public/styles.css`, `public/index.html` | `test-e2e/segunda-entrega.test.js` (mide 224 y 64 px, recarga) |
+| Panel superpuesto entre 768 y 1199 px | Botón «Menú» en la cabecera; el panel lleva los nombres, recibe el foco, lo encierra mientras está abierto y lo devuelve al cerrar (Escape, fuera o al elegir) | `public/navegacion.js` | `segunda-entrega.test.js` (1024 px) |
+| Barra inferior bajo 768 px | Inicio, Procesos, Capturar, Documentos y Menú. Para consulta, Máquinas en lugar de Capturar | `public/navegacion.js`, `public/app.js` | `segunda-entrega.test.js` (390 px, editor y lector) |
+| Cabecera compacta | Empresa, ruta («Máquinas › Envasadora 1»), Buscar y cuenta; la ruta se oculta bajo 600 px | `public/navegacion.js`, `public/styles.css` | Capturas a 1366, 1024 y 390 px |
+| Pendientes visibles, solo lo accionable | Cantidad junto a Pendientes en el lateral, solo para quien puede resolver (datos y fotos por completar) | `public/inicio.js` (`cuentaPendientes`), `public/navegacion.js` | Inspección |
+| Administración con destino según permiso | Configuración, Auditoría (quien aprueba), Respaldo, Estado del sistema (administración) y «Gestión de datos» para borrar (quien edita) | `public/navegacion.js` | `segunda-entrega.test.js` (el lector no ve Auditoría ni Gestión de datos) |
+| Capturar unificado | `#capturar`: Foto (botón principal), Nota, Archivo o Manual de la máquina, Analizar. Cada opción dice qué admite, qué se guarda y si algo va a IA externa | `public/capturar.js`, `public/maquinas.js` | `segunda-entrega.test.js` |
+| Capturar con la máquina elegida | Desde una máquina, `#capturar?maquina=ID` y su etapa; desde una etapa o un documento, `#capturar?etapa=COD`, que llega a Subir y armar con la etapa elegida. Subir cuenta como Capturar en el lateral | `public/navegacion.js`, `public/capturar.js`, `public/extra.js` | `segunda-entrega.test.js` |
+| Nueva etapa: nombre, código y orden sugeridos, grupos plegados, obligatorios marcados, etiquetas unidas | El nombre va primero y recibe el foco; el código se propone mientras no se edite a mano, con la vista POEV-COD-001; Levantamiento, SIPOC, Actividades y Siguiente etapa plegados con resumen y recordados al redibujar; cada `label` con su `for`; el campo que falta queda marcado y con el foco | `public/procesos.js`, `public/styles.css` | `segunda-entrega.test.js` |
+| Editor y diagramas pliegan la navegación general | En diagramas y capacitación el lateral queda en 64 px sin cambiar la preferencia. El editor de documentos queda para la tercera entrega (editor por grupos) | `public/navegacion.js` | `segunda-entrega.test.js` |
+
+**Corrección encontrada al probar:** al guardar una etapa, una fila de actividad vacía se guardaba igual porque su tipo («act») contaba como contenido. Ahora se descarta.
+
+**Pruebas:** `npm test` 55 de 55. Suite de navegador completa (`node --test --test-concurrency=1 test-e2e/*.test.js`): 37 de 37, 6 nuevas.
+
+**Caché:** el service worker pasó a `kairoth-v22` e incluye `navegacion.js` y `capturar.js`.
+
+**Pendiente tras la segunda entrega:** se cubre en la sección siguiente (tercera entrega), salvo la prueba con personas.
+
+## Auditoría de experiencia · tercera entrega (17-12-2026)
+
+Referencia: [`docs/AUDITORIA_UX.md`](AUDITORIA_UX.md), sección 4, «Tercera entrega»: reorganizar el editor, los diagramas y los ajustes, y comprobar que un documento existente conserva todas sus secciones, adjuntos, origen, historial y criterios de aprobación. Sin cambios de esquema, permisos ni direcciones. Probado en desarrollo con datos ficticios; no se ha probado con personas.
+
+| Punto de la auditoría | Cambio | Archivos | Evidencia |
+|---|---|---|---|
+| Editor: 24 secciones seguidas | Cinco grupos plegables (Identificación, Preparación y seguridad, Paso a paso, Evidencia y validación, Revisión y firmas) con resumen en cada encabezado; el índice va por los mismos grupos. Lo abierto se recuerda al redibujar. Una sección propia de la empresa va al grupo de la anterior (o al indicado con `grupo`). A 1366 px el editor de POEV-REC-001 bajó de 11 687 a 2 561 px de alto | `public/app.js`, `public/styles.css` | `test-e2e/tercera-entrega.test.js` |
+| «2 de 17 obligatorias» confuso al empezar | El avance separa completadas, **de plantilla por revisar** (responsables y EPP iguales a la plantilla) y por completar. La métrica y las reglas de aprobación no cambian | `public/app.js` | `tercera-entrega.test.js` (documento nuevo) |
+| Ir al siguiente pendiente | Botón en el índice (y en «Secciones» en el teléfono): abre el grupo y lleva a la próxima sección por completar o que impide aprobar, después de la última usada | `public/app.js` | `tercera-entrega.test.js` |
+| Diagrama sin pasos ocupa la vista amplia | Sin preferencia guardada, el diagrama en vivo aparece solo cuando hay pasos (al agregar el primero) o cuando se pide | `public/app.js` | `tercera-entrega.test.js` |
+| Tira horizontal de secciones en el teléfono | Botón «Secciones» que abre el índice con nombres completos; elegir una cierra el índice y abre su grupo | `public/app.js`, `public/styles.css` | `tercera-entrega.test.js` (390 px) |
+| Guardar siempre accesible | Ya estaba en la cabecera fija del editor; en el teléfono los botones se compactan | `public/styles.css` | Capturas |
+| El documento conserva todo | Se abrió y guardó sin cambios cada documento editable de la demo con el código anterior (`1dfc632`) y con el nuevo: lo guardado y la evaluación (impide enviar, impide aprobar, secciones) resultaron idénticos en los 7. POEV-EST-001 y POEV-MOL-001 no se guardan en ninguna de las dos versiones porque su etapa ya no existe (se corrige en «Etapas por verificar»). La prueba automática exige que un segundo guardado no cambie nada | — | Comparación manual y `tercera-entrega.test.js` |
+| Diagramas sin etapas | «Aún no hay etapas» con «+ Crear etapa», sin pestañas, barra ni paquete; lo mismo en la tabla SIPOC | `public/flujos.js`, `public/procesos.js` | `tercera-entrega.test.js` |
+| BPMN caía a otra fila a 1024 px | SVG, PNG y BPMN agrupados en «Exportar» (menú que se cierra con Escape o fuera); Ajustar y Pantalla completa siguen a la vista y la barra cabe en una fila | `public/flujos.js`, `public/styles.css` | `tercera-entrega.test.js` |
+| Explicar SIPOC | Al abrirlo, los cinco conceptos con una línea cada uno | `public/flujos.js`, `public/procesos.js` | `tercera-entrega.test.js` |
+| Configuración: siete pestañas, Plantillas fuera de vista a 1024 px | Índice por tema (Empresa, Documentos, Datos, Más) a la izquierda; bajo 1100 px, selector «Ajuste» con los mismos temas. «General» se llama ahora «Mapa y límites» | `public/ajustes.js`, `public/styles.css` | `tercera-entrega.test.js` |
+| Secciones de 5782 px de alto | Filas plegables con resumen (título, contenido, marcas) y «Abrir todas / Plegar todas»; a 1024 × 768 px mide unos 2 200 px | `public/ajustes.js` | `tercera-entrega.test.js` |
+| Guardado persistente y «Cambios sin guardar» frente a «Guardado» | Barra fija al pie (sobre la barra inferior en el teléfono) con el estado; «Descartar cambios» solo se activa con cambios | `public/ajustes.js`, `public/styles.css` | `tercera-entrega.test.js` |
+
+**Pruebas:** `npm test` 55 de 55. Suite de navegador completa: 44 pruebas, 7 nuevas. La corrida completa dio 42 de 44: fallaron dos pruebas de `bienvenida.test.js` por el tiempo de espera de `cambiarEstado`, el fallo intermitente ya conocido; esa prueba sola pasó 5 de 5 en la segunda corrida.
+
+**Caché:** el service worker pasó a `kairoth-v23` (`kairoth-v24` al unir los cambios de main).
+
+**Pendiente:** la prueba comparativa con cinco personas (sección «Prueba comparativa sugerida» de la auditoría). Ninguna de las tres entregas se ha probado con personas, en un teléfono físico ni con lector de pantalla.
+
+## Auditoría de experiencia · integración con main (17-12-2026)
+
+Antes de publicar, la rama de las tres entregas se puso al día con main, que ya traía la fase 2 (primer uso), la supervisión con tablero y la supervisión de práctica. Qué se decidió al unir:
+
+- **Inicio sin documentos:** queda la tarjeta de la fase 2, «¿Qué quieres documentar?». La tarjeta «Para empezar» de la primera entrega se quitó porque hacía lo mismo. Sus pruebas se ajustaron.
+- **Navegación:** queda el lateral de la segunda entrega. **Supervisión**, para quien aprueba, o **Mi trabajo**, para quien crea documentos, van bajo Inicio con su número de pendientes, y **Tablero** va en el grupo *Documentos*. En el celular, ese número aparece en «Menú». Las pruebas de supervisión ahora buscan estas entradas en el lateral (`#lat`), porque la cabecera (`#tabs`) muestra la ruta de la pantalla. En la supervisión de práctica abierta por enlace (`sv-only`), el lateral se oculta.
+- **Documentos:** se mantienen los filtros plegables y la biblioteca vacía de la primera entrega. Se suman el selector Lista/Tablero y «Crear o registrar» de main. «+ Nuevo documento» sigue pidiendo primero el tipo, la etapa y el título. «Crear o registrar» abre el editor tal como lo hace en main.
+- **Editor:** los grupos plegables, el índice y «Secciones» de la tercera entrega se combinan con el panel de observaciones de la supervisión (`#edobs`) y con el identificador `idc` de main.
+- **Textos:** se usan los nombres de main: «Subir material», «Ayuda y guía» y «supervisor» en lugar de «administrador».
+- **Corrección:** al entrar directo a `#nuevo-proceso`, «Ingresar proceso» elegía «Crear una etapa nueva» aunque ya hubiera etapas, porque aún no terminaban de cargar. Ahora vuelve a «Una etapa existente» cuando cargan, salvo que la persona ya haya elegido otra opción (`public/pro.js`).
+- **Caché:** el service worker pasa a `kairoth-v25`, con todos los archivos de las dos ramas.
+
+**Pruebas:** `npm test` pasa 74 de 74. La suite de navegador completa pasa 68 de 68.
+
+**Cómo revertir:** en Vercel, vuelve a publicar el despliegue de producción anterior (Deployments → el despliegue anterior → «Promote to Production»). También sirve `git revert -m 1 <commit de la unión>` en main.
+
+### Integración con la auditoría de experiencia (#19)
+
+- `main` trajo el editor por grupos, el formulario corto «Nuevo documento» (tipo, etapa y título) y la Configuración por temas. Se fusionó en la rama de las fases 3 a 6.
+- **Dos modos del editor:**
+  - «Editor completo» ahora es el editor por grupos de #19.
+  - «Paso a paso» (fase 3.1) sigue siendo el modo inicial de un documento nuevo, después del formulario corto.
+  - Ambos modos editan el mismo documento y lo guardan de la misma forma.
+- **Funciones renombradas:** la función que muestra el estado de guardado pasó a llamarse `edGuardado`, porque #19 usa `edEstado` para el avance por grupos.
+- **Pruebas adaptadas:**
+  - Las pruebas de las fases 3 y 6 ahora pasan por el formulario corto y abren el grupo «Paso a paso» del editor completo.
+  - La prueba de #19 sobre los grupos fija el modo «Editor completo», porque los grupos pertenecen a ese modo.
+- **Resultado después de la fusión:** `npm test` 85/85 y `npm run test:e2e` 79/79.

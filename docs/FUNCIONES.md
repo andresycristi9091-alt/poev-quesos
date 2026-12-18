@@ -3,13 +3,21 @@
 Detalle de lo que hace la plataforma, pantalla por pantalla. Para instalar y operar, ver el [README](../README.md); para habilitar empresas, [`IMPLEMENTACION.md`](IMPLEMENTACION.md) y [`SUPERSUITE.md`](SUPERSUITE.md).
 
 ## Navegación
-Seis secciones: **Inicio**, **Procesos**, **Máquinas**, **Subir**, **Documentos** y **Más**, más **Supervisión** (quien aprueba o supervisa) o **Mi trabajo** (quien crea documentos), con un número cuando hay algo que atender. Arriba están **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**. En el celular las secciones quedan en una barra inferior.
+- **Cabecera compacta**: empresa, la ruta en que estás (por ejemplo «Máquinas › Envasadora 1»), **Buscar** (tecla `/` o Ctrl+K) y **Mi cuenta**.
+- **Lateral** (desde 1200 px de ancho): **Capturar** arriba y luego cuatro grupos: *Trabajo diario* (Inicio, **Supervisión** —quien aprueba o supervisa— o **Mi trabajo** —quien crea documentos— con un número cuando hay algo que atender, Pendientes con la cantidad que puedes resolver, Procesos, Máquinas, Documentos), *Documentos* (Tablero, Lista maestra, Fuentes), *Ayuda* (Ayuda y guía) y *Administración* (Configuración, Auditoría, Respaldo, Estado del sistema y Gestión de datos, según tus permisos). Mide 224 px y se pliega a 64 px solo con íconos con «Plegar menú»; cada equipo recuerda la preferencia. En los diagramas y la capacitación se pliega solo, sin cambiar la preferencia.
+- **Entre 768 y 1199 px**: el botón **Menú** de la cabecera abre el mismo lateral superpuesto, con nombres. El foco entra al panel; Escape, tocar fuera o elegir una sección lo cierran y el foco vuelve al botón.
+- **En el celular** (menos de 768 px): barra inferior con **Inicio**, **Procesos**, **Capturar**, **Documentos** y **Menú** (que abre el panel). Para un usuario de consulta, Capturar se reemplaza por Máquinas.
+- Las direcciones de siempre siguen funcionando (`#mas`, `#subir`, `#borrar`, etc.) y los permisos no cambian: el lateral solo muestra lo que cada perfil ya podía abrir.
+
+## Capturar
+Una sola entrada (`#capturar`) para **Foto**, **Nota**, **Archivo** (o **Manual de la máquina**) y **Analizar procedimientos**. Cada opción dice antes de elegir qué admite (formatos y límite de 4 MB), qué se guarda (el original se conserva y nunca se edita) y si algo se envía a una IA externa (solo en Analizar, si la organización lo habilitó y se marca en esa carga; el consentimiento sigue aparte). Abierto desde una máquina viene con esa máquina y su etapa elegidas (`#capturar?maquina=…`); desde una etapa o un documento, con su etapa (`#capturar?etapa=…`), que pasa también a Subir y armar. Abajo, «Anotar en una máquina» deja anotar en otra con un toque. Un usuario de consulta ve a quién pedir permiso.
 
 Una dirección que no existe muestra «No encontramos esta página» con enlaces a Inicio, Procesos y Documentos (antes mostraba Inicio sin avisar). «Saltar al contenido» lleva el foco al contenido sin cambiar de pantalla.
 
 Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en *Mi cuenta → Preferencias*, junto con el tamaño del texto y el tema (automático, claro u oscuro). Estas preferencias se guardan en cada equipo.
 
 ## Inicio
+- **Empresa sin documentos** (quien puede editar): una sola tarjeta «Para empezar» con un único botón principal. Sin etapas, «Crear primera etapa» abre el formulario corto ahí mismo; con etapas, «Crear el primer documento» pide tipo, etapa y título. «Registrar una nota» queda como alternativa (se anota sin clasificar). No se muestran indicadores en cero, barras vacías ni «Nada pendiente».
 - **Primeros pasos**: datos de la empresa, etapas y primer documento. El **último paso depende del estado real** del documento elegido y de los permisos: «Crear mi primer borrador», «Continuar el borrador y ver qué falta», «Revisar requisitos y enviar a revisión», «Consultar estado y responsable» (en revisión, sin permiso de aprobar), «Abrir la revisión de esta versión» (con permiso), «Corregir lo observado y volver a enviar» (devuelto con observaciones) y, tras la primera aprobación, «Ver documento vigente» y «Contraer la bienvenida». Se muestra por qué se eligió ese documento (criterio visible) y se puede elegir otro, separados en «Míos» y «Del equipo». Ningún atajo aprueba: la aprobación se hace dentro del documento, con firma.
 - **Próxima acción** (arriba del mapa): la tarea concreta siguiente, con su botón. Ej.: «Continuar Recepción de leche e insumos · El paso 2 todavía no indica qué se hace · [Completar paso 2]». El botón abre el campo exacto; al guardar se vuelve a Inicio y la tarea se reemplaza por la siguiente.
 - **Indicadores que llevan a su tarea**: «Documentos aprobados» y «En revisión» abren la lista filtrada; «Datos por validar» abre Pendientes agrupado por documento; «Pasos con foto» abre «Pasos sin foto». Sin pasos se lee «Aún no hay pasos registrados».
@@ -37,12 +45,14 @@ Cada pantalla abre con una frase de ayuda. Se ocultan o se vuelven a mostrar en 
 
 ## Procesos
 - Cada etapa se levanta con su ficha: SIPOC, actividades, decisiones, responsables, equipos y riesgos.
+- **Nueva etapa**: pide primero el nombre (lo único obligatorio, marcado con *) y propone el código y el orden, que se pueden cambiar; el código muestra cómo quedará en los documentos (POEV-COD-001). Levantamiento, SIPOC, Actividades y Siguiente etapa vienen plegados, con un resumen de lo completado («2 de 5 datos», «3 actividades»), y quedan abiertos mientras se edita. Cada etiqueta está unida a su campo; si falta un dato, el campo queda marcado y recibe el foco.
 - Estados: Por levantar → En levantamiento → Levantado → Validado. Etapas principales y de apoyo; orden, nombre y «siguiente etapa» editables.
-- **Ingresar nuevo proceso**: asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica). Cada proceso tiene una hoja de ruta: fotos, contenido, validación y aprobación.
+- **Ingresar nuevo proceso**: si aún no hay etapas, viene elegida «Crear una etapa nueva». La marca «nueva línea» viene sin marcar y explica su efecto. «Cancelar» vuelve a la pantalla de origen. Es un asistente de 3 pasos que crea de una vez los documentos estándar (POEV de operación, checklist de puesta en marcha, limpieza y, si se quiere, manual de máquina y ficha técnica). Cada proceso tiene una hoja de ruta: fotos, contenido, validación y aprobación.
 
 ## Diagramas
-- Se dibujan solos (SVG, sin internet): mapa general, uno por producto, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC.
-- Descarga en SVG, PNG y **BPMN 2.0** (piscina, eventos, compuertas Sí/No y tareas) para abrir y editar en Bizagi Modeler (*Exportar/Importar → Importar → BPMN*), Camunda o bpmn.io.
+- Se dibujan solos (SVG, sin internet): mapa general, uno por producto, uno por etapa, uno por documento, flujos de gestión y tabla SIPOC. Al abrir SIPOC se explican sus cinco conceptos (proveedores, entradas, proceso, salidas y clientes); sin etapas, la tabla vacía se reemplaza por «+ Crear etapa».
+- Sin etapas, la pantalla ofrece «+ Crear etapa» en lugar de herramientas y descargas vacías.
+- Descarga en SVG, PNG y **BPMN 2.0**, agrupados en el menú **Exportar** de cada diagrama (Ajustar y Pantalla completa quedan a la vista) (piscina, eventos, compuertas Sí/No y tareas) para abrir y editar en Bizagi Modeler (*Exportar/Importar → Importar → BPMN*), Camunda o bpmn.io.
 - **Visor**: cada diagrama se ve **vertical** u **horizontal BPMN** (el mismo dibujo del archivo `.bpmn`, con el detalle de cada paso al pasar el mouse), ajustado al ancho, completo o al 100 %, y en pantalla completa (Esc para salir). Un clic en un paso abre el editor en ese paso si el documento está en borrador o revisión; si está aprobado, lo resalta en «Paso a paso».
 - **Revisión del modelo**: como la validación de Bizagi, dice qué le falta al flujo de cada documento (★ sin criterio, ⚠ sin riesgo, paso de destino que ya no existe, parámetro crítico sin rango…), con un botón «Ir al paso». Orienta, no impide guardar ni aprobar. Se ve en la pestaña Diagrama, en el panel de aprobación y en el editor.
 - **Paquete ZIP**: todos los diagramas en HTML (para imprimir o guardar como PDF), el `.bpmn` de cada uno y un `LEAME.txt`. Cuando todas las etapas quedan Levantado o Validado, el paquete sale como versión FINAL.
@@ -60,15 +70,21 @@ Una ficha por máquina (`#maquinas`), en cuatro pasos:
 - **Sacar información**: el manual, el informe del cruce, el diagrama en PNG, SVG o BPMN para Bizagi, la planilla de lo anotado para Excel y un resumen para copiar.
 
 ## Subir y armar
-Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se reducen solas). Al elegir una etapa, la app arma un borrador con todas las secciones del manual y marca lo que falta como `[PENDIENTE DE VALIDACIÓN]`. No inventa datos ni usa IA externa.
+Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se reducen solas). Si aún no hay etapas lo dice en el mismo lugar y permite crearla sin salir: la etapa nueva queda elegida en lo que no tenía etapa y se conservan los archivos, el título y el tipo. Al elegir una etapa, la app arma un borrador con todas las secciones del manual y marca lo que falta como `[PENDIENTE DE VALIDACIÓN]`. No inventa datos ni usa IA externa.
 
 ## Documentos
-- Lista con búsqueda y filtros por etapa, producto, tipo y estado, agrupada por etapa.
+- **Crear etapa sin salir de la pantalla**: todo selector de etapa (Nuevo documento, editor, Subir y armar, notas) ofrece «+ Crear etapa…». Pide el nombre y propone un código único y el orden, ambos editables. La primera vez muestra el ejemplo de vocabulario (proceso, etapa, máquina, documento).
+- **Nuevo documento** pide antes del editor solo tipo, etapa y título, y muestra el código que tendrá.
+- Lista con búsqueda a la vista y filtros por etapa, producto, tipo y estado, agrupada por etapa. Los filtros ocupan filas completas y no se recortan; en pantallas angostas se pliegan en «Filtros» con la cantidad activa.
+- Biblioteca vacía («Aún no hay documentos · Crea tu primer documento») distinta de «Sin resultados · Limpiar filtros».
+- «Imprimir fichas de estación» genera una ficha imprimible por cada documento que se ve en la lista.
 - La dirección guarda los filtros (`#manuales?estado=Aprobado`, `#manuales?etapa=REC`): al volver desde un documento se conservan.
 - **Requisitos del documento** (evaluación común, la misma en la ficha, el editor, el diagrama, la lista, Inicio y el servidor): tres grupos separados, «Impide enviar a revisión», «Impide aprobar» y «Sugerencias». Cada fila dice dónde (sección o paso), por qué y trae el botón que abre ese campo. Las cifras tienen nombre: «Secciones con contenido: 4 de 17 obligatorias» (las automáticas no se cuentan) y «Pasos con foto: 0 de 4».
 - **«No aplica»**: se marca sección por sección, viendo antes el efecto; el procedimiento paso a paso y las secciones «siempre» no lo admiten; queda registrado quién y cuándo.
-- Editor con índice de secciones (✔ con contenido · ! impide aprobar · ○ obligatoria vacía · ◇ opcional · – no aplica · ⚙ automática), autoguardado en el equipo y aviso al salir sin guardar. Si se llegó desde Inicio o Pendientes, lo dice y al guardar o cerrar vuelve ahí. «Duplicar como base» crea un documento nuevo a partir de otro.
-- **Diagrama en vivo**: en el editor, abre al costado (o abajo en pantallas chicas) el diagrama y la revisión del modelo, que se actualizan mientras escribes; tocar un paso lleva a su campo.
+- **Editor por grupos**: las secciones del tipo de documento se reparten en cinco grupos plegables, *Identificación*, *Preparación y seguridad*, *Paso a paso*, *Evidencia y validación* y *Revisión y firmas*. Cada encabezado resume lo completado y lo que falta. Al imprimir o exportar, las secciones siguen numeradas y en su orden, y no cambian los obligatorios, la trazabilidad ni las firmas. Una sección agregada en Configuración va al grupo de la sección anterior.
+- El índice distingue **Completado**, **De plantilla: revisar** (responsables o EPP que siguen iguales a la plantilla), **Por completar**, **Impide aprobar**, opcional, no aplica y automática. «Ir al siguiente pendiente» abre el grupo y lleva a la próxima sección por completar. En el teléfono, el botón **Secciones** abre el índice con los nombres completos. **Guardar** queda siempre en la cabecera fija.
+- Autoguardado en el equipo y aviso al salir sin guardar. Si se llegó desde Inicio o Pendientes, lo dice y al guardar o cerrar vuelve ahí. «Duplicar como base» crea un documento nuevo a partir de otro.
+- **Diagrama en vivo**: en el editor, abre al costado (o abajo en pantallas chicas) el diagrama y la revisión del modelo, que se actualizan mientras escribes; tocar un paso lleva a su campo. Si nunca lo abriste o cerraste a mano, en pantallas anchas aparece solo cuando el documento ya tiene pasos.
 - **Pasos**: cada paso puede llevar ★ punto crítico (pide «cómo se sabe que cumple»), ⚠ riesgo (pide «riesgo y cómo evitarlo») o ✋ punto clave, y «Si este paso no resulta» (qué se hace y a dónde sigue). El diagrama lo dibuja como decisión con una flecha roja, también en el BPMN.
 - **Documento PDF / Word**: portada, tabla de firmas, encabezado con logo, código y versión en cada página y marca de agua BORRADOR mientras no esté aprobado.
 - **Ficha de estación**: hoja A4 horizontal con fotos, ★, ⚠, ✋ y un código QR que abre el modo capacitación. Se imprime una o todas las de la lista.
@@ -96,7 +112,7 @@ Permisos: **Supervisor** (todo, incluidos los datos de la empresa, la configurac
 
 ## Más
 - **Lista maestra**, **Fuentes** (de dónde sale cada dato, F-001…) y **Guía** de redacción (editable por el supervisor).
-- **Configuración**: empresa y formato (logo, razón social, firmantes, nota al pie), tipos de documento, secciones de cada tipo (obligatorias u opcionales), columnas de cada tabla, campos de las fichas y plantillas. Se exporta, importa o restablece en *Respaldo*.
+- **Configuración** por temas: *Empresa* (empresa y formato; mapa y límites), *Documentos* (tipos, secciones, plantillas) y *Datos* (tablas y columnas, campos de fichas). En escritorio el índice va a la izquierda; bajo 1100 px es un selector «Ajuste». Las filas de Secciones, Tablas y Campos se pliegan con un resumen (título, contenido y marcas) y se pueden abrir o plegar todas. La barra de guardado queda fija al pie y dice **Cambios sin guardar** o **Guardado**. Se exporta, importa o restablece en *Respaldo*.
 - **Respaldo**: completo (ZIP con datos y archivos) o solo datos (JSON). El supervisor restaura cualquiera de los dos.
 - **Auditoría**: el servidor anota cada creación, cambio, aprobación, borrado, subida, ingreso, intento fallido y cambio de usuarios. Filtros y descarga CSV. Los errores de la app en los navegadores quedan como «Errores de la app».
 - **Borrar datos**: procesos, documentos con sus versiones, etapas, productos y fuentes, con confirmación escrita. Un creador de documentos solo borra borradores que nunca se aprobaron.

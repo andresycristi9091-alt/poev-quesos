@@ -18,13 +18,21 @@ test.after(async () => { if (E) await E.cerrar() });
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const pregunta = page => texto(page, '#edg-q');
 const siguiente = async page => { await page.click('#ed .edg-nav [data-act=edpa][data-d="1"]'); await page.waitForTimeout(120) };
+/* «Nuevo documento» pide primero tipo, etapa y título (formulario corto) y después abre el editor */
+const nuevo = async (page, titulo = 'Documento de prueba guiada') => {
+  await page.click('[data-act=nuevo]'); await page.waitForSelector('#nd-f');
+  await page.selectOption('#nd-e', { index: 1 }); await page.fill('#nd-ti', titulo);
+  await page.click('#nd-f button[type=submit]');
+};
+/* en el editor completo las secciones van en grupos plegados: se abre el del paso a paso */
+const abrirGrupo = async (page, g) => { if (!(await page.locator(`#eg-${g}[open]`).count())) await page.click(`#eg-${g} > summary`) };
 const irA = async (page, n) => { await page.click(`#edx [data-act=edirp][data-p="${n}"]`); await page.waitForTimeout(120) };
 const valor = (page, k) => page.locator(`#ed [data-k="${k}"]`).inputValue();
 
 test('Paso a paso: dos pasos y una foto, reordenar, cambiar de modo, guardar y volver a abrir sin perder nada', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'demo.editor', '#manuales');
   await page.evaluate(() => localStorage.removeItem('poev.edmodo'));
-  await page.click('[data-act=nuevo]');
+  await nuevo(page);
   await page.waitForSelector('#ed .edg-h');
   // un documento nuevo empieza en Paso a paso, pantalla 1 de 7, y separa el avance del documento del paso en que va
   assert.match(await texto(page, '#ed .edg-n'), /^Paso 1 de 7 · Identificar$/);
@@ -109,7 +117,7 @@ test('una sección propia de la plantilla aparece en «Completar» y la guía se
     const S = window.APP.S(), base = window.APP.secciones('POEV');
     S.config.estructura = { ...(S.config.estructura || {}), POEV: [...base, { id: 'sanitizacion-propia', t: 'Control de alérgenos de la planta' }] };
   });
-  await page.click('[data-act=nuevo]');
+  await nuevo(page);
   await page.waitForSelector('#ed .edg-h');
   await irA(page, 2);
   await page.click('#ed [data-act=padd]').catch(() => {});
@@ -131,6 +139,8 @@ test('si se corta la red al guardar, se avisa de verdad, queda la copia en el eq
   await page.evaluate(() => localStorage.setItem('poev.edmodo', 'completo'));
   const code = await page.evaluate(() => Object.keys(window.APP.S().poev).find(c => (window.APP.S().poev[c].pasos || []).length));
   await page.evaluate(c => window.APP.openEditor(c), code);
+  await page.waitForSelector('#eg-pasos');
+  await abrirGrupo(page, 'pasos');
   await page.waitForSelector('#ed [data-k="pasos.0.accion"]');
   assert.match(await texto(page, '#edst'), /Sin cambios/);
   await page.fill('#ed [data-k="pasos.0.accion"]', 'Cerrar la válvula de salida antes de cargar');

@@ -25,6 +25,9 @@
 public/              App (HTML, JS y CSS sin compilar)
   app.js             Pantallas principales, rutas y editor de documentos
   inicio.js          Inicio (próxima acción, bienvenida, indicadores, mapa de etapas) y Pendientes
+  etapa-rapida.js    Crear etapa sin salir de la pantalla (Inicio, Nuevo documento, editor, Subir y armar)
+  navegacion.js      Lateral (224/64 px), panel superpuesto, barra inferior del celular y ruta en la cabecera
+  capturar.js        Capturar: foto, nota, archivo o análisis, con la máquina o etapa de donde se abre
   evaluacion.js      Evaluación común de requisitos: qué impide enviar, qué impide aprobar y sugerencias (compartida con el servidor)
   shim.js            Inicio de sesión, Mi cuenta, sincronización y copia sin conexión
   extra.js           Subir y armar, motor de borradores, ayudas y preferencias

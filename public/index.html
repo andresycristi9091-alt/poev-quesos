@@ -12,11 +12,13 @@
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
 <header class="top" role="banner"><div class="in">
+<button type="button" id="mnu" class="mnu" data-nav="abrir" aria-controls="lat" aria-expanded="false" aria-label="Abrir el menú"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menú</span></button>
 <a class="logo" href="#inicio" aria-label="Kairoth, ir al inicio"><img class="lg-full" src="/marca/kairoth-compacto.svg" alt="" width="124" height="35"><img class="lg-sym" src="/marca/kairoth-simbolo.svg" alt="" width="38" height="38"></a><span class="org" id="org" hidden></span>
-<nav class="tabs" id="tabs" aria-label="Secciones principales"></nav>
+<nav class="miga" id="tabs" aria-label="Estás en"></nav>
 <button id="gsb" type="button" aria-label="Buscar en toda la app (tecla /)" title="Buscar (tecla / o Ctrl+K)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span>Buscar</span></button>
 <div id="usr"></div>
 </div></header>
+<nav class="lat" id="lat" aria-label="Secciones principales"></nav>
 <div id="banner" role="status"></div>
 <div id="sr" class="sr" aria-live="polite"></div>
 <main id="main" tabindex="-1"><p class="mut">Cargando Kairoth…</p></main>
@@ -44,6 +46,9 @@
 <script src="/evaluacion.js"></script>
 <script src="/revisiones.js"></script>
 <script src="/inicio.js"></script>
+<script src="/etapa-rapida.js"></script>
+<script src="/navegacion.js"></script>
+<script src="/capturar.js"></script>
 <script src="/cruce.js"></script>
 <script src="/maquinas.js"></script>
 <script src="/multirubro.js"></script>

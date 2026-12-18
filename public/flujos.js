@@ -338,6 +338,8 @@ function gestion(){
 }
 
 /* tabla SIPOC */
+/* «SIPOC» explicado con sus cinco conceptos al abrirlo (auditoría) */
+function sipocQue(){return`<details class="card sipq" open><summary><b>Qué es SIPOC</b> <span class="sm mut">Se completa en la ficha de cada etapa, en Procesos.</span></summary><dl class="sipq-l"><div><dt>S · Proveedores</dt><dd>Quién entrega lo que la etapa necesita.</dd></div><div><dt>I · Entradas</dt><dd>Qué llega: materias primas, insumos, información.</dd></div><div><dt>P · Proceso</dt><dd>Las actividades de la etapa, en orden.</dd></div><div><dt>O · Salidas</dt><dd>Qué sale: producto, registro o resultado.</dd></div><div><dt>C · Clientes</dt><dd>Quién recibe la salida: la etapa siguiente, otra área o el cliente final.</dd></div></dl></details>`}
 function sipocHTML(list){
  const es=list||etapasAll(),c=t=>lines(t).map(x=>esc(x)).join('<br>')||'<span class="pc">'+esc(A().PC)+'</span>';
  return`<div class="scroll"><table class="sipoc"><thead><tr><th>Etapa</th><th>Proveedores (S)</th><th>Entradas (I)</th><th>Proceso (P)</th><th>Salidas (O)</th><th>Clientes (C)</th></tr></thead><tbody>${es.map(e=>`<tr><td><b>${esc(e.id)}</b><br>${esc(e.nombre||'')}<div class="sm" style="color:${LEV[levE(e)]}">${esc(levE(e))}</div></td><td>${c(e.proveedores)}</td><td>${c(e.entradas)}</td><td>${(e.actividades||[]).filter(x=>x.desc).map((x,i)=>esc((i+1)+'. '+x.desc)).join('<br>')||esc(e.descripcion||'')||'<span class="pc">'+esc(A().PC)+'</span>'}</td><td>${c(e.salidas)}</td><td>${c(e.clientes)}</td></tr>`).join('')}</tbody></table></div>`;
@@ -607,11 +609,15 @@ function viewer(m,name,o){
   <div class="seg" role="group" aria-label="Tamaño">${ZOOM.map(([v,l,c])=>b('z',v,o.compact?c:l,z===v,l)).join('')}</div>
   <button class="sm" data-fx="full" aria-pressed="false" title="Pantalla completa (Esc para salir)">${o.compact?'⛶':'⛶ Pantalla completa'}</button>
   <span class="fxsp"></span>
-  ${o.noDl?'':`<button class="sm" data-fx="svg" data-src="#${k}" data-name="${esc(name)}">SVG</button><button class="sm" data-fx="png" data-src="#${k}" data-name="${esc(name)}">PNG</button>${bpmnBtn(mf,name,o.bpmnLabel)}`}
+  ${o.noDl?'':exportar(k,name,bpmnBtn(mf,name,o.bpmnLabel))}
  </div>
  ${o.doc?`<p class="sm mut fxhint">${o.edit?'Toca un paso del diagrama para editarlo.':'Toca un paso del diagrama para verlo en «Paso a paso».'} Pasa el mouse sobre un paso para ver su detalle.</p>`:''}
  <div class="flowbox" id="${k}">${viewSVG(mf(),o.vsvg)}</div></div>`;
 }
+/* formatos agrupados en «Exportar» (auditoría): Ajustar y Pantalla completa quedan a la vista */
+const exportar=(k,name,bp)=>`<details class="fxexp"><summary class="btn sm">Exportar</summary><div class="fxmenu" role="group" aria-label="Exportar el diagrama"><button class="sm" data-fx="svg" data-src="#${k}" data-name="${esc(name)}">SVG · imagen que se puede ampliar</button><button class="sm" data-fx="png" data-src="#${k}" data-name="${esc(name)}">PNG · imagen</button>${bp}</div></details>`;
+document.addEventListener('click',e=>{document.querySelectorAll('details.fxexp[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.fxmenu button'))d.open=false})});
+document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('details.fxexp[open]');if(d){e.stopPropagation();d.open=false;d.querySelector('summary').focus()}},true);
 function setFull(v,on){v.classList.toggle('max',on);document.documentElement.classList.toggle('fxfull',on);const b=v.querySelector('[data-fx=full]');if(b){b.setAttribute('aria-pressed',on?'true':'false');b.textContent=on?'✕ Salir de pantalla completa':b.title&&b.closest('.edlive')?'⛶':'⛶ Pantalla completa'}if(on)b&&b.focus()}
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const v=document.querySelector('.fxv.max');if(v){e.stopPropagation();setFull(v,false)}},true);
 
@@ -619,10 +625,12 @@ document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const v=docum
 const V={tab:'general',q:'',e:'',d:''};
 function card(t,svg,name,extra,mf,o){
  if(mf)return`<div class="card" style="margin:14px 0"><h3 style="margin:0 0 8px">${esc(t)}</h3>${extra||''}${viewer(mf,name,o)}</div>`;
- const k='fx'+(++SEQ);return`<div class="card" style="margin:14px 0"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(t)}</h3><div class="row"><button class="sm" data-fx="svg" data-src="#${k}" data-name="${esc(name)}">SVG</button><button class="sm" data-fx="png" data-src="#${k}" data-name="${esc(name)}">PNG</button></div></div>${extra||''}<div class="flowbox" id="${k}">${svg}</div></div>`}
+ const k='fx'+(++SEQ);return`<div class="card" style="margin:14px 0"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(t)}</h3>${exportar(k,name,'')}</div>${extra||''}<div class="flowbox" id="${k}">${svg}</div></div>`}
 function vDiagramas(){
  const a=A(),st=stats(),tabs=[['general','Mapa general'],['queso','Por producto'],['etapa','Por etapa'],['doc','Por documento'],['gestion','Gestión'],['sipoc','SIPOC']];
  const pct=st.total?Math.round(st.done/st.total*100):0;
+ if(!st.total)return`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="pgh"><h1>Diagramas de flujo</h1></div>
+ <div class="card lib0 dg0"><h2>Aún no hay etapas</h2><p>Los diagramas se dibujan solos a partir de las etapas del proceso y sus actividades. Crea la primera etapa y aquí aparecerá el mapa general.</p>${a.canW?'<button class="p" data-etapa-nueva>+ Crear etapa</button>':'<p class="sm mut">Pide a quien edita en tu empresa que cree las etapas del proceso.</p>'}</div>`;
  const head=`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="pgh"><h1>Diagramas de flujo</h1><button class="p" data-fx="pack" title="ZIP con todos los diagramas para imprimir (HTML) y el BPMN de cada uno para Bizagi">${st.final?'Descargar paquete FINAL':'Descargar paquete (borrador)'}</button></div>
  <div class="card ${st.final?'okc':''}" style="margin:10px 0"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Todos los procesos están levantados: los diagramas finales están listos.':`Levantamiento: ${st.done} de ${st.total} etapas listas (${pct} %)`}</b><a href="#procesos">Ver procesos</a></div><div class="bar lt" style="margin-top:8px"><span style="width:${pct}%;background:var(--ok)"></span></div>${st.final?'':`<p class="sm mut" style="margin:8px 0 0">${st.falta.length?`Faltan: ${st.falta.map(e=>`<a href="#proceso-${encodeURIComponent(e.id)}">${esc(e.id)}</a>`).join(', ')}. `:'Aún no hay etapas: créalas en Procesos. '}Cuando todas estén en «Levantado» o «Validado», el paquete sale como versión final. Los diagramas se actualizan solos con cada cambio.</p>`}</div>
  <div class="subtabs">${tabs.map(([k,l])=>`<button class="${V.tab===k?'on':''}" data-fx="tab" data-t="${k}">${l}</button>`).join('')}</div>`;
@@ -632,7 +640,7 @@ function vDiagramas(){
  else if(V.tab==='etapa'){const E=etapasAll();if(!E.length)b='<div class="empty">No hay etapas.</div>';else{const e=E.find(x=>x.id===V.e)||E.find(x=>(x.actividades||[]).length)||E[0];b=`<label for="fxe">Etapa</label><select id="fxe" data-fxs="e" style="max-width:420px">${E.map(x=>`<option value="${esc(x.id)}" ${x.id===e.id?'selected':''}>${esc(x.id+' · '+x.nombre)} ${(x.actividades||[]).length?'':'(sin actividades)'}</option>`).join('')}</select>`+((e.actividades||[]).some(x=>x.desc)?card(e.id+' · '+e.nombre,etapaSVG(e),'Etapa_'+e.id,`<p class="sm mut"><a href="#proceso-${encodeURIComponent(e.id)}">Editar actividades de esta etapa</a></p>`,()=>etapaModel(e)):`<div class="empty" style="margin-top:12px">Esta etapa aún no tiene actividades. <a href="#proceso-${encodeURIComponent(e.id)}">Agrégalas en su ficha</a> y el diagrama se dibuja solo.</div>`)}}
  else if(V.tab==='doc'){const L=a.activos();if(!L.length)b='<div class="empty">No hay documentos.</div>';else{const p=L.find(x=>x.codigo===V.d)||L.find(x=>(x.pasos||[]).length)||L[0];b=`<label for="fxd">Documento</label><select id="fxd" data-fxs="d" style="max-width:560px">${L.map(x=>`<option value="${esc(x.codigo)}" ${x.codigo===p.codigo?'selected':''}>${esc(x.codigo+' · '+x.titulo)} ${(x.pasos||[]).length?'':'(sin pasos)'}</option>`).join('')}</select>`+((p.pasos||[]).length?card(p.codigo+' · '+(p.titulo||''),'',p.codigo+'_flujo',`<p class="sm mut"><a href="#poev-${esc(p.codigo.toLowerCase())}">Abrir el documento</a></p>`,()=>docModel(p),{doc:p.codigo,edit:A().canEdit&&A().canEdit(p)}):`<div class="empty" style="margin-top:12px">Este documento aún no tiene pasos. <a href="#poev-${esc(p.codigo.toLowerCase())}">Ábrelo</a> y agrégalos.</div>`)}}
  else if(V.tab==='gestion')b=gestion().map(f=>card(f.t,f.svg,'Gestion_'+f.id,'',f.m)).join('');
- else b=`<p class="mut">Proveedores, entradas, proceso, salidas y clientes de cada etapa (se completa en cada ficha de proceso).</p>${sipocHTML()}`;
+ else b=`${sipocQue()}${sipocHTML()}`;
  return head+b;
 }
 document.addEventListener('click',async e=>{
@@ -651,6 +659,6 @@ document.addEventListener('click',async e=>{
  if(k==='png'){try{await save(b.dataset.name+'.png',await png(svg))}catch(x){a.toast(x.message)}}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.fxs){V[t.dataset.fxs]=t.value;A().render()}});
-window.FLOW={render,destino,partes,revisar,bpmnSVG,viewer,viewSVG,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
+window.FLOW={sipocQue,render,destino,partes,revisar,bpmnSVG,viewer,viewSVG,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
 window.XV=Object.assign(window.XV||{},{diagramas:vDiagramas});
 })();

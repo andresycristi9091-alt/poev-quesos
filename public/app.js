@@ -180,11 +180,9 @@ function render(){
   /* en Documentos la dirección manda: sin filtros en la dirección, lista sin filtros (al volver atrás o desde el menú) */
   if(r==='manuales'){F.etapa=q.get('etapa')||'';F.estado=q.get('estado')||'';F.tipo=q.get('tipo')||'';F.queso=q.get('producto')||'';F.q=q.get('q')||'';F.nl=q.get('nl')==='1'}
   document.body.classList.toggle('tm',r.startsWith('entrenar-'));
-  /* menú según el permiso: Supervisión (supervisor y aprobador) o Mi trabajo (quien crea documentos), con lo pendiente.
-     Quien solo consulta no ve «Subir material»; en el menú del celular va la palabra corta */
-  const ex=window.SUP&&safe(()=>SUP.nav())||null,NV0=NAV.filter(([k])=>k!=='subir'||canW),NV=ex?[NV0[0],ex,...NV0.slice(1)]:NV0,corto={subir:'Subir'},nb=n=>n?`<i class="nb" aria-hidden="true">${n>99?'99+':n}</i>`:'',al=(t,n,d)=>t+(n?`, ${n} ${d}`:'');
-  const nv=NV.filter(x=>!(ex&&x[0]==='subir')).map(([k,t,i,n,d])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${al(t,n,d)}"${k===top?' aria-current="page"':''}><b aria-hidden="true">${i}${nb(n)}</b><span aria-hidden="true">${corto[k]||t}</span></a>`).join('');
-  $('#bot').innerHTML=nv;$('#tabs').innerHTML=NV.map(([k,t,i,n,d])=>`<a href="#${k}" class="${k===top?'on':''}"${k===top?' aria-current="page"':''}${corto[k]?` aria-label="${t}"><span aria-hidden="true">${corto[k]}<span class="tl2"> ${t.slice(corto[k].length+1)}</span></span>`:`${n?` aria-label="${al(t,n,d)}"`:''}>${t}${nb(n)}`}</a>`).join('');$('#tabs').classList.toggle('n7',!!ex);
+  /* barra lateral, panel del menú, barra inferior y ruta de la cabecera: public/navegacion.js */
+  if(window.NAVEG)try{NAVEG.dibujar(r)}catch(e){console.error(e)}
+  else{$('#bot').innerHTML=NAV.map(([k,t,i])=>`<a href="#${k}" class="${k===top?'on':''}" aria-label="${t}"><b aria-hidden="true">${i}</b><span aria-hidden="true">${t}</span></a>`).join('')}
   const m=$('#main');let html='';
   try{
     if(r.startsWith('poev-'))html=vPoev(r.slice(5).toUpperCase());
@@ -218,25 +216,39 @@ const vInicio=()=>'<p class="mut">No se pudo cargar Inicio. Recarga la página.<
 /* ---------- MANUALES ---------- */
 /* el tablero con los mismos filtros que tenga la lista */
 const tabRuta=()=>{const q=new URLSearchParams();if(F.etapa)q.set('etapa',F.etapa);if(F.tipo)q.set('tipo',F.tipo);if(F.q)q.set('q',F.q);const t=q.toString();return'#tablero'+(t?'?'+t:'')};
+/* filtros activos sin contar la búsqueda: el botón «Filtros» muestra cuántos hay (en pantallas angostas se pliegan) */
+const nFiltros=()=>[F.etapa,F.estado,F.tipo,F.queso,F.nl].filter(Boolean).length;
 function vManuales(){
-  const nl=Object.values(S.poev).some(p=>p.nuevaLinea);
-  return`<div class="pgh"><h1>Documentos</h1><div class="row"><div class="seg" role="group" aria-label="Vista"><a class="btn sm on" href="#manuales" aria-current="page">Lista</a><a class="btn sm" href="${h(tabRuta())}">Tablero</a></div>${canW?'<button data-cr="abrir" aria-haspopup="dialog">Crear o registrar</button><button class="p" data-act="nuevo">+ Nuevo documento</button>':''}</div></div>
-  <div class="filters"><input id="fq" type="search" placeholder="Buscar por código, título o paso" aria-label="Buscar documentos" value="${h(F.q)}">
+  const nl=Object.values(S.poev).some(p=>p.nuevaLinea),vacia=!poevs().length&&!nFiltros()&&!F.q,nf=nFiltros();
+  const cab=`<div class="pgh"><h1>Documentos</h1><div class="row">${vacia?'':`<div class="seg" role="group" aria-label="Vista"><a class="btn sm on" href="#manuales" aria-current="page">Lista</a><a class="btn sm" href="${h(tabRuta())}">Tablero</a></div>`}${canW?`<button data-cr="abrir" aria-haspopup="dialog">Crear o registrar</button>${vacia?'':'<button class="p" data-act="nuevo">+ Nuevo documento</button>'}`:''}</div></div>`;
+  /* biblioteca vacía: no se muestran buscador ni filtros que no tienen sobre qué actuar */
+  if(vacia)return cab+'<div id="list"></div>';
+  return`${cab}
+  <div class="fbar"><input id="fq" type="search" placeholder="Buscar por código, título o paso" aria-label="Buscar documentos" value="${h(F.q)}"></div>
+  <details class="fbox" id="fbox" ${nf||innerWidth>=820?'open':''}><summary><span>Filtros</span><span id="fcnt" class="fcnt">${nf?`${nf} ${plq(nf,'activo','activos')}`:''}</span></summary>
+  <div class="filters fsel">
   <select id="fe" aria-label="Etapa"><option value="">Todas las etapas</option>${etapas().map(e=>`<option value="${h(e.id)}" ${F.etapa===e.id?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}${[...new Set(poevs().map(p=>p.etapa).filter(c=>c&&!S.etapas[c]))].map(c=>`<option value="${h(c)}" ${F.etapa===c?'selected':''}>${h(c)} · no está en Procesos</option>`).join('')}</select>
   <select id="fqs" aria-label="Producto"><option value="">Todos los productos</option>${quesos().map(q=>`<option value="${h(q.id)}" ${F.queso===q.id?'selected':''}>${h(q.nombre)}</option>`).join('')}</select>
   <select id="fti" aria-label="Tipo"><option value="">Todos los tipos</option>${tiposL().map(([c,n])=>`<option value="${c}" ${F.tipo===c?'selected':''}>${h(n)}</option>`).join('')}</select>
   <select id="fst" aria-label="Estado"><option value="">Todos los estados</option>${ESTADOS.map(e=>`<option ${F.estado===e?'selected':''}>${e}</option>`).join('')}</select></div>
-  ${nl||F.nl?`<label class="ck" style="margin:0"><input type="checkbox" id="fnl" ${F.nl?'checked':''}> Solo estaciones de la nueva línea</label>`:''}
-  ${F.etapa||F.estado||F.tipo||F.queso||F.q||F.nl?'<p class="sm" id="fact" style="margin:8px 0 0">Filtros aplicados. <button class="sm" data-act="fclear">Quitar filtros</button></p>':''}
+  ${nl||F.nl?`<label class="ck" style="margin:0"><input type="checkbox" id="fnl" ${F.nl?'checked':''}> Solo estaciones de la nueva línea</label>`:''}</details>
+  <p class="sm" id="fact" style="margin:8px 0 0" ${nf||F.q?'':'hidden'}>Filtros aplicados. <button class="sm" data-act="fclear">Quitar filtros</button></p>
   <div id="list"></div>`;
 }
 /* los filtros quedan en la dirección: al volver desde un documento se conservan, y el enlace se puede compartir */
 function fHash(){if(cur()!=='manuales')return;const t=rutaDocs({etapa:F.etapa,estado:F.estado,tipo:F.tipo,producto:F.queso,q:F.q,nl:F.nl?'1':''});if(location.hash!==t){history.replaceState(null,'',t);PILA[PILA.length-1]=t}}
+matchMedia('(min-width:820px)').addEventListener('change',m=>{const d=$('#fbox');if(d&&m.matches)d.open=true});
 function listManuales(){
   const nz=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase(),q=nz(F.q.trim()).split(/\s+/).filter(Boolean);
   const L=poevs().filter(p=>(!F.etapa||p.etapa===F.etapa)&&(!F.tipo||tipoDe(p)===F.tipo)&&(!F.queso||(p.quesos||[]).includes(F.queso)||(p.quesos||[]).includes('TOD'))&&(F.estado?p.estado===F.estado:p.estado!=='Obsoleto')&&(!F.nl||p.nuevaLinea)&&(!q.length||(t=>q.every(w=>t.includes(w)))(nz([p.codigo,p.titulo,...(p.pasos||[]).map(s=>s.accion)].join(' ')))));
   const el=$('#list');if(!el)return;fHash();
-  if(!L.length){el.innerHTML='<div class="empty" style="margin-top:14px">No hay documentos con estos filtros.</div>';return}
+  const nf=nFiltros(),fa=$('#fact'),fc=$('#fcnt');if(fa)fa.hidden=!(nf||F.q);if(fc)fc.textContent=nf?`${nf} ${plq(nf,'activo','activos')}`:'';
+  /* tres casos distintos: biblioteca vacía, sin resultados por filtros y solo obsoletos */
+  if(!L.length){
+    if(!poevs().length)el.innerHTML=`<div class="empty lib0" style="margin-top:14px"><h2>Aún no hay documentos</h2>${canW?'<p>Crea tu primer documento. Solo se pide el tipo, la etapa y el título; el resto se completa en el editor.</p><button class="p" data-act="nuevo">Crea tu primer documento</button>':'<p>Cuando alguien con permiso de edición cree uno, aparecerá aquí.</p>'}</div>`;
+    else if(nf||F.q){if(fa)fa.hidden=true;el.innerHTML=`<div class="empty" style="margin-top:14px" role="status"><p style="margin-top:0"><b>Sin resultados</b> con ${F.q?`la búsqueda «${h(F.q)}»`:''}${F.q&&nf?' y ':''}${nf?`${nf} ${plq(nf,'filtro','filtros')}`:''}.</p><button data-act="fclear">Limpiar filtros</button></div>`;}
+    else el.innerHTML=`<div class="empty" style="margin-top:14px" role="status">Todos los documentos están obsoletos. Para verlos, elige el estado «Obsoleto» en Filtros.</div>`;
+    return}
   let last=null;el.innerHTML=L.map(p=>{let hd='';if(p.etapa!==last){if(last!==null)hd='</div>';last=p.etapa;const n=L.filter(x=>x.etapa===p.etapa).length;hd+=`<h3 class="dgh">${etTitulo(p.etapa)}<span>${n}</span></h3>${!p.etapa||S.etapas[p.etapa]||!canW?'':`<p class="sm etv">La etapa <b>${h(p.etapa)}</b> no está entre las etapas de Procesos (puede venir de una etapa borrada o de la carga inicial). Nada se cambia solo. <button class="sm" data-act="etverif" data-et="${h(p.etapa)}">Revisar y reasignar</button></p>`}<div class="dlist">`}
     const n=(p.pasos||[]).length,f=(p.pasos||[]).filter(s=>s.foto).length,pd=pendCount(p),ms=window.Evaluacion.metricas(p,{secciones:secciones(tipoDe(p))}).secciones;
     return hd+`<a class="drow" href="#poev-${h(p.codigo.toLowerCase())}"><span class="dc">${h(p.codigo)}</span><span class="dt"><b>${h(p.titulo||'(sin título)')}</b><small>${h(tipoNom(tipoDe(p)))}${(p.quesos||[]).length?' · '+(p.quesos||[]).map(qName).map(h).join(', '):''}${p.nuevaLinea?' · Nueva línea':''}</small></span><span class="dm">${vacio(p)?'Por levantar':`${n} ${n===1?'paso':'pasos'} · ${f} con foto`}${pd?`<br><span class="pc">${pd} por validar</span>`:''}</span><span class="dp" title="Secciones obligatorias con contenido (sin contar las automáticas)">${pgBar(ms.pct,'Secciones obligatorias con contenido')}<b>${ms.con}/${ms.total}<small> secc.</small></b></span><span class="ds">${vigenteDe(p)?`<span class="chip okc" title="Versión aprobada que rige en planta">rige v${h(p.vigente.v)}</span>`:''}<span class="${stCls(p.estado)}">${h(p.estado||'Borrador')} · v${h(p.version||0)}</span></span></a>`}).join('')+'</div>';
@@ -388,7 +400,9 @@ function revHTML(p,ctx,open){if(!window.FLOW||!FLOW.revisar)return'';const R=FLO
 /* ir a un paso desde el diagrama o la revisión: al editor si se puede editar; si no, a «Paso a paso» */
 const flash=el=>{el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash')};
 function whenEl(id,fn,n=25){const el=document.getElementById(id);if(el)fn(el);else if(n>0)setTimeout(()=>whenEl(id,fn,n-1),60)}
-function edStep(i,k){edAsegurar('pasos.'+i+'.accion');const el=document.getElementById('ep-'+i);if(!el){toast('Ese paso ya no existe');return}
+/* abre los grupos plegados que contienen un elemento del editor (y lo recuerda al redibujar) */
+function abreEn(el){for(let d=el&&el.closest('details');d;d=d.parentElement&&d.parentElement.closest('details')){d.open=true;if(d.matches('.edg'))EDG.add(d.dataset.g)}}
+function edStep(i,k){edAsegurar('pasos.'+i+'.accion');const el=document.getElementById('ep-'+i);if(!el){toast('Ese paso ya no existe');return}abreEn(el);
   if(innerWidth<1180){const l=$('#edl');if(l&&l.classList.contains('live'))edLiveSet(false)}
   el.scrollIntoView({behavior:'smooth',block:'center'});flash(el);
   const f=k==='foto'?el.querySelector('[data-act=foto]'):el.querySelector(`[data-k="pasos.${i}.${k&&k!=='foto'?k:'accion'}"]`);
@@ -409,7 +423,7 @@ function enfocar(k,a){
   if(k){const m=/^pasos\.(\d+)\.foto$/.exec(k);el=m?document.querySelector(`#ep-${m[1]} [data-act=foto]`):document.querySelector(`#ed [data-k="${CSS.escape(k)}"]`)}
   if(!el&&a){const c=document.getElementById(a);if(c)el=c.querySelector('textarea,input:not([type=checkbox]),select,button')||c}
   if(!el)return false;
-  const w=el.closest('.sfld');if(w)w.hidden=false;const dt=el.closest('details');if(dt)dt.open=true;
+  const w=el.closest('.sfld');if(w)w.hidden=false;abreEn(el);
   if(innerWidth<1180){const l=$('#edl');if(l&&l.classList.contains('live'))edLiveSet(false)}
   const box=el.closest('.se,fieldset')||el;box.classList.add('foco');el.classList.add('foco-c');
   el.addEventListener('blur',()=>{setTimeout(()=>{box.classList.remove('foco');el.classList.remove('foco-c')},2500)},{once:true});
@@ -609,20 +623,44 @@ let D=null,Dnew=false,lastF=null;
 const DEF_PLANT={responsables:[{rol:'Operador',resp:'Ejecuta el procedimiento y registra'},{rol:'Supervisor / Jefe de turno',resp:'Verifica cumplimiento y aprueba desviaciones'},{rol:'Calidad',resp:'Controla parámetros críticos y libera'}],epp:[{item:'Cofia y mascarilla',obl:true},{item:'Botas de seguridad',obl:true},{item:'Guantes '+PC,obl:false},{item:'Protección auditiva',obl:false},{item:'Bloqueo de energía (LOTO)',obl:false}]};
 const plant=()=>{const c=S.config.plantillas||{};return{responsables:Array.isArray(c.responsables)?c.responsables:DEF_PLANT.responsables,epp:Array.isArray(c.epp)?c.epp:DEF_PLANT.epp}};
 function blankDoc(et,tipo){const g=G(),pl=plant(),d={tipo:tipo||'POEV',titulo:'',etapa:et||'',quesos:[],version:0,estado:'Borrador',nuevaLinea:false,sec:{},responsables:structuredClone(pl.responsables),epp:structuredClone(pl.epp),pq:[],pasos:[],anexos:[],cambios:[{v:0,fecha:today(),desc:'Creación del documento',resp:yo()||g.elab}],firmas:(E=>({elaboro:{n:E.elabN||ME.name||g.elab,c:E.elabC||g.elabCargo,f:today()},valido:{},reviso:{n:E.revN,c:E.revC},aprobo:{n:E.aprobN||g.aprob,c:E.aprobC||g.aprobCargo}}))(EMP()),pendientes:''};Object.keys(tablas()).forEach(k=>{if(!d[k])d[k]=[]});return d}
-function openEditor(code){
-  Dnew=!code;D=code?structuredClone({...S.poev[code],codigo:code}):{...blankDoc(window.__etapaNueva||F.etapa||'',F.tipo||'POEV'),codigo:'',idc:rid()+rid(),...(window.__docNuevo||{})};window.__etapaNueva='';window.__docNuevo=null;
+/* Nuevo documento: antes del editor solo se piden tipo, etapa y título. La etapa se puede crear ahí mismo
+   (public/etapa-rapida.js) sin perder lo escrito. Los controles de calidad quedan para el editor y la revisión. */
+function nuevoDoc(){
+  const E=etapas(),et=window.__etapaNueva||F.etapa||(E.length===1?E[0].id:''),sinEt=!E.length,tp=F.tipo||'POEV';window.__etapaNueva='';
+  modal('Nuevo documento',`<form id="nd-f" novalidate><p class="sm mut" style="margin-top:0">Tres datos para empezar. El resto se completa en el editor. El documento nace como borrador y nada se aprueba solo.</p>
+  <label for="nd-t">Tipo de documento</label><select id="nd-t">${tiposL().map(([c,n])=>`<option value="${h(c)}" ${c===tp?'selected':''}>${h(n)}</option>`).join('')}</select>
+  ${sinEt?`<div class="er-aviso" id="nd-sinet" role="note"><p><b>Aún no hay etapas.</b> Crea una para ubicar el documento. Lo que ya escribiste se conserva.</p><button type="button" class="p" data-etapa-nueva data-para="#nd-e">+ Crear etapa</button></div>`:''}
+  <label for="nd-e">Etapa <span aria-hidden="true">*</span></label><select id="nd-e" required aria-required="true"${sinEt?' aria-describedby="nd-sinet"':''}><option value="">${sinEt?'Aún no hay etapas':'Elegir etapa…'}</option>${E.map(x=>`<option value="${h(x.id)}" ${et===x.id?'selected':''}>${h(x.id+' · '+x.nombre)}</option>`).join('')}${window.ETAPA?ETAPA.opcion():''}</select>
+  <label for="nd-ti">Título <span aria-hidden="true">*</span></label><input id="nd-ti" required aria-required="true" autocomplete="off" placeholder="Ej.: Cambio de bobina en la envasadora">
+  <p class="sm mut" id="nd-cod" aria-live="polite"></p><p class="pc sm" id="nd-err" role="alert"></p>
+  <div class="row"><button class="p" type="submit">Abrir el borrador</button><button type="button" data-act="cerrar" data-m="#modal">Cancelar</button></div></form>`);
+  ndCod();setTimeout(()=>{const f=sinEt?$('#nd-sinet button'):et?$('#nd-ti'):$('#nd-e');if(f)f.focus()},30)}
+function ndCod(){const e=$('#nd-e'),t=$('#nd-t'),c=$('#nd-cod');if(!e||!c)return;const av=$('#nd-sinet');if(av&&e.value)av.remove();
+  c.textContent=e.value?`Se guardará con el código ${codeFor(e.value,t.value||'POEV')}. Se asigna solo: TIPO-ETAPA-NNN.`:''}
+document.addEventListener('change',e=>{if(e.target.id==='nd-e'||e.target.id==='nd-t'){ndCod();const r=$('#nd-err');if(r)r.textContent='';e.target.removeAttribute('aria-invalid')}});
+document.addEventListener('submit',e=>{if(e.target.id!=='nd-f')return;e.preventDefault();
+  const et=val('nd-e'),ti=val('nd-ti'),tp=val('nd-t')||'POEV',r=$('#nd-err'),mal=(m,id)=>{r.textContent=m;const f=$('#'+id);f.setAttribute('aria-invalid','true');f.focus()};
+  if(!et)return mal(etapas().length?'Elige la etapa del documento.':'Crea la primera etapa para ubicar el documento.',etapas().length?'nd-e':'nd-e');
+  if(!ti)return mal('Escribe el título del documento.','nd-ti');
+  VOLVER=null;openEditor(null,{tipo:tp,etapa:et,titulo:ti})});
+function openEditor(code,pre){
+  Dnew=!code;D=code?structuredClone({...S.poev[code],codigo:code}):{...blankDoc((pre&&pre.etapa)||window.__etapaNueva||F.etapa||'',(pre&&pre.tipo)||F.tipo||'POEV'),codigo:'',idc:rid()+rid(),...(window.__docNuevo||{})};window.__etapaNueva='';window.__docNuevo=null;
+  if(!code&&pre&&pre.titulo)D.titulo=pre.titulo;
   [...Object.keys(tablas()),'pq','pasos','anexos'].forEach(k=>{if(!Array.isArray(D[k]))D[k]=[]});D.firmas=D.firmas||{};D.sec=D.sec||{};
   D.pasos.forEach(s=>{if(s&&s.riesgo==null){const q=partes(s);s.control=q.crit;s.riesgo=q.riesgo}if(s&&!s.id)s.id=rid()});
   Ddirty=false;Dbase=code&&db&&db.ver?db.ver('poev/'+code):null;
   if(Dnew&&D&&!D.medicion)D.medicion={inicio:new Date().toISOString()};
   {const pf=edModoPref(),f=window.__edModo;window.__edModo='';EDM=window.PasoAPaso?(f||pf||(Dnew?'guiado':'completo')):'completo';EDP=0;EDUNDO=null}
-  modal(Dnew?'Nuevo documento':'Editar '+code,`<div class="edl${edLiveOn()?' live':''}" id="edl"><nav class="edx" id="edx" aria-label="Secciones del documento"></nav><div>${VOLVER&&!Dnew?`<p class="sm edvuelta" role="note">Vienes de <b>${h(VOLVER.nombre)}</b>. Al guardar o cerrar vuelves ahí, en el mismo lugar.</p>`:''}<div id="edobs"></div><div id="edrec"></div><div id="ed"></div></div><aside class="edlive" id="edlive" aria-label="Diagrama en vivo"></aside></div>`,`<span class="sm mut" id="edst" aria-live="polite"></span><button class="sm" data-act="edlive" aria-pressed="${edLiveOn()}" title="Ver el diagrama y la revisión del modelo mientras escribes">Diagrama en vivo</button><button class="sm" data-act="ins" data-m="p">+ PENDIENTE</button><button class="sm" data-act="ins" data-m="c">+ CONTRADICCIÓN</button><button class="p" data-act="guardar">Guardar</button>`,'#modal','wide');drawEditor();
+  EDG=new Set(['ident']);EDSEC='';try{const E=edEstado(),f=EGRUPOS.find(([g])=>E.G[g].some(s=>['no','pc'].includes(E.st.get(s))));if(f&&!Dnew)EDG.add(f[0])}catch(e){}
+  modal(Dnew?'Nuevo documento':'Editar '+code,`<div class="edl${edLiveOn()?' live':''}" id="edl"><nav class="edx" id="edx" aria-label="Secciones del documento"></nav><div>${VOLVER&&!Dnew?`<p class="sm edvuelta" role="note">Vienes de <b>${h(VOLVER.nombre)}</b>. Al guardar o cerrar vuelves ahí, en el mismo lugar.</p>`:''}<div id="edobs"></div><div id="edrec"></div><div id="ed"></div></div><aside class="edlive" id="edlive" aria-label="Diagrama en vivo"></aside></div>`,`<span class="sm mut" id="edst" aria-live="polite"></span><button class="sm edsx" data-act="edsx" aria-haspopup="dialog">Secciones</button><button class="sm" data-act="edlive" aria-pressed="${edLiveOn()}" title="Ver el diagrama y la revisión del modelo mientras escribes">Diagrama en vivo</button><button class="sm" data-act="ins" data-m="p">+ PENDIENTE</button><button class="sm" data-act="ins" data-m="c">+ CONTRADICCIÓN</button><button class="p" data-act="guardar">Guardar</button>`,'#modal','wide');drawEditor();
   if(code&&window.SUP)$('#edobs').innerHTML=safe(SUP.panelEditor,code);
   const k=edSaved(code);if(k)$('#edrec').innerHTML=recHTML(k,code);
-  edEstado(k?'':'abierto');
+  edGuardado(k?'':'abierto');
 }
 /* diagrama en vivo y revisión del modelo mientras se edita */
-const edLiveOn=()=>{try{const v=localStorage.getItem('poev.edlive');if(v!=null)return v==='1'}catch(e){}return innerWidth>=1180};
+/* sin preferencia guardada, el diagrama en vivo se abre en pantallas anchas solo cuando ya hay pasos que dibujar */
+const edLivePref=()=>{try{return localStorage.getItem('poev.edlive')}catch(e){return null}};
+const edLiveOn=()=>{const v=edLivePref();if(v!=null)return v==='1';return innerWidth>=1180&&!!(D&&D.pasos&&D.pasos.length)};
 function edLiveSet(on){try{localStorage.setItem('poev.edlive',on?'1':'0')}catch(e){}const l=$('#edl');if(l)l.classList.toggle('live',on);document.querySelectorAll('[data-act=edlive][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',on));edLive(true)}
 function edLive(full){
   if(!D||!window.FLOW)return;const l=$('#edl'),on=!!(l&&l.classList.contains('live')),ps=D.pasos.length,keep=c=>{const d=c&&c.querySelector('.rev');return d?d.open:undefined};
@@ -633,13 +671,14 @@ function edLive(full){
   if(!full&&v&&rv&&ps){const o=keep(rv);rv.innerHTML=revHTML(D,'ed',!!o);v.querySelector('.flowbox').innerHTML=FLOW.viewSVG(FLOW.docModel(D));return}
   a.innerHTML=`<div class="edlh"><b>Diagrama en vivo</b><button class="x sm" data-act="edlive" aria-label="Cerrar el diagrama en vivo">✕</button></div><div class="edrv">${revHTML(D,'ed',false)}</div>${ps?FLOW.viewer(()=>FLOW.docModel(D),(D.codigo||'borrador')+'_flujo',{noDl:1,compact:1}):'<p class="mut">Agrega pasos para ver el diagrama.</p>'}<p class="sm mut">Toca un paso del diagrama para ir a editarlo.</p>`}
 document.addEventListener('fx:vista',()=>{if(D&&$('#ed'))edLive(true)});
+document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.matches&&d.matches('#ed details.edg')){if(d.open)EDG.add(d.dataset.g);else EDG.delete(d.dataset.g)}},true);
 /* autoguardado local del editor: si se cierra la pestaña o se corta la conexión, los cambios no se pierden */
 const EDK=window.KDEMO?'poev.ed.demo':'poev.ed'; // lo escrito en la demostración no pisa el respaldo del editor real
 let Ddirty=false,edT=null;
-function edStore(){try{if(D&&Ddirty){localStorage.setItem(EDK,JSON.stringify({code:Dnew?'':D.codigo,t:Date.now(),u:edUser(),base:Dbase,D}));edEstado('local')}}catch(e){edEstado('sin-local')}}
+function edStore(){try{if(D&&Ddirty){localStorage.setItem(EDK,JSON.stringify({code:Dnew?'':D.codigo,t:Date.now(),u:edUser(),base:Dbase,D}));edGuardado('local')}}catch(e){edGuardado('sin-local')}}
 /* fase 3.3: lo que realmente pasó con lo escrito, con hora local */
 const hora=t=>new Date(t||Date.now()).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-function edEstado(k,det){const e=$('#edst');if(!e)return;e.dataset.estado=k||'';
+function edGuardado(k,det){const e=$('#edst');if(!e)return;e.dataset.estado=k||'';
   e.textContent=k==='local'?`Guardado en este equipo · ${hora()} · todavía no se envía al servidor`:k==='guardando'?'Guardando…':k==='error'?`No se pudo guardar · ${hora()}. ${det||''} Lo escrito sigue guardado en este equipo.`:k==='sin-local'?'No se pudo guardar en este equipo (sin espacio o modo privado): guarda pronto.':k==='abierto'?'Sin cambios':''}
 function edClear(){try{localStorage.removeItem(EDK)}catch(e){}}
 /* el respaldo local es de quien lo dejó: en un equipo compartido no se ofrece a otra persona ni a otra empresa
@@ -650,12 +689,43 @@ function edSaved(code){try{const k=JSON.parse(localStorage.getItem(EDK)||'null')
    contenido, lo que tiene algo que impide aprobar (evaluación común: un paso sin acción ya no deja «lista» la sección) */
 const secDeObs=(o,sc)=>{const d=o.donde;if(d.tipo==='seccion')return d.sec;const t=d.tipo==='paso'?'pasos':d.tabla==='pq'?'parametros':d.tabla;const s=t&&sc.find(x=>x.tabla===t);return s?sk(s.id):''};
 function secState(s,blq){const x=D.sec[sk(s.id)]||{},T=s.tabla,has=conTexto(x.t)||tablaTiene(D,T);
-  if(AUTO.includes(T))return'a';if(x.na)return'na';if(has&&blq&&blq.has(sk(s.id)))return'pc';if(has)return'ok';return s.opcional?'opt':''}
+  if(AUTO.includes(T))return'a';if(x.na)return'na';if(has&&blq&&blq.has(sk(s.id)))return'pc';
+  if(has&&!conTexto(x.t)&&deplantilla(T))return'tpl';if(has)return'ok';return s.opcional?'opt':''}
+/* una tabla que sigue igual a la plantilla de la empresa (responsables, EPP) cuenta como contenido, pero se muestra
+   «De plantilla: revisar» para que el avance inicial se entienda. No cambia ninguna regla de aprobación. */
+const deplantilla=T=>{const pl=plant()[T];return Array.isArray(pl)&&pl.length>0&&JSON.stringify(D[T]||[])===JSON.stringify(pl)};
+/* Editor por grupos (auditoría de experiencia, tercera entrega). Solo cambia la navegación del editor: las secciones,
+   su orden de salida, los obligatorios, la trazabilidad y las firmas siguen definidos por la plantilla del tipo. */
+const EGRUPOS=[['ident','Identificación','Tipo, etapa, título, productos y alcance'],['prep','Preparación y seguridad','Equipo, componentes, condiciones previas y protección personal'],['pasos','Paso a paso','Acciones, fotos, decisiones, controles y diagrama'],['evid','Evidencia y validación','Parámetros, registros, referencias, anexos y datos pendientes'],['firmas','Revisión y firmas','Responsables, control de cambios y aprobación']];
+const EG_ID={objetivo:'ident',alcance:'ident',definiciones:'ident',descripcion:'prep',componentes:'prep',epp:'prep',previas:'prep',advertencias:'prep',pasos:'pasos',controles:'pasos',detencion:'pasos',limpieza:'pasos',fallas:'pasos',diagramas:'pasos',parametros:'evid',registros:'evid',referencias:'evid',anexos:'evid',portada:'firmas',codigo:'firmas',version:'firmas',modificaciones:'firmas',responsabilidades:'firmas',aprobacion:'firmas'};
+const EG_T={epp:'prep',componentes:'prep',pasos:'pasos',controles:'pasos',fallas:'pasos',diagrama:'pasos',parametros:'evid',registros:'evid',anexos:'evid',responsables:'firmas',cambios:'firmas',firmas:'firmas',aprobacion:'firmas',portada:'firmas',codigo:'firmas',version:'firmas'};
+/* una sección agregada en Configuración va al grupo indicado («grupo») o al de la sección anterior */
+function gruposDe(sc){const R={};let prev='ident';EGRUPOS.forEach(([g])=>R[g]=[]);sc.forEach(s=>{const g=R[s.grupo]?s.grupo:EG_ID[s.id]||EG_T[s.tabla]||prev;prev=g;R[g].push(s)});return R}
+let EDG=new Set();
+const EST={ok:['✔','Completado'],tpl:['P','De plantilla: revisar'],pc:['!','Impide aprobar'],no:['○','Por completar'],opt:['◇','Opcional'],na:['–','No aplica'],a:['⚙','Automática'],id:['✎','Datos del documento']};
+function edEstado(){const sc=secciones(D.tipo||'POEV'),ev=EVAL(D),blq=new Set(ev.aprobar.map(o=>secDeObs(o,sc))),st=new Map(sc.map(s=>[s,secState(s,blq)||'no']));
+  return{sc,ev,st,G:gruposDe(sc),pend:conTexto(D.pendientes)?'ok':'no'}}
+const edItem=(to,t,v)=>`<a href="#" data-act="edgo" data-to="${h(to)}" class="e-${v}"><i aria-hidden="true">${EST[v][0]}</i><span>${h(t)}</span><span class="sr"> (${EST[v][1].toLowerCase()})</span></a>`;
+function idxHTML(E=edEstado()){const{ev,st,G,pend}=E,m=ev.metricas.secciones,cu=v=>[...st.values()].filter(x=>x===v).length;
+  return`<div class="edp"><b>Avance</b><span class="sm"><b>${cu('ok')}</b> ${cu('ok')===1?'completada':'completadas'} · <b>${cu('tpl')}</b> de plantilla por revisar · <b>${cu('no')+cu('pc')}</b> por completar${cu('pc')?` (${cu('pc')} impiden aprobar)`:''}</span>${pgBar(m.pct,'Secciones obligatorias con contenido')}<span class="sm mut">${m.con} de ${m.total} obligatorias con contenido, contando lo que viene de la plantilla. Las ${m.auto} automáticas se generan solas.</span><button class="sm" data-act="edsig">Ir al siguiente pendiente</button></div>
+  ${EGRUPOS.map(([g,t],n)=>`<div class="edxg"><b class="edxh">${n+1}. ${h(t)}</b>${g==='ident'?edItem('es-ident','Tipo, etapa y título','id'):''}${G[g].map(s=>edItem('es-'+sk(s.id),s.t,st.get(s))).join('')}${g==='evid'?edItem('es-pend','Pendientes para validar',pend):''}</div>`).join('')}
+  <details class="edley"><summary class="sm">Qué significa cada marca</summary><ul class="sm">${['ok','tpl','no','pc','opt','na','a'].map(v=>`<li><i aria-hidden="true" class="e-${v}">${EST[v][0]}</i> ${EST[v][1]}</li>`).join('')}</ul></details>`}
+/* resumen de un grupo para su encabezado plegable */
+function grupoRes(g,G,st){const L=G[g].map(s=>st.get(s)),c=v=>L.filter(x=>x===v).length,P=[];
+  if(c('ok'))P.push(c('ok')+(c('ok')===1?' completada':' completadas'));if(c('tpl'))P.push(c('tpl')+' de plantilla');
+  const f=c('no')+c('pc');if(f)P.push(f+' por completar');if(c('pc'))P.push(c('pc')+(c('pc')===1?' impide aprobar':' impiden aprobar'));
+  if(!P.length)P.push(c('a')===L.length?'se completa solo':'sin pendientes');return P.join(' · ')}
+/* siguiente sección por completar después de la que tiene el foco (en el orden de los grupos) */
+let EDSEC='';document.addEventListener('focusin',e=>{const f=e.target.closest&&e.target.closest('#ed fieldset[id^="es-"]');if(f)EDSEC=f.id});
+function edSiguiente(){const{st,G}=edEstado(),orden=EGRUPOS.flatMap(([g])=>G[g]),act=EDSEC&&document.getElementById(EDSEC);
+  const i0=act?orden.findIndex(s=>'es-'+sk(s.id)===act.id):-1,L=[...orden.slice(i0+1),...orden.slice(0,i0+1)],s=L.find(x=>['no','pc'].includes(st.get(x)));
+  if(!s){toast(D.pendientes&&conTexto(D.pendientes)?'No quedan secciones por completar. Revisa «Pendientes para validar».':'No quedan secciones por completar.');return}
+  const t=document.getElementById('es-'+sk(s.id));if(!t)return;closeModal('#modal2');abreEn(t);t.scrollIntoView({block:'start'});const f=t.querySelector('textarea,input:not([type=checkbox]),select,button');if(f)f.focus({preventScroll:true})}
 function drawIndex(){const e=$('#edx');if(!e||!D)return;
   if(EDM==='guiado'&&window.PasoAPaso){const P=window.PasoAPaso,g=P.agrupar(secciones(D.tipo||'POEV')),m=EVAL(D).metricas.secciones;
     e.innerHTML=`<div class="edp"><b>Paso ${EDP+1} de ${P.total}</b>${pgBar(Math.round((EDP+1)/P.total*100),'Pantalla del paso a paso')}<span class="sm mut">Contenido listo: ${m.con} de ${m.total} secciones obligatorias (${m.pct} %)</span></div>`+P.PANTALLAS.map((x,i)=>{const f=x.id==='revisar'?0:faltanEn(g[x.id]).length;return`<a href="#" data-act="edirp" data-p="${i}" class="e-${i===EDP?'ok':f?'no':'ok'}" ${i===EDP?'aria-current="step"':''}><i aria-hidden="true">${i+1}</i>${h(x.t)}${f?`<span class="sm mut"> · ${f} por completar</span>`:''}</a>`}).join("");return}
-  const sc=secciones(D.tipo||'POEV'),ev=EVAL(D),blq=new Set(ev.aprobar.map(o=>secDeObs(o,sc))),st=sc.map(s=>[s,secState(s,blq)]),m=ev.metricas.secciones,ic={opt:'◇',ok:'✔',na:'–',a:'⚙',pc:'!'},nb=st.filter(([,v])=>v==='pc').length;
-  e.innerHTML=`<div class="edp"><b>${m.con} de ${m.total}</b> secciones obligatorias con contenido${pgBar(m.pct,'Secciones obligatorias con contenido')}<span class="sm mut">${m.auto} automáticas no se cuentan: se generan solas.${nb?` ${nb} con algo que impide aprobar.`:''}</span><span class="sm mut">✔ con contenido · ! impide aprobar · ○ obligatoria vacía · ◇ opcional · – no aplica · ⚙ automática</span></div><a href="#" data-act="edgo" data-to="es-ident" class="e-ok"><i aria-hidden="true">✎</i>Identificación</a>${st.map(([s,v])=>`<a href="#" data-act="edgo" data-to="es-${h(sk(s.id))}" class="e-${v||'no'}"><i aria-hidden="true">${ic[v]||'○'}</i>${h(s.t)}<span class="sr"> (${({opt:'opcional',ok:'con contenido',na:'no aplica',a:'automática',pc:'impide aprobar'})[v]||'obligatoria vacía'})</span></a>`).join('')}<a href="#" data-act="edgo" data-to="es-pend" class="e-${D.pendientes?'ok':'no'}"><i aria-hidden="true">${D.pendientes?'✔':'○'}</i>Pendientes para validar</a>`}
+  const E=edEstado();e.innerHTML=idxHTML(E);
+  document.querySelectorAll('#ed details.edg').forEach(d=>{const r=d.querySelector(':scope>summary .edgr');if(r)r.textContent=grupoRes(d.dataset.g,E.G,E.st)})}
 document.addEventListener('input',e=>{if(!D||!e.target.closest||!e.target.closest('#ed'))return;Ddirty=true;clearTimeout(edT);edT=setTimeout(()=>{if(!D)return;sync();drawIndex();edLive();edStore();document.querySelectorAll('#ed [id^="sug-"]').forEach(c=>{const x=sugHTML(+c.id.slice(4));if(c.innerHTML!==x)c.innerHTML=x})},500)});
 /* lo escrito se guarda en este equipo de inmediato si se sale del editor por otro camino (atrás, otra pantalla, cerrar la pestaña) */
 const edFlush=()=>{if(D&&Ddirty&&$('#ed')){clearTimeout(edT);sync();edStore()}};
@@ -716,9 +786,9 @@ function secEd(s){
   else if(auto)b+='<p class="sm mut">Se completa automáticamente con los datos del documento.</p>';
   return`<fieldset id="es-${h(sk(s.id))}"><legend>${h(s.t)}${s.opcional?' · Opcional':''}</legend>${b}</fieldset>`;
 }
-function identEd(){const tipo=D.tipo||'POEV';return`<fieldset id="es-ident"><legend>Identificación</legend>
+function identEd(leg='Identificación'){const tipo=D.tipo||'POEV';return`<fieldset id="es-ident"><legend>${h(leg)}</legend>
   <label>Tipo de documento</label><select data-k="tipo">${tiposL().map(([c,n])=>`<option value="${h(c)}" ${tipo===c?'selected':''}>${h(n)}</option>`).join('')}${tiposL().some(x=>x[0]===tipo)?'':`<option selected value="${h(tipo)}">${h(tipo)}</option>`}</select>
-  <label>Etapa</label><select data-k="etapa"><option value="">Elegir etapa…</option>${etapas().map(x=>`<option value="${h(x.id)}" ${D.etapa===x.id?'selected':''}>${h(x.id+' · '+x.nombre)}</option>`).join('')}</select>
+  <label>Etapa</label><select data-k="etapa"><option value="">Elegir etapa…</option>${etapas().map(x=>`<option value="${h(x.id)}" ${D.etapa===x.id?'selected':''}>${h(x.id+' · '+x.nombre)}</option>`).join('')}${Dnew&&window.ETAPA?ETAPA.opcion():''}</select>
   ${Dnew?'<p class="sm mut">El código se asigna solo: TIPO-ETAPA-NNN. Todo documento nace como borrador.</p>':`<label>Código del documento</label><input data-k="codigoNuevo" value="${h(D.codigoNuevo||D.codigo)}" style="text-transform:uppercase"><p class="sm mut">v${h(D.version)} · ${h(D.estado)}. Si cambias el tipo, la etapa o el código, el documento se renombra y se trasladan las versiones archivadas. Los registros históricos conservan el código original.</p>`}
   <label>Título (una operación, un equipo o un tema)</label>${inp('titulo',D.titulo,'Ej.: Carga de materia prima en la mezcladora')}
   <label>Tipos de producto</label><div class="row">${[...quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-q="${h(q.id)}" ${(D.quesos||[]).includes(q.id)?'checked':''}> ${h(q.nombre)}</label>`).join('')}</div>
@@ -726,13 +796,19 @@ function identEd(){const tipo=D.tipo||'POEV';return`<fieldset id="es-ident"><leg
 const flList=()=>`<datalist id="fl">${Object.keys(S.fuentes).sort().map(f=>`<option value="${h(f)}">${h((S.fuentes[f]||{}).titulo||'')}</option>`).join('')}</datalist>`;
 const pendEd=()=>`<fieldset id="es-pend"><legend>Pendientes para validar</legend>${inp('pendientes',D.pendientes,'Qué falta y con quién confirmarlo','ta')}</fieldset>`;
 function drawEditor(){
-  const e=$('#ed');if(!e)return;const tipo=D.tipo||'POEV';
+  const e=$('#ed');if(!e)return;
   if(EDM==='guiado'&&window.PasoAPaso){drawGuiado();return}
-  e.innerHTML=`${modoBar()}${identEd()}
-  <p class="sm mut">Reglas: no inventes ni supongas parámetros; cada dato técnico lleva su fuente y se marca como <b>Autorizado</b> o <b>Observado en planta</b>. Lo que falta se escribe ${h(PC)}; si dos fuentes se contradicen, ${h(CT)}.</p>
-  ${secciones(tipo).map(secEd).join('')}
-  ${pendEd()}${flList()}
+  const E=edEstado();
+  const grp=(g,n,t,d,cuerpo)=>`<details class="edg" id="eg-${g}" data-g="${g}" ${EDG.has(g)?'open':''}><summary><span class="edgt">${n}. ${h(t)}</span><span class="sm mut edgd">${h(d)}</span><span class="sm edgr">${h(grupoRes(g,E.G,E.st))}</span></summary><div class="edgc">${cuerpo}</div></details>`;
+  const cuerpo={};EGRUPOS.forEach(([g])=>cuerpo[g]=E.G[g].map(secEd).join(''));
+  cuerpo.ident=identEd('Tipo, etapa y título')+cuerpo.ident;
+  cuerpo.evid+=pendEd();
+  e.innerHTML=`${modoBar()}<p class="sm mut">Reglas: no inventes ni supongas parámetros; cada dato técnico lleva su fuente y se marca como <b>Autorizado</b> o <b>Observado en planta</b>. Lo que falta se escribe ${h(PC)}; si dos fuentes se contradicen, ${h(CT)}.</p>
+  <p class="sm mut edgh">El documento se ordena en cinco grupos. Al imprimir o exportar se mantienen las secciones numeradas en su orden.</p>
+  ${EGRUPOS.map(([g,t,d],n)=>grp(g,n+1,t,d,cuerpo[g])).join('')}
+  ${flList()}
   <p><button class="p" data-act="guardar">Guardar</button></p>`;
+  if(!edLivePref()){const l=$('#edl'),on=edLiveOn();if(l&&l.classList.contains('live')!==on){l.classList.toggle('live',on);document.querySelectorAll('[data-act=edlive][aria-pressed]').forEach(b=>b.setAttribute('aria-pressed',on))}}
   drawIndex();edLive(true);if(Ddirty)edStore();
 }
 /* ---------- fase 3.1: «Paso a paso» (7 pantallas) y «Editor completo» sobre el mismo documento ----------
@@ -816,14 +892,14 @@ async function saveEditor(){
   if(data.medicion&&data.medicion.inicio&&!data.medicion.primerAvance&&(data.pasos||[]).some(x=>x&&String(x.accion||'').trim()))data.medicion={...data.medicion,primerAvance:new Date().toISOString()};
   if(!Dnew&&data.estado==='En revisión')volverABorrador(data);
   if(!Dnew&&code!==old)data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Código cambiado de '+old+' a '+code,resp:yo()||G().elab}];
-  const b=document.querySelectorAll('[data-act=guardar]');b.forEach(x=>x.disabled=true);edEstado('guardando');
+  const b=document.querySelectorAll('[data-act=guardar]');b.forEach(x=>x.disabled=true);edGuardado('guardando');
   if(Dnew&&!D.dupOk){const C=parecidosA(data);if(C.length){const r=await avisoParecidos(data,C,{nota:'Lo que escribiste queda guardado en este equipo: si vuelves sin crear, lo recuperas al abrir «Nuevo documento».'});
-    if(r!=='otro'){b.forEach(x=>x.disabled=false);edEstado(Ddirty?'local':'abierto');if(r==='existente'){edStore();closeModal();D=null}return}D.dupOk=true;code=codigoNuevo(D.etapa,D.tipo||'POEV',C)}}
+    if(r!=='otro'){b.forEach(x=>x.disabled=false);edGuardado(Ddirty?'local':'abierto');if(r==='existente'){edStore();closeModal();D=null}return}D.dupOk=true;code=codigoNuevo(D.etapa,D.tipo||'POEV',C)}}
   let creado=null;
   const ok=Dnew?!!(creado=await crearDoc(code,data)):!Dnew&&code!==old?await renameDoc(old,code,data):await write('poev/'+code,data,false,{base:Dbase,onConflict:e=>conflicto(e,code,data)});
   if(ok&&Dnew&&creado!==code){edClear();Ddirty=false;closeModal();D=null;toast('Guardado '+creado+' (el código '+code+' ya estaba ocupado)');location.hash='poev-'+creado.toLowerCase();return}
   if(ok){edClear();Ddirty=false;closeModal();D=null;if(Dnew)EVT('doc_nuevo',{codigo:code,...data});if(VOLVER&&!Dnew&&code===old){const n=VOLVER.nombre;volverOrigen();toast('Guardado '+code+' · sincronizado '+hora()+'. Volviste a '+n+'.')}else{VOLVER=null;toast('Guardado '+code+' · sincronizado '+hora());location.hash='poev-'+code.toLowerCase();render()}}
-  else{b.forEach(x=>x.disabled=false);if(D){Ddirty=true;edStore();edEstado('error','')}}
+  else{b.forEach(x=>x.disabled=false);if(D){Ddirty=true;edStore();edGuardado('error','')}}
 }
 /* Renombrar el documento y sus versiones. El historial de otros módulos no se modifica. */
 async function renameDoc(old,neu,data){
@@ -947,7 +1023,7 @@ async function descargarDocx(code){
 function vQuesos(){
   const Q=quesos(),QF=qf();
   return`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="pgh"><h1>Tipos de producto</h1><div class="row"><a class="btn" href="#ajustes" data-cfg="campos-queso">Cambiar parámetros (filas)</a>${canW?'<button class="p" data-act="queso">+ Agregar producto</button>':''}</div></div>
-  <p class="mut">Matriz de parámetros por variedad. Las filas se cambian en Configuración → Campos. Lo vacío está <span class="pc">${h(PC)}</span>. Cada producto puede tener su propio flujo de etapas (se usa en Diagramas).</p>
+  <p class="mut">Matriz de parámetros por variedad. Las filas se cambian en Configuración → Campos de fichas. Lo vacío está <span class="pc">${h(PC)}</span>. Cada producto puede tener su propio flujo de etapas (se usa en Diagramas).</p>
   ${Q.length?`<div class="scroll"><table><thead><tr><th>Parámetro</th>${Q.map(q=>`<th>${canW?`<a href="#quesos" data-act="queso" data-id="${h(q.id)}">${h(q.nombre)} ✎</a>`:h(q.nombre)}<div class="sm">${h(q.id)}</div></th>`).join('')}</tr></thead>
   <tbody>${QF.map(f=>`<tr><th>${h(f.l)}${f.e?`<div class="sm mut">${h(f.e)}</div>`:''}</th>${Q.map(q=>`<td>${q[f.k]!==''&&q[f.k]!=null?pc(fieldShow(f,q[f.k])):'<span class="pc sm">'+h(PC)+'</span>'}</td>`).join('')}</tr>`).join('')}
   <tr><th>Etapas de su flujo</th>${Q.map(q=>`<td class="sm">${(q.etapas||[]).length?(q.etapas||[]).map(h).join(' → '):'<span class="mut">Todas las principales</span>'}</td>`).join('')}</tr>
@@ -1157,8 +1233,8 @@ document.addEventListener('click',e=>{
   const M={
    'dup-abrir':()=>{const c=b.dataset.c,lote=DUP&&DUP.lote;if(DUP){if(DUP.alElegir)DUP.alElegir(c);DUP.fin('existente')}if(lote)return;VOLVER=null;const hs='poev-'+c.toLowerCase();if(cur()!==hs)location.hash=hs;else render();toast('Abriste '+c+': continúa ahí en vez de crear otro.')},
    'dup-dif':()=>dupDif(b.dataset.c,b),'dup-otro':()=>DUP&&DUP.fin('otro'),'dup-no':()=>DUP&&DUP.fin(null),
-   na:()=>marcarNA(code),nuevo:()=>{VOLVER=null;openEditor(null)},editar:()=>{VOLVER=null;openEditor(code)},guardar:saveEditor,cf:()=>CF&&CF(b.dataset.v==='1'),cerrar:()=>{if(b.dataset.m==='#modal'&&!leaveEditor())return;closeModal(b.dataset.m);if(b.dataset.m==='#modal'){const ed=!!D;D=null;if(ed)volverOrigen()}},
-   edgo:()=>{const t=document.getElementById(b.dataset.to);if(t){t.scrollIntoView({behavior:'smooth',block:'start'});const f=t.querySelector('input,textarea,select');if(f)setTimeout(()=>f.focus({preventScroll:true}),350)}},
+   na:()=>marcarNA(code),nuevo:()=>{VOLVER=null;nuevoDoc()},editar:()=>{VOLVER=null;openEditor(code)},guardar:saveEditor,cf:()=>CF&&CF(b.dataset.v==='1'),cerrar:()=>{if(b.dataset.m==='#modal'&&!leaveEditor())return;closeModal(b.dataset.m);if(b.dataset.m==='#modal'){const ed=!!D;D=null;if(ed)volverOrigen()}},
+   edgo:()=>{if(b.closest('#modal2'))closeModal('#modal2');const t=document.getElementById(b.dataset.to);if(t){abreEn(t);t.scrollIntoView({behavior:'smooth',block:'start'});const f=t.querySelector('input,textarea,select');if(f)setTimeout(()=>f.focus({preventScroll:true}),350)}},
    edrec:()=>{const k=edSaved(Dnew?'':D.codigo);if(k){const cod=D.codigo;D=k.D;if(!Dnew)D.codigo=cod;(D.pasos||[]).forEach(x=>{if(x&&!x.id)x.id=rid()});if(!Dnew&&k.base!=null)Dbase=k.base;Ddirty=true;drawEditor();$('#edrec').innerHTML='';toast('Recuperaste tu copia. Recuerda Guardar: si alguien guardó después, te preguntaremos antes de reemplazar.')}},
    edmodo:()=>{sync();EDM=b.dataset.v==='guiado'?'guiado':'completo';try{localStorage.setItem(EDMK,EDM)}catch(e){}drawEditor();setTimeout(()=>{const x=document.querySelector(`[data-act=edmodo][data-v="${EDM}"]`);if(x)x.focus()},30)},
    edpa:()=>edIr(EDP+(+b.dataset.d)),edirp:()=>edIr(+b.dataset.p),
@@ -1181,10 +1257,12 @@ document.addEventListener('click',e=>{
    
    
    redraw:()=>{sync();drawEditor()},
+   edsx:()=>{if(D)modal('Secciones del documento',`<nav class="edx edxm" aria-label="Secciones del documento">${idxHTML()}</nav>`,'','#modal2')},
+   edsig:()=>{if(D)edSiguiente()},
    edlive:()=>{const l=$('#edl');edLiveSet(!(l&&l.classList.contains('live')))},
    revgo:()=>pasoGo(b.dataset.c||'',+b.dataset.i,b.dataset.k),
    etverif:()=>etVerif(b.dataset.et),'etverif-ok':()=>etVerifOk(b.dataset.et),
-   fclear:()=>{Object.assign(F,{etapa:'',queso:'',estado:'',tipo:'',q:'',nl:false});history.replaceState(null,'','#manuales');render()},
+   fclear:()=>{Object.assign(F,{etapa:'',queso:'',estado:'',tipo:'',q:'',nl:false});history.replaceState(null,'','#manuales');render();const q=$('#fq');if(q)q.focus()},
    ircampo:()=>{const r=cur(),ret=b.dataset.ret||(b.id?'#'+CSS.escape(b.id):'');irCampo(b.dataset.c,b.dataset.k,b.dataset.a,b.dataset.volver!=null||!r.startsWith('poev-')?{hash:location.hash||'#inicio',y:scrollY,foco:ret,nombre:NOMBRE_RUTA(r)}:null)},
    backup:()=>backup(false),backupzip:()=>backup(true),
    fuente:()=>fuenteForm(b.dataset.id),'fuente-ok':()=>fuenteOk(b.dataset.id),'fuente-del':()=>window.BORRAR?BORRAR.fuenteForm(b.dataset.id):confirm('¿Borrar esta fuente?')&&del('fuentes/'+b.dataset.id).then(ok=>{if(ok){closeModal();toast('Borrado')}})

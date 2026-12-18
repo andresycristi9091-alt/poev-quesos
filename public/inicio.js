@@ -100,7 +100,7 @@ function filaEtapa(e,ds,i){const a=A(),ap=ds.filter(p=>p.estado==='Aprobado').le
   const lbl=a.canW&&sigue?'Continuar levantamiento':'Ver levantamiento';
   return`<li class="etr"><span class="etn" aria-hidden="true">${i}</span><div class="etb"><b class="etnm">${esc(e.nombre||e.id)}</b><span class="etmeta"><span class="chip ${LEVC[lev]||'lv0'}">${esc(lev)}</span> <span>${esc(e.id)} · ${ds.length?`${ds.length} ${plq(ds.length,'documento','documentos')} · ${ap} ${plq(ap,'aprobado','aprobados')}`:'sin documentos'}</span></span>
   <span class="etl"><a href="${a.rutaEtapa(e.id)}" aria-label="${lbl}: ${esc(e.nombre||e.id)}">${lbl}</a>${ds.length?`<a href="${a.rutaDocsEtapa(e.id)}" aria-label="Ver documentos de la etapa ${esc(e.nombre||e.id)}">Ver documentos de la etapa</a>`:''}</span></div></li>`}
-function mapa(){const a=A(),E=a.etapas(),L=a.activos();if(!E.length&&!L.length)return`<p>Aún no hay etapas. ${a.canW?'<a href="#procesos">Crear la primera</a>':''}</p>`;
+function mapa(){const a=A(),E=a.etapas(),L=a.activos();if(!E.length&&!L.length)return`<p>Aún no hay etapas.${a.canW?' <a href="#procesos">Ir a Procesos para crear la primera</a>':''}</p>`;
   const pri=E.filter(e=>!esApoyo(e)),apo=E.filter(esApoyo),fila=(e,i)=>filaEtapa(e,L.filter(p=>p.etapa===e.id),i);
   const hu={};L.forEach(p=>{if(p.etapa&&!a.S().etapas[p.etapa])(hu[p.etapa]=hu[p.etapa]||[]).push(p)});const sinE=L.filter(p=>!p.etapa);
   const hl=Object.entries(hu).map(([c,ds])=>`<li class="etr etv"><span class="etn" aria-hidden="true">?</span><div class="etb"><b class="etnm">${esc(c)}</b><span class="etmeta">${a.canW?'<span class="chip etvc">Etapa por verificar</span> ':''}<span>${ds.length} ${plq(ds.length,'documento','documentos')}: ${ds.map(p=>esc(p.codigo)).join(', ')}</span></span><span class="etl"><a href="${a.rutaDocsEtapa(c)}">Ver documentos</a>${a.canW?`<button class="sm" data-act="etverif" data-et="${esc(c)}">Revisar y reasignar</button>`:''}</span></div></li>`).join('');
@@ -276,6 +276,11 @@ document.addEventListener('submit',e=>{const f=e.target;if(!f.dataset||f.dataset
   const q=(f.querySelector('input')||{}).value||'';location.hash='buscar?vig=1'+(q.trim()?'&q='+enc(q.trim()):'')});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.in==='cand'){setPref({cand:t.value});A().render();const s=document.getElementById('bv-c');if(s)s.focus()}});
 
+/* cuántos pendientes hay en total (los mismos de la pantalla Pendientes), para el contador de la navegación */
+let CP=null;
+function cuentaPendientes(){const a=A(),t=a.S().poev;if(CP&&CP.t===t)return CP.c;const L=a.activos();
+  const c={datos:L.reduce((n,p)=>n+window.Evaluacion.marcas(p,ctxDe(p)).length,0),fotos:L.flatMap(p=>p.pasos||[]).filter(x=>!x.foto).length};CP={t,c};return c}
+
 window.XV=Object.assign(window.XV||{},{inicio:vInicio,pendientes:vPendientes});
-window.INICIO={candidatos,devuelto,mio,captura,proxima,ultimoPaso,guia,vistaActual};
+window.INICIO={candidatos,devuelto,mio,captura,proxima,ultimoPaso,guia,vistaActual,cuentaPendientes};
 })();
