@@ -87,7 +87,7 @@ module.exports = async (req, res) => {
         where id = ${x.id} and act_hash = ${L.sha256(String(b.token))} and act_exp > now() returning name, sv, role, emp`;
       if (!y) return res.status(400).json({ error: sinEnlace });
       L.forget();
-      await quiet(() => L.sql`delete from auth_fail where k like ${'u:' + y.name.toLowerCase().replace(/[%_\\]/g, '\\$&') + '|%'}`);
+      await quiet(() => L.sql`delete from auth_fail where k like ${'u:' + y.name.toLowerCase().replace(/[%_\\]/g, '\\$&') + '|%'} or k = ${'c:' + y.name.toLowerCase()}`);
       await L.audit(req, { id: x.id, n: y.name, r: y.role, e: y.emp }, 'cuenta_activada', 'users', y.name);
       L.setSession(res, { id:x.id, name: y.name, sv: y.sv }, b.remember !== false);
       return res.json({ ok: true, name: y.name });
@@ -177,7 +177,8 @@ module.exports = async (req, res) => {
       const r = await L.sql`update users set pw = ${h}, sv = sv + 1, cambiar = ${cambiar}, act_hash = null, act_exp = null where name = ${target} and emp = ${u.e} returning name`;
       if (!r.length) return res.status(404).json({ error: 'No existe ese usuario' });
       L.forget();
-      await L.sql`delete from auth_fail where k like ${'u:' + target.toLowerCase().replace(/[%_\\]/g, '\\$&') + '|%'}`;
+      // la clave nueva entra de inmediato: se borran los topes de esa cuenta en cada equipo y el de la cuenta desde cualquier red
+      await L.sql`delete from auth_fail where k like ${'u:' + target.toLowerCase().replace(/[%_\\]/g, '\\$&') + '|%'} or k = ${'c:' + target.toLowerCase()}`;
       await L.audit(req, u, 'clave_restablecida', 'users', target, { cambiar });
       return res.json({ ok: true });
     }

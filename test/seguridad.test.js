@@ -50,7 +50,18 @@ test('intentos repartidos entre muchas redes: la cuenta se bloquea a los 30 fall
   assert.equal((await entrar('demo.editor', { 'x-forwarded-for': '198.51.100.7' })).statusCode, 200, 'otra cuenta entra normal');
   const [a] = await sql`select info from audit where op = 'login_fallido' and info->>'cuentaBloqueada' = 'true'`;
   assert.ok(a, 'el bloqueo queda en la auditoría');
-  await sql`delete from auth_fail where k = 'c:demo.lector'`;
+  // el supervisor restablece la clave: la nueva entra de inmediato, desde cualquier red
+  const nueva = 'Clave-Nueva-Restablecida-2026';
+  const rs = await llamar(A.auth, { method: 'POST', cookie: C['demo.admin'], body: { action: 'reset', name: 'demo.lector', password: nueva, cambiar: false } });
+  assert.equal(rs.statusCode, 200, JSON.stringify(rs.body));
+  assert.equal((await sql`select 1 from auth_fail where k = 'c:demo.lector'`).length, 0, 'restablecer quita el bloqueo de la cuenta');
+  const tras = await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '198.51.100.8' }, body: { action: 'login', name: 'demo.lector', password: nueva } });
+  assert.equal(tras.statusCode, 200, 'con la clave restablecida entra aunque la cuenta estaba bloqueada');
+  await sql`update users set pw = ${A.L.hashPw(CLAVE)}, sv = sv + 1 where name = 'demo.lector'`;
+  // sin restablecer, el bloqueo vence solo
+  for (let i = 0; i < 30; i++) await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '203.0.114.' + (i + 1) }, body: { action: 'login', name: 'demo.lector', password: 'otra-' + i } });
+  assert.equal((await entrar('demo.lector', { 'x-forwarded-for': '198.51.100.9' })).statusCode, 429);
+  await sql`update auth_fail set until = now() - interval '1 minute' where k = 'c:demo.lector'`;
   assert.equal((await entrar('demo.lector', { 'x-forwarded-for': '198.51.100.7' })).statusCode, 200, 'al vencer, vuelve a entrar');
 });
 

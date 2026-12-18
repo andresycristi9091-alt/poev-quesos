@@ -75,7 +75,7 @@ Las fases 0 a 6 y las tres entregas de la auditoría de experiencia (`docs/AUDIT
 
 ## 6. Riesgos y cómo revertir
 
-- **Bloqueo por cuenta:** quien conozca un nombre de usuario puede bloquearlo 15 minutos con 30 claves erradas. Se eligió un umbral alto (30) para que no ocurra por error. Se ve en Auditoría como `login_fallido` con `cuentaBloqueada`. Para desbloquear antes: restablecer la clave (borra los topes de esa cuenta en ese equipo) o esperar 15 minutos.
+- **Bloqueo por cuenta:** quien conozca un nombre de usuario puede bloquearlo 15 minutos con 30 claves erradas. Se eligió un umbral alto (30) para que no ocurra por error. Se ve en Auditoría como `login_fallido` con `cuentaBloqueada`. Para desbloquear antes, el supervisor restablece la clave: borra todos los topes de esa cuenta y la clave nueva entra de inmediato desde cualquier red. Activar la cuenta con un enlace también los borra. Si no, el bloqueo vence solo a los 15 minutos.
 - **Origen:** si Kairoth se sirviera detrás de otro dominio que no reenvíe `Host` ni `X-Forwarded-Host`, las escrituras responderían 401. En Vercel ambos llegan con el dominio real. Las pruebas de navegador cubren el caso local.
 - **Archivos ya guardados:** no cambian. Solo los nuevos se comprueban.
 - **Dependencias:** `mermaid` 13 y `pdfjs-dist` 6 son versiones mayores. Las pruebas de lectura de PDF y de diagramas pasan; conviene mirar a ojo un diagrama Mermaid en producción.
