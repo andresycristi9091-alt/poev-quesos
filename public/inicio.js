@@ -123,8 +123,8 @@ function selector(v){const V=vistas();if(V.length<2)return'';
 
 /* empresa sin documentos: una pregunta y tres caminos; los datos administrativos quedan para después */
 function vacia(){const a=A(),E=a.etapas();
-  return`<section class="card nxt hero retomar" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Primer borrador</p><h2 id="nx-h">¿Cómo quieres empezar?</h2>
-  <p style="margin:.2em 0 .8em">Indica la operación y su etapa. Puedes añadir los pasos después o empezar con material que ya tengas.</p>
+  return`<section class="card nxt hero retomar" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Primer borrador</p><h2 id="nx-h">¿Qué operación vas a documentar?</h2>
+  <p style="margin:.2em 0 .8em">Escribe el nombre y la etapa para guardar el borrador. Si tienes fotos o un manual, puedes usarlos como punto de partida.</p>
   <div class="row hro"><button class="p" data-cr="rapido" id="nx-go">Registrar mi primera operación</button><button data-cr="${E.length?'mat-nuevo':'etapa-rapida'}" data-sig="subir">Subir fotos o un manual</button></div>
   ${window.KDEMO?'<p class="sm mut">Estás practicando con datos ficticios.</p>':''}</section>`}
 function despues(){const a=A();if(!a.isAdmin)return'';
@@ -216,7 +216,10 @@ function vInicio(){CACHE=null;
   const demo=window.KDEMO?practica():'',extra=(window.XHOMES||[]).map(f=>a.safe(f)).join(''),otra=pr.contraida&&v==='documentar'&&L.length?'<p class="sm"><button class="sm" data-in="mostrar">Mostrar otra vez la bienvenida</button></p>':'';
   if(v==='consultar')return`${head}${consulta()}${demo}${guiaCard()}${E.length?avance():''}${extra?`<div class="dash">${extra}</div>`:''}`;
   if(v==='revisar')return`${head}${revision()}${demo}${guiaCard()}${L.length?indicadores()+avance():''}${admin()}`;
-  if(!L.length)return`${head}${vacia()}${window.KDEMO?'':`<aside class="card row" aria-label="Práctica"><button class="sm" data-demo="entrar" aria-describedby="demo-note">Ver un ejemplo</button><span class="sm mut" id="demo-note">Practica en una quesería ficticia sin modificar los datos de tu empresa.</span></aside>`}${demo}${guiaCard()}${E.length?avance():''}${despues()}`;
+  if(!L.length)return`${head}${vacia()}${window.KDEMO?'':`<section class="k-inicio" aria-label="Otros puntos de partida">
+  <a href="#procesos">${icono('procesos')}<span><b>Procesos</b><small>Ordenar las etapas</small></span></a>
+  <a href="#maquinas">${icono('maquinas')}<span><b>Máquinas</b><small>Crear una ficha de equipo</small></span></a>
+  <a href="#capturar">${icono('capturar')}<span><b>Capturar</b><small>Guardar una nota o foto</small></span></a></section>`}${window.KDEMO?'':`<aside class="card row" aria-label="Práctica"><button class="sm" data-demo="entrar" aria-describedby="demo-note">Ver un ejemplo</button><span class="sm mut" id="demo-note">Practica en una quesería ficticia sin modificar los datos de tu empresa.</span></aside>`}${demo}${guiaCard()}${E.length?avance():''}${despues()}`;
   return`${head}${proxima()}${demo}${indicadores()}
   <div class="home-work">${misPendientes()}${acciones()}</div>
   ${extra?`<div class="dash">${extra}</div>`:''}

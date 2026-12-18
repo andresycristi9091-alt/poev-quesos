@@ -69,10 +69,10 @@ function vIndicadores(q){const a=A();if(!a.canW&&!a.canAprob)return`<div class="
   const per=PER.some(p=>p[0]===(q&&q.get('periodo')))?q.get('periodo'):'90',desde=per==='todo'?null:Date.now()-(+per)*864e5,et=(q&&q.get('etapa'))||'';
   const docs=a.poevs().map(p=>({...p})).filter(p=>!et||p.etapa===et);
   const R=window.Medicion.calcular({docs,etapas:a.etapas().filter(e=>!et||e.id===et),abiertos:abiertos().filter(x=>!et||x.etapa===et),cap:a.isAdmin?cap():null,desde,vigenteDe:a.vigenteDe});
-  const tarjeta=x=>`<article class="card"><h3>${h(x.t)}</h3><p class="mdv">${h(window.Medicion.mostrar(x))}</p>
-    ${x.fmt==='pct'&&x.valor!=null?`<p class="sm">${x.num} de ${x.n}</p>`:''}${x.fmt==='mediana'&&x.valor!=null?`<p class="sm">Mediana de ${x.n} ${x.n===1?'caso':'casos'}</p>`:''}
+  const tarjeta=x=>`<article class="card k-metrica"><h3>${h(x.t)}</h3><p class="mdv">${h(window.Medicion.mostrar(x))}</p>
+    ${x.fmt==='pct'&&x.valor!=null?`<div class="k-medidor" aria-hidden="true"><span style="width:${Math.max(0,Math.min(100,x.valor*100))}%"></span></div><p class="sm">${x.num} de ${x.n}</p>`:''}${x.fmt==='mediana'&&x.valor!=null?`<p class="sm">Mediana de ${x.n} ${x.n===1?'caso':'casos'}</p>`:''}
     ${x.fmt==='tramos'?`<ul class="sm">${x.tramos.map(r=>`<li>${h(r.k)}: <b>${r.n}</b></li>`).join('')}</ul>${x.porResp.length?`<p class="sm"><b>Por responsable:</b> ${x.porResp.slice(0,6).map(([k,v])=>h(k)+' '+v).join(' · ')}</p><p class="sm"><b>Por etapa:</b> ${x.porEtapa.slice(0,6).map(([k,v])=>h(k)+' '+v).join(' · ')}</p>`:''}`:''}
-    ${x.acceso===false?'<p class="sm mut">Solo el supervisor ve la capacitación.</p>':''}<p class="sm mut">${h(x.def)}</p><p class="sm mut">Muestra: ${x.n}</p></article>`;
+    ${x.acceso===false?'<p class="sm mut">Solo el supervisor ve la capacitación.</p>':''}<details class="k-def"><summary>Cómo se calcula</summary><p class="sm mut">${h(x.def)}</p><p class="sm mut">Muestra de ${x.n} registros</p></details></article>`;
   const emp=a.EMP();
   const claves=['primerAvance','elaboracion','revision','coberturaDoc','coberturaFoto','primeraVez','capacitacion','antiguedad'];
   const disponibles=claves.filter(k=>R[k].valor!=null||R[k].fmt==='tramos');
@@ -80,7 +80,7 @@ function vIndicadores(q){const a=A();if(!a.canW&&!a.canAprob)return`<div class="
   const grupo=ks=>`<div class="mdg">${ks.map(k=>tarjeta(R[k])).join('')}</div>`;
   return`<div class="pgh"><h1>Indicadores de mejora</h1></div>
    ${window.KDEMO?'<p class="warn" role="note">Estás en el ejemplo: estos números son de datos ficticios y no se suman a tu empresa.</p>':''}
-   <p class="mut">${h(emp.nombre||'')} · actualizado ${h(new Date().toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short',hourCycle:'h23'}))}. No incluye documentos obsoletos ni duplicados. Estos indicadores <b>no prueban un ahorro por sí solos</b>: para compararlos con la elaboración manual hace falta una línea base medida con la misma definición, en operaciones de complejidad parecida.</p>
+   <p class="sm mut">${h(emp.nombre||'')} · actualizado ${h(new Date().toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short',hourCycle:'h23'}))}. Se excluyen obsoletos y duplicados.</p>
    <form class="row" data-md="filtro"><label for="mdp" style="margin:0">Período</label><select id="mdp" style="width:auto;max-width:100%">${PER.map(([k,t])=>`<option value="${k}" ${k===per?'selected':''}>${t}</option>`).join('')}</select>
     <label for="mde" style="margin:0">Etapa</label><select id="mde" style="width:auto;max-width:100%"><option value="">Todas</option>${a.etapas().map(e=>`<option value="${h(e.id)}" ${e.id===et?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}</select></form>
    ${!docs.length?`<section class="card ux-inicio"><h2>${et?'No hay documentos en esta etapa':'Aún no hay documentos'}</h2>
@@ -88,6 +88,7 @@ function vIndicadores(q){const a=A();if(!a.canW&&!a.canAprob)return`<div class="
     ${et?`<a class="btn" href="#indicadores?periodo=${per}">Ver todas las etapas</a>`:a.canW?'<a class="btn p" href="#manuales">Ir a Documentos</a>':''}</section>`:''}
    ${grupo(disponibles)}
    ${faltan.length?`<details class="card ux-info"><summary>Indicadores sin datos disponibles (${faltan.length})</summary>${grupo(faltan)}</details>`:''}
+   <p class="sm mut">Para estimar el ahorro, compara con una línea base de trabajo manual en operaciones de complejidad similar, usando la misma definición.</p>
    <p class="sm mut">Para medir no se guarda el texto, las fotos ni el audio de la operación: solo fechas, estados y conteos que la app ya registra.</p>`}
 document.addEventListener('change',e=>{if(e.target.id!=='mdp'&&e.target.id!=='mde')return;const p=document.getElementById('mdp').value,et=document.getElementById('mde').value;location.hash='indicadores?periodo='+p+(et?'&etapa='+encodeURIComponent(et):'')});
 window.XV=Object.assign(window.XV||{},{indicadores:vIndicadores});

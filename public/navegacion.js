@@ -104,7 +104,7 @@ function item(k,href,on,extra){const sv=(k==='supervision'||k==='mi-avance')&&eq
 function panel(r){const k=clave(r),D=destinos(),g=(t,L)=>L.length?`<li class="lg">${t?`<h2 class="lg-t">${t}</h2>`:''}<ul>${L.map(([x,h])=>item(x,h,x===k)).join('')}</ul></li>`:'';
  const cap=A().canW?`<a class="lat-cap ${k==='capturar'?'on':''}" href="${esc(hrefCapturar(r))}" ${k==='capturar'?'aria-current="page"':''} data-nom="Capturar" title="Capturar: foto, nota, archivo o análisis"><span class="li-ic">${IC.capturar}</span><span class="li-t">Capturar</span></a>`:'';
  return`<div class="lat-in"><div class="lat-hd"><span class="lat-tt">Menú</span><button type="button" class="lat-x" data-nav="cerrar" aria-label="Cerrar el menú">${IC.cerrar}</button></div>${cap}
- <ul class="lat-g">${g('Trabajo diario',D.diario)}${g('Control y seguimiento',D.docs)}${g('Administración',D.admin)}${g('',D.ayuda)}</ul>
+ <ul class="lat-g">${g('Trabajo diario',D.diario.slice(0,-3))}${g('Planta',D.diario.slice(-3))}${g('Control y seguimiento',D.docs)}${g('Administración',D.admin)}${g('',D.ayuda)}</ul>
  <button type="button" class="lat-pl" data-nav="plegar" aria-expanded="${!plegado()}" aria-controls="lat">${plegado()?IC.desplegar:IC.plegar}<span class="li-t">${plegado()?'Mostrar nombres':'Plegar menú'}</span></button></div>`}
 
 /* barra inferior del celular: cinco accesos; Máquinas queda a un toque desde Capturar y en Menú */
@@ -182,5 +182,30 @@ document.addEventListener('keydown',e=>{if(!abierto)return;
 /* al pasar a pantalla ancha, el panel deja de ser superpuesto */
 matchMedia('(min-width:1200px)').addEventListener('change',m=>{if(m.matches&&abierto)cerrar(false)});
 
-window.NAVEG={secciones,icono:k=>IC[k]||'',dibujar,clave,hrefCapturar,abrir,cerrar,NOMBRE};
+
+/* Esquemas de orientación sin información de la empresa. */
+function plano(tipo){
+ const dibujos={
+ maquinas:`<g fill="#19385c"><path d="M54 139v32h10v-32m140 0v32h10v-32M99 122V45h85v77h-12V58h-61v64Z"/>
+ <rect x="44" y="123" width="183" height="21" rx="10"/><rect x="119" y="22" width="42" height="23" rx="4"/></g>
+ <path stroke="#ffc452" stroke-width="4" d="M140 59v20m-15 2h30"/>
+ <path d="M109 44V19h-9" /><circle cx="96" cy="19" r="5" fill="#50d9c4"/>
+ <rect x="176" y="59" width="27" height="38" rx="3" fill="#335a83"/><path d="M182 67h15v10h-15Z" fill="#86dfdf"/><circle cx="185" cy="87" r="2" fill="#ffc452"/>
+ ${Array.from({length:11},(_,i)=>`<circle cx="${55+i*16}" cy="133" r="4"/>`).join('')}
+ ${[59,126,193].map(x=>`<g transform="translate(${x} 95)" fill="#ffbf4b" stroke="#ffdb8c"><rect width="26" height="26" rx="2"/><path d="M9 0v10l4-2 4 2V0" fill="#ffe3a1"/></g>`).join('')}
+ <path d="M31 174h210M41 87h39l-6-5m-40-3h22m148 76h31l-6 5" opacity=".6"/>`,
+ procesos:`<path d="M73 47h127q14 0 14 14v28q0 11-14 11H68q-14 0-14 14v28q0 11 14 11h127" stroke-width="3" stroke-dasharray="5 6"/>
+ ${[[55,47],[147,47],[213,99],[134,99],[55,153],[146,153]].map(([x,y],i)=>`<g transform="translate(${x} ${y})"><rect x="-22" y="-16" width="44" height="32" rx="7" fill="${i===2?'#ffc452':'#22496f'}"/><path d="M-9-4h18M-9 4H4" stroke="${i===2?'#142843':'#c3e6ff'}"/></g>`).join('')}
+ <circle cx="216" cy="153" r="17" fill="#176663"/><path d="m208 152 6 6 11-12" stroke="#9dfcea" stroke-width="3"/>`,
+ manuales:`<g fill="#1b3f62"><rect x="72" y="32" width="113" height="141" rx="7" transform="rotate(-12 128 103)"/><rect x="85" y="24" width="111" height="142" rx="6"/></g>
+ <path d="M100 45h42m-42 37h80m-80 16h62m-62 16h80m-80 16h39m-39 16h26"/>
+ <path stroke="#ffc452" stroke-width="6" d="M100 61h63"/><circle cx="193" cy="138" r="31" fill="#164e58" stroke="#7ae3ce"/><path d="m179 137 10 10 20-21" stroke-width="5" stroke="#7ae3ce"/>`
+ };
+ return `<svg class="k-plano" viewBox="0 0 270 195" aria-hidden="true" fill="none" stroke="#afd5f6" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${dibujos[tipo]}</svg>`;
+}
+function inicioModulo(tipo,titulo,descripcion,acciones,pasos){
+ return `<section class="k-entrada" aria-labelledby="k-iniciar"><div class="k-copia"><span class="k-label">${IC[tipo]} ${NOMBRE[tipo]}</span><h2 id="k-iniciar">${titulo}</h2><p>${descripcion}</p><div class="ux-opciones">${acciones}</div></div>${plano(tipo)}</section>
+ <section class="k-ruta"><h2>Cómo funciona</h2><ol>${pasos.map(([t,d],i)=>`<li><b aria-hidden="true">0${i+1}</b><div><h3>${t}</h3><p>${d}</p></div></li>`).join('')}</ol></section>`;
+}
+window.NAVEG={inicioModulo,secciones,icono:k=>IC[k]||'',dibujar,clave,hrefCapturar,abrir,cerrar,NOMBRE};
 })();

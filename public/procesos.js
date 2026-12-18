@@ -24,7 +24,7 @@ function vProcesos(){
  const enlace=(id,ic,nom)=>`<a href="#${id}">${NAVEG.icono(ic)}${nom}</a>`;
  return`<div class="pgh procesos-h"><h1>Procesos</h1>
  ${a.canW&&E.length?`<div class="row">${puesta?'<a class="btn" href="#nuevo-proceso">Ingresar nuevo proceso</a>':''}<button class="p" data-pa="nueva">+ Nueva etapa</button></div>`:''}</div>
- <nav class="vistas-doc" aria-label="Vistas de procesos">
+ <nav class="vistas-doc" aria-label="Vistas de procesos" data-vista="procesos">
    <a href="#procesos" aria-current="page">${NAVEG.icono('procesos')}Etapas</a>
    ${puesta?enlace('puesta','pendientes','Hojas de ruta'+(n?' ('+n+')':'')):''}
    ${enlace('diagramas','tablero','Diagramas de flujo')}${enlace('sipoc','maestra','SIPOC')}${enlace('quesos','maquinas','Productos')}
@@ -37,8 +37,11 @@ function vProcesos(){
 </div>
  ${a.buscadorLista('Etapa, código o responsable',LEVS)}
  ${tb(E.filter(e=>!isApoyo(e)),'Etapas principales')}${tb(E.filter(isApoyo),'Procesos de apoyo')}`:
- `<div class="empty sin-registros">${NAVEG.icono('procesos')}<h2>Aún no hay etapas</h2><p>${a.canW?'Una etapa agrupa tareas relacionadas, como recibir materiales. Empieza por la primera tarea que quieras documentar.':'El equipo de edición puede añadir la primera etapa.'}</p>
- ${a.canW?`<div class="ux-opciones"><button class="p" data-pa="nueva">+ Nueva etapa</button>${puesta?'<a class="btn" href="#nuevo-proceso">Ingresar nuevo proceso</a>':''}</div>`:''}</div>`}`;
+ a.canW?NAVEG.inicioModulo('procesos','Define la primera etapa',
+ 'Divide el proceso en partes fáciles de reconocer. Por ejemplo, en recepción se comprueba el estado de los materiales.',
+ `<button class="p" data-pa="nueva">+ Nueva etapa</button>${puesta?'<a class="btn" href="#nuevo-proceso">Ingresar nuevo proceso</a>':''}`,
+ [['Define el alcance','Indica dónde comienza y termina la etapa.'],['Ordena las actividades','Registra qué se hace, en qué orden y quién lo hace.'],['Comprueba el flujo','Abre Diagramas de flujo para revisar la secuencia.']]):
+ '<div class="empty">Aún no hay etapas. El equipo de edición puede añadir la primera.</div>'}`;
 }
 
 /* ---------- ficha de un proceso ---------- */

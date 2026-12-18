@@ -20,10 +20,10 @@ const ruta=c=>{const q=new URLSearchParams();if(c.maq)q.set('maquina',c.maq);if(
 /* una opción: qué hace, qué admite y qué pasa con el material, antes de elegir */
 function opcion({id,t,d,fmt,orig,ia,btn}){
  const icono={foto:'capturar',nota:'editar',manual:'maquinas',archivo:'subir',analizar:'analizar'}[id];
- return`<li class="cpo" aria-labelledby="cpo-${id}"><h2 id="cpo-${id}">${NAVEG.icono(icono)}${t}</h2><p>${d}</p>
+ return`<li class="cpo k-captura" aria-labelledby="cpo-${id}"><h2 id="cpo-${id}">${NAVEG.icono(icono)}${t}</h2><p>${d}</p>
  <div class="row">${btn}</div>
  <details class="ux-info"><summary>Formatos y destino</summary><dl class="cpo-d"><dt>Admite</dt><dd>${fmt}</dd><dt>Se guarda</dt><dd>${orig}</dd></dl></details>
- <p class="sm mut ux-ia"><b>IA externa</b> · ${ia}</p></li>`}
+ <p class="sm mut ux-ia">${ia==='No se envía.'?'Sin envío a IA externa.':'<b>IA externa</b> · '+ia}</p></li>`}
 
 function vCapturar(){const a=A(),S=a.S(),c=ctx();
  if(!a.canW)return`<h1>Capturar</h1><div class="empty">Tu usuario es de consulta: no puede agregar fotos, notas ni archivos. Pide al supervisor permiso de creador de documentos.</div>`;
@@ -44,7 +44,7 @@ function vCapturar(){const a=A(),S=a.S(),c=ctx();
   opcion({id:'analizar',t:'Analizar procedimientos',d:'Extrae pasos, responsables, tiempos y un diagrama con referencias al original.',fmt:'Word, PDF, Excel, CSV, texto o fotos. Hasta 4 MB.',orig:'El original y lo que se leyó de él, para revisarlo al lado del modelo.',ia:'Solo si tu organización la habilitó y marcas «Usar IA externa» en esa carga. Si no, se analiza con reglas.',
    btn:'<a class="btn" href="#analizar">Analizar procedimientos</a>'})];
  const n=porOrdenar();
- return`${volver?`<p class="sm">${volver}</p>`:''}<div class="pgh"><div><h1>Capturar</h1><p class="mut" style="margin:0">Guarda material de planta o prepara un borrador para revisión.</p></div></div>
+ return`${volver?`<p class="sm">${volver}</p>`:''}<div class="pgh"><div><h1>Capturar</h1><p class="mut" style="margin:0">Elige qué quieres registrar.</p></div></div>
  <section class="card cpx" aria-labelledby="cpx-h"><h2 id="cpx-h" class="sr">Para qué es</h2><p style="margin:0 0 8px">${para}.</p>
   <div class="cpx-s"><label>Máquina<select ${M.length?'':'disabled'} id="cp-m" aria-describedby="cpx-h">${optM}</select></label><label>Etapa<select id="cp-e">${optE}</select></label></div>${M.length?'':'<a class="sm ux-link" href="#maquinas">Agregar la primera máquina</a>'}</section>
  <ul class="cpos">${L.join('')}</ul>

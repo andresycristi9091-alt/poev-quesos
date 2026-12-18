@@ -286,7 +286,7 @@ function vManuales(){
   return`${cab}
   <div class="fbar"><label class="buscar-local">${NAVEG.icono('buscar')}<input id="fq" type="search" placeholder="Código, título o paso" aria-label="Buscar documentos" value="${h(F.q)}"></label><span id="doc-cuenta" class="sm mut" role="status"></span></div>
   <details class="fbox" id="fbox" ${nf||innerWidth>=820?'open':''}><summary><span>Filtros</span><span id="fcnt" class="fcnt">${nf?`${nf} ${plq(nf,'activo','activos')}`:''}</span></summary>
-  <div class="filters fsel">
+  <div class="filters fsel k-filtros">
   <select id="fe" aria-label="Etapa"><option value="">Todas las etapas</option>${etapas().map(e=>`<option value="${h(e.id)}" ${F.etapa===e.id?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}${[...new Set(poevs().map(p=>p.etapa).filter(c=>c&&!S.etapas[c]))].map(c=>`<option value="${h(c)}" ${F.etapa===c?'selected':''}>${h(c)} · no está en Procesos</option>`).join('')}</select>
   <select id="fqs" aria-label="Producto"><option value="">Todos los productos</option>${quesos().map(q=>`<option value="${h(q.id)}" ${F.queso===q.id?'selected':''}>${h(q.nombre)}</option>`).join('')}</select>
   <select id="fti" aria-label="Tipo"><option value="">Todos los tipos</option>${tiposL().map(([c,n])=>`<option value="${c}" ${F.tipo===c?'selected':''}>${h(n)}</option>`).join('')}</select>
@@ -309,7 +309,11 @@ function listManuales(){
   const nf=nFiltros(),fa=$('#fact'),fc=$('#fcnt');if(fa)fa.hidden=!(nf||F.q);if(fc)fc.textContent=nf?`${nf} ${plq(nf,'activo','activos')}`:'';
   /* tres casos distintos: biblioteca vacía, sin resultados por filtros y solo obsoletos */
   if(!L.length){
-    if(!poevs().length)el.innerHTML=`<div class="empty lib0 sin-registros" style="margin-top:14px">${NAVEG.icono('manuales')}<h2>Aún no hay documentos</h2>${canW?'<p>Elige el tipo, la etapa y el título para empezar desde cero. Si ya tienes fotos o un manual, úsalos para preparar el borrador.</p><div class="ux-opciones"><button class="p" data-act="nuevo">Crea tu primer documento</button><a class="btn" href="#subir">Subir material</a></div>':'<p>Cuando alguien con permiso de edición cree uno, aparecerá aquí.</p>'}</div>`;
+    if(!poevs().length)el.innerHTML=canW?NAVEG.inicioModulo('manuales','Crea tu primer documento',
+      'Empieza con el tipo, la etapa y un título. También puedes partir de fotos o de un manual.',
+      '<button class="p" data-act="nuevo">+ Nuevo documento</button><a class="btn" href="#subir">Subir material</a>',
+      [['Prepara un borrador','Añade pasos y fotos desde el editor.'],['Envía a revisión','Completa los requisitos y resuelve las observaciones.'],['Consulta la versión vigente','Encuentra el documento aprobado desde Inicio.']]):
+      '<div class="empty">Aún no hay documentos. Aquí aparecerán cuando el equipo los registre.</div>';
     else if(nf||F.q){if(fa)fa.hidden=true;el.innerHTML=`<div class="empty" style="margin-top:14px" role="status"><p style="margin-top:0"><b>Sin resultados</b> con ${F.q?`la búsqueda «${h(F.q)}»`:''}${F.q&&nf?' y ':''}${nf?`${nf} ${plq(nf,'filtro','filtros')}`:''}.</p><button data-act="fclear">Limpiar filtros</button></div>`;}
     else el.innerHTML=`<div class="empty" style="margin-top:14px" role="status">Todos los documentos están obsoletos. Para verlos, elige el estado «Obsoleto» en Filtros.</div>`;
     return}
