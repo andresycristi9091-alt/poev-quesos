@@ -40,15 +40,16 @@ function vMaquinas(){
   <p class="sm mut" style="margin:6px 0">${esc([m.marca,m.modelo].filter(Boolean).join(' · ')||'Sin marca ni modelo')}${m.etapa?' · '+esc(m.etapa+' '+a.etName(m.etapa)):''}</p>
   <div class="bar lt"><span style="width:${p}%;background:var(--ok)"></span></div>
   <p class="sm" style="margin:8px 0 0">${x.fuentes.length} ${x.fuentes.length===1?'archivo':'archivos'} · ${x.obs.length} ${x.obs.length===1?'observación':'observaciones'}${fal?` · <b class="pc">${fal} ${fal===1?'tema':'temas'} sin cubrir</b>`:''}</p></a>`};
- return`<div class="pgh"><h1>Máquinas</h1>${a.canW?`<div class="row">${L.some(m=>(getM(m.id).obs||[]).length)?'<button data-mq="xall">Planilla de todas</button>':''}<button data-mq="nueva">+ Agregar una máquina</button><button class="p" data-mq="anotar" data-id="">Anotar (texto o fotos)</button></div>`:''}</div>
+ return`<div class="pgh"><h1>Máquinas</h1>${a.canW?`<div class="row">${L.some(m=>(getM(m.id).obs||[]).length)?'<button data-mq="xall">Planilla de todas</button>':''}${L.length?'<button data-mq="nueva">+ Agregar una máquina</button><button class="p" data-mq="anotar" data-id="">Anotar (texto o fotos)</button>':''}</div>`:''}</div>
  ${tBandeja()}
- ${L.length?`${a.buscadorLista('Máquina, marca o modelo')}<div class="grid">${L.map(card).join('')}</div>`:`<div class="empty sin-registros">${NAVEG.icono('maquinas')}<h2>Todavía no hay máquinas</h2><p>${a.canW?'Solo necesitas el nombre para crear la primera ficha. También puedes anotar lo que ves y asociarlo a una máquina más tarde.':'Pide a quien edita que agregue la primera.'}</p></div>`}
- ${a.canW?'<button class="mqfab" data-mq="anotar" data-id="" aria-label="Anotar texto o fotos">+ Anotar</button>':''}`;
+ ${L.length?`${a.buscadorLista('Máquina, marca o modelo')}<div class="grid">${L.map(card).join('')}</div>`:`<div class="empty sin-registros">${NAVEG.icono('maquinas')}<h2>Todavía no hay máquinas</h2><p>${a.canW?'Solo necesitas el nombre para crear la primera ficha. También puedes anotar lo que ves y asociarlo a una máquina más tarde.':'Pide a quien edita que agregue la primera.'}</p>
+ ${a.canW?'<div class="ux-opciones"><button class="p" data-mq="nueva">+ Agregar una máquina</button><button data-mq="anotar" data-id="">Anotar texto o fotos</button></div>':''}</div>`}
+ ${a.canW&&L.length?'<button class="mqfab" data-mq="anotar" data-id="" aria-label="Anotar texto o fotos">+ Anotar</button>':''}`;
 }
 
 function formMaquina(m){
  const edita=!!m;m=m||{};
- return`<label for="mqn">Nombre de la máquina *</label><input id="mqn" value="${esc(m.nombre||'')}" placeholder="Ej.: Envasadora de bolsas 1" autocomplete="off">
+ return`<label for="mqn">Nombre de la máquina *</label><input id="mqn" required value="${esc(m.nombre||'')}" placeholder="Ej.: Envasadora de bolsas 1" autocomplete="off">
  <label for="mqe">Etapa del proceso</label><select id="mqe" aria-describedby="mqeh">${opt(etOpts(),m.etapa||'','Elegir después…')}</select>
  <p class="sm mut" id="mqeh">Asociarla a una etapa hace que su manual aparezca junto a los documentos de esa etapa. Si no lo sabes, elígela después desde la ficha.</p>
  <label for="mqf">Para qué sirve (opcional)</label><textarea id="mqf" placeholder="Ej.: Llena y sella bolsas de 1 L de leche">${esc(m.funcion||'')}</textarea>

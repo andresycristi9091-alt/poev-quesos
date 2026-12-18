@@ -23,7 +23,7 @@ function vProcesos(){
  const n=Object.keys((a.S().config.procesos||{}).items||{}).length;
  const enlace=(id,ic,nom)=>`<a href="#${id}">${NAVEG.icono(ic)}${nom}</a>`;
  return`<div class="pgh procesos-h"><h1>Procesos</h1>
- ${a.canW?`<div class="row">${puesta?'<a class="btn" href="#nuevo-proceso">Ingresar nuevo proceso</a>':''}<button class="p" data-pa="nueva">+ Nueva etapa</button></div>`:''}</div>
+ ${a.canW&&E.length?`<div class="row">${puesta?'<a class="btn" href="#nuevo-proceso">Ingresar nuevo proceso</a>':''}<button class="p" data-pa="nueva">+ Nueva etapa</button></div>`:''}</div>
  <nav class="vistas-doc" aria-label="Vistas de procesos">
    <a href="#procesos" aria-current="page">${NAVEG.icono('procesos')}Etapas</a>
    ${puesta?enlace('puesta','pendientes','Hojas de ruta'+(n?' ('+n+')':'')):''}
@@ -37,7 +37,8 @@ function vProcesos(){
 </div>
  ${a.buscadorLista('Etapa, código o responsable',LEVS)}
  ${tb(E.filter(e=>!isApoyo(e)),'Etapas principales')}${tb(E.filter(isApoyo),'Procesos de apoyo')}`:
- `<div class="empty sin-registros">${NAVEG.icono('procesos')}<h2>Aún no hay etapas</h2><p>${a.canW?'Selecciona «Nueva etapa» para registrar una parte del proceso, como la recepción de materiales.':'El equipo de edición puede añadir la primera etapa.'}</p></div>`}`;
+ `<div class="empty sin-registros">${NAVEG.icono('procesos')}<h2>Aún no hay etapas</h2><p>${a.canW?'Una etapa agrupa tareas relacionadas, como recibir materiales. Empieza por la primera tarea que quieras documentar.':'El equipo de edición puede añadir la primera etapa.'}</p>
+ ${a.canW?`<div class="ux-opciones"><button class="p" data-pa="nueva">+ Nueva etapa</button>${puesta?'<a class="btn" href="#nuevo-proceso">Ingresar nuevo proceso</a>':''}</div>`:''}</div>`}`;
 }
 
 /* ---------- ficha de un proceso ---------- */

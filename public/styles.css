@@ -1347,3 +1347,36 @@ body.operacion{padding:0 0 32px}
 .operacion .card img{display:block;border-radius:9px;max-height:65vh;object-fit:contain;margin:12px auto}
 .operacion .card p{font-size:1.25rem;font-weight:700;margin-bottom:4px}
 .operacion .card strong{display:block;background:var(--soft);padding:12px;margin-top:10px;border-radius:8px}
+
+/* Navegación y primeras acciones */
+#atajos{display:none}
+@media screen and (min-width:768px) and (max-width:1199px){
+ body:not(.tm,.sv-only) #atajos:not(:empty){display:flex;justify-content:center;align-items:center;gap:clamp(4px,1vw,16px);flex-wrap:wrap;padding:6px 12px;border-bottom:1px solid var(--line);background:var(--surf)}
+ #atajos a{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:10px;min-height:44px;color:var(--mut);font-size:.875rem;font-weight:700;padding:0 9px;text-decoration:none}
+ #atajos svg{width:18px;height:18px}
+ #atajos a:hover,#atajos a[aria-current]{color:var(--blue);background:var(--soft)}
+ #atajos a[aria-current]{box-shadow:inset 0 -3px var(--gold)}
+ #atajos a[href^="#capturar"]{background:var(--gold);color:var(--navy)}
+ #atajos a[href^="#capturar"][aria-current]{box-shadow:inset 0 0 0 2px var(--navy)}
+}
+.ux-opciones{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-top:18px}
+.ux-opciones :is(button,a),.ux-info summary,.ux-link{min-height:44px}
+.ux-link{display:inline-flex;align-items:center;margin-top:4px}
+.ux-info summary{cursor:pointer;color:var(--blue);font-weight:700;line-height:1.5;padding:11px 0}
+.ux-info summary:focus-visible,#atajos a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.cpo .ux-info{margin-top:8px;font-size:.9rem}
+.cpo .ux-ia{border-top:1px solid var(--line);padding-top:10px;margin:0;line-height:1.5}
+.cpo .cpo-d dd,.ux-inicio,.mdg article{overflow-wrap:anywhere;min-width:0}
+.ux-inicio{margin-top:16px}
+.ux-inicio h2{margin-top:0}
+@media(max-width:520px){
+ .ux-opciones>*,.cpo .row>*,.hero .hro>*{flex:1 1 100%;white-space:normal;justify-content:center}
+ .sin-registros{padding:24px 14px}
+ .cpo .cpo-d{grid-template-columns:minmax(0,1fr);gap:3px}
+ .cpo .cpo-d dd{margin-bottom:8px}
+ [data-md="filtro"]{display:grid;grid-template-columns:auto minmax(0,1fr)}
+ [data-md="filtro"] select{min-width:0}
+}
+@media(prefers-reduced-motion:reduce){
+ nav.lat,.lat-in,.cpo,.sin-registros,.mqc{transition:none}
+}

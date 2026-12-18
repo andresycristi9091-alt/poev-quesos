@@ -21,14 +21,16 @@ const ruta=c=>{const q=new URLSearchParams();if(c.maq)q.set('maquina',c.maq);if(
 function opcion({id,t,d,fmt,orig,ia,btn}){
  const icono={foto:'capturar',nota:'editar',manual:'maquinas',archivo:'subir',analizar:'analizar'}[id];
  return`<li class="cpo" aria-labelledby="cpo-${id}"><h2 id="cpo-${id}">${NAVEG.icono(icono)}${t}</h2><p>${d}</p>
- <dl class="cpo-d"><dt>Admite</dt><dd>${fmt}</dd><dt>Se guarda</dt><dd>${orig}</dd><dt>IA externa</dt><dd>${ia}</dd></dl><div class="row">${btn}</div></li>`}
+ <div class="row">${btn}</div>
+ <details class="ux-info"><summary>Formatos y destino</summary><dl class="cpo-d"><dt>Admite</dt><dd>${fmt}</dd><dt>Se guarda</dt><dd>${orig}</dd></dl></details>
+ <p class="sm mut ux-ia"><b>IA externa</b> · ${ia}</p></li>`}
 
 function vCapturar(){const a=A(),S=a.S(),c=ctx();
  if(!a.canW)return`<h1>Capturar</h1><div class="empty">Tu usuario es de consulta: no puede agregar fotos, notas ni archivos. Pide al supervisor permiso de creador de documentos.</div>`;
  const M=maquinas(),mq=c.maq?S.maquinas[c.maq]:null,et=c.et?S.etapas[c.et]:null;
  const volver=mq?`<a href="#maquina-${enc(c.maq)}">← ${esc(mq.nombre||c.maq)}</a>`:et?`<a href="#proceso-${enc(c.et)}">← Etapa ${esc(c.et)} · ${esc(et.nombre||'')}</a>`:'';
- const para=mq?`Máquina seleccionada · <b>${esc(mq.nombre||c.maq)}</b>`:et?`Etapa seleccionada · <b>${esc(c.et)} · ${esc(et.nombre||'')}</b>`:'Puedes elegir el destino ahora o clasificar tus notas después';
- const optM=`<option value="">Sin máquina</option>${M.map(m=>`<option value="${esc(m.id)}" ${m.id===c.maq?'selected':''}>${esc(m.nombre||m.id)}</option>`).join('')}`;
+ const para=mq?`Máquina seleccionada · <b>${esc(mq.nombre||c.maq)}</b>`:et?`Etapa seleccionada · <b>${esc(c.et)} · ${esc(et.nombre||'')}</b>`:'Elige una máquina o etapa si la conoces. Puedes clasificar las notas después';
+ const optM=`<option value="">${M.length?'Sin máquina':'Sin máquinas registradas'}</option>${M.map(m=>`<option value="${esc(m.id)}" ${m.id===c.maq?'selected':''}>${esc(m.nombre||m.id)}</option>`).join('')}`;
  const optE=`<option value="">Sin etapa</option>${a.etapas().map(e=>`<option value="${esc(e.id)}" ${e.id===c.et?'selected':''}>${esc(e.id+' · '+e.nombre)}</option>`).join('')}${window.ETAPA?ETAPA.opcion():''}`;
  const L=[
   opcion({id:'foto',t:'Foto',d:'Registra un paso, una placa, una alarma o un cartel.',fmt:'Cámara o galería (JPG, PNG y otros). Se reducen solas.',orig:mq?`La foto, en la ficha de ${esc(mq.nombre||c.maq)}.`:'La foto, por ordenar o en la máquina que la app reconozca.',ia:'No se envía.',
@@ -44,7 +46,7 @@ function vCapturar(){const a=A(),S=a.S(),c=ctx();
  const n=porOrdenar();
  return`${volver?`<p class="sm">${volver}</p>`:''}<div class="pgh"><div><h1>Capturar</h1><p class="mut" style="margin:0">Guarda material de planta o prepara un borrador para revisión.</p></div></div>
  <section class="card cpx" aria-labelledby="cpx-h"><h2 id="cpx-h" class="sr">Para qué es</h2><p style="margin:0 0 8px">${para}.</p>
-  <div class="cpx-s"><label>Máquina<select id="cp-m" aria-describedby="cpx-h">${optM}</select></label><label>Etapa<select id="cp-e">${optE}</select></label></div></section>
+  <div class="cpx-s"><label>Máquina<select ${M.length?'':'disabled'} id="cp-m" aria-describedby="cpx-h">${optM}</select></label><label>Etapa<select id="cp-e">${optE}</select></label></div>${M.length?'':'<a class="sm ux-link" href="#maquinas">Agregar la primera máquina</a>'}</section>
  <ul class="cpos">${L.join('')}</ul>
  <section class="card cpm" aria-labelledby="cpm-h"><div class="row" style="justify-content:space-between"><h2 id="cpm-h" style="margin:0">Anotar en una máquina</h2><a href="#maquinas">Ver todas las máquinas</a></div>
   ${M.length?`<div class="row" style="margin-top:10px">${M.slice(0,8).map(m=>`<button class="sm" data-mq="anotar" data-id="${esc(m.id)}">${esc(m.nombre||m.id)}</button>`).join('')}</div>`:'<p class="mut" style="margin:8px 0 0">Aún no hay máquinas. <a href="#maquinas">Agregar una máquina</a>: solo pide el nombre.</p>'}

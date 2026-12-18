@@ -104,7 +104,7 @@ function item(k,href,on,extra){const sv=(k==='supervision'||k==='mi-avance')&&eq
 function panel(r){const k=clave(r),D=destinos(),g=(t,L)=>L.length?`<li class="lg">${t?`<h2 class="lg-t">${t}</h2>`:''}<ul>${L.map(([x,h])=>item(x,h,x===k)).join('')}</ul></li>`:'';
  const cap=A().canW?`<a class="lat-cap ${k==='capturar'?'on':''}" href="${esc(hrefCapturar(r))}" ${k==='capturar'?'aria-current="page"':''} data-nom="Capturar" title="Capturar: foto, nota, archivo o análisis"><span class="li-ic">${IC.capturar}</span><span class="li-t">Capturar</span></a>`:'';
  return`<div class="lat-in"><div class="lat-hd"><span class="lat-tt">Menú</span><button type="button" class="lat-x" data-nav="cerrar" aria-label="Cerrar el menú">${IC.cerrar}</button></div>${cap}
- <ul class="lat-g">${g('Trabajo diario',D.diario)}${g('Documentos',D.docs)}${g('Administración',D.admin)}${g('',D.ayuda)}</ul>
+ <ul class="lat-g">${g('Trabajo diario',D.diario)}${g('Control y seguimiento',D.docs)}${g('Administración',D.admin)}${g('',D.ayuda)}</ul>
  <button type="button" class="lat-pl" data-nav="plegar" aria-expanded="${!plegado()}" aria-controls="lat">${plegado()?IC.desplegar:IC.plegar}<span class="li-t">${plegado()?'Mostrar nombres':'Plegar menú'}</span></button></div>`}
 
 /* barra inferior del celular: cinco accesos; Máquinas queda a un toque desde Capturar y en Menú */
@@ -133,9 +133,17 @@ function miga(r){const a=A(),k=clave(r),S=a.S();let det='';
  return partes.map(([t,destino],i)=>i===partes.length-1?`<span aria-current="location">${esc(t)}</span>`:destino?`<a href="${esc(a.volverLista(destino))}">${esc(t)}</a>`:`<span>${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}
 
 let ultimo='inicio';
+/* Accesos intermedios cuando no se ve ni el lateral ni la barra móvil. */
+function atajos(r){
+ const a=A(),k=clave(r),lista=[['inicio','#inicio'],['procesos','#procesos'],['maquinas','#maquinas'],['manuales','#manuales']];
+ if(a.canW||a.canAprob)lista.push(['indicadores','#indicadores']);
+ if(a.canW)lista.push(['capturar',hrefCapturar(r)]);
+ return lista.map(([x,h])=>`<a href="${esc(h)}" ${x===k?'aria-current="page"':''}>${IC[x]}${NOMBRE[x]}</a>`).join('');
+}
 function dibujar(r){ultimo=r;const lat=document.getElementById('lat'),bot=document.getElementById('bot'),tb=document.getElementById('tabs');
  const scroll=lat?.querySelector('.lat-g')?.scrollTop||0;
  if(lat)lat.innerHTML=panel(r);if(bot)bot.innerHTML=inferior(r);if(tb)tb.innerHTML=miga(r);
+ const at=document.getElementById('atajos');if(at)at.innerHTML=atajos(r);
  document.body.classList.toggle('lat-min',plegado());
  /* en los diagramas y la capacitación la navegación general se pliega para dar espacio */
  document.body.classList.toggle('lat-auto',r==='diagramas'||r.startsWith('entrenar-'));

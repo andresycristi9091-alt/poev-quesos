@@ -309,7 +309,7 @@ function listManuales(){
   const nf=nFiltros(),fa=$('#fact'),fc=$('#fcnt');if(fa)fa.hidden=!(nf||F.q);if(fc)fc.textContent=nf?`${nf} ${plq(nf,'activo','activos')}`:'';
   /* tres casos distintos: biblioteca vacía, sin resultados por filtros y solo obsoletos */
   if(!L.length){
-    if(!poevs().length)el.innerHTML=`<div class="empty lib0" style="margin-top:14px"><h2>Aún no hay documentos</h2>${canW?'<p>Crea tu primer documento. Solo se pide el tipo, la etapa y el título; el resto se completa en el editor.</p><button class="p" data-act="nuevo">Crea tu primer documento</button>':'<p>Cuando alguien con permiso de edición cree uno, aparecerá aquí.</p>'}</div>`;
+    if(!poevs().length)el.innerHTML=`<div class="empty lib0 sin-registros" style="margin-top:14px">${NAVEG.icono('manuales')}<h2>Aún no hay documentos</h2>${canW?'<p>Elige el tipo, la etapa y el título para empezar desde cero. Si ya tienes fotos o un manual, úsalos para preparar el borrador.</p><div class="ux-opciones"><button class="p" data-act="nuevo">Crea tu primer documento</button><a class="btn" href="#subir">Subir material</a></div>':'<p>Cuando alguien con permiso de edición cree uno, aparecerá aquí.</p>'}</div>`;
     else if(nf||F.q){if(fa)fa.hidden=true;el.innerHTML=`<div class="empty" style="margin-top:14px" role="status"><p style="margin-top:0"><b>Sin resultados</b> con ${F.q?`la búsqueda «${h(F.q)}»`:''}${F.q&&nf?' y ':''}${nf?`${nf} ${plq(nf,'filtro','filtros')}`:''}.</p><button data-act="fclear">Limpiar filtros</button></div>`;}
     else el.innerHTML=`<div class="empty" style="margin-top:14px" role="status">Todos los documentos están obsoletos. Para verlos, elige el estado «Obsoleto» en Filtros.</div>`;
     return}
