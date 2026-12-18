@@ -123,10 +123,10 @@ function selector(v){const V=vistas();if(V.length<2)return'';
 
 /* empresa sin documentos: una pregunta y tres caminos; los datos administrativos quedan para después */
 function vacia(){const a=A(),E=a.etapas();
-  return`<section class="card nxt hero retomar" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Empecemos</p><h2 id="nx-h">¿Qué quieres documentar?</h2>
-  <p style="margin:.2em 0 .8em">Empieza con una tarea de la planta. Registra el primer paso y completa el borrador cuando quieras.</p>
-  <div class="row hro"><button class="p" data-cr="rapido" id="nx-go">Registrar mi primera operación</button><button data-cr="${E.length?'mat-nuevo':'etapa-rapida'}" data-sig="subir">Ya tengo fotos o un manual</button>${window.KDEMO?'':'<button data-demo="entrar">Ver un ejemplo</button>'}</div>
-  <p class="sm mut" style="margin:10px 0 0">${window.KDEMO?'Estás en la demostración: practica aquí sin miedo.':'«Ver un ejemplo» abre una quesería ficticia para practicar. No suma registros, aprobaciones ni indicadores a tu empresa.'}</p></section>`}
+  return`<section class="card nxt hero retomar" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Primer borrador</p><h2 id="nx-h">¿Cómo quieres empezar?</h2>
+  <p style="margin:.2em 0 .8em">Indica la operación y su etapa. Puedes añadir los pasos después o empezar con material que ya tengas.</p>
+  <div class="row hro"><button class="p" data-cr="rapido" id="nx-go">Registrar mi primera operación</button><button data-cr="${E.length?'mat-nuevo':'etapa-rapida'}" data-sig="subir">Subir fotos o un manual</button></div>
+  ${window.KDEMO?'<p class="sm mut">Estás practicando con datos ficticios.</p>':''}</section>`}
 function despues(){const a=A();if(!a.isAdmin)return'';
   return`<p class="sm mut">Más adelante, cuando quieras imprimir o aprobar: <a href="#empresa">datos de la empresa</a> (logo y firmantes) y <a href="#ajustes">configuración</a>. No hacen falta para empezar.</p>`}
 
@@ -156,11 +156,13 @@ function admin(){const a=A();if(!a.isAdmin)return'';
 /* consulta: lo vigente primero */
 const esVigente=p=>p.estado==='Aprobado'||!!(p.vigente&&+p.vigente.v&&p.estado!=='Obsoleto'); // con un borrador nuevo en preparación sigue rigiendo la versión aprobada
 function consulta(){const a=A(),L=a.activos(),V=L.filter(esVigente).sort((x,y)=>a.etOrd(x.etapa)-a.etOrd(y.etapa)||x.codigo.localeCompare(y.codigo)),rev=L.filter(p=>p.estado==='En revisión'),n=V.length;
-  return`<section class="card nxt retomar" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Consulta</p><h2 id="nx-h">Buscar procedimiento vigente</h2>
+  return`<section class="card nxt retomar" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">Consulta</p><h2 id="nx-h">${n?'Buscar procedimiento vigente':'Documentos vigentes'}</h2>
   <p style="margin:.2em 0 .6em">${n?`Hay ${n} ${plq(n,'documento vigente','documentos vigentes')}: son los aprobados que rigen hoy en la planta.`:'Aún no hay documentos vigentes. Cuando se apruebe uno, lo encontrarás aquí.'}</p>
-  <form class="row" role="search" data-in="buscarv"><label for="in-q" class="sr">Buscar por nombre, código, máquina, etapa o producto</label><input id="in-q" type="search" autocomplete="off" placeholder="Nombre o código" style="flex:1 1 220px;width:auto"><button class="p" id="nx-go">Buscar</button></form>
+  ${n?`<form class="row" role="search" data-in="buscarv"><label for="in-q" class="sr">Buscar por nombre, código, máquina, etapa o producto</label><input id="in-q" type="search" autocomplete="off" placeholder="Nombre, código, máquina, etapa o producto" style="flex:1 1 220px;width:auto"><button class="p" id="nx-go">Buscar</button></form>`:
+    rev.length&&a.canAprob?'<button class="p" data-in="vista" data-v="revisar" id="nx-go">Revisar pendientes</button>':
+    a.canW?'<button class="p" data-in="vista" data-v="documentar" id="nx-go">Ir a Documentar</button>':''}
   ${n?`<p class="sm" style="margin:8px 0 0"><a href="#buscar?vig=1">Ver documentos vigentes en la lista completa</a></p>`:''}
-  ${rev.length&&!a.canAprob?`<p class="sm mut" style="margin:10px 0 0">${rev.length} en revisión. ${a.canW?'Lo aprueba un aprobador o el supervisor.':'Tu usuario es de consulta: lo completa quien edita y lo aprueba un aprobador o el administrador.'}</p>`:''}
+  ${rev.length&&!a.canAprob?`<p class="sm mut" style="margin:10px 0 0">${rev.length} en revisión. ${a.canW?'Un aprobador o el supervisor debe completar la revisión.':'Tu usuario es de consulta: lo completa quien edita y lo aprueba un aprobador o el administrador.'}</p>`:''}
   ${(a.me()||{}).role==='validador'?`<p class="sm" style="margin:10px 0 0">Para revisar y validar procedimientos importados: <a href="#analizar">Procedimientos importados</a> (también en Procesos).</p>`:''}</section>
   ${n?`<section class="card" aria-labelledby="vg-h"><h2 id="vg-h">Documentos vigentes</h2><ul class="tl">${V.slice(0,12).map(p=>`<li><a href="#consulta-${esc(p.codigo.toLowerCase())}"><b>${esc(p.codigo)}</b> ${esc(p.titulo||'')}</a><span>${esc(a.tipoNom(a.tipoDe(p)))} · ${esc(a.etName(p.etapa)||p.etapa||'Sin etapa')} · versión ${p.estado==='Aprobado'?+p.version||1:+p.vigente.v}${p.estado!=='Aprobado'?' (hay otra en preparación)':''}${p.fechaAprob?' · aprobada el '+esc(a.fmtD(p.fechaAprob)):''}</span></li>`).join('')}</ul>${n>12?`<p class="sm"><a href="#buscar?vig=1">Ver los ${n}</a></p>`:''}</section>`:''}`}
 
@@ -179,7 +181,7 @@ function practica(){const a=A(),rec=a.S().poev['POEV-REC-001'];
   <li>Consulta la ficha vigente: <a href="#buscar?vig=1&q=pasteurizacion">buscar «pasteurización»</a>.</li></ol>
   <p class="sm mut" style="margin:0">Nada de esto se guarda ni cuenta en tu empresa. Cuando termines, usa «Volver a mi empresa».</p></section>`}
 
-/* guía de 1 minuto: no bloquea; se omite y se vuelve a abrir desde Más → Ayuda */
+/* guía de 1 minuto: no bloquea; se omite y se vuelve a abrir desde Menú → Ayuda y guía */
 function guiaCard(){if(pref().guia)return'';
   return`<section class="card gq" aria-labelledby="gq-h"><div><h2 id="gq-h">¿Primera vez en Kairoth?</h2><p class="sm" style="margin:2px 0 0">Recorre la aplicación en un minuto. Puedes volver a la guía desde el menú de ayuda.</p></div><div class="row"><button class="sm" data-in="guia">Ver la guía</button><button class="sm" data-in="guia-no">Omitir</button></div></section>`}
 
@@ -214,7 +216,7 @@ function vInicio(){CACHE=null;
   const demo=window.KDEMO?practica():'',extra=(window.XHOMES||[]).map(f=>a.safe(f)).join(''),otra=pr.contraida&&v==='documentar'&&L.length?'<p class="sm"><button class="sm" data-in="mostrar">Mostrar otra vez la bienvenida</button></p>':'';
   if(v==='consultar')return`${head}${consulta()}${demo}${guiaCard()}${E.length?avance():''}${extra?`<div class="dash">${extra}</div>`:''}`;
   if(v==='revisar')return`${head}${revision()}${demo}${guiaCard()}${L.length?indicadores()+avance():''}${admin()}`;
-  if(!L.length)return`${head}${vacia()}${demo}${guiaCard()}${E.length?avance():''}${despues()}`;
+  if(!L.length)return`${head}${vacia()}${window.KDEMO?'':`<aside class="card row" aria-label="Práctica"><button class="sm" data-demo="entrar" aria-describedby="demo-note">Ver un ejemplo</button><span class="sm mut" id="demo-note">Practica en una quesería ficticia sin modificar los datos de tu empresa.</span></aside>`}${demo}${guiaCard()}${E.length?avance():''}${despues()}`;
   return`${head}${proxima()}${demo}${indicadores()}
   <div class="home-work">${misPendientes()}${acciones()}</div>
   ${extra?`<div class="dash">${extra}</div>`:''}
@@ -261,7 +263,7 @@ function pasosGuia(){const a=A();return[
   a.canW&&(document.querySelector('[data-cr=abrir]')?
     ['[data-cr=abrir]','Crear o registrar','Documenta una operación, registra una máquina o incorpora una línea nueva. Antes de crear, Kairoth te avisa si ya existe algo parecido.']:
     document.querySelector('[data-cr=rapido]')?
-      ['[data-cr=rapido]','Registrar mi primera operación','Ponle un nombre y describe el primer paso. Puedes completar el borrador más adelante.']:
+      ['[data-cr=rapido]','Registrar mi primera operación','Indica la operación y su etapa. El primer paso es opcional.']:
       ['.vsel','Cambiar de vista','Elige Documentar para crear un documento o registrar una máquina. Tus permisos se mantienen al cambiar de vista.']),
   ['#gsb','Buscar','Busca por nombre, código, máquina, etapa o producto, con o sin tildes. También con la tecla / o Ctrl+K.'],
   [nav,'Menú principal','Procesos ordena las etapas de la planta; Máquinas guarda la ficha y los manuales de cada equipo; Documentos reúne los procedimientos y su estado.'],
