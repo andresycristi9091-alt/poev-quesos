@@ -12,7 +12,7 @@ const TEMAS=[['Empresa',[['empresa','Empresa y formato','Nombre, logo, firmantes
  ['Documentos',[['tipos','Tipos de documento','Siglas y nombres que forman el código'],['estructura','Secciones','Qué secciones tiene cada tipo y en qué orden'],['plantillas','Plantillas','Responsables y EPP con que parte cada documento']]],
  ['Datos',[['tablas','Tablas y columnas','Columnas de parámetros, controles, fallas y otras tablas'],['campos','Campos de fichas','Campos extra de productos, etapas y fuentes']]]];
 const FT=[['','Texto corto'],['ta','Texto largo'],['num','Número'],['date','Fecha'],['chk','Sí / No'],['opt','Lista de opciones'],['sel','Origen (Autorizado / Observado)'],['src','Fuente (F-001…)']];
-const GEN=[['canalConsulta','Canal de consulta cuando no hay procedimiento vigente (ej.: «Llamar a jefatura de turno, anexo 214»)'],['inicioFlujo','Entrada del mapa de procesos'],['finFlujo','Salida del mapa de procesos'],['maxPasos','Máximo de pasos por documento','num'],['maxPalabras','Máximo de palabras por acción','num'],['fichaPasos','Pasos en la ficha rápida','num'],['revisionMeses','Revisión periódica de documentos aprobados (cada cuántos meses)','num'],['avisoRevision','Avisar la revisión con cuántos días de anticipación','num']];
+const GEN=[['canalConsulta','Canal de consulta cuando no hay procedimiento vigente (ej.: «Llamar a jefatura de turno, anexo 214»)'],['inicioFlujo','Entrada del mapa de procesos'],['finFlujo','Salida del mapa de procesos'],['maxPasos','Máximo de pasos por documento','num'],['maxPalabras','Máximo de palabras por acción','num'],['fichaPasos','Pasos en la ficha rápida','num'],['revisionMeses','Revisión periódica de documentos aprobados (cada cuántos meses)','num'],['avisoRevision','Avisar la revisión con cuántos días de anticipación','num'],['separarFunciones','Separar funciones: quien elabora o valida un documento no puede aprobarlo (lo exige el servidor)','chk']];
 const CAMPOS_K=[['queso','Ficha de producto'],['etapa','Ficha de etapa (proceso)'],['fuente','Ficha de fuente']];
 const NEW={tipos:()=>({id:'',nombre:''}),secs:()=>({id:'',t:'Nueva sección',tabla:'',ayuda:''}),cols:()=>({k:'',l:'',t:'',w:2,o:'',e:''}),responsables:()=>({rol:'',resp:''}),epp:()=>({item:'',obl:false}),secciones:()=>({t:'',items:''}),ejemplos:()=>({no:'',si:''}),conflictos:()=>({s:'',q:''}),vocab:()=>({t:'',no:'',d:''})};
 const C={tab:'general',key:'',d:null,dirty:false,abiertas:new WeakSet()};
@@ -111,7 +111,7 @@ async function doSave(){
  const a=A(),d=D(),c=S().config;
  const clean=arr=>arr.map(({_old,...r})=>r);
  switch(C.tab){
-  case'general':{const g={};for(const [k,,t] of GEN){const v=d.g[k];g[k]=t==='num'?(v===''||v==null?'':+v):String(v??'').trim()}if(await wcfg('general',g))ok();return}
+  case'general':{const g={};for(const [k,,t] of GEN){const v=d.g[k];g[k]=t==='chk'?v===true:t==='num'?(v===''||v==null?'':+v):String(v??'').trim()}if(await wcfg('general',g))ok();return}
   case'tipos':{const L=d.tipos.map(x=>({id:String(x.id||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,''),nombre:String(x.nombre||'').trim()})).filter(x=>x.id);
    if(new Set(L.map(x=>x.id)).size!==L.length){a.toast('Hay siglas repetidas');return}if(!L.length){a.toast('Debe quedar al menos un tipo');return}
    const lost=[...new Set(a.poevs().map(p=>p.tipo||'POEV'))].filter(t=>!L.some(x=>x.id===t));if(lost.length&&!confirm('Hay documentos del tipo '+lost.join(', ')+' que quitaste. Seguirán existiendo pero el tipo no aparecerá en las listas. ¿Continuar?'))return;

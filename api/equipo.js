@@ -56,8 +56,13 @@ module.exports = async (req, res) => {
       if (q.evaluaciones) {
         const p = cut(q.evaluaciones, 60);
         if (!L.isSupervisor(u) && p !== u.n) return res.status(403).json({ error: 'Las evaluaciones las ve el supervisor y, si se las comparte, la propia persona' });
+        // por id de la persona (las antiguas sin id, por su nombre)
+        const [pe] = await L.sql`select id, name from users where emp = ${u.e} and lower(name) = lower(${p})`;
+        if (!pe) return res.json({ rows: [] });
+        if (!L.isSupervisor(u) && pe.id !== u.id) return res.status(403).json({ error: 'Las evaluaciones las ve el supervisor y, si se las comparte, la propia persona' });
         const rows = await quiet(() => L.sql`select id, usr, autor, periodo, data, visible, creada from evaluaciones
-          where emp = ${u.e} and usr = ${p} and (${L.isSupervisor(u)} or visible) order by creada desc limit 50`, []);
+          where emp = ${u.e} and (usr_id = ${pe.id} or (usr_id is null and lower(usr) = lower(${pe.name}))) and (${L.isSupervisor(u)} or visible)
+          order by creada desc limit 50`, []);
         return res.json({ rows });
       }
       let gente = await quiet(() => L.sql`select name, role, last_login, cambiar, visto, donde,
@@ -75,9 +80,9 @@ module.exports = async (req, res) => {
     const b = await L.body(req);
     if (b.action === 'evaluar') {
       const usr = cut(b.usr, 60);
-      const [m] = await L.sql`select name from users where emp = ${u.e} and lower(name) = lower(${usr})`;
+      const [m] = await L.sql`select id, name from users where emp = ${u.e} and lower(name) = lower(${usr})`;
       if (!m) return res.status(400).json({ error: 'Esa persona no tiene acceso a esta empresa' });
-      if (m.name === u.n) return res.status(400).json({ error: 'No puedes evaluarte a ti mismo' });
+      if (m.id === u.id) return res.status(400).json({ error: 'No puedes evaluarte a ti mismo' });
       const notas = {};
       for (const k of CRITERIOS) { const v = parseInt((b.notas || {})[k]); if (v >= 1 && v <= 5) notas[k] = v }
       const data = { notas, fortalezas: cut(b.fortalezas, 2000), mejorar: cut(b.mejorar, 2000), acuerdos: cut(b.acuerdos, 2000) };
@@ -86,7 +91,7 @@ module.exports = async (req, res) => {
       const mt = b.metricas && typeof b.metricas === 'object' ? b.metricas : {};
       data.metricas = Object.fromEntries(Object.entries(mt).filter(([k, v]) => /^[a-zA-Z]{1,30}$/.test(k) && (typeof v === 'number' && isFinite(v) || v === null)).slice(0, 20));
       const periodo = cut(b.periodo, 40) || hoyCL().slice(0, 7);
-      const [r] = await L.sql`insert into evaluaciones(emp, usr, autor, periodo, data, visible) values(${u.e}, ${m.name}, ${u.n}, ${periodo}, ${JSON.stringify(data)}::jsonb, ${!!b.visible}) returning id`;
+      const [r] = await L.sql`insert into evaluaciones(emp, usr, usr_id, autor, periodo, data, visible) values(${u.e}, ${m.name}, ${m.id}, ${u.n}, ${periodo}, ${JSON.stringify(data)}::jsonb, ${!!b.visible}) returning id`;
       await L.audit(req, u, 'evaluacion_registrada', 'equipo', m.name, { periodo, visible: !!b.visible });
       return res.json({ ok: true, id: Number(r.id) });
     }
@@ -94,7 +99,7 @@ module.exports = async (req, res) => {
        práctica y, aparte, la autorización para operar, que decide el supervisor. Nada se habilita solo. */
     if (b.action === 'capacitacion') {
       const usr = cut(b.usr, 60);
-      const [m] = await L.sql`select name from users where emp = ${u.e} and lower(name) = lower(${usr})`;
+      const [m] = await L.sql`select id, name from users where emp = ${u.e} and lower(name) = lower(${usr})`;
       if (!m) return res.status(400).json({ error: 'Esa persona no tiene acceso a esta empresa' });
       const codigo = cut(b.codigo, 60).toUpperCase();
       const [doc] = await L.sql`select data from docs where emp = ${u.e} and col = 'poev' and id = ${codigo}`;
@@ -111,7 +116,7 @@ module.exports = async (req, res) => {
       if (!data.teorica.resultado && !data.practica.resultado && !data.habilitado) return res.status(400).json({ error: 'Registra el resultado de la prueba, la observación práctica o la autorización' });
       if (data.habilitado && data.practica.resultado !== 'cumple') return res.status(400).json({ error: 'Para autorizar a operar se requiere una observación práctica que cumple' });
       const periodo = 'CAP ' + codigo + ' v' + version;
-      const [r] = await L.sql`insert into evaluaciones(emp, usr, autor, periodo, data, visible) values(${u.e}, ${m.name}, ${u.n}, ${periodo}, ${JSON.stringify(data)}::jsonb, ${b.visible !== false}) returning id`;
+      const [r] = await L.sql`insert into evaluaciones(emp, usr, usr_id, autor, periodo, data, visible) values(${u.e}, ${m.name}, ${m.id}, ${u.n}, ${periodo}, ${JSON.stringify(data)}::jsonb, ${b.visible !== false}) returning id`;
       await L.audit(req, u, 'capacitacion_registrada', 'equipo', m.name, { codigo, version, habilitado: data.habilitado });
       return res.json({ ok: true, id: Number(r.id) });
     }

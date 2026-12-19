@@ -4,11 +4,17 @@
   function nodo(parent,type,text){
     const el=document.createElement(type);el.textContent=text;parent.append(el);return el;
   }
-  let anterior='';
+  let anterior='',vista=false;
   async function actualizar(){
     try{
-      const r=await fetch(url,{cache:'no-store',credentials:'omit'});
+      // solo la primera carga cuenta como lectura; el refresco periódico no infla el contador
+      const r=await fetch(url+(vista?'&repite=1':''),{cache:'no-store',credentials:'omit'});
+      if(r.status===404||r.status===410){
+        const e=await r.json().catch(()=>({}));
+        anterior='';root.textContent=e.error||'Esta ficha ya no está disponible. Consulta con tu supervisor.';return;
+      }
       if(!r.ok)throw new Error();
+      vista=true;
       const f=await r.json(),cadena=JSON.stringify(f);
       if(cadena===anterior)return;
       anterior=cadena;root.replaceChildren();

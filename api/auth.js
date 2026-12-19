@@ -4,11 +4,17 @@ const DUMMY = L.hashPw('x'.repeat(12));
 const SUSPENDIDA = 'El acceso de tu empresa a Kairoth está suspendido. Habla con quien te entregó la cuenta.';
 
 const quiet = async f => { try { return await f() } catch (e) { console.error('auth', e.message); return null } };
+/* El bloqueo por intentos fallidos no puede apagarse en silencio: si no se puede consultar o anotar un intento (tabla
+   ausente, base caída), se rechaza el ingreso con 503 en vez de dejar probar claves sin tope. */
+const SIN_CONTROL = 'No pudimos comprobar los intentos de acceso. Espera un momento y vuelve a intentar.';
+class SinControl extends Error {}
 async function bloqueado(keys) {
-  const r = await quiet(() => L.sql`select k from auth_fail where k = any(${keys}) and until > now()`);
-  return !!(r && r.length);
+  try { return (await L.sql`select k from auth_fail where k = any(${keys}) and until > now()`).length > 0 }
+  catch (e) { console.error('auth_fail', e.message); throw new SinControl(e.message) }
 }
-async function fallo(k, lim) { return !!(await quiet(() => falloQ(k, lim))) }
+async function fallo(k, lim) {
+  try { return await falloQ(k, lim) } catch (e) { console.error('auth_fail', e.message); throw new SinControl(e.message) }
+}
 async function falloQ(k, lim) {
   const r = await L.sql`insert into auth_fail(k, n, first_at) values(${k}, 1, now())
     on conflict(k) do update set
@@ -182,5 +188,8 @@ module.exports = async (req, res) => {
       return res.json({ ok: true });
     }
     res.status(400).json({ error: 'Acción desconocida' });
-  } catch (e) { L.fail(res, e); }
+  } catch (e) {
+    if (e instanceof SinControl) { res.setHeader('Retry-After', '30'); return res.status(503).json({ error: SIN_CONTROL }); }
+    L.fail(res, e);
+  }
 };

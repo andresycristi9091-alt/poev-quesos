@@ -73,7 +73,8 @@ function firma(u, old, neu, was, est) {
   delete ap.usr; delete ap.ts; if (oap.usr) { ap.usr = oap.usr; ap.ts = oap.ts; }
   let version = old ? +o.version || 0 : 0;
   let fecha = o.fechaAprob || null;
-  const pedida = L.canApprove(u) && FECHA.test(String(neu.fechaAprob || '')) ? neu.fechaAprob : null;
+  // Una fecha indicada a mano (aprobación hecha en papel) nunca puede ser futura; la hora real de la firma queda en aprobacion.ts.
+  const pedida = L.canApprove(u) && FECHA.test(String(neu.fechaAprob || '')) && neu.fechaAprob <= hoyCL() ? neu.fechaAprob : null;
   if (pedida && est === 'Aprobado' && was === 'Aprobado') fecha = pedida; // corrección de la fecha por un aprobador
   if (old && was !== est) {
     if ((was === 'Aprobado' || was === 'Obsoleto') && (est === 'Borrador' || est === 'En revisión')) {
@@ -201,7 +202,13 @@ module.exports = async (req, res) => {
         }
         if (est === 'Aprobado' && was !== est) {
           // la misma evaluación que muestra la app (public/evaluacion.js): lo que «impide aprobar» lo rechaza también el servidor
-          const cfg = Object.fromEntries((await L.sql`select id, data from docs where emp = ${u.e} and col = 'config' and id in ('estructura', 'campos')`).map(r => [r.id, r.data || {}]));
+          const cfg = Object.fromEntries((await L.sql`select id, data from docs where emp = ${u.e} and col = 'config' and id in ('estructura', 'campos', 'general')`).map(r => [r.id, r.data || {}]));
+          // Funciones separadas (Configuración → Mapa y límites): quien elaboró o envió a revisión no aprueba su propio documento.
+          if (!restore && (cfg.general || {}).separarFunciones === true) {
+            const mismo = x => !!x && String(x).toLowerCase() === String(u.n).toLowerCase();
+            if (was !== 'En revisión') return res.status(403).json({ error: 'Con funciones separadas, el documento se envía a revisión antes de aprobarlo.', separacion: true });
+            if (mismo((old.envioRevision || {}).usr) || mismo(old.asignado)) return res.status(403).json({ error: 'Con funciones separadas, quien elaboró o envió el documento a revisión no puede aprobarlo. Pide la aprobación a otra persona.', separacion: true });
+          }
           const bl = EV.bloqueos({ ...neu, codigo: id }, 'aprobar', { secciones: estructura(cfg.estructura || {}, neu.tipo || 'POEV'), tablas: EV.tablasDe(cfg.campos || {}) });
           if (bl.length) return res.status(400).json({ error: `No se puede aprobar: ${bl.length} ${bl.length === 1 ? 'pendiente impide' : 'pendientes impiden'} aprobar. ` + bl.slice(0, 6).map(o => o.motivo).join('; ') + (bl.length > 6 ? `; y ${bl.length - 6} más` : '') + '.', bloqueos: bl.map(o => ({ regla: o.regla, ubic: o.ubic, motivo: o.motivo, campo: o.donde.campo })) });
         }
@@ -281,6 +288,17 @@ module.exports = async (req, res) => {
       const [fila]=await L.sql`insert into docs(emp,col,id,data,updated_at) values(${u.e},${col},${id},${JSON.stringify(data)}::jsonb,now())
         on conflict(emp,col,id) do nothing returning floor(extract(epoch from updated_at)*1000)::bigint v`;
       if(!fila)return res.status(409).json({error:'Código ocupado. Actualiza la página y vuelve a intentar.'});
+      v=fila.v;
+    }
+    // Con la versión abierta (base), el cambio se aplica solo si nadie guardó después. Comprobar y escribir van en una
+    // sola sentencia: dos guardados simultáneos sobre la misma versión no pueden pasar los dos.
+    else if ((op==='set'||op==='update') && b.base!=null && base>0 && cur && !b.force && !restore) {
+      const [fila]=op==='update'
+        ? await L.sql`update docs set data=data || ${JSON.stringify(data)}::jsonb, updated_at=clock_timestamp()
+            where emp=${u.e} and col=${col} and id=${id} and updated_at=${cur.marca} returning floor(extract(epoch from updated_at)*1000)::bigint v`
+        : await L.sql`update docs set data=${JSON.stringify(data)}::jsonb, updated_at=clock_timestamp()
+            where emp=${u.e} and col=${col} and id=${id} and updated_at=${cur.marca} returning floor(extract(epoch from updated_at)*1000)::bigint v`;
+      if(!fila)return res.status(409).json({error:'Otra persona guardó cambios en este documento mientras lo editabas',conflict:{usr:'',at:null}});
       v=fila.v;
     }
     else if (op === 'set') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;

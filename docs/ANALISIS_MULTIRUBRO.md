@@ -445,6 +445,15 @@ Pero **todavía es una aplicación de planta láctea con un módulo multirubro a
 6. Límite de peticiones e `ip()` confiable (3.2).
 7. Que un error de `auth_fail` no desactive el bloqueo en silencio (3.2).
 
+> **Estado: Fase 0 implementada** (pruebas en `test/fase0.test.js` y `test-e2e/fase0.test.js`).
+> 1. Las fichas de máquina se guardan con la versión abierta (`base`) y el servidor comprueba y escribe en una sola sentencia; ante un 409 la app relee la ficha y vuelve a aplicar solo el cambio (agregar, mover, editar, borrar), sin pisar lo de otra persona. Los códigos de fuente se crean con `base: 0` (nunca reemplazan).
+> 2. Importar un BPMN avisa qué se pierde (otros pools, subprocesos, compuertas paralelas o inclusivas, eventos con definición, datos y notas), importa solo el proceso principal y guarda el XML original; se exporta tal cual mientras los pasos no cambien.
+> 3. La fecha de aprobación indicada a mano no puede ser futura. Opción **Separar funciones** (Configuración → General): quien elaboró o envió a revisión no aprueba (POEV) y, en multirubro, quien elaboró no valida ni aprueba y quien validó no aprueba. Lo exige el servidor.
+> 4. Las evaluaciones y capacitaciones guardan `usr_id`; las anteriores se completan por nombre al iniciar.
+> 5. La ficha pública por QR responde 410 cuando vence (vencimiento opcional de 30 días a 1 año) o cuando la versión publicada deja de regir (versión nueva aprobada, procedimiento obsoleto o retirado), y cuenta las lecturas (se ven junto al QR).
+> 6. `ip()` usa la dirección que escribe Vercel (no la que manda el navegador) y, fuera de Vercel, la que agregó el proxy más cercano. Tope de peticiones (`L.frenar`) para subidas (300 cada 10 min por persona; la restauración de respaldos no cuenta) y para la ficha pública (1200 cada 10 min por red).
+> 7. Si no se pueden consultar o anotar los intentos fallidos, el ingreso responde 503 en vez de dejar probar claves sin tope.
+
 **Fase 1. Desacoplar de lácteos y de Chile (3-4 semanas)**
 1. Zona horaria, país, idioma e identificador fiscal por organización (T4).
 2. Claves internas en lugar de textos como valor (`origen`, estados) (T3).

@@ -10,6 +10,23 @@ const TABS=[['docs','1. Manuales'],['planta','2. En planta'],['cruce','3. Compar
 const S=()=>A().S();
 const lista=()=>Object.entries(S().maquinas||{}).filter(([id])=>id[0]!=='_').map(([id,m])=>({...m,id})).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
 const getM=id=>{const m=id&&id[0]!=='_'&&(S().maquinas||{})[id];return m?{...m,id,obs:Array.isArray(m.obs)?m.obs:[],fuentes:Array.isArray(m.fuentes)?m.fuentes:[]}:null};
+/* Guardar en una ficha sin pisar lo que otra persona guardó mientras tanto. Se envía la versión que se tenía abierta;
+   si alguien guardó después, se trae la ficha actual y el cambio se vuelve a calcular sobre ella (hasta 3 intentos).
+   «cambio» recibe la ficha vigente y devuelve lo que se guarda, o null si ya no corresponde. */
+async function guardarM(id,cambio){
+ const a=A(),ruta='maquinas/'+id;
+ for(let i=0;i<3;i++){
+  const m=id===BANDEJA?{items:bandeja()}:getM(id);if(!m)return false;
+  const patch=cambio(m);if(!patch)return false;
+  const v=a.db&&a.db.ver?a.db.ver(ruta):0;
+  const r=await a.write(ruta,patch,true,v?{base:v,onConflict:()=>'otra'}:undefined);
+  if(r!=='otra')return r;
+  if(!a.db.comprobar||!await a.db.comprobar())break;
+ }
+ a.toast('Otra persona está guardando en esta ficha. Espera un momento y vuelve a intentar: lo escrito no se perdió.');return false;
+}
+const agregar=(d,x)=>{let n=d.obs.reduce((p,o)=>Math.max(p,+o.n||0),0);const patch={actualizado:A().today()};
+ if(x.obs.length)patch.obs=[...d.obs,...x.obs.map(o=>({...o,n:++n}))];if(x.fuentes.length)patch.fuentes=[...new Set([...d.fuentes,...x.fuentes])];return patch};
 const fuentesDe=m=>m.fuentes.filter(f=>S().fuentes[f]).map(f=>({id:f,...S().fuentes[f]}));
 const hora=ts=>{try{return new Date(ts).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}catch(e){return ''}};
 const opt=(list,sel,first)=>(first!=null?`<option value="">${esc(first)}</option>`:'')+list.map(([v,t])=>`<option value="${esc(v)}" ${sel===v?'selected':''}>${esc(t)}</option>`).join('');
@@ -162,15 +179,16 @@ async function obsSave(otra){
  o.tema=a.val('mo_tema');
  if(!o.texto&&!o.codigo){a.toast('Escribe qué viste');return}
  if(!o.texto)o.texto=o.codigo;
- let obs=m.obs.slice();const dest=F.oid?(a.val('mo_maq')||F.id):F.id;
- if(F.oid&&dest!==F.id&&getM(dest)){const x=obs.find(y=>y.id===F.oid);if(!x)return;const dm=getM(dest),n=dm.obs.reduce((p,y)=>Math.max(p,+y.n||0),0)+1;
-  const nv=limpiar({...x,...o,foto:F.foto,n,cruce:'',orden:''},F.tipo);
-  if(!await a.write('maquinas/'+dest,{obs:[...dm.obs,nv],actualizado:a.today()},true))return;
-  await a.write('maquinas/'+F.id,{obs:obs.filter(y=>y.id!==F.oid)},true);
+ const dest=F.oid?(a.val('mo_maq')||F.id):F.id;
+ if(F.oid&&dest!==F.id&&getM(dest)){const x=m.obs.find(y=>y.id===F.oid);if(!x)return;const dm=getM(dest);
+  const nv=limpiar({...x,...o,foto:F.foto,cruce:'',orden:''},F.tipo);
+  if(!await guardarM(dest,d=>({obs:[...d.obs,{...nv,n:d.obs.reduce((p,y)=>Math.max(p,+y.n||0),0)+1}],actualizado:a.today()})))return;
+  await guardarM(F.id,d=>({obs:d.obs.filter(y=>y.id!==F.oid)}));
   a.toast('Movida a '+(dm.nombre||dest)+' ✓');M.form=null;a.closeModal();a.render();return}
- if(F.oid){obs=obs.map(x=>x.id===F.oid?limpiar({...x,...o,foto:F.foto},F.tipo):x)}
- else{const n=obs.reduce((x,y)=>Math.max(x,+y.n||0),0)+1;obs.push({id:a.rid(),n,tipo:F.tipo,ts:new Date().toISOString(),usr:a.me().name||'',foto:F.foto,...o})}
- if(!await a.write('maquinas/'+F.id,{obs,actualizado:a.today()},true))return;
+ const nueva=F.oid?null:{id:a.rid(),tipo:F.tipo,ts:new Date().toISOString(),usr:a.me().name||'',foto:F.foto,...o};
+ if(!await guardarM(F.id,d=>{
+   if(F.oid)return d.obs.some(x=>x.id===F.oid)?{obs:d.obs.map(x=>x.id===F.oid?limpiar({...x,...o,foto:F.foto},F.tipo):x),actualizado:a.today()}:null;
+   return{obs:[...d.obs,{...nueva,n:d.obs.reduce((x,y)=>Math.max(x,+y.n||0),0)+1}],actualizado:a.today()}}))return;
  a.toast(F.oid?'Observación actualizada':'Anotado ✓');
  if(otra==='2')obsForm(F.id,null,F.tipo);else{M.form=null;a.closeModal();a.render()}
 }
@@ -263,7 +281,6 @@ function informe(id){
 }
 
 /* ---------- subir archivos a la máquina ---------- */
-function nextF(){let n=M.lastF;for(const c of Object.keys(S().fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)n=Math.max(n,+r[1])}M.lastF=n+1;return'F-'+String(n+1).padStart(3,'0')}
 async function subir(id,files,camara){
  const a=A(),X=window.XTRA,m=getM(id);if(!m||!files.length||!X)return;
  const nuevos=[],errs=[];let i=0;
@@ -276,13 +293,13 @@ async function subir(id,files,camara){
    const r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':mime},body:blob}),j=await r.json().catch(()=>({}));
    if(!r.ok)throw new Error(j.error||'error '+r.status);
    const rol=img?(camara&&!/diagrama|flujo/i.test(f.name)?'equipo':'diagrama'):(/diagrama|flujo/i.test(f.name)?'diagrama':'manual');
-   const orig=camara?'Observado en planta':'Autorizado',code=nextF();
-   if(!await a.write('fuentes/'+code,{titulo:(f.name||'Foto').replace(/\.[^.]+$/,''),tipo:X.rolName(rol),por:'',fecha:a.today(),etapas:m.etapa||'',quesos:'',poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:f.name||'',rol,orig,blob:j.id,mime,desc:'',paso:'',nchars:texto.length,sinTexto:!texto&&!img,maquina:id}))throw new Error('no se pudo guardar');
+   const orig=camara?'Observado en planta':'Autorizado';
+   const code=await a.crearFuente({titulo:(f.name||'Foto').replace(/\.[^.]+$/,''),tipo:X.rolName(rol),por:'',fecha:a.today(),etapas:m.etapa||'',quesos:'',poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:f.name||'',rol,orig,blob:j.id,mime,desc:'',paso:'',nchars:texto.length,sinTexto:!texto&&!img,maquina:id});if(!code)throw new Error('no se pudo guardar');
    if(texto){await a.write('textos/'+code,{texto});if(M.texts)M.texts[code]={texto}}
    nuevos.push(code);
   }catch(e){errs.push((f.name||'archivo')+': '+(e.message||e))}
  }
- if(nuevos.length)await a.write('maquinas/'+id,{fuentes:[...new Set([...getM(id).fuentes,...nuevos])]},true);
+ if(nuevos.length)await guardarM(id,d=>({fuentes:[...new Set([...d.fuentes,...nuevos])]}));
  M.busy='';M.tab[id]=M.tab[id]||'docs';a.render();
  a.toast(errs.length?'No se subió: '+errs.join(' · '):`${nuevos.length} archivo(s) guardado(s) ✓`);
 }
@@ -376,8 +393,8 @@ async function capGuardar(){
  const usr=a.me().name||'',ts=new Date().toISOString(),add={},band=[];
  const slot=id=>add[id]=add[id]||{obs:[],fuentes:[]};
  const push=(maq,o)=>{const x={...o,id:a.rid(),ts,usr,via:'rapida'};if(maq&&getM(maq))slot(maq).obs.push(x);else band.push(x)};
- const fuente=async(maq,data,texto)=>{const m=maq&&getM(maq),code=nextF(),rol=data.rol||'manual';
-  if(!await a.write('fuentes/'+code,fuenteBase(m,{...data,tipo:X?X.rolName(rol):rol})))return'';
+ const fuente=async(maq,data,texto)=>{const m=maq&&getM(maq),rol=data.rol||'manual';
+  const code=await a.crearFuente(fuenteBase(m,{...data,tipo:X?X.rolName(rol):rol}));if(!code)return'';
   if(texto){await a.write('textos/'+code,{texto});if(M.texts)M.texts[code]={texto}}
   if(m)slot(maq).fuentes.push(code);else band.push({id:a.rid(),ts,usr,tipo:'fuente',fuente:code,texto:data.titulo});return code};
  const fotoDe={};for(const f of fotos)if(f.tipo==='obs'&&f.va>=0&&f.va<items.length)(fotoDe[f.va]=fotoDe[f.va]||[]).push(f.blob);
@@ -392,13 +409,14 @@ async function capGuardar(){
    await fuente(f.maq,{titulo:(FOTO_T.find(x=>x[0]===f.tipo)||['',''])[1]+' · '+hora(ts),rol:f.tipo,blob:f.blob,mime:'image/jpeg'});
   }
   const hecho=[];
-  for(const [id,x] of Object.entries(add)){const m=getM(id);let n=m.obs.reduce((p,o)=>Math.max(p,+o.n||0),0);
-   const patch={actualizado:a.today()};if(x.obs.length)patch.obs=[...m.obs,...x.obs.map(o=>({...o,n:++n}))];if(x.fuentes.length)patch.fuentes=[...new Set([...m.fuentes,...x.fuentes])];
-   if(await a.write('maquinas/'+id,patch,true))hecho.push(`${x.obs.length+x.fuentes.length} en ${m.nombre||id}`)}
-  if(band.length&&await a.write('maquinas/'+BANDEJA,{items:[...bandeja(),...band]},true))hecho.push(`${band.length} por ordenar`);
+  const fallo=[];
+  for(const [id,x] of Object.entries(add)){const m=getM(id);
+   if(await guardarM(id,d=>agregar(d,x)))hecho.push(`${x.obs.length+x.fuentes.length} en ${m.nombre||id}`);else fallo.push(m.nombre||id)}
+  if(band.length){if(await guardarM(BANDEJA,d=>({items:[...d.items,...band]})))hecho.push(`${band.length} por ordenar`);else fallo.push('Por ordenar')}
+
   CAP=null;a.closeModal();
   for(const d of docs)await subir(d.maq,[d.file],false);
-  a.render();a.toast(hecho.length||docs.length?'Guardado ✓ '+[...hecho,docs.length?docs.length+' manual(es)':''].filter(Boolean).join(' · '):'No se guardó nada');
+  a.render();a.toast((hecho.length||docs.length?'Guardado ✓ '+[...hecho,docs.length?docs.length+' manual(es)':''].filter(Boolean).join(' · '):'No se guardó nada')+(fallo.length?'. Quedó sin guardar en: '+fallo.join(', ')+'; vuelve a anotarlo allí.':''));
  }catch(e){a.toast('No se pudo guardar todo: '+(e.message||e));if(b){b.disabled=false;capPrev()}}
 }
 
@@ -418,10 +436,9 @@ async function bandejaMover(){
   if(x.tipo==='fuente'){if(x.fuente){s.fuentes.push(x.fuente);await a.write('fuentes/'+x.fuente,{maquina:maq},true)}continue}
   const st=document.querySelector(`[data-bdt="${CSS.escape(x.id)}"]`);s.obs.push(limpiar(x,st?st.value:x.tipo))}
  if(!Object.keys(add).length){a.toast('Elige la máquina de al menos una');return}
- for(const [id,x] of Object.entries(add)){const m=getM(id);let n=m.obs.reduce((p,o)=>Math.max(p,+o.n||0),0);
-  const patch={actualizado:a.today()};if(x.obs.length)patch.obs=[...m.obs,...x.obs.map(o=>({...o,n:++n}))];if(x.fuentes.length)patch.fuentes=[...new Set([...m.fuentes,...x.fuentes])];
-  if(!await a.write('maquinas/'+id,patch,true))return}
- if(await a.write('maquinas/'+BANDEJA,{items:queda},true)){a.toast(`Ordenado ✓ ${it.length-queda.length} cosa(s)`);a.render()}
+ for(const [id,x] of Object.entries(add))if(!await guardarM(id,d=>agregar(d,x)))return;
+ const movidos=new Set(it.filter(x=>!queda.includes(x)).map(x=>x.id));
+ if(await guardarM(BANDEJA,d=>({items:d.items.filter(y=>!movidos.has(y.id))}))){a.toast(`Ordenado ✓ ${it.length-queda.length} cosa(s)`);a.render()}
 }
 
 /* qué hacer ahora con esta máquina */
@@ -507,26 +524,26 @@ document.addEventListener('click',async e=>{
  if(k==='cam'){camObs=false;M.up=id;$('#mqcam')&&$('#mqcam').click();return}
  if(k==='ofoto'){camObs=true;$('#mqcam')&&$('#mqcam').click();return}
  if(k==='pegar'&&m){a.modal('Pegar texto de un manual',`<p class="sm mut">Para manuales escaneados o páginas web: copia aquí la parte que importa (alarmas, operación, seguridad). Se cruza igual que un PDF.</p><label for="mpt">Título</label><input id="mpt" placeholder="Ej.: Tabla de alarmas del manual, pág. 40"><label for="mpx">Texto</label><textarea id="mpx" style="min-height:200px"></textarea><label for="mpo">Origen</label><select id="mpo">${opt([['Autorizado','Oficial (fabricante o empresa)'],['Observado en planta','Hecho en planta, por validar']],'Autorizado')}</select>`,`<button class="p" data-mq="pegar2" data-id="${esc(id)}">Guardar</button>`);return}
- if(k==='pegar2'&&m){const t=a.val('mpx');if(!t){a.toast('Pega el texto');return}const code=nextF(),orig=a.val('mpo');
-  if(await a.write('fuentes/'+code,{titulo:a.val('mpt')||'Texto de manual '+code,tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:m.etapa||'',quesos:'',poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:'',rol:'manual',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000),maquina:id})&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){
-   if(M.texts)M.texts[code]={texto:t.slice(0,60000)};await a.write('maquinas/'+id,{fuentes:[...new Set([...m.fuentes,code])]},true);a.closeModal();a.toast('Guardado como '+code);a.render()}return}
+ if(k==='pegar2'&&m){const t=a.val('mpx');if(!t){a.toast('Pega el texto');return}const orig=a.val('mpo');let code='';
+  if((code=await a.crearFuente({titulo:a.val('mpt')||'Texto de manual pegado',tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:m.etapa||'',quesos:'',poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:'',rol:'manual',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000),maquina:id}))&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){
+   if(M.texts)M.texts[code]={texto:t.slice(0,60000)};await guardarM(id,d=>({fuentes:[...new Set([...d.fuentes,code])]}));a.closeModal();a.toast('Guardado como '+code);a.render()}return}
  if(k==='vtxt'){a.modal('Texto leído de '+b.dataset.f,`<pre class="txt">${esc(((M.texts||{})[b.dataset.f]||{}).texto||'(vacío)')}</pre>`);return}
- if(k==='desv'&&m){if(await a.write('maquinas/'+id,{fuentes:m.fuentes.filter(f=>f!==b.dataset.f)},true)){a.toast(b.dataset.f+' ya no se usa en esta máquina (sigue en Fuentes)');a.render()}return}
- if(k==='vincular'&&m){const ids=[...document.querySelectorAll('[data-mqlink]:checked')].map(x=>x.dataset.mqlink);if(!ids.length){a.toast('Marca al menos uno');return}if(await a.write('maquinas/'+id,{fuentes:[...new Set([...m.fuentes,...ids])]},true)){a.toast('Agregado(s) ✓');a.render()}return}
+ if(k==='desv'&&m){if(await guardarM(id,d=>({fuentes:d.fuentes.filter(f=>f!==b.dataset.f)}))){a.toast(b.dataset.f+' ya no se usa en esta máquina (sigue en Fuentes)');a.render()}return}
+ if(k==='vincular'&&m){const ids=[...document.querySelectorAll('[data-mqlink]:checked')].map(x=>x.dataset.mqlink);if(!ids.length){a.toast('Marca al menos uno');return}if(await guardarM(id,d=>({fuentes:[...new Set([...d.fuentes,...ids])]}))){a.toast('Agregado(s) ✓');a.render()}return}
  if(k==='obs'&&m){let t=b.dataset.tipo;if(!t){a.modal('¿Qué estás viendo?',`<div class="mqtipos">${K().TIPOS_OBS.map(x=>`<button data-mq="obs" data-id="${esc(id)}" data-tipo="${x.id}"><span aria-hidden="true">${x.icon||x.ic}</span>${esc(x.t)}</button>`).join('')}</div>`);return}
   obsForm(id,null,t);if(b.dataset.tema){const s=document.getElementById('mo_tema');if(s)s.value=b.dataset.tema}return}
  if(k==='obsed'&&m){const o=m.obs.find(x=>x.id===b.dataset.o);if(o)obsForm(id,o,o.tipo);return}
  if(k==='osave'){obsSave(b.dataset.v);return}
- if(k==='obsdel'&&m){const o=m.obs.find(x=>x.id===b.dataset.o);if(!o||!confirm('¿Borrar la observación N.º '+(o.n||'')+'?'))return;if(await a.write('maquinas/'+id,{obs:m.obs.filter(x=>x.id!==o.id)},true))a.render();return}
+ if(k==='obsdel'&&m){const o=m.obs.find(x=>x.id===b.dataset.o);if(!o||!confirm('¿Borrar la observación N.º '+(o.n||'')+'?'))return;if(await guardarM(id,d=>({obs:d.obs.filter(x=>x.id!==o.id)})))a.render();return}
  if((k==='sube'||k==='baja')&&m){
   const ps=m.obs.filter(o=>o.tipo==='paso').sort((x,y)=>(x.orden||1e9)-(y.orden||1e9)||String(x.ts).localeCompare(String(y.ts)));
   const i=ps.findIndex(o=>o.id===b.dataset.o),j=k==='sube'?i-1:i+1;if(i<0||j<0||j>=ps.length)return;
   [ps[i],ps[j]]=[ps[j],ps[i]];const ord={};ps.forEach((o,n)=>ord[o.id]=n+1);
-  if(await a.write('maquinas/'+id,{obs:m.obs.map(o=>ord[o.id]?{...o,orden:ord[o.id]}:o)},true))a.render();return}
+  if(await guardarM(id,d=>({obs:d.obs.map(o=>ord[o.id]?{...o,orden:ord[o.id]}:o)})))a.render();return}
  if(k==='cz'&&m){const an=analisis(m),v=b.dataset.v;
-  const obs=m.obs.map(o=>{if(o.id!==b.dataset.o)return o;const n={...o,cruce:o.cruce===v?'':v};if(v==='distinto'&&!n.manualDice){const cz=K().cruzar(an,o);if(cz.match)n.manualDice=cz.match.t}return n});
-  if(await a.write('maquinas/'+id,{obs},true))a.render();return}
- if(k==='na'&&m){const t=b.dataset.t,tm={...(m.temas||{})};tm[t]={...(tm[t]||{}),na:!(tm[t]||{}).na};if(await a.write('maquinas/'+id,{temas:tm},true))a.render();return}
+  const marcar=o=>{if(o.id!==b.dataset.o)return o;const n={...o,cruce:o.cruce===v?'':v};if(v==='distinto'&&!n.manualDice){const cz=K().cruzar(an,o);if(cz.match)n.manualDice=cz.match.t}return n};
+  if(await guardarM(id,d=>({obs:d.obs.map(marcar)})))a.render();return}
+ if(k==='na'&&m){const t=b.dataset.t,na=!((m.temas||{})[t]||{}).na;if(await guardarM(id,d=>{const tm={...(d.temas||{})};tm[t]={...(tm[t]||{}),na};return{temas:tm}}))a.render();return}
  if(k==='generar'){generar(id);return}
  if(k==='gen2'){M.reemplazar=b.dataset.v;if(b.dataset.v==='n'){const mm=getM(id);await a.write('maquinas/'+id,{poev:''},true);M.reemplazar=null;a.closeModal();if(mm)generar(id)}else{a.closeModal();generar(id)}return}
  if(k==='informe'){informe(id);return}
@@ -536,7 +553,7 @@ document.addEventListener('click',async e=>{
  if(k==='capdx'&&CAP){CAP.docs.splice(+b.dataset.k,1);capPrev();return}
  if(k==='capsave'){capGuardar();return}
  if(k==='bdmove'){bandejaMover();return}
- if(k==='bdx'){const x=bandeja().find(y=>y.id===b.dataset.o);if(!x||!confirm('¿Borrar «'+String(x.texto||'').slice(0,60)+'»?'))return;if(await a.write('maquinas/'+BANDEJA,{items:bandeja().filter(y=>y.id!==x.id)},true))a.render();return}
+ if(k==='bdx'){const x=bandeja().find(y=>y.id===b.dataset.o);if(!x||!confirm('¿Borrar «'+String(x.texto||'').slice(0,60)+'»?'))return;if(await guardarM(BANDEJA,d=>({items:d.items.filter(y=>y.id!==x.id)})))a.render();return}
  if(k==='sacar'){sacar(id);return}
  if(k==='x'){exportar(id,b.dataset.v);return}
  if(k==='xall'){await bajar('Anotaciones_todas_las_maquinas.csv',csv(lista().map(m=>getM(m.id))));return}

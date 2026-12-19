@@ -38,12 +38,33 @@ async function imagen(res,emp,id,f,extras=[]){
   res.setHeader('X-Content-Type-Options','nosniff');
   return res.send(Buffer.from(b.bytes,'base64'));
 }
-async function publico(q,res){
+/* ¿La versión publicada sigue rigiendo? Al aprobar una versión nueva, dejar obsoleto el procedimiento o retirarlo, la
+   ficha antigua deja de mostrarse aunque nadie haya retirado la publicación. */
+async function rige(emp,clave,version){
+  const id=clave.slice(clave.indexOf('/')+1);
+  if(clave.startsWith('poev/')){
+    const [d]=await sql`select data->>'estado' estado,data->>'version' ver,data#>>'{vigente,v}' vig
+      from docs where emp=${emp} and col='poev' and id=${id}`;
+    if(!d || d.estado==='Obsoleto') return false;
+    const v=d.estado==='Aprobado'?d.ver:d.vig;
+    return v!=null && Number(v)===Number(version);
+  }
+  if(!clave.startsWith('mr/') || !/^[a-f0-9-]{36}$/.test(id)) return false;
+  const [d]=await sql`select vigente from mr_procesos where emp=${emp} and id=${id}`;
+  return d?.vigente!=null && Number(d.vigente)===Number(version);
+}
+const hoyUTC=()=>new Date().toISOString().slice(0,10);
+async function publico(q,res,req){
+  // la ficha pública no pide sesión: un tope por dirección (holgado, una planta suele salir por una sola IP) frena el abuso
+  exigir(!await L.frenar('qr:'+L.ip(req),1200,10),429,'Demasiadas consultas desde esta red. Espera unos minutos.');
   exigir(typeof q.token==='string' && /^[\w-]{32}$/.test(q.token),404);
-  const [p]=await sql`select emp,publicado from sv_productos join empresas on empresas.id=emp
+  const [p]=await sql`select emp,clave,publicado from sv_productos join empresas on empresas.id=emp
     where token=${q.token} and estado='activa'`;
   exigir(p?.publicado,404,'Publicación retirada o no disponible.');
+  exigir(!p.publicado.vence || p.publicado.vence>=hoyUTC(),410,'Esta ficha venció. Pide a tu jefatura la ficha actualizada.');
+  exigir(await rige(p.emp,p.clave,p.publicado.version),410,'Esta ficha corresponde a una versión que ya no rige. Pide a tu jefatura la ficha actualizada.');
   if(q.foto) return imagen(res,p.emp,q.foto,p.publicado);
+  if(!q.repite) await sql`update sv_productos set lecturas=lecturas+1,leida=now() where emp=${p.emp} and clave=${p.clave} and token=${q.token}`;
   return res.json(p.publicado);
 }
 async function producto(emp,k){
@@ -128,7 +149,7 @@ async function panel(u,links,admin){
 async function solicitud(req,res){
   const q=req.query||{},get=req.method==='GET';
   await L.ensure();
-  if(get && q.token!=null) return publico(q,res);
+  if(get && q.token!=null) return publico(q,res,req);
   const u=await L.me(req);
   exigir(u,401,'Vuelve a iniciar sesión.');
   exigir(!u.cambiar && (L.canWrite(u)||u.r==='supervisor'));
@@ -221,7 +242,8 @@ async function solicitud(req,res){
     const actual=q.ronda && n?envio:d;
     const vista=chat?null:ficha(actual);
     if(q.foto) {exigir(vista,404);return imagen(res,e,q.foto,vista,adjuntos(actual))}
-    return res.json({rev,fase,ronda,eventos,d:actual,vista,propio,revisa,token,publicado,adjuntos:actual?adjuntos(actual):[],
+    const uso=admin && token?{lecturas:p.lecturas||0,leida:p.leida||null}:{};
+    return res.json({rev,fase,ronda,eventos,d:actual,vista,propio,revisa,token,publicado,...uso,adjuntos:actual?adjuntos(actual):[],
       editable:!!(propio && link?.crear && k.startsWith('poev/POEV-SV-') && d?.estado==='Borrador'),cambio:!!envio && envio.marca!==d?.marca});
   }
   exigir(rev===b.rev,409,'Hay novedades. Actualiza antes de continuar.');
@@ -302,6 +324,8 @@ async function solicitud(req,res){
       publicado=ficha(d);
       exigir(publicado.pasos.length && publicado.pasos.every(s=>s.accion),400,'La ficha requiere pasos completos.');
       if(!b.fotos) publicado.pasos.forEach(s=>s.foto=null);
+      // vencimiento opcional de la ficha (días desde hoy); sin él, rige mientras la versión publicada siga vigente
+      {const dias=Number(b.dias);if(Number.isInteger(dias) && dias>=1 && dias<=730) publicado.vence=new Date(Date.now()+dias*864e5).toISOString().slice(0,10);}
       token=token||randomBytes(24).toString('base64url');
       break;
     case 'revocar':

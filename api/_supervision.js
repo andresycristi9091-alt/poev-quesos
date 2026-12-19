@@ -13,6 +13,8 @@ async function instalar(sql) {
       eventos jsonb not null default '[]', token text unique, publicado jsonb,
       primary key(emp,clave))`,
     sql`create index if not exists sv_por_autor on sv_productos(emp,autor)`,
+    // lecturas de la ficha pública por QR (cuántas veces y la última), para saber si se usa y cuándo retirarla
+    sql`alter table sv_productos add column if not exists lecturas int not null default 0, add column if not exists leida timestamptz`,
     sql`create table if not exists sv_envios(
       emp text not null, clave text not null, ronda int not null, contenido jsonb not null,
       primary key(emp,clave,ronda))`

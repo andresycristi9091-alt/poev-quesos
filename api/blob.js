@@ -87,6 +87,8 @@ module.exports = async (req, res) => {
     }
     if (req.method !== 'POST') return res.status(405).end();
     if (!L.canWrite(u)) return res.status(403).json({ error: 'Solo lectura' });
+    // tope de subidas por persona (la restauración de un respaldo, que sube miles con su id, no cuenta)
+    if (!req.query.id && await L.frenar('subir:' + u.id, 300, 10)) return res.status(429).json({ error: 'Subiste muchos archivos seguidos. Espera unos minutos y vuelve a intentar.' });
     const chunks = []; let n = 0;
     for await (const c of req) { n += c.length; if (n > 4e6) return res.status(413).json({ error: 'Archivo de más de 4 MB' }); chunks.push(c); }
     const buf = Buffer.concat(chunks); if (!buf.length) return res.status(400).json({ error: 'Archivo vacío' });

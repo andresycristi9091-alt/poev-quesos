@@ -116,6 +116,8 @@ async function opcionales() {
   const run = async (n, q) => { try { await q() } catch (e) { console.error('ensure '+n, diagnostico(e)) } };
   await Promise.all([
     run('auth_fail', () => sql`create table if not exists auth_fail(k text primary key, n int not null default 0, first_at timestamptz not null default now(), until timestamptz)`),
+    // contador de peticiones por ventana (subidas, ficha pública por QR): frena el abuso sin bloquear el uso normal
+    run('limites', () => sql`create table if not exists limites(k text primary key, n int not null default 0, desde timestamptz not null default now())`),
     run('audit_emp_at', () => sql`create index if not exists audit_emp_at on audit(emp, at)`),
     run('audit_emp_doc', () => sql`create index if not exists audit_emp_doc on audit(emp, col, did, id)`),
     run('docs_emp_updated', () => sql`create index if not exists docs_emp_updated on docs(emp, updated_at)`),
@@ -129,6 +131,10 @@ async function opcionales() {
     run('evaluaciones', async () => {
       await sql`create table if not exists evaluaciones(id bigserial primary key, emp text not null, usr text not null, autor text not null, periodo text, data jsonb not null default '{}'::jsonb, visible boolean not null default false, creada timestamptz not null default now())`;
       await sql`create index if not exists evaluaciones_emp_usr on evaluaciones(emp, usr)`;
+      // la persona evaluada también se guarda por su id (el nombre queda para mostrar); las antiguas se completan por nombre
+      await sql`alter table evaluaciones add column if not exists usr_id int`;
+      await sql`create index if not exists evaluaciones_emp_usr_id on evaluaciones(emp, usr_id)`;
+      await sql`update evaluaciones e set usr_id = u.id from users u where e.usr_id is null and u.emp = e.emp and lower(u.name) = lower(e.usr)`;
     })
   ]);
 }
@@ -287,7 +293,29 @@ const FIRMAS = {
   'application/pdf': b => b.length > 5 && b.subarray(0, 1024).toString('latin1').includes('%PDF-')
 };
 function tipoReal(mime, buf) { const f = FIRMAS[mime]; return !f || f(buf) ? mime : 'application/octet-stream' }
-function ip(req) { return String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || '').split(',')[0].trim().slice(0, 64); }
+/* Dirección del cliente. En Vercel la escribe la plataforma (x-vercel-forwarded-for / x-real-ip, y reemplaza la
+   x-forwarded-for que mande el navegador), así que no se puede falsear. Fuera de Vercel se toma la última dirección de
+   x-forwarded-for, la que agregó el proxy más cercano (la primera la puede inventar cualquiera), o la del socket. */
+function ip(req) {
+  const h = req.headers || {}, lista = x => String(x || '').split(',').map(s => s.trim()).filter(Boolean);
+  const v = process.env.VERCEL
+    ? lista(h['x-vercel-forwarded-for'])[0] || lista(h['x-real-ip'])[0] || lista(h['x-forwarded-for'])[0]
+    : lista(h['x-forwarded-for']).pop() || lista(h['x-real-ip'])[0] || (req.socket && req.socket.remoteAddress);
+  return String(v || '').slice(0, 64);
+}
+/* ¿Se pasó del tope? Cuenta una petición más para la clave `k` en una ventana de `min` minutos y responde true si
+   superó `lim`. Si la base no responde se deja pasar (es un freno contra abuso, no un control de acceso). */
+async function frenar(k, lim, min = 10) {
+  try {
+    const [r] = await sql`insert into limites(k, n, desde) values(${k}, 1, now())
+      on conflict(k) do update set
+        n = case when limites.desde < now() - make_interval(mins => ${min}) then 1 else limites.n + 1 end,
+        desde = case when limites.desde < now() - make_interval(mins => ${min}) then now() else limites.desde end
+      returning n`;
+    if (Math.random() < 0.01) sql`delete from limites where desde < now() - interval '1 day'`.catch(() => {});
+    return r.n > lim;
+  } catch (e) { console.error('limites', e.message); return false; }
+}
 async function body(req) { if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body; try { return JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString() : (req.body || '{}')) } catch { return {} } }
 /* Auditoría: cada registro queda en la empresa del usuario (o en `emp` si se indica: órdenes de la Supersuite, intentos fallidos).
    Además viaja a la Supersuite como evento (solo empresa, módulo, operación e id opaco del usuario). */
@@ -318,4 +346,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

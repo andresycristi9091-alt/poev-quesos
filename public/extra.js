@@ -105,9 +105,9 @@ async function uploadAll(){
    if(blob.size>MAXB)throw new Error('Pesa más de 4 MB');
    const r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':mime},body:blob});const j=await r.json().catch(()=>({}));
    if(!r.ok)throw new Error(j.error||('Error '+r.status));
-   const code=nextCode(),texto2=texto.slice(0,60000);
-   const okw=await A().write('fuentes/'+code,{titulo:it.desc||it.name,tipo:rolName(it.rol),por:'',fecha:A().today(),etapas:it.etapa,quesos:it.queso,poev:'',estado:it.orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:it.name,rol:it.rol,orig:it.orig,blob:j.id,mime,desc:it.desc,paso:it.paso,nchars:texto2.length,sinTexto:!texto2&&!mime.startsWith('image/')});
-   if(!okw)throw new Error('No se pudo guardar la fuente');
+   const texto2=texto.slice(0,60000);
+   const code=await A().crearFuente({titulo:it.desc||it.name,tipo:rolName(it.rol),por:'',fecha:A().today(),etapas:it.etapa,quesos:it.queso,poev:'',estado:it.orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:it.name,rol:it.rol,orig:it.orig,blob:j.id,mime,desc:it.desc,paso:it.paso,nchars:texto2.length,sinTexto:!texto2&&!mime.startsWith('image/')});
+   if(!code)throw new Error('No se pudo guardar la fuente');
    if(texto2)await A().write('textos/'+code,{texto:texto2});
    it.st='ok';it.code=code;
   }catch(e){it.st='error';it.err=e.message||String(e)}
@@ -116,7 +116,6 @@ async function uploadAll(){
  X.busy=false;X.q.filter(i=>i.st==='ok').forEach(i=>{if(i.url)URL.revokeObjectURL(i.url)});X.q=X.q.filter(i=>i.st!=='ok');X.texts=null;A().render();
  A().toast(X.q.length?'Algunos archivos no se subieron: revisa los avisos en rojo':'Archivos subidos y guardados como fuentes');
 }
-function nextCode(){let m=X.lastF;for(const c of Object.keys(A().S().fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)m=Math.max(m,+r[1])}X.lastF=m+1;return 'F-'+String(m+1).padStart(3,'0')}
 function paint(it){const e=document.getElementById('qi'+it.id);if(!e)return;e.className='qi '+(it.st==='ok'?'ok':it.st==='error'?'err':'');const s=e.querySelector('.stt');if(s)s.innerHTML=it.st==='subiendo'?'Subiendo…':it.st==='error'?`<span class="pc">${esc(it.err)}</span>`:it.st==='ok'?'<span class="good">Listo</span>':''}
 
 /* ---------- vista Subir material (antes «Subir y armar») ---------- */
@@ -391,9 +390,9 @@ document.addEventListener('click',async e=>{
  }
  if(k==='note-ok'){
   const t=a.val('nt'),et=a.val('ne');if(!t){a.toast('Escribe el texto');return}if(!et){a.toast('Elige la etapa');return}
-  const code=nextCode(),orig=a.val('no');
+  const orig=a.val('no');let code='';
   X.note={t:'',etapa:et,queso:a.val('nq'),orig};
-  if(await a.write('fuentes/'+code,{titulo:a.val('nd')||'Nota '+code,tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:et,quesos:a.val('nq'),poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:'',rol:'nota',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000)})&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){X.texts=null;a.closeModal();a.toast('Nota guardada como '+code)}
+  if((code=await a.crearFuente({titulo:a.val('nd')||'Nota de '+a.today(),tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:et,quesos:a.val('nq'),poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:'',rol:'nota',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000)}))&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){X.texts=null;a.closeModal();a.toast('Nota guardada como '+code)}
   return;
  }
  if(k==='vtxt'){const T=await loadTexts();a.modal('Texto leído de '+id,`<p class="sm mut">Así lo leyó la app. Si faltan partes (tablas, imágenes), cópialas a mano en el documento.</p><pre class="txt">${esc((T[id]||{}).texto||'(vacío)')}</pre>`);return}
