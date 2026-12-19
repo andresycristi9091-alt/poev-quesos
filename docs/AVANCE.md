@@ -494,3 +494,13 @@ Rama `claude/youthful-fermat-dxsab5`, partiendo de `main` `cff77da`. No está fu
 - **Pruebas:** `npm test` → 94 de 94 (9 nuevas en `test/seguridad.test.js`). `npm run test:e2e` → 79 de 79, con una comprobación nueva del diagrama Mermaid 13 en `test-e2e/multirubro.test.js`. La línea base antes de los cambios también fue 79 de 79.
 - **Prueba inestable corregida:** «Paso a paso: dos pasos y una foto…» falló una vez en tres corridas completas porque leía el estado del paso antes de que la app lo redibujara. Pasó 3 de 3 al repetirla sola; ahora espera el redibujo (`test-e2e/editor-guiado.test.js`). La app no cambia.
 - **Sin probar:** con personas, en Safari de iPhone y en producción. Mirar a ojo un diagrama Mermaid y un PDF subido en producción después de publicar.
+
+## Kairoth Terreno, la app del celular (19-12-2026)
+
+Rama `claude/serene-noether-npmvj1`. Detalle en [`docs/MOVIL.md`](MOVIL.md).
+
+- **Nueva:** `public/movil/` es una app instalable aparte, con su propio manifiesto, que sirve para anotar en planta. Tiene cuatro botones grandes: Foto, Nota, Proceso paso a paso con fotos y Archivo. Trabaja sin conexión con IndexedDB y envía sola a «Por clasificar».
+- **PC:** la bandeja muestra los procesos, las varias fotos y los archivos que llegan del celular. Un proceso se clasifica como todos sus pasos de una vez. Un archivo se convierte en evidencia con el archivo adjunto. «Capturar» muestra el QR para abrir la app en el teléfono.
+- **Sin cambios** en el servidor, el esquema ni la CSP. El service worker pasa a `kairoth-v34` y guarda `/movil/`. `scripts/dev.js` sirve el `index.html` de una carpeta como lo hace Vercel. `npm run verificar` comprueba también los recursos de la app del celular.
+- **Pruebas:** `npm test` pasa 99 de 99. `npm run test:e2e` pasa 97 de 97, 3 de ellas nuevas en `test-e2e/movil.test.js`.
+- **Sin probar:** en un teléfono físico, Android o iPhone, ni en producción.

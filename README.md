@@ -20,11 +20,13 @@
 - **Control documental**: lista maestra, aprobación con firma electrónica, versión vigente, comparación de versiones y revisión periódica. Las reglas las aplica el servidor.
 - **Diagramas**: se dibujan solos, se ven en vertical u horizontal BPMN y se descargan en SVG, PNG, BPMN 2.0 (Bizagi, Camunda, bpmn.io) o en un ZIP. La revisión del modelo indica qué le falta a cada flujo.
 - **Máquinas**: una ficha por máquina que cruza sus manuales con lo observado en planta y genera el manual de operación final. Se anota rápido con texto o fotos; la app reconoce qué es cada cosa y a qué máquina va.
+- **App del celular (Kairoth Terreno, `/movil/`)**: se instala aparte en el teléfono para anotar en planta con una mano: foto, nota, proceso paso a paso con fotos o archivo. Guarda todo primero en el teléfono, también sin señal, y lo envía solo a «Por clasificar», donde se ordena en el PC. Ver [`docs/MOVIL.md`](docs/MOVIL.md).
 - **Auditoría, respaldo y uso sin conexión**: todo cambio queda registrado; respaldo completo en ZIP; consulta en modo lectura si se corta la red.
 
 ## Estructura
 ```
 public/              App (HTML, JS y CSS sin compilar)
+  movil/             Kairoth Terreno, la app del celular (página, estilos y manifiesto propios)
   app.js             Pantallas principales, rutas y editor de documentos
   inicio.js          Inicio (próxima acción, bienvenida, indicadores, mapa de etapas) y Pendientes
   etapa-rapida.js    Crear etapa sin salir de la pantalla (Inicio, Nuevo documento, editor, Subir y armar)
