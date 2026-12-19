@@ -476,6 +476,21 @@ Pero **todavía es una aplicación de planta láctea con un módulo multirubro a
 3. RLS; sincronización paginada con tombstones; archivos fuera de Postgres (3.2).
 4. Versionado real de paquetes y `reglaRubro` con puntaje (3.1).
 
+> **Estado: Fase 2 implementada** (pruebas en `test/fase2.test.js`, `test-e2e/membresias.test.js` y `test-e2e/organizacion.test.js`).
+> 1. **Cupo por plan:** los planes básico (3 accesos), equipo (25), organización (250) y corporativo (5000) fijan el techo de accesos de cada organización (`empresas.plan`); el servidor lo hace cumplir al crear usuarios, al invitar y al unirse. Sin plan, el techo de siempre (`KAIROTH_MAX_ACCESOS`).
+> 2. **Membresías e inicio por correo:** una persona tiene una sola cuenta (con usuario o correo para entrar) y puede pertenecer a varias organizaciones con un rol distinto en cada una. Las invitaciones son enlaces de un solo uso (`/#unirse=…`, 7 días); en Mi cuenta se cambia de organización o se sale de una.
+> 3. **Permisos, perfiles, sedes y unidades:** ocho permisos atómicos (`public/permisos.js`); cada rol base conserva los permisos de antes y la organización puede crear perfiles que **quitan** permisos a un rol, sin dar más. Sedes y unidades en árbol (Configuración → Sedes, unidades y perfiles); una persona asignada a una unidad ve y edita solo los POE, máquinas y fuentes de su rama, más los que no tienen unidad. Los paquetes traen perfiles de ejemplo.
+> 4. **RLS y sincronización:** política `kairoth_emp` con `FORCE` en `docs`, `blobs`, `tombstones`, `unidades` y `perfiles`; la sincronización completa va por páginas (`n`, `pag`, `sig`) y las bajas se informan con tombstones (60 días; si el cliente está más atrasado, recarga entera).
+> 5. **Archivos fuera de Postgres:** con las variables `KAIROTH_S3_*`, los archivos nuevos van a un almacenamiento compatible con S3 (firma SigV4 propia, sin dependencias) y `npm run mover:archivos` lleva los existentes. Sin esas variables, todo sigue en `blobs.data`.
+> 6. **Paquetes:** `reglaRubro` suma las señales por palabra y elige el rubro con más puntaje (con un empate, la persona elige). Al subir la versión de un paquete, cada organización recibe los códigos, tipos, vocabulario y términos nuevos, y conserva sus palabras, su política y su menú; el historial queda en `mr_paquetes_historial`.
+>
+> **Límites conocidos:**
+> - El alcance por unidad aplica a la sincronización y a la escritura de documentos; la auditoría, las revisiones y la supervisión siguen mostrando toda la organización.
+> - En la sincronización incremental, un documento que sale del alcance llega como baja, con su código.
+> - La RLS es una segunda barrera en el camino de `api/db.js`: sin `kairoth.emp` fijado, la política deja pasar todo (las demás rutas filtran por `emp` en la consulta, como antes).
+> - Borrar la cuenta principal de una persona borra también sus membresías en otras organizaciones.
+> - Las invitaciones son enlaces que el administrador comparte; la app no envía correos y no verifica que el correo sea de quien lo registra.
+
 **Fase 3. Un solo modelo (6-8 semanas)**
 1. Unificar el modelo histórico y el multirubro: un motor de estados, un BPMN, una lista maestra y un historial (T1).
 2. Migrar `quesos` a `productos` y retirar `_legado.js`.
