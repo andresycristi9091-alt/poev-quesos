@@ -496,6 +496,22 @@ Pero **todavía es una aplicación de planta láctea con un módulo multirubro a
 2. Migrar `quesos` a `productos` y retirar `_legado.js`.
 3. Dividir `app.js` y `shim.js` en módulos, con lint y typecheck.
 
+> **Estado: Fase 3 implementada** (pruebas en `test/fase3.test.js` y en los recorridos `test-e2e/multirubro.test.js` y `test-e2e/recorrido.test.js`).
+> 1. **Un motor de estados** (`public/estados.js`): el documento y el proceso son dos flujos del mismo motor, con las mismas reglas de permisos, firmas, versión nueva y funciones separadas. El proceso tiene además «En validación» y el permiso nuevo `doc.validar` (rol validador y aprobadores). El servidor (`api/db.js`, `lib/multirubro/control.js`) y la app usan el mismo módulo.
+> 2. **Un escritor BPMN** (`public/bpmn.js`) para los diagramas de documentos y de procesos, y **conversión** entre los dos modelos (`public/conversion.js`): un proceso aprobado se pasa a documento editable desde su ficha.
+> 3. **Una lista maestra y un historial:** la lista maestra muestra documentos y procesos importados juntos; los cambios de estado de un proceso quedan en la misma auditoría, y `GET /api/audit?estados=…` devuelve el historial de los dos con la misma forma (`lib/historial.js`).
+> 4. **`productos` en lugar de `quesos`:** la base se migra una vez (colección, campos de documentos y fuentes, ficha de producto y procesos). `public/compat.js` traduce lo que todavía llegue con el nombre antiguo: versiones archivadas, respaldos anteriores y pestañas abiertas antes de actualizar, que siguen funcionando hasta recargar. `#quesos` lleva a `#productos`.
+> 5. **Sin valores de una empresa en el código:** sale `api/_legado.js`; sus valores quedan en `scripts/legado-principal.js`, que se aplica a mano si alguna vez se restaura una base de una sola planta.
+> 6. **Módulos, lint y tipos:** de `app.js` salen comparar versiones, exportar a Word y respaldo (`comparar.js`, `word.js`, `respaldo.js`); de `shim.js`, la copia local y las contraseñas (`copia-local.js`, `claves.js`). `npm run lint` (ESLint, todo el proyecto) y `npm run tipos` (TypeScript sobre JSDoc para `lib/` y `api/`) corren en CI.
+>
+> **Límites conocidos:**
+> - La pantalla del documento sigue mostrando su propia lista de auditoría; el historial unificado está en la API y en la lista maestra.
+> - Quedan dos diseños de diagrama (por pasos y por carriles), aunque los escribe un solo módulo.
+> - La conversión es lineal: los pasos de un documento no tienen responsable propio, así que todos quedan con el primer responsable.
+> - `app.js` (unas 1 360 líneas) y `shim.js` (unas 540) siguen siendo grandes: el editor y la sincronización están muy acoplados a su estado y no se separaron.
+> - El chequeo de tipos cubre el servidor y los módulos que usa; el resto de `public/` solo pasa por el lint.
+> - El registro de auditoría conserva el nombre `quesos` en los cambios anteriores a la migración; la auditoría los lee junto con los de `productos`.
+
 **Fase 4. Funciones universales (continuo)**
 - Competencias y capacitación con vencimientos.
 - Activos y mantenimiento.
