@@ -48,8 +48,9 @@ const audita = (req, emp, op, did, info) => L.audit(req, QUIEN, op, 'empresas', 
 /* Usuario por el nombre que trae la orden, o el primer administrador de la empresa */
 async function usuarioDe(e, d) {
   const n = primero(d, 'usuario', 'adminUsuario', 'correoDueno', 'adminCorreo');
-  const r = n ? await L.sql`select id, name, role from users where emp = ${e.id} and lower(name) = lower(${n})`
-    : await L.sql`select id, name, role from users where emp = ${e.id} and role = 'admin' order by id limit 1`;
+  /* solo cuentas propias de la empresa (las de quienes se unieron desde otra empresa se restablecen allá); por nombre o correo */
+  const r = n ? await L.sql`select id, name, role from users where emp = ${e.id} and cuenta is null and (lower(name) = lower(${n}) or lower(correo) = lower(${n}))`
+    : await L.sql`select id, name, role from users where emp = ${e.id} and cuenta is null and role = 'admin' order by id limit 1`;
   if (!r.length) throw new Error(n ? `${n} no es un usuario de ${e.nombre}` : `${e.nombre} no tiene administrador`);
   return r[0];
 }
@@ -74,9 +75,12 @@ async function crearEmpresa(o, req) {
   // Reentrega de la misma orden: no se crea otra empresa. Si el administrador aún no activa su cuenta, se le da un enlace nuevo.
   const [ya] = await L.sql`select id, nombre from empresas where origen = ${origen}`;
   if (ya) return reentrega(ya, req);
-  const [ocupado] = await L.sql`select 1 from users where lower(name) = lower(${usuario})`;
+  const [ocupado] = await L.sql`select 1 from users where lower(name) = lower(${usuario}) or lower(correo) = lower(${usuario})`;
   if (ocupado) throw new Error(`El usuario «${usuario}» ya existe en Kairoth (los nombres de usuario son únicos en toda la plataforma): usa otro`);
 
+  // el correo del dueño (si viene y nadie lo usa) también le sirve para entrar
+  let correo = String(primero(d, 'correoDueno', 'adminCorreo') || '').trim().toLowerCase();
+  if (correo && (!L.okCorreo(correo) || (await L.sql`select 1 from users where lower(correo) = ${correo} or (lower(name) = ${correo} and lower(name) <> lower(${usuario}))`).length)) correo = '';
   const id = 'emp_' + crypto.randomBytes(5).toString('hex');
   const p = d.rubro ? PAQ.paquete(d.rubro) : null;
   if (p) {
@@ -89,7 +93,7 @@ async function crearEmpresa(o, req) {
   try {
     await L.sql.transaction([
       L.sql`insert into empresas(id, nombre, rut, max_usuarios, plan, origen) values(${id}, ${nombre}, ${texto(d.rut, 20) || null}, ${max}, ${plan}, ${origen})`,
-      L.sql`insert into users(emp, name, pw, role, cambiar, act_hash, act_exp) values(${id}, ${usuario}, ${pw}, 'admin', true, ${enl ? enl.hash : null}, ${enl ? enl.exp.toISOString() : null})`,
+      L.sql`insert into users(emp, name, pw, role, cambiar, act_hash, act_exp, correo) values(${id}, ${usuario}, ${pw}, 'admin', true, ${enl ? enl.hash : null}, ${enl ? enl.exp.toISOString() : null}, ${correo || null})`,
       ...(p ? PAQ.consultasSemilla(L.sql,id,p) : [])
     ]);
   } catch (e) {
@@ -111,7 +115,7 @@ async function crearEmpresa(o, req) {
   };
 }
 async function reentrega(e, req) {
-  const [adm] = await L.sql`select id, name, act_hash from users where emp = ${e.id} and role = 'admin' order by id limit 1`;
+  const [adm] = await L.sql`select id, name, act_hash from users where emp = ${e.id} and cuenta is null and role = 'admin' order by id limit 1`;
   if (!adm || !adm.act_hash) return { mensaje: `La empresa ${e.nombre} ya estaba creada`, datos: { empresaId: e.id } };
   const enl = L.nuevoEnlace(VIGENCIA_ENLACE);
   await L.sql`update users set act_hash = ${enl.hash}, act_exp = ${enl.exp.toISOString()} where id = ${adm.id} and act_hash is not null`;

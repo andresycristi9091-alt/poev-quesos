@@ -77,6 +77,9 @@ async function migrar() {
       alter table users add column if not exists cambiar boolean not null default false;
       alter table users add column if not exists act_hash text;
       alter table users add column if not exists act_exp timestamptz;
+      alter table users add column if not exists cuenta int references users(id) on delete cascade;
+      alter table users add column if not exists correo text;
+      alter table users add column if not exists ultima text;
       alter table audit add column if not exists emp text;
     end $$`,
     // la planta que ya existía pasa a ser la empresa `principal` (solo si había datos)
@@ -143,8 +146,22 @@ async function opcionales() {
     run('docs_emp_updated', () => sql`create index if not exists docs_emp_updated on docs(emp, updated_at)`),
     run('tombstones', ensureTombstones),
     run('users_emp', () => sql`create index if not exists users_emp on users(emp)`),
-    // un nombre de usuario es único en todo Kairoth, sin importar mayúsculas (así se entra sin escribir la empresa)
-    run('users_name_lower', () => sql`create unique index if not exists users_name_lower on users(lower(name))`),
+    /* Cuentas y membresías: una persona tiene UNA cuenta (fila principal, cuenta is null: contraseña y correo) y, por cada
+       otra empresa a la que se une, una fila vinculada (cuenta = id de la principal) con su propio rol en esa empresa.
+       El nombre de la cuenta es único en todo Kairoth, sin importar mayúsculas (así se entra sin escribir la empresa); dentro
+       de cada empresa tampoco se repite. El correo, si lo tiene, también sirve para entrar y no se repite.
+       Los índices nuevos se crean ANTES de quitar los antiguos: si algo falla, queda la unicidad global de siempre. */
+    run('cuentas', async () => {
+      await sql`create unique index if not exists users_nombre_cuenta on users(lower(name)) where cuenta is null`;
+      await sql`create unique index if not exists users_emp_nombre on users(emp, lower(name))`;
+      await sql`create unique index if not exists users_correo on users(lower(correo)) where correo is not null`;
+      await sql`create index if not exists users_cuenta on users(cuenta) where cuenta is not null`;
+      await sql`drop index if exists users_name_lower`;
+      await sql`alter table users drop constraint if exists users_name_key`;
+      // invitaciones a unirse a una empresa: enlace de un solo uso; en la base queda solo su SHA-256
+      await sql`create table if not exists invitaciones(hash text primary key, emp text not null, role text not null, por text, nota text, exp timestamptz not null, creada timestamptz not null default now())`;
+      await sql`create index if not exists invitaciones_emp on invitaciones(emp)`;
+    }),
     run('users_act', () => sql`create index if not exists users_act on users(act_hash) where act_hash is not null`),
     // presencia (Supervisión → Equipo): última señal de la app abierta y en qué pantalla está, solo dentro de la empresa
     run('users_visto', () => sql`alter table users add column if not exists visto timestamptz, add column if not exists donde text`),
@@ -230,20 +247,30 @@ async function meCookie(req) {
   const t = cookie(req, 'poev'), p = verify(t); if (!p) return null;
 
   await ensure();
-  const r = await sql`select u.id, u.name, u.role, u.sv, u.cambiar, u.emp, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.name = ${p.n}`;
-  const x = r[0];
-  const u = x && Number(x.id)===p.id && (x.sv || 0) === (p.v || 0) && x.estado === 'activa'
-    ? { id: Number(x.id), n: x.name, r: ROLES.includes(x.role) ? x.role : 'lector', e: x.emp, en: x.en, exp: p.exp, sv: x.sv || 0, rm: p.rm !== 0, cambiar: !!x.cambiar } : null;
-
-  return u;
+  /* p.id es la cuenta (fila principal). p.e, si viene, es la otra empresa en que trabaja ahora: se usa su fila vinculada
+     (rol y datos de esa empresa) y además su propia versión de sesión (p.w), para poder cerrar sesiones por empresa. */
+  const [a] = await sql`select u.id, u.name, u.role, u.sv, u.cambiar, u.emp, u.cuenta, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.id = ${Number(p.id) || 0}`;
+  if (!a || a.cuenta != null || a.name !== p.n || (a.sv || 0) !== (p.v || 0)) return null;
+  let x = a;
+  if (p.e && p.e !== a.emp) {
+    [x] = await sql`select u.id, u.name, u.role, u.sv, u.emp, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.cuenta = ${a.id} and u.emp = ${String(p.e)}`;
+    if (!x || (x.sv || 0) !== (p.w || 0)) return null;
+  }
+  if (x.estado !== 'activa') return null;
+  return { id: Number(x.id), n: x.name, r: ROLES.includes(x.role) ? x.role : 'lector', e: x.emp, en: x.en, exp: p.exp, sv: a.sv || 0, rm: p.rm !== 0, cambiar: !!a.cambiar,
+    cid: Number(a.id), cn: a.name, ce: x === a ? null : x.emp, svl: x === a ? 0 : (x.sv || 0) };
 }
 /* rm (recordar) = true: cookie persistente de 30 días. rm = false: cookie de sesión (sin Max-Age), vale 12 h como máximo */
 function setSession(res, u, rm = true) {
   // sin secreto, la cookie no se podría verificar y la persona quedaría entrando y saliendo: se avisa claro y no se emite
   if (!SECRET) throw Object.assign(new Error('Falta configurar AUTH_SECRET en el servidor: no se pueden abrir sesiones.'), { code: 'KAIROTH_SIN_SECRETO' });
   const exp = Date.now() + (rm ? DAYS * 864e5 : HOURS_SHORT * 36e5);
-  res.setHeader('Set-Cookie', `poev=${sign({ id:Number(u.id), n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 })}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
+  const p = { id: Number(u.id), n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 };
+  if (u.e) { p.e = u.e; p.w = u.w || 0; }
+  res.setHeader('Set-Cookie', `poev=${sign(p)}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
 }
+/* Renueva la cookie de quien ya tiene sesión, en la misma cuenta y empresa (sv: nueva versión si se cambió la clave) */
+const renovar = (res, u, sv) => setSession(res, { id: u.cid, name: u.cn, sv: sv == null ? u.sv : sv, e: u.ce, w: u.svl }, u.rm);
 function clearSession(res) { res.setHeader('Set-Cookie', 'poev=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'); }
 function forget() {} // El rol se consulta en cada petición.
 
@@ -272,6 +299,7 @@ async function presencia(u, donde) {
 }
 
 /* ---------- usuarios y contraseñas ---------- */
+const okCorreo = c => c.length <= 190 && /^[^\s@<>"]{1,64}@[^\s@<>"]+\.[A-Za-z]{2,}$/.test(c);
 const okName = n => n.length >= 2 && n.length <= 60 && !/[\u0000-\u001f<>]/.test(n);
 const COMUNES = new Set(['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '123123123', 'password', 'password1', 'contraseña', 'contrasena', 'qwerty123', 'qwertyui', 'abcd1234', 'abc12345', 'iloveyou', 'admin123', 'administrador', 'poev1234', 'queso123', 'quesos123', 'planta123', 'alsur123', 'surlat123', 'cambiar123', 'bienvenido', 'chile123', 'asdfghjk', '11223344', 'kairoth', 'kairoth1', 'kairoth123', 'aether123', 'empresa123', 'supersuite']);
 function claveDebil(pw, name) {
@@ -409,4 +437,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, renovar, clearSession, okCorreo, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

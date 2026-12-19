@@ -138,3 +138,87 @@ test('sincronización: carga completa por páginas, borrados desde tombstones (c
 
   assert.deepEqual((await get({ since: '1000' })).body, { reset: true }, 'más atrasado que las marcas que se guardan: recargar todo');
 });
+
+test('membresías: una cuenta entra con su correo, se une a otra empresa con un enlace y cambia de empresa con su rol de cada una', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const { llamar, cookieDe } = require('./_db');
+  const A = cargarApi();
+  await A.L.ensure();
+  const CL = 'Clave-de-prueba-77';
+  await sql`insert into empresas(id,nombre,max_usuarios) values('ea','Empresa A ficticia',5),('eb','Empresa B ficticia',3)`;
+  for (const [emp, name, role, correo] of [['ea', 'ana.ruiz', 'editor', 'ana@ejemplo.test'], ['ea', 'a.jefe', 'admin', null], ['eb', 'b.jefe', 'admin', null]])
+    await sql`insert into users(emp,name,pw,role,correo) values(${emp},${name},${A.L.hashPw(CL)},${role},${correo})`;
+  const entra = async (name, ip = '10.1.0.1') => llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': ip }, body: { action: 'login', name, password: CL } });
+  const post = (cookie, body) => llamar(A.auth, { method: 'POST', cookie, body });
+  const yo = async cookie => (await llamar(A.auth, { method: 'GET', cookie })).body.user;
+
+  // entra con su correo (sin importar mayúsculas) y la respuesta trae su nombre de usuario
+  const l = await entra('ANA@ejemplo.test');
+  assert.equal(l.statusCode, 200); assert.equal(l.body.name, 'ana.ruiz');
+  const cA = cookieDe(l);
+  assert.equal((await yo(cA)).empresa.id, 'ea');
+
+  // el supervisor de B la invita como aprobadora; el enlace sirve una sola vez
+  const cB = cookieDe(await entra('b.jefe', '10.1.0.2'));
+  const inv = await post(cB, { action: 'invitar', role: 'aprobador', nota: 'Ana (calidad)' });
+  assert.equal(inv.statusCode, 200);
+  const token = /#unirse=([A-Za-z0-9_-]+)$/.exec(inv.body.enlace)[1];
+  assert.equal(inv.body.invitaciones.length, 1);
+  const info = await post(cA, { action: 'unirse_info', token });
+  assert.deepEqual(info.body, { empresa: 'Empresa B ficticia', rol: 'aprobador', cuenta: 'ana.ruiz' });
+  assert.equal((await post(cA, { action: 'unirse', token })).statusCode, 200);
+  assert.equal((await post(cA, { action: 'unirse', token })).statusCode, 400, 'el enlace ya se usó');
+  assert.equal((await sql`select count(*)::int n from invitaciones`)[0].n, 0);
+
+  const emps = (await yo(cA)).empresas;
+  assert.deepEqual(emps.map(e => [e.id, e.rol, e.propia, e.actual]), [['ea', 'editor', true, true], ['eb', 'aprobador', false, false]]);
+
+  // cambia a B: ahí es aprobadora y ve los datos de B, no los de A
+  await sql`insert into docs(emp,col,id,data) values('ea','poev','SOLO-A','{"t":"a"}'),('eb','poev','SOLO-B','{"t":"b"}')`;
+  const cambio = await post(cA, { action: 'entrar_empresa', emp: 'eb' });
+  assert.equal(cambio.statusCode, 200);
+  const cAB = cookieDe(cambio);
+  const u = await yo(cAB);
+  assert.equal(u.empresa.id, 'eb'); assert.equal(u.role, 'aprobador'); assert.equal(u.name, 'ana.ruiz');
+  const datos = await llamar(A.db, { method: 'GET', cookie: cAB, query: { cols: 'poev' } });
+  assert.deepEqual(Object.keys(datos.body.d.poev), ['SOLO-B']);
+  assert.equal((await post(cAB, { action: 'entrar_empresa', emp: 'zz' })).statusCode, 404, 'no se entra a una empresa ajena');
+
+  // el supervisor de B la ve como miembro externo; no puede tocar su contraseña ni su correo
+  const lista = (await post(cB, { action: 'list' })).body;
+  const ana = lista.users.find(x => x.name === 'ana.ruiz');
+  assert.equal(ana.externo, true); assert.equal(ana.correo, 'ana@ejemplo.test');
+  assert.deepEqual(lista.accesos, { usados: 2, max: 3 });
+  assert.match((await post(cB, { action: 'reset', name: 'ana.ruiz', password: 'Otra-clave-segura-9' })).body.error, /otra empresa/);
+  assert.match((await post(cB, { action: 'correo', name: 'ana.ruiz', correo: 'x@ejemplo.test' })).body.error, /otra empresa/);
+
+  // la contraseña es de la cuenta: cambiarla desde B cierra la sesión que tenía abierta en A
+  const pw = await post(cAB, { action: 'password', actual: CL, password: 'Nueva-clave-segura-5' });
+  assert.equal(pw.statusCode, 200);
+  assert.equal(await yo(cA), null);
+  assert.equal((await yo(cookieDe(pw))).empresa.id, 'eb', 'la sesión renovada sigue en B');
+  // al volver a entrar, retoma la última empresa en que trabajó
+  const l2 = await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '10.1.0.3' }, body: { action: 'login', name: 'ana.ruiz', password: 'Nueva-clave-segura-5' } });
+  assert.equal((await yo(cookieDe(l2))).empresa.id, 'eb');
+
+  // el correo es único y no puede ser el nombre de otra cuenta
+  const cJ = cookieDe(await entra('a.jefe', '10.1.0.4'));
+  assert.match((await post(cJ, { action: 'create', name: 'luis', password: 'Clave-luis-segura-1', correo: 'ana@ejemplo.test' })).body.error, /ya lo usa/);
+  assert.match((await post(cJ, { action: 'mi_correo', correo: 'b.jefe', actual: CL })).body.error, /no parece válido/);
+  assert.equal((await post(cJ, { action: 'mi_correo', correo: 'jefe@ejemplo.test', actual: CL })).statusCode, 200);
+  assert.equal((await entra('jefe@ejemplo.test', '10.1.0.5')).body.name, 'a.jefe');
+
+  // cupo: B está llena (2 de 2) y no puede invitar a nadie más
+  await sql`update empresas set max_usuarios=2 where id='eb'`;
+  assert.equal((await post(cB, { action: 'invitar', role: 'editor' })).statusCode, 403);
+
+  // quitarla de B borra solo la membresía: su cuenta sigue en A y su sesión en B deja de servir
+  const cAB2 = cookieDe(l2);
+  const bo = await post(cB, { action: 'delete', name: 'ana.ruiz' });
+  assert.equal(bo.statusCode, 200);
+  assert.equal(await yo(cAB2), null);
+  assert.equal((await sql`select count(*)::int n from users where name='ana.ruiz'`)[0].n, 1);
+  const l3 = await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '10.1.0.6' }, body: { action: 'login', name: 'ana@ejemplo.test', password: 'Nueva-clave-segura-5' } });
+  assert.equal((await yo(cookieDe(l3))).empresa.id, 'ea', 'sin la membresía vuelve a su empresa');
+});
