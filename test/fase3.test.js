@@ -104,3 +104,65 @@ test('un solo escritor BPMN: los documentos y los procesos salen del mismo módu
   assert.match(fs.readFileSync(path.join(__dirname, '../public/flujos.js'), 'utf8'), /window\.Bpmn\.xml/);
   assert.match(fs.readFileSync(path.join(__dirname, '../public/salidas-modelo.js'), 'utf8'), /Bpmn\.xml/);
 });
+
+test('historial y lista maestra únicos: el proceso importado queda en la auditoría, en la lista maestra y con la misma forma de historial', async t => {
+  const { montar, cargarApi, llamar, cookieDe } = require('./_db');
+  const { migrar } = require('../lib/multirubro/migraciones');
+  const { catalogos } = require('../lib/multirubro/catalogos');
+  const { acceso } = require('../lib/multirubro/repositorio');
+  const { crearDAF } = require('./fixtures/daf');
+  const { db, sql } = await montar(); t.after(() => db.close());
+  const A = cargarApi(); await A.L.ensure(); await migrar(sql, 'up');
+  const mr = require('../api/multirubro');
+  const CL = 'Clave-de-prueba-77';
+  await sql`insert into empresas(id,nombre) values('um','Unificada ficticia')`;
+  for (const [name, role] of [['u.ed', 'editor'], ['u.val', 'validador'], ['u.ap', 'aprobador']])
+    await sql`insert into users(emp,name,pw,role) values('um',${name},${A.L.hashPw(CL)},${role})`;
+  const c = {};
+  for (const n of ['u.ed', 'u.val', 'u.ap']) c[n] = cookieDe(await llamar(A.auth, { method: 'POST', body: { action: 'login', name: n, password: CL } }));
+  await catalogos(sql, 'um').guardar({ clase: 'etapa', codigo: 'ADQ', nombre: 'Adquisiciones' });
+  await sql`insert into blobs(emp,id,mime,data) values('um','demo123','application/octet-stream',decode(${(await crearDAF()).toString('base64')},'base64'))`;
+  const autor = acceso(sql, { e: 'um' });
+  const a = await autor.analizar({ nombre: 'DAF.docx', blob: 'demo123' });
+  const [row] = await autor.confirmar(a.id, [{ indice: 0, tipo: 'FP', etapa: 'ADQ', rubro: 'municipal', productos: [], nombre: 'Compra Ágil' }]);
+  const p = await autor.obtener(row.id);
+  p.modelo.proceso.objetivo = 'Gestionar solicitudes.'; p.modelo.proceso.alcance = 'Compras ágiles.';
+  await autor.guardar(row.id, 0, p.modelo);
+  const paso = async (quien, revision, destino, comentario) => {
+    const r = await llamar(mr, { method: 'POST', cookie: c[quien], body: { accion: 'transicion', id: row.id, revision, destino, comentario } });
+    assert.equal(r.statusCode, 200, JSON.stringify(r.body)); return r.body.cambio;
+  };
+  await paso('u.ed', 1, 'En validación', 'Lista para validar');
+  const r403 = await llamar(mr, { method: 'POST', cookie: c['u.ed'], body: { accion: 'transicion', id: row.id, revision: 2, destino: 'En revisión' } });
+  assert.equal(r403.statusCode, 403, 'el editor no valida: el motor de estados lo decide también por la API');
+  await paso('u.val', 2, 'En revisión');
+  const ok = await paso('u.ap', 3, 'Aprobado');
+  assert.equal(ok.anterior, 'En revisión');
+
+  // el registro de auditoría único: los cambios de estado del proceso, con la misma forma que los de un documento
+  const aud = await llamar(A.audit, { cookie: c['u.ap'], query: { col: 'multirubro' } });
+  const cambios = aud.body.rows.filter(x => x.op === 'update' && x.info && x.info.de);
+  assert.deepEqual(cambios.map(x => [x.usr, x.info.de, x.info.estado]).reverse(),
+    [['u.ed', 'Borrador', 'En validación'], ['u.val', 'En validación', 'En revisión'], ['u.ap', 'En revisión', 'Aprobado']]);
+  assert.equal(cambios.at(-1).info.comentario, 'Lista para validar');
+
+  // un documento aprobado: su historial y el del proceso tienen la misma forma
+  await sql`insert into docs(emp,col,id,data) values('um','etapas','ADQ','{"nombre":"Adquisiciones"}') on conflict do nothing`;
+  const w = body => llamar(A.db, { method: 'POST', cookie: c['u.ap'], body });
+  assert.equal((await w({ path: 'poev/POEV-ADQ-001', op: 'set', data: { titulo: 'Recepción de facturas', etapa: 'ADQ', estado: 'Borrador', pasos: [] } })).statusCode, 200);
+  await w({ path: 'poev/POEV-ADQ-001', op: 'update', data: { estado: 'En revisión' } });
+  const hd = await llamar(A.audit, { cookie: c['u.ed'], query: { estados: 'poev/POEV-ADQ-001' } });
+  const hp = await llamar(A.audit, { cookie: c['u.ed'], query: { estados: 'multirubro/' + row.id } });
+  assert.equal(hd.body.flujo, 'documento'); assert.equal(hp.body.flujo, 'proceso');
+  for (const h of [hd.body, hp.body]) for (const e of h.eventos) assert.deepEqual(Object.keys(e).sort(), ['anterior', 'comentario', 'estado', 'fecha', 'rol', 'usuario', 'version']);
+  assert.deepEqual(hd.body.eventos.map(e => [e.anterior, e.estado]), [['Borrador', 'En revisión'], [null, 'Borrador']]);
+  assert.deepEqual(hp.body.versiones.map(v => [v.version, v.firmas.aprobo]), [[1, 'u.ap']]);
+  assert.equal((await llamar(A.audit, { cookie: c['u.ed'], query: { estados: 'multirubro/00000000-0000-0000-0000-000000000000' } })).statusCode, 404);
+  assert.equal((await llamar(A.audit, { cookie: c['u.ed'], query: { estados: 'config/general' } })).statusCode, 400);
+
+  // lista maestra: el proceso llega con su versión vigente, quién aprobó y cuándo
+  const lm = await llamar(mr, { cookie: c['u.ed'], query: { maestra: '1' } });
+  const fila = lm.body.procesos.find(x => x.id === row.id);
+  assert.equal(fila.estado, 'Aprobado'); assert.equal(fila.vigente, 1); assert.equal(fila.aprobo, 'u.ap'); assert.ok(fila.aprobada);
+  assert.equal(fila.nombre, 'Compra Ágil'); assert.equal(fila.etapa, 'ADQ');
+});

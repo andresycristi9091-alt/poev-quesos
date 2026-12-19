@@ -1,6 +1,7 @@
 const L = require('./_lib');
 /* Registro de auditoría.
    - ?doc=col/id : historial de un registro (cualquier usuario con sesión; sin IP).
+   - ?estados=poev/<código> | multirubro/<id> : estados y versiones, igual para documentos y procesos.
    - sin doc     : registro completo con filtros (administrador y aprobador; la IP solo la ve el administrador).
    - POST {error} : la app informa un error del navegador (máx. 20 por usuario y hora).
    Multiempresa: cada consulta se limita a la empresa del usuario de la sesión (emp = u.e). */
@@ -23,6 +24,19 @@ module.exports = async (req, res) => {
     }
     if (req.method !== 'GET') return res.status(405).json({ error: 'Método no permitido' });
     const q = req.query, lim = Math.min(Math.max(parseInt(q.limit) || 100, 1), 500), before = parseInt(q.before) || null;
+    /* ?estados=poev/<código> o ?estados=multirubro/<id>: historial único de estados y versiones (lib/historial.js),
+       con la misma forma para un documento y para un proceso importado */
+    if (q.estados) {
+      const s = String(q.estados), i = s.indexOf('/'), col = s.slice(0, i), id = s.slice(i + 1);
+      const H = require('../lib/historial');
+      if (col === 'poev' && /^[A-Z0-9][A-Z0-9._-]{0,119}$/.test(id)) return res.json(await H.documento(L.sql, u.e, id));
+      if (col === 'multirubro' && /^[0-9a-f-]{36}$/i.test(id)) {
+        if (!(await L.sql`select to_regclass('mr_procesos') is not null ok`)[0].ok) return res.status(404).json({ error: 'No se encontró ese proceso.' });
+        if (!(await L.sql`select 1 from mr_procesos where emp = ${u.e} and id = ${id}`).length) return res.status(404).json({ error: 'No se encontró ese proceso.' });
+        return res.json(await H.proceso(L.sql, u.e, id));
+      }
+      return res.status(400).json({ error: 'Ruta inválida' });
+    }
     if (q.doc) {
       const s = String(q.doc), i = s.lastIndexOf('/'); if (i < 1) return res.status(400).json({ error: 'Ruta inválida' });
       const rows = await L.sql`select id, at, usr, rol, op, col, did, info from audit where emp = ${u.e} and col = ${s.slice(0, i)} and did = ${s.slice(i + 1)} order by id desc limit ${lim}`;

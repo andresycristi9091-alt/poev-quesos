@@ -70,6 +70,12 @@ test('del Word sintético a seis borradores, edición de diagrama, búsqueda y e
     assert.equal(creado.etapa,'ADQ');
     assert.ok(creado.pasos.length>0,'los pasos del proceso llegan al documento');
     assert.equal(creado.deProceso.codigo.startsWith('ADQ-'),true);
+    // la lista maestra única muestra los documentos y los procesos importados juntos
+    await page.goto(e.url+'/#maestra');
+    const filaProceso=page.locator('table.mtab tr').filter({hasText:creado.deProceso.codigo}).filter({has:page.locator('small.chip',{hasText:'proceso'})});
+    await filaProceso.first().waitFor();
+    await page.locator('table.mtab tr').filter({hasText:creado.c}).first().waitFor();
+    assert.equal(await filaProceso.first().locator('a').getAttribute('href'),'#analizar-'+creado.deProceso.id);
     assert.deepEqual(errores,[]);
   } finally {await e.cerrar();}
 });

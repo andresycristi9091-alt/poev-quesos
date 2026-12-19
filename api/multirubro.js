@@ -65,6 +65,12 @@ module.exports = async (req,res) => {
         return res.json({ fila,ind:indicadores(fila.modelo) });
       }
       if (q.analisis) return res.json({analisis:await repo.verAnalisis(q.analisis)});
+      // lista maestra única (public/control.js): los procesos importados con su versión vigente, aprobación y revisión
+      if (q.maestra==='1') return res.json({procesos:await L.sql`select p.id,p.codigo,p.tipo,p.estado,p.version,p.vigente,p.actualizada,
+          p.modelo#>>'{proceso,nombre}' nombre,p.modelo#>>'{proceso,area_etapa}' etapa,p.modelo#>>'{proceso,metadatos_rubro,revision_meses}' meses,
+          v.fecha aprobada,v.firmas->>'aprobo' aprobo
+        from mr_procesos p left join mr_versiones v on v.emp=p.emp and v.proceso=p.id and v.version=p.vigente
+        where p.emp=${usuario.e} order by p.codigo limit 2000`});
       if (q.solo==='1') return res.json({procesos:await repo.listar(q.buscar,12)});
       const paquetes=P.publicos().filter(p=>P.permitido(config,p.id));
       return res.json({catalogos:await catalogo.listar(),procesos:await repo.listar(q.buscar),config,paquetes,
@@ -115,6 +121,9 @@ module.exports = async (req,res) => {
     if (body.accion==='transicion') {
       exigir('control');
       const cambio=await documentos.transicion(body.id,body.revision,body.destino,body.comentario);
+      // el registro de auditoría único: el cambio de estado de un proceso queda igual que el de un documento
+      await L.audit(req,usuario,'update','multirubro',cambio.codigo,{estado:cambio.estado,de:cambio.anterior,version:cambio.version,
+        titulo:cambio.nombre,proceso:body.id,...(typeof body.comentario==='string'&&body.comentario.trim()?{comentario:body.comentario.trim().slice(0,300)}:{})});
       return res.json({cambio});
     }
     if (!L.canWrite(usuario)) throw new ErrorMultirubro(403,'Se requieren permisos de edición.');

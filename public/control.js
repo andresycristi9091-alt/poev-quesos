@@ -13,6 +13,25 @@ const fdt=s=>s?new Date(s).toLocaleString(Region.idioma(),{timeZone:Region.zona(
 const REV={Vencida:'pc',['Por vencer']:'chip warnc',Vigente:'chip okc','Sin fecha':'chip','—':'mut'};
 
 /* ---------- lista maestra ---------- */
+/* Una sola lista para los documentos y los procesos importados (multirubro): misma vigencia, aprobación y revisión
+   periódica. Los procesos se piden al servidor (api/multirubro.js ?maestra=1) al abrir la lista; sin el módulo, no hay. */
+const MR={filas:null,cargando:false,err:''};
+function cargarProcesos(forzar){
+  if(MR.cargando||(MR.filas&&!forzar)||!window.MRUI)return;
+  MR.cargando=true;
+  MRUI.api(null,'?maestra=1').then(d=>{MR.filas=d.procesos||[];MR.err=''}).catch(e=>{MR.filas=[];MR.err=e instanceof TypeError||e instanceof SyntaxError||/habilitado/.test(e.message||'')?'':e.message})
+    .finally(()=>{MR.cargando=false;if(/^#maestra/.test(location.hash))A().render()});
+}
+function filasProcesos(g){
+  const a=A();
+  return (MR.filas||[]).map(r=>{
+    const est=r.estado,rige=r.vigente!=null,fa=rige&&r.aprobada?String(r.aprobada).slice(0,10):'';
+    const meses=+r.meses||g.revisionMeses,prox=rige&&fa?addM(fa,meses):'',dd=prox?dias(prox):null;
+    const rev=!rige?'—':!prox?'Sin fecha':dd<0?'Vencida':dd<=g.avisoRevision?'Por vencer':'Vigente';
+    return{code:r.codigo,href:'#analizar-'+r.id,proceso:true,est,ver:+r.version||0,vig:rige?+r.vigente:null,tipo:a.tipoNom(r.tipo),tc:r.tipo,etapa:r.etapa||'',etN:a.etName(r.etapa)||'',
+      titulo:r.nombre||'',fa,prox,dd,rev,aprobo:rige?r.aprobo||'':'',usr:rige?r.aprobo||'':''};
+  });
+}
 function rows(){
   const a=A(),g=a.G(),S=a.S();
   return Object.entries(S.poev).map(([code,p])=>{
@@ -22,25 +41,26 @@ function rows(){
     const meses=+p.revisionMeses||g.revisionMeses,prox=rige&&fa?addM(fa,meses):'',dd=prox?dias(prox):null;
     const rev=!rige?'—':!prox?'Sin fecha':dd<0?'Vencida':dd<=g.avisoRevision?'Por vencer':'Vigente';
     return{code,p,est,ver:+p.version||0,vig:vg?+vg.v:est==='Aprobado'?+p.version||0:null,tipo:a.tipoNom(a.tipoDe(p)),tc:a.tipoDe(p),etapa:p.etapa||'',etN:a.etName(p.etapa)||'',titulo:p.titulo||'',fa,prox,dd,rev,
-      aprobo:vg?vg.n||'':(est==='Aprobado'||est==='Obsoleto')&&p.firmas&&p.firmas.aprobo&&p.firmas.aprobo.n||'',usr:vg?vg.usr||'':(p.aprobacion&&p.aprobacion.usr)||''};
-  }).sort((x,y)=>(A().etOrd(x.etapa)-A().etOrd(y.etapa))||x.code.localeCompare(y.code));
+      aprobo:vg?vg.n||'':(est==='Aprobado'||est==='Obsoleto')&&p.firmas&&p.firmas.aprobo&&p.firmas.aprobo.n||'',usr:vg?vg.usr||'':(p.aprobacion&&p.aprobacion.usr)||'',href:'#poev-'+code.toLowerCase()};
+  }).concat(filasProcesos(g)).sort((x,y)=>(A().etOrd(x.etapa)-A().etOrd(y.etapa))||x.code.localeCompare(y.code));
 }
-function resumen(R){const c={total:R.length,Aprobado:0,'En revisión':0,Borrador:0,Obsoleto:0,Vencida:0,'Por vencer':0};R.forEach(r=>{c[r.est]=(c[r.est]||0)+1;if(r.rev==='Vencida'||r.rev==='Por vencer')c[r.rev]++});return c}
+function resumen(R){const c={total:R.length,Aprobado:0,'En validación':0,'En revisión':0,Borrador:0,Obsoleto:0,Vencida:0,'Por vencer':0};R.forEach(r=>{c[r.est]=(c[r.est]||0)+1;if(r.rev==='Vencida'||r.rev==='Por vencer')c[r.rev]++});return c}
 function filtrar(R){const q=ST.q.trim().toLowerCase();return R.filter(r=>(!ST.est||r.est===ST.est)&&(!ST.rev||r.rev===ST.rev)&&(!ST.tipo||r.tipo===ST.tipo)&&(!q||(r.code+' '+r.titulo+' '+r.etN+' '+r.aprobo).toLowerCase().includes(q)))}
-const COLS=['Código','Título','Tipo','Etapa','Versión','Estado','Versión vigente','Aprobación','Aprobó','Firma electrónica','Próxima revisión','Revisión'];
-const fila=r=>[r.code,r.titulo,r.tipo,r.etapa+(r.etN?' · '+r.etN:''),'v'+r.ver,r.est,r.vig!=null?'v'+r.vig:'',r.fa?A().fmtD(r.fa):'',r.aprobo,r.usr,r.prox?A().fmtD(r.prox):'',r.rev==='—'?'':r.rev+(r.dd!=null&&r.rev!=='Vigente'?' ('+(r.dd<0?-r.dd+' días atrasada':r.dd+' días')+')':'')];
+const COLS=['Código','Origen','Título','Tipo','Etapa','Versión','Estado','Versión vigente','Aprobación','Aprobó','Firma electrónica','Próxima revisión','Revisión'];
+const fila=r=>[r.code,r.proceso?'Proceso importado':'Documento',r.titulo,r.tipo,r.etapa+(r.etN?' · '+r.etN:''),'v'+r.ver,r.est,r.vig!=null?'v'+r.vig:'',r.fa?A().fmtD(r.fa):'',r.aprobo,r.usr,r.prox?A().fmtD(r.prox):'',r.rev==='—'?'':r.rev+(r.dd!=null&&r.rev!=='Vigente'?' ('+(r.dd<0?-r.dd+' días atrasada':r.dd+' días')+')':'')];
 
 function vMaestra(){
+  cargarProcesos();
   const a=A(),g=a.G(),R=rows(),c=resumen(R),L=filtrar(R),tipos=[...new Set(R.map(r=>r.tipo))].sort();
   const sel=(id,v,opts,l)=>`<label class="sr" for="${id}">${l}</label><select id="${id}" data-cm="${id}">${opts.map(([k,t])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(t)}</option>`).join('')}</select>`;
   const kpi=(n,t,f,cls)=>`<button class="kpi ${cls||''}" data-cmf="${esc(f||'')}"><b>${n}</b><span>${t}</span></button>`;
-  const body=L.map(r=>`<tr><td><a href="#poev-${esc(r.code.toLowerCase())}"><b>${esc(r.code)}</b></a></td><td>${esc(r.titulo)}</td><td><abbr title="${esc(r.tipo)}">${esc(r.tc)}</abbr></td><td>${esc(r.etapa)}${r.etN?' · '+esc(r.etN):''}</td><td>v${r.ver}</td><td><span class="${a.stCls(r.est)}">${esc(r.est)}</span>${r.vig!=null&&r.vig!==r.ver?`<br><small class="mut" title="Versión aprobada que rige en planta mientras se prepara la nueva">rige v${r.vig}</small>`:''}</td><td>${r.fa?esc(a.fmtD(r.fa)):''}</td><td>${esc(r.aprobo)}</td><td>${r.usr?esc(r.usr):''}</td><td>${r.prox?esc(a.fmtD(r.prox)):''}</td><td>${r.rev==='—'?'<span class="mut">—</span>':`<span class="${REV[r.rev]||''}">${esc(r.rev)}</span>${r.dd!=null&&r.rev!=='Vigente'?`<br><small class="mut">${r.dd<0?(-r.dd)+' días atrasada':'en '+r.dd+' días'}</small>`:''}`}</td></tr>`).join('');
+  const body=L.map(r=>`<tr><td><a href="${esc(r.href)}"><b>${esc(r.code)}</b></a>${r.proceso?' <small class="chip" title="Proceso importado (multirubro)">proceso</small>':''}</td><td>${esc(r.titulo)}</td><td><abbr title="${esc(r.tipo)}">${esc(r.tc)}</abbr></td><td>${esc(r.etapa)}${r.etN?' · '+esc(r.etN):''}</td><td>v${r.ver}</td><td><span class="${a.stCls(r.est)}">${esc(r.est)}</span>${r.vig!=null&&r.vig!==r.ver?`<br><small class="mut" title="Versión aprobada que rige en planta mientras se prepara la nueva">rige v${r.vig}</small>`:''}</td><td>${r.fa?esc(a.fmtD(r.fa)):''}</td><td>${esc(r.aprobo)}</td><td>${r.usr?esc(r.usr):''}</td><td>${r.prox?esc(a.fmtD(r.prox)):''}</td><td>${r.rev==='—'?'<span class="mut">—</span>':`<span class="${REV[r.rev]||''}">${esc(r.rev)}</span>${r.dd!=null&&r.rev!=='Vigente'?`<br><small class="mut">${r.dd<0?(-r.dd)+' días atrasada':'en '+r.dd+' días'}</small>`:''}`}</td></tr>`).join('');
   return`<p class="sm"><a href="#manuales">← Documentos</a></p><div class="pgh"><h1>Lista maestra de documentos</h1><div class="row">${a.dl?'<button data-cm-x="csv">Exportar a Excel</button><button data-cm-x="print">Imprimir o PDF</button>':''}</div></div>
   <p class="mut">Cada documento aprobado se revisa cada <b>${g.revisionMeses} meses</b> (se avisa ${g.avisoRevision} días antes; se cambia en Configuración → Mapa y límites).</p>
-  <div class="kpis2">${kpi(c.total,'documentos','')}${kpi(c.Aprobado,'aprobados','est:Aprobado','okk')}${kpi(c['En revisión'],'en revisión','est:En revisión')}${kpi(c.Borrador,'borradores','est:Borrador')}${kpi(c.Obsoleto,'obsoletos','est:Obsoleto')}${kpi(c.Vencida,'revisiones vencidas','rev:Vencida',c.Vencida?'bad':'')}${kpi(c['Por vencer'],'por vencer','rev:Por vencer',c['Por vencer']?'warn':'')}</div>
-  <div class="row filt"><label class="sr" for="cmq">Buscar</label><input id="cmq" data-cm="cmq" type="search" placeholder="Buscar código, título, etapa, aprobador…" value="${esc(ST.q)}">${sel('cmest',ST.est,[['','Todos los estados'],...a.ESTADOS.map(e=>[e,e])],'Estado')}${sel('cmrev',ST.rev,[['','Toda revisión'],['Vencida','Vencida'],['Por vencer','Por vencer'],['Vigente','Vigente']],'Revisión')}${sel('cmtipo',ST.tipo,[['','Todos los tipos'],...tipos.map(t=>[t,t])],'Tipo')}${ST.q||ST.est||ST.rev||ST.tipo?'<button class="sm" data-cm-x="clear">Quitar filtros</button>':''}</div>
-  <p class="sm mut" aria-live="polite">${L.length} de ${R.length} documentos</p>
-  ${L.length?`<div class="tw"><table class="stack mtab"><thead><tr>${COLS.filter(x=>x!=='Versión vigente').map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`:'<div class="empty">No hay documentos con esos filtros.</div>'}`;
+  <div class="kpis2">${kpi(c.total,'documentos','')}${kpi(c.Aprobado,'aprobados','est:Aprobado','okk')}${c['En validación']?kpi(c['En validación'],'en validación','est:En validación'):''}${kpi(c['En revisión'],'en revisión','est:En revisión')}${kpi(c.Borrador,'borradores','est:Borrador')}${kpi(c.Obsoleto,'obsoletos','est:Obsoleto')}${kpi(c.Vencida,'revisiones vencidas','rev:Vencida',c.Vencida?'bad':'')}${kpi(c['Por vencer'],'por vencer','rev:Por vencer',c['Por vencer']?'warn':'')}</div>
+  <div class="row filt"><label class="sr" for="cmq">Buscar</label><input id="cmq" data-cm="cmq" type="search" placeholder="Buscar código, título, etapa, aprobador…" value="${esc(ST.q)}">${sel('cmest',ST.est,[['','Todos los estados'],...Estados.TODOS.map(e=>[e,e])],'Estado')}${sel('cmrev',ST.rev,[['','Toda revisión'],['Vencida','Vencida'],['Por vencer','Por vencer'],['Vigente','Vigente']],'Revisión')}${sel('cmtipo',ST.tipo,[['','Todos los tipos'],...tipos.map(t=>[t,t])],'Tipo')}${ST.q||ST.est||ST.rev||ST.tipo?'<button class="sm" data-cm-x="clear">Quitar filtros</button>':''}</div>
+  <p class="sm mut" aria-live="polite">${L.length} de ${R.length} documentos${MR.cargando?" · cargando los procesos importados…":""}</p>${MR.err?`<p class="pc sm">No se pudieron cargar los procesos importados: ${esc(MR.err)}</p>`:""}
+  ${L.length?`<div class="tw"><table class="stack mtab"><thead><tr>${COLS.filter(x=>x!=='Versión vigente'&&x!=='Origen').map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`:'<div class="empty">No hay documentos con esos filtros.</div>'}`;
 }
 function csvOut(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
@@ -57,7 +77,7 @@ function printOut(){
 
 /* ---------- registro de auditoría ---------- */
 const OPS={create:'Creó',update:'Modificó',delete:'Borró',upload:'Subió archivo',login:'Inició sesión',logout:'Cerró sesión',login_fallido:'Intento fallido de ingreso',setup:'Creó la plataforma',usuario_creado:'Creó usuario',usuario_borrado:'Borró usuario',rol_cambiado:'Cambió permiso',clave_cambiada:'Cambió su contraseña',clave_restablecida:'Restableció contraseña',sesiones_cerradas:'Cerró sus sesiones en otros equipos',purge:'Liberó espacio',error_cliente:'Error en la app',revision_devuelta:'Devolvió con observaciones',revision_comentario:'Dejó observaciones',revision_nota_aprobacion:'Dejó nota de aprobación',observacion_corregida:'Marcó una observación como corregida',observacion_abierta:'Deshizo una corrección',observacion_verificada:'Verificó una corrección',observacion_reabierta:'Reabrió una observación',asignado:'Asignó responsable o plazo',evaluacion_registrada:'Registró una evaluación',evaluacion_borrada:'Borró una evaluación'};
-const COLN={poev:'Documentos',etapas:'Etapas',quesos:'Productos',personas:'Personas',capac:'Capacitación',fuentes:'Fuentes',config:'Configuración',tareas:'Tareas',bitacora:'Bitácora',textos:'Textos subidos',users:'Usuarios',blobs:'Archivos',app:'App (navegador)'};
+const COLN={poev:'Documentos',multirubro:'Procesos importados',etapas:'Etapas',quesos:'Productos',personas:'Personas',capac:'Capacitación',fuentes:'Fuentes',config:'Configuración',tareas:'Tareas',bitacora:'Bitácora',textos:'Textos subidos',users:'Usuarios',blobs:'Archivos',app:'App (navegador)'};
 const colN=c=>c?COLN[c]||(/^poev\/.+\/versiones$/.test(c)?'Versiones archivadas':c):'Sesión';
 function detalle(r){const i=r.info||{},p=[];
   if(i.de)p.push(i.de+' → '+(i.estado||''));
