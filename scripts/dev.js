@@ -17,7 +17,7 @@ const { crearDAF } = require('../test/fixtures/daf');
 
 const RAIZ = path.join(__dirname, '..', 'public');
 const VERCEL = require('../vercel.json');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const CABECERAS = (VERCEL.headers.find(x => x.source === '/(.*)') || { headers: [] }).headers.filter(h => h.key !== 'Strict-Transport-Security');
 
 /* la misma forma de pedido y respuesta que las funciones de Vercel */
@@ -67,6 +67,8 @@ async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = tr
       }
       if (req.method !== 'GET' && req.method !== 'HEAD') { res.statusCode = 405; return res.end() }
       let f = path.normalize(path.join(RAIZ, p === '/' ? 'index.html' : decodeURIComponent(p)));
+      // una carpeta con su propio index.html (la app del celular en /movil/) se sirve como en Vercel
+      if (f.startsWith(RAIZ) && fs.existsSync(f) && fs.statSync(f).isDirectory() && fs.existsSync(path.join(f, 'index.html'))) f = path.join(f, 'index.html');
       if (!f.startsWith(RAIZ) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) f = path.join(RAIZ, 'index.html');
       for (const h of CABECERAS) res.setHeader(h.key, h.value);
       res.setHeader('Content-Type', TIPOS[path.extname(f)] || 'application/octet-stream');

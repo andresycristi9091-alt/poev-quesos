@@ -66,7 +66,18 @@ async function vaciarCola(){
 }
 addEventListener('online',()=>setTimeout(vaciarCola,500));
 document.addEventListener('kairoth:conexion',e=>{if(e.detail.fase==='conectado')setTimeout(vaciarCola,200)});
-const ctxTxt=c=>{const a=A();if(!c)return'';if(c.doc){const p=a.S().poev[c.doc];return'Documento '+c.doc+(p&&p.titulo?' · '+p.titulo:'')}if(c.etapa)return'Etapa '+c.etapa+' · '+(a.etName?a.etName(c.etapa):'');return c.desde==='inicio'?'Inicio':''};
+const ctxTxt=c=>{const a=A();if(!c)return'';if(c.doc){const p=a.S().poev[c.doc];return'Documento '+c.doc+(p&&p.titulo?' · '+p.titulo:'')}const L=[];if(c.etapa)L.push('Etapa '+c.etapa+' · '+(a.etName?a.etName(c.etapa):''));if(c.maquina){const m=(a.S().maquinas||{})[c.maquina];L.push('Máquina '+((m&&m.nombre)||c.maquina))}if(c.desde==='movil')L.push('el celular');if(L.length)return L.join(' · ');return c.desde==='inicio'?'Inicio':''};
+/* Notas de la app del celular (public/movil): pueden traer varias fotos (fotos), un proceso con pasos (tipo 'proceso',
+   titulo, pasos: [{texto, fotos}]) o un archivo (archivo: {id, nombre, mime, tam}). Las anteriores solo traen foto. */
+const fotosDe=n=>Array.isArray(n.fotos)&&n.fotos.length?n.fotos:n.foto?[n.foto]:[];
+const esProceso=n=>n.tipo==='proceso'&&Array.isArray(n.pasos)&&n.pasos.length>0;
+const tamTxt=b=>b>1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round((b||0)/1e3))+' KB';
+const archivoHTML=n=>n.archivo&&n.archivo.id?`<p style="margin:6px 0 0"><a href="${h(A().img(n.archivo.id))}" target="_blank" rel="noopener">📎 ${h(n.archivo.nombre||'Archivo')}</a> <span class="sm mut">${h(tamTxt(n.archivo.tam))}</span></p>`:'';
+function contenidoNota(n,grande){const a=A(),px=grande?120:72,img=f=>`<img src="${h(a.img(f))}" alt="Foto de la nota" loading="lazy" style="width:${px}px;height:${px}px;object-fit:cover;border-radius:8px">`;
+  if(esProceso(n))return`<p style="margin:0"><b>Proceso: ${h(n.titulo||'(sin nombre)')}</b> <span class="sm mut">· ${n.pasos.length} ${plq(n.pasos.length,'paso','pasos')}</span></p>
+   <ol style="margin:6px 0 0;padding-left:22px">${n.pasos.map(p=>`<li style="margin-bottom:6px"><span style="white-space:pre-wrap">${h(p.texto)||'<i>Solo foto</i>'}</span>${(p.fotos||[]).length?`<div class="row" style="gap:6px;margin-top:4px">${p.fotos.map(img).join('')}</div>`:''}</li>`).join('')}</ol>`;
+  const F=fotosDe(n);
+  return`<p style="margin:0;white-space:pre-wrap">${h(n.texto)||(n.archivo?'':'<i>Solo foto</i>')}</p>${archivoHTML(n)}${F.length>1||grande?`<div class="row" style="gap:6px;margin-top:6px">${F.map(img).join('')}</div>`:''}`}
 
 let N=null;
 function anotar(ctx){const a=A();if(!a.canW){a.toast('Tu usuario es de solo lectura');return}
@@ -127,10 +138,11 @@ const editables=()=>A().activos().filter(p=>p.estado!=='Aprobado'&&p.estado!=='O
 function convertir(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)return;
   if(n.enCola){a.toast('Esta nota todavía está solo en este equipo: se podrá clasificar cuando llegue al servidor');return}
   const def=(n.ctx&&n.ctx.doc)||'',L=editables();
-  a.modal('Clasificar la nota',`<p class="pre" style="white-space:pre-wrap">${h(n.texto)||'<i>Solo foto</i>'}</p>${n.foto?`<img src="${h(a.img(n.foto))}" alt="Foto de la nota" style="max-width:200px;border-radius:10px">`:''}
+  const pr=esProceso(n),ar=!!(n.archivo&&n.archivo.id);
+  a.modal(pr?'Clasificar el proceso':'Clasificar la nota',`<div style="max-height:40vh;overflow:auto;margin-bottom:8px">${contenidoNota(n,true)}</div>
    <fieldset><legend>¿Qué es?</legend>
-   <label class="ck"><input type="radio" name="trk" value="paso" checked> <span><b>Un paso del procedimiento</b><br><span class="sm mut">Se abre el editor con el paso agregado al final. Queda en el documento cuando tocas Guardar.</span></span></label>
-   <label class="ck"><input type="radio" name="trk" value="evidencia"> <span><b>Una evidencia</b><br><span class="sm mut">Queda como fuente «Observado en planta», vinculada al documento y por revisar.</span></span></label>
+   <label class="ck"><input type="radio" name="trk" value="paso"${ar?'':' checked'}> <span><b>${pr?`Los ${n.pasos.length} pasos del procedimiento`:'Un paso del procedimiento'}</b><br><span class="sm mut">Se abre el editor con ${pr?'los pasos agregados':'el paso agregado'} al final${pr?', en el mismo orden y con la primera foto de cada uno':''}. Queda en el documento cuando tocas Guardar.</span></span></label>
+   <label class="ck"><input type="radio" name="trk" value="evidencia"${ar?' checked':''}> <span><b>Una evidencia</b><br><span class="sm mut">Queda como fuente «Observado en planta»${ar?' con el archivo adjunto':''}, vinculada al documento y por revisar.</span></span></label>
    <label class="ck"><input type="radio" name="trk" value="pregunta"> <span><b>Una pregunta por resolver</b><br><span class="sm mut">Se agrega a «Pendientes para validar» del documento. No se inventa la respuesta.</span></span></label></fieldset>
    <label for="trd">Documento</label><select id="trd"><option value="">Elegir documento…</option>${L.map(p=>`<option value="${h(p.codigo)}" ${p.codigo===def?'selected':''}>${h(p.codigo+' · '+(p.titulo||'(sin título)'))}</option>`).join('')}</select>
    ${L.length?'':'<p class="sm warn">No hay documentos en borrador o en revisión. Crea uno primero.</p>'}`,`<button class="p" data-tn="conv-ok" data-id="${h(id)}">Clasificar</button>`,'#modal2');
@@ -159,7 +171,7 @@ async function convertirOk(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)ret
     if(!await marcar(n,{estado:'convertida',uso:{tipo:'pregunta',codigo:code,ts:new Date().toISOString()}})){if(b)b.disabled=false;a.toast('Falta confirmar la clasificación. Inténtalo de nuevo.');return}a.closeModal('#modal2');a.toast('Pregunta agregada a los pendientes de '+code);a.render();return}
   if(k==='evidencia'){
     const anterior=Object.keys(a.S().fuentes||{}).find(c=>a.S().fuentes[c]?.notaTerreno===n.id&&a.S().fuentes[c].poev===code);
-    const fc=anterior||a.nextF(),ok=!!anterior||await a.write('fuentes/'+fc,{notaTerreno:n.id,titulo:'Nota de terreno: '+(n.texto||'foto').slice(0,60),tipo:'Observación en planta',por:n.usr,fecha:String(n.ts).slice(0,10),etapas:p.etapa||'',quesos:'',poev:code,estado:'por revisar',vacios:'',archivo:'',rol:'obs',orig:'Observado en planta',blob:n.foto||'',mime:n.foto?'image/jpeg':'',desc:n.texto||'',paso:'',nchars:0,maquina:''},false,{base:0});
+    const fc=anterior||a.nextF(),ok=!!anterior||await a.write('fuentes/'+fc,{notaTerreno:n.id,titulo:(esProceso(n)?'Proceso registrado en terreno: '+(n.titulo||''):n.archivo&&n.archivo.nombre?'Archivo de terreno: '+n.archivo.nombre:'Nota de terreno: '+(n.texto||'foto')).slice(0,80),tipo:'Observación en planta',por:n.usr,fecha:String(n.ts).slice(0,10),etapas:p.etapa||'',quesos:'',poev:code,estado:'por revisar',vacios:'',archivo:'',rol:'obs',orig:'Observado en planta',blob:(n.archivo&&n.archivo.id)||n.foto||'',mime:n.archivo&&n.archivo.id?n.archivo.mime||'application/octet-stream':n.foto?'image/jpeg':'',desc:n.texto||'',paso:'',nchars:0,maquina:''},false,{base:0});
     if(!ok){if(b)b.disabled=false;return}
     if(!await marcar(n,{estado:'convertida',uso:{tipo:'evidencia',codigo:code,fuente:fc,ts:new Date().toISOString()}})){if(b)b.disabled=false;a.toast('Falta confirmar la clasificación. Inténtalo de nuevo.');return}a.closeModal('#modal2');a.toast(`Evidencia ${fc} vinculada a ${code}, por revisar`);a.render();return}
   // paso: se agrega en el editor y queda al guardar
@@ -168,20 +180,21 @@ async function convertirOk(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)ret
     await finalizarPasos(code,p);a.closeModal('#modal2');a.render();return;
   }
   a.closeModal('#modal2');location.hash='poev-'+code.toLowerCase();
-  setTimeout(()=>{a.agregarPaso(code,{notaTerreno:id,accion:n.texto,foto:n.foto||'',origen:'Observado en planta'})},80)}
+  const pasos=esProceso(n)?n.pasos.map(x=>({accion:x.texto||'',foto:(x.fotos||[])[0]||''})):[{accion:n.texto,foto:n.foto||''}];
+  setTimeout(()=>{for(const x of pasos)a.agregarPaso(code,{notaTerreno:id,...x,origen:'Observado en planta'})},80)}
 async function descartar(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)return;
   if(n.enCola){if(enEnvio.has(id)){a.toast('La nota se está enviando. Espera a que termine.');return}if(!confirm('¿Borrar esta nota que todavía está solo en este equipo?'))return;if(!Continuidad.actual().confirmar(id)){a.toast('No se pudo quitar la nota de este equipo.');return}cambio();a.render();return}
   if(await marcar(n,{estado:'descartada',uso:{tipo:'descartada',ts:new Date().toISOString()}})){a.toast('Nota descartada. Puedes recuperarla en «Resueltos»');a.render()}}
 async function reabrir(id){const a=A(),n=todas().find(x=>x.id===id);if(!n)return;if(await marcar(n,{estado:'por-clasificar',uso:null})){a.toast('La nota volvió a «Por clasificar»');a.render()}}
 
-const notaLi=n=>{const a=A();return`<li class="trn" id="tn-${h(n.id)}"><div><p style="margin:0;white-space:pre-wrap">${h(n.texto)||'<i>Solo foto</i>'}</p>
+const notaLi=n=>{const a=A(),F=fotosDe(n);return`<li class="trn" id="tn-${h(n.id)}"><div>${contenidoNota(n,false)}
   <p class="sm mut" style="margin:2px 0 0">${h(fdt(n.ts))} · ${h(n.usr)}${n.ctx&&ctxTxt(n.ctx)?' · desde '+h(ctxTxt(n.ctx)):''}${n.enCola?' · <b class="pc">En este equipo, sin enviar</b>':''}</p></div>
-  ${n.foto?`<img src="${h(a.img(n.foto))}" alt="Foto de la nota" loading="lazy">`:''}
+  ${F.length===1&&!esProceso(n)?`<img src="${h(a.img(F[0]))}" alt="Foto de la nota" loading="lazy">`:''}
   <div class="row">${n.enCola?'':`<button class="sm p" data-tn="conv" data-id="${h(n.id)}">Clasificar…</button>`}<button class="sm x" data-tn="desc" data-id="${h(n.id)}">${n.enCola?'Borrar':'Descartar'}</button></div></li>`};
 function vNotas(){const a=A();if(!a.canW)return`<div class="card" role="note" style="margin-top:18px"><h1 style="font-size:1.6rem">Notas de terreno</h1><p>Tu usuario es de solo lectura.</p></div>`;
   const L=porClasificar(),c=cola().length;
   return`<p class="sm"><a href="#bandeja">← Bandeja de trabajo</a></p><div class="pgh"><h1>Por clasificar</h1><div class="row"><button class="p" data-tn="anotar">+ Anotar</button></div></div>
-  <p class="mut">Lo que anotaste en terreno. Clasifica cada nota como paso, evidencia o pregunta de un documento. ${c?`<b>${c} ${plq(c,'nota sigue','notas siguen')} solo en este equipo</b>: se ${plq(c,'enviará','enviarán')} cuando vuelva la red. <button class="sm" data-tn="reintentar">Reintentar envío</button>`:''}</p>
+  <p class="mut">Lo que anotaste en terreno o desde <a href="/movil/" target="_blank" rel="noopener">Kairoth Terreno</a>, la app del celular. Clasifica cada nota como paso, evidencia o pregunta de un documento. ${c?`<b>${c} ${plq(c,'nota sigue','notas siguen')} solo en este equipo</b>: se ${plq(c,'enviará','enviarán')} cuando vuelva la red. <button class="sm" data-tn="reintentar">Reintentar envío</button>`:''}</p>
   ${filtroLocal('notas',L.length)}
   ${L.length?`<ul class="trl">${L.map(notaLi).join('')}</ul>`:'<div class="empty">No tienes notas por clasificar.</div>'}`}
 

@@ -23,10 +23,13 @@ for (const f of js) {
 const index = fs.readFileSync(path.join(raiz, 'public/index.html'), 'utf8');
 const sw = fs.readFileSync(path.join(raiz, 'public/sw.js'), 'utf8');
 const shell = JSON.parse(sw.match(/SHELL=(\[[^\]]+\])/)[1].replace(/'/g, '"'));
-for (const s of [...index.matchAll(/src="(\/[^"]+\.js)"/g)].map(m => m[1])) {
-  if (!shell.includes(s)) errores.push(`Sin conexión: ${s} se carga en index.html pero el service worker no lo guarda (public/sw.js)`);
-}
-for (const s of shell) if (s !== '/' && !fs.existsSync(path.join(raiz, 'public', s))) errores.push(`El service worker guarda ${s}, que no existe`);
+const movil = fs.readFileSync(path.join(raiz, 'public/movil/index.html'), 'utf8');
+for (const [pagina, html] of [['index.html', index], ['movil/index.html', movil]])
+  for (const s of [...html.matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css))"/g)].map(m => m[1])) {
+    if (!shell.includes(s)) errores.push(`Sin conexión: ${s} se carga en ${pagina} pero el service worker no lo guarda (public/sw.js)`);
+  }
+if (!shell.includes('/movil/')) errores.push('Sin conexión: el service worker no guarda la app del celular (/movil/)');
+for (const s of shell) if (!s.endsWith('/') && !fs.existsSync(path.join(raiz, 'public', s))) errores.push(`El service worker guarda ${s}, que no existe`);
 const cab = (require('../vercel.json').headers.find(h => h.source === '/(.*)') || { headers: [] }).headers.map(h => h.key);
 for (const k of ['Content-Security-Policy', 'X-Frame-Options', 'X-Content-Type-Options', 'Strict-Transport-Security', 'Referrer-Policy'])
   if (!cab.includes(k)) errores.push('vercel.json perdió la cabecera ' + k);
