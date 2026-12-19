@@ -72,7 +72,7 @@ function vIndicadores(q){const a=A();if(!a.canW&&!a.canAprob)return`<div class="
   const tarjeta=x=>`<article class="card k-metrica"><h3>${h(x.t)}</h3><p class="mdv">${h(window.Medicion.mostrar(x))}</p>
     ${x.fmt==='pct'&&x.valor!=null?`<div class="k-medidor" aria-hidden="true"><span style="width:${Math.max(0,Math.min(100,x.valor*100))}%"></span></div><p class="sm">${x.num} de ${x.n}</p>`:''}${x.fmt==='mediana'&&x.valor!=null?`<p class="sm">Mediana de ${x.n} ${x.n===1?'caso':'casos'}</p>`:''}
     ${x.fmt==='tramos'?`<ul class="sm">${x.tramos.map(r=>`<li>${h(r.k)}: <b>${r.n}</b></li>`).join('')}</ul>${x.porResp.length?`<p class="sm"><b>Por responsable:</b> ${x.porResp.slice(0,6).map(([k,v])=>h(k)+' '+v).join(' · ')}</p><p class="sm"><b>Por etapa:</b> ${x.porEtapa.slice(0,6).map(([k,v])=>h(k)+' '+v).join(' · ')}</p>`:''}`:''}
-    ${x.acceso===false?'<p class="sm mut">Solo el supervisor ve la capacitación.</p>':''}<details class="k-def"><summary>Cómo se calcula</summary><p class="sm mut">${h(x.def)}</p><p class="sm mut">Muestra de ${x.n} registros</p></details></article>`;
+    ${x.acceso===false?'<p class="sm mut">Solo el supervisor ve la capacitación.</p>':''}<details class="k-def"><summary>Cómo se calcula</summary><p class="sm mut">${h(x.def)}</p><p class="sm mut">Muestra de ${x.n} ${x.n===1?'registro':'registros'}</p></details></article>`;
   const emp=a.EMP();
   const claves=['primerAvance','elaboracion','revision','coberturaDoc','coberturaFoto','primeraVez','capacitacion','antiguedad'];
   const disponibles=claves.filter(k=>R[k].valor!=null||R[k].fmt==='tramos');

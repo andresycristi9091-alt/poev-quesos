@@ -4,7 +4,7 @@ const h=window.escapeHTML;
 const COLS=window.coleccionesActivas;
 const RESPALDO=[...COLS,'personas','capac','tareas','bitacora','textos'];
 const S={};COLS.forEach(c=>S[c]={});
-let db=null,assets=null,user=null,dl=null,audit=null,canW=true,isAdmin=false,canAprob=false,loaded={},ready=false,ME={name:'',role:''},Dbase=null;
+let db=null,assets=null,user=null,dl=null,audit=null,canW=false,isAdmin=false,canAprob=false,loaded={},ready=false,ME={name:'',role:''},Dbase=null;
 /* datos de la empresa (Más → Configuración → Empresa). Kairoth es multiempresa: por defecto, el nombre con que la Supersuite
    habilitó la empresa; nada de una empresa aparece en otra. */
 const EMP=()=>({nombre:(ME.empresa&&ME.empresa.nombre)||'',planta:'Producción',aprobN:'',aprobC:'Jefatura',revN:'',revC:'',elabN:'',elabC:'',pie:'Copia impresa no controlada: verificar que la versión sea la vigente.',logo:'',...(S.config.empresa||{})});
@@ -102,6 +102,7 @@ async function write(path,data,merge,opt){
   if(!db){toast('Sin conexión a la base de datos');return false}
   try{merge?await db.doc(path).update(data,opt):await db.doc(path).set(data,opt);return true}
   catch(e){if(e&&e.status===409&&opt&&opt.onConflict)return opt.onConflict(e);
+    if(e?.status===409&&opt?.previos)db.comprobar();
     if(e&&e.code==='invalid_argument'&&!merge){canW=false;render()}
     const red=e&&(e.offline||e instanceof TypeError||/fetch|network|load failed/i.test(e.message||''));
     toast(red?'Sin conexión: no se pudo guardar. Lo escrito no se perdió; vuelve a intentar cuando vuelva la red.':'No se pudo guardar: '+(e&&e.message||e));return false}
@@ -148,7 +149,7 @@ function dupDif(code,btn){const p=S.poev[code],el=$('#dupd-'+code);if(!p||!el||!
 /* edición simultánea: otra persona guardó el documento mientras se editaba */
 let CF=null;
 function conflicto(e,code,data){return new Promise(res=>{
-  const c=e.conflict||{};CF=async si=>{closeModal('#modal2');CF=null;res(si?await write('poev/'+code,data,false,{force:true}):false)};
+  const c=e.conflict||{};CF=async si=>{CF=null;closeModal('#modal2');res(si?await write('poev/'+code,data,false,{force:true,base:Dbase}):false)};
   modal('Otra persona guardó este documento',`<p><b>${h(c.usr||'Otro usuario')}</b> guardó cambios en <b>${h(code)}</b>${c.at?' el '+new Date(c.at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}):''}, mientras tú lo editabas.</p><p>Si guardas igual, <b>tu versión reemplaza la suya</b> (queda registro en la auditoría). Si prefieres revisar primero, cierra el editor: tus cambios quedan guardados en este equipo y podrás recuperarlos al abrirlo de nuevo.</p>`,'<button class="p" data-act="cf" data-v="0">No guardar todavía</button><button class="x" data-act="cf" data-v="1">Guardar mi versión igual</button>','#modal2');
 })}
 async function del(path){try{await db.doc(path).delete();return true}catch(e){toast('No se pudo borrar: '+(e&&e.message||e));return false}}
@@ -160,8 +161,16 @@ const navTop=r=>(window.SUP&&SUP.top(r))||navTop0(r);
 const navTop0=r=>r.startsWith('poev-')||r.startsWith('consulta-')||r.startsWith('entrenar-')?'manuales':r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['quesos','diagramas','sipoc','nuevo-proceso'].includes(r)?'procesos':['bandeja','notas'].includes(r)?'inicio':r==='indicadores'?'mas':['fuentes','guia','editar-guia','respaldo','ajustes','empresa','auditoria','borrar','sistema','multirubro'].includes(r)?'mas':r==='maestra'?'manuales':r.startsWith('maquina-')?'maquinas':r==='pendientes'?'inicio':r;
 const safe=(f,...a)=>{try{return f?f(...a)||'':''}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'sección de '+cur(),e.stack);return''}};
 const EVT=(name,data)=>{try{window.XEVT&&window.XEVT(name,data)}catch(e){console.error(e)}};
-let pending=false;
-function schedule(){const a=document.activeElement;if(a&&$('#main').contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){pending=true;return}render()}
+let pending=false,programado=false;
+function schedule(){
+  if(programado)return;
+  programado=true;
+  queueMicrotask(()=>{
+    programado=false;
+    const a=document.activeElement;if(a&&$('#main').contains(a)&&/INPUT|SELECT|TEXTAREA/.test(a.tagName)){pending=true;return}
+    pending=false;render();
+  });
+}
 document.addEventListener('focusout',()=>{if(pending)setTimeout(()=>{if(pending){pending=false;schedule()}},50)});
 /* Rutas: «#pantalla» o «#pantalla?filtro=valor». cur() devuelve solo la pantalla; qp() los filtros.
    Una ruta desconocida ya no muestra Inicio en silencio: muestra «No encontramos esta página». */
@@ -174,8 +183,9 @@ const rutaDocsEtapa=id=>'#manuales?etapa='+encodeURIComponent(id);
 const rutaDocs=o=>{const q=new URLSearchParams();for(const [k,v] of Object.entries(o||{}))if(v)q.set(k,v);const t=q.toString();return'#manuales'+(t?'?'+t:'')};
 function vNoEncontrada(r){return`<div class="card" role="alert" style="margin-top:18px"><h1 style="font-size:1.6rem">No encontramos esta página</h1><p>La dirección «#${h(r)}» no corresponde a ninguna pantalla. Puede venir de un enlace antiguo o mal copiado.</p><div class="row"><a class="btn p" href="#inicio">Ir a Inicio</a><a class="btn" href="#procesos">Ver Procesos</a><a class="btn" href="#manuales">Ver Documentos</a></div></div>`}
 function render(){
-  if(ME.role==="supervisor")return;
-  const {r,q}=ruta();const top=navTop(r);const XV=window.XV||{};
+  if(!ME.name||ME.role==="supervisor")return;
+  const {r,q}=ruta();try{decodeURIComponent(r)}catch{$('#main').innerHTML=vNoEncontrada(r);return}
+  const top=navTop(r);const XV=window.XV||{};
   if(r==='main'){history.replaceState(null,'','#inicio');return render()}
   /* en Documentos la dirección manda: sin filtros en la dirección, lista sin filtros (al volver atrás o desde el menú) */
   if(r==='manuales'){F.etapa=q.get('etapa')||'';F.estado=q.get('estado')||'';F.tipo=q.get('tipo')||'';F.queso=q.get('producto')||'';F.q=q.get('q')||'';F.nl=q.get('nl')==='1'}
@@ -193,12 +203,14 @@ function render(){
     else if(r.startsWith('analizar-')&&XV.analizar)html=XV.analizar(r.slice(9));
     else if(r.startsWith('proceso-')&&XV.proceso)html=XV.proceso(decodeURIComponent(r.slice(8)));
     else if(r.startsWith('puesta-')&&XV.puesta1)html=XV.puesta1(decodeURIComponent(r.slice(7)));
-    else{const V={inicio:vInicio,manuales:vManuales,quesos:vQuesos,mas:vMas,fuentes:vFuentes,guia:vGuia,respaldo:vRespaldo,...XV}[r];html=V?V(q):vNoEncontrada(r)}
+    else{const V={inicio:vInicio,manuales:vManuales,quesos:vQuesos,mas:vMas,fuentes:vFuentes,guia:vGuia,respaldo:vRespaldo,...XV}[r];html=typeof V==='function'&&!Object.hasOwn(Object.prototype,r)?V(q):vNoEncontrada(r)}
   }catch(e){html='<p class="pc">Error al dibujar: '+h(e.message)+'</p>';console.error(e);window.reportErr&&reportErr(e.message,'pantalla '+r,e.stack)}
   m.innerHTML=html;
   if(r==='manuales')listManuales();
   if(r==='procesos'||r==='maquinas')filtrarLista();
   if(window.XAFTER)try{window.XAFTER(r,m)}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'después de '+r,e.stack)}
+  if(window.Jornada)safe(Jornada.despues,r,m);
+  if(r==='bandeja'||r==='notas')window.TERRENO?.filtrar();
 }
 const POS={},PILA=[location.hash||'#inicio'];
 addEventListener('scroll',()=>{POS[location.hash||'#inicio']=scrollY},{passive:true});
@@ -317,7 +329,8 @@ function listManuales(){
     else if(nf||F.q){if(fa)fa.hidden=true;el.innerHTML=`<div class="empty" style="margin-top:14px" role="status"><p style="margin-top:0"><b>Sin resultados</b> con ${F.q?`la búsqueda «${h(F.q)}»`:''}${F.q&&nf?' y ':''}${nf?`${nf} ${plq(nf,'filtro','filtros')}`:''}.</p><button data-act="fclear">Limpiar filtros</button></div>`;}
     else el.innerHTML=`<div class="empty" style="margin-top:14px" role="status">Todos los documentos están obsoletos. Para verlos, elige el estado «Obsoleto» en Filtros.</div>`;
     return}
-  let last=null;el.innerHTML=L.map(p=>{let hd='';if(p.etapa!==last){if(last!==null)hd='</div>';last=p.etapa;const n=L.filter(x=>x.etapa===p.etapa).length;hd+=`<h3 class="dgh">${etTitulo(p.etapa)}<span>${n}</span></h3>${!p.etapa||S.etapas[p.etapa]||!canW?'':`<p class="sm etv">La etapa <b>${h(p.etapa)}</b> no está entre las etapas de Procesos (puede venir de una etapa borrada o de la carga inicial). Nada se cambia solo. <button class="sm" data-act="etverif" data-et="${h(p.etapa)}">Revisar y reasignar</button></p>`}<div class="dlist">`}
+  const cantidades=new Map();for(const p of L)cantidades.set(p.etapa,(cantidades.get(p.etapa)||0)+1);
+  let last=null;el.innerHTML=L.map(p=>{let hd='';if(p.etapa!==last){if(last!==null)hd='</div>';last=p.etapa;const n=cantidades.get(p.etapa);hd+=`<h3 class="dgh">${etTitulo(p.etapa)}<span>${n}</span></h3>${!p.etapa||S.etapas[p.etapa]||!canW?'':`<p class="sm etv">La etapa <b>${h(p.etapa)}</b> no está entre las etapas de Procesos (puede venir de una etapa borrada o de la carga inicial). Nada se cambia solo. <button class="sm" data-act="etverif" data-et="${h(p.etapa)}">Revisar y reasignar</button></p>`}<div class="dlist">`}
     const n=(p.pasos||[]).length,f=(p.pasos||[]).filter(s=>s.foto).length,pd=pendCount(p),ms=window.Evaluacion.metricas(p,{secciones:secciones(tipoDe(p))}).secciones;
     return hd+`<a class="drow" href="#poev-${h(p.codigo.toLowerCase())}"><span class="dc">${h(p.codigo)}</span><span class="dt"><b>${h(p.titulo||'(sin título)')}</b><small>${h(tipoNom(tipoDe(p)))}${(p.quesos||[]).length?' · '+(p.quesos||[]).map(qName).map(h).join(', '):''}${p.nuevaLinea?' · Nueva línea':''}</small></span><span class="dm">${vacio(p)?'Por levantar':`${n} ${n===1?'paso':'pasos'} · ${f} con foto`}${pd?`<br><span class="pc">${pd} por validar</span>`:''}</span><span class="dp" title="Secciones obligatorias con contenido (sin contar las automáticas)">${pgBar(ms.pct,'Secciones obligatorias con contenido')}<b>${ms.con}/${ms.total}<small> secc.</small></b></span><span class="ds">${vigenteDe(p)?`<span class="chip okc" title="Versión aprobada que rige en planta">rige v${h(p.vigente.v)}</span>`:''}<span class="${stCls(p.estado)}">${h(p.estado||'Borrador')} · v${h(p.version||0)}</span></span></a>`}).join('')+'</div>';
 }
@@ -680,11 +693,40 @@ async function loadAudit(code){
 }
 
 /* ---------- modal ---------- */
+const focoPrevio=new Map();
 function modal(title,body,foot,id='#modal',cls=''){
-  $(id).innerHTML=`<div class="modal"><div class="box ${cls}" role="dialog" aria-modal="true" aria-label="${h(title)}"><div class="mh"><h2>${h(title)}</h2>${foot||''}<button data-act="cerrar" data-m="${id}" aria-label="Cerrar">✕</button></div><div class="mb">${body}</div></div></div>`;
+  if(!$(id).firstChild)focoPrevio.set(id,document.activeElement);
+  $(id).innerHTML=`<div class="modal"><div class="box ${cls}" role="dialog" aria-modal="true" tabindex="-1" aria-label="${h(title)}"><div class="mh"><h2>${h(title)}</h2>${foot||''}<button data-act="cerrar" data-m="${id}" aria-label="Cerrar">✕</button></div><div class="mb">${body}</div></div></div>`;
   document.body.style.overflow='hidden';
+  const caja=$(id+' .box');
+  queueMicrotask(()=>{
+    if(!caja?.isConnected||caja.contains(document.activeElement)||(id==='#modal'&&$('#modal2 .box')))return;
+    caja.focus({preventScroll:true});
+  });
 }
-function closeModal(id='#modal'){if(id==='#modal2'&&DUP&&$('#modal2').innerHTML){const d=DUP;DUP=null;d.fin(null)}$(id).innerHTML='';if(!$('#modal').innerHTML&&!$('#modal2').innerHTML)document.body.style.overflow=''}
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Tab'||e.defaultPrevented)return;
+  const caja=$('#modal2 .box')||$('#modal .box');
+  if(!caja)return;
+  const elementos=[...caja.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex],[contenteditable="true"]')]
+    .filter(x=>x.tabIndex>=0&&!x.matches(':disabled')&&!x.closest('[inert]')&&x.getClientRects().length&&getComputedStyle(x).visibility!=='hidden');
+  const n=elementos.indexOf(document.activeElement);
+  if(n<0||(e.shiftKey?n===0:n===elementos.length-1)){
+    e.preventDefault();(elementos.at(e.shiftKey?-1:0)||caja).focus();
+  }
+});
+function closeModal(id='#modal'){
+  if(id==='#modal2'&&PH&&$('#cv')){
+    if(PH.enviando){toast('Espera a que termine de subir la foto.');return}
+    URL.revokeObjectURL(PH.u);PH=null;
+  }
+  if(id==='#modal2'&&CF&&$('#modal2 [data-act=cf]')){const f=CF;CF=null;f(false);return}
+  if(id==='#modal'&&$('#ed')){clearTimeout(edT);setTimeout(()=>document.dispatchEvent(new CustomEvent('kairoth:local')),0)}
+  if(id==='#modal2'&&DUP&&$('#modal2').innerHTML){const d=DUP;DUP=null;d.fin(null)}$(id).innerHTML='';
+  if(!$('#modal').innerHTML&&!$('#modal2').innerHTML)document.body.style.overflow='';
+  const salir=focoPrevio.get(id);focoPrevio.delete(id);
+  if(salir?.isConnected&&(!$('#modal2 .box')||$('#modal2 .box').contains(salir)))salir.focus({preventScroll:true});
+}
 const val=id=>{const e=document.getElementById(id);return e?e.value.trim():''};
 
 /* ---------- POEV editor ---------- */
@@ -712,7 +754,11 @@ document.addEventListener('submit',e=>{if(e.target.id!=='nd-f')return;e.preventD
   if(!et)return mal(etapas().length?'Elige la etapa del documento.':'Crea la primera etapa para ubicar el documento.',etapas().length?'nd-e':'nd-e');
   if(!ti)return mal('Escribe el título del documento.','nd-ti');
   VOLVER=null;openEditor(null,{tipo:tp,etapa:et,titulo:ti})});
-function openEditor(code,pre){
+function openEditor(code,pre,copia){
+  if(!canW||(code&&!editable(S.poev[code]))){toast('Este documento no está disponible para editar.');return}
+  clearTimeout(edT);
+  edId=globalThis.crypto?.randomUUID?.()||rid()+rid();
+  oferta=null;
   Dnew=!code;D=code?structuredClone({...S.poev[code],codigo:code}):{...blankDoc((pre&&pre.etapa)||window.__etapaNueva||F.etapa||'',(pre&&pre.tipo)||F.tipo||'POEV'),codigo:'',idc:rid()+rid(),...(window.__docNuevo||{})};window.__etapaNueva='';window.__docNuevo=null;
   if(!code&&pre&&pre.titulo)D.titulo=pre.titulo;
   [...Object.keys(tablas()),'pq','pasos','anexos'].forEach(k=>{if(!Array.isArray(D[k]))D[k]=[]});D.firmas=D.firmas||{};D.sec=D.sec||{};
@@ -723,7 +769,7 @@ function openEditor(code,pre){
   EDG=new Set(['ident']);EDSEC='';try{const E=edEstado(),f=EGRUPOS.find(([g])=>E.G[g].some(s=>['no','pc'].includes(E.st.get(s))));if(f&&!Dnew)EDG.add(f[0])}catch(e){}
   modal(Dnew?'Nuevo documento':'Editar '+code,`<div class="edl${edLiveOn()?' live':''}" id="edl"><nav class="edx" id="edx" aria-label="Secciones del documento"></nav><div>${VOLVER&&!Dnew?`<p class="sm edvuelta" role="note">Vienes de <b>${h(VOLVER.nombre)}</b>. Al guardar o cerrar vuelves ahí, en el mismo lugar.</p>`:''}<div id="edobs"></div><div id="edrec"></div><div id="ed"></div></div><aside class="edlive" id="edlive" aria-label="Diagrama en vivo"></aside></div>`,`<span class="sm mut" id="edst" aria-live="polite"></span><button class="sm edsx" data-act="edsx" aria-haspopup="dialog">Secciones</button><button class="sm" data-act="edlive" aria-pressed="${edLiveOn()}" title="Ver el diagrama y la revisión del modelo mientras escribes">Diagrama en vivo</button><button class="sm" data-act="ins" data-m="p">+ PENDIENTE</button><button class="sm" data-act="ins" data-m="c">+ CONTRADICCIÓN</button><button class="p" data-act="guardar">Guardar</button>`,'#modal','wide');drawEditor();
   if(code&&window.SUP)$('#edobs').innerHTML=safe(SUP.panelEditor,code);
-  const k=edSaved(code);if(k)$('#edrec').innerHTML=recHTML(k,code);
+  const k=copia||(code||!pre?edSaved(code):null);if(k){oferta=k.id;$('#edrec').innerHTML=recHTML(k,code)}
   edGuardado(k?'':'abierto');
 }
 /* diagrama en vivo y revisión del modelo mientras se edita */
@@ -742,18 +788,57 @@ function edLive(full){
 document.addEventListener('fx:vista',()=>{if(D&&$('#ed'))edLive(true)});
 document.addEventListener('toggle',e=>{const d=e.target;if(d&&d.matches&&d.matches('#ed details.edg')){if(d.open)EDG.add(d.dataset.g);else EDG.delete(d.dataset.g)}},true);
 /* autoguardado local del editor: si se cierra la pestaña o se corta la conexión, los cambios no se pierden */
-const EDK=window.KDEMO?'poev.ed.demo':'poev.ed'; // lo escrito en la demostración no pisa el respaldo del editor real
-let Ddirty=false,edT=null;
-function edStore(){try{if(D&&Ddirty){localStorage.setItem(EDK,JSON.stringify({code:Dnew?'':D.codigo,t:Date.now(),u:edUser(),base:Dbase,D}));edGuardado('local')}}catch(e){edGuardado('sin-local')}}
-/* fase 3.3: lo que realmente pasó con lo escrito, con hora local */
+let Ddirty=false,edT=null,edId='',oferta=null,guardando=false;
+const edBoveda=()=>Continuidad.actual();
+function edStore(){
+  if(!D||!Ddirty)return false;
+  if(window.KDEMO){edGuardado('demo');return false}
+  const ok=edBoveda().guardar(edId,Dnew?'':D.codigo,Dbase,D);
+  edGuardado(ok?'local':'sin-local');
+  return ok;
+}
 const hora=t=>new Date(t||Date.now()).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
-function edGuardado(k,det){const e=$('#edst');if(!e)return;e.dataset.estado=k||'';
-  e.textContent=k==='local'?`Guardado en este equipo · ${hora()} · todavía no se envía al servidor`:k==='guardando'?'Guardando…':k==='error'?`No se pudo guardar · ${hora()}. ${det||''} Lo escrito sigue guardado en este equipo.`:k==='sin-local'?'No se pudo guardar en este equipo (sin espacio o modo privado): guarda pronto.':k==='abierto'?'Sin cambios':''}
-function edClear(){try{localStorage.removeItem(EDK)}catch(e){}}
-/* el respaldo local es de quien lo dejó: en un equipo compartido no se ofrece a otra persona ni a otra empresa
-   (los anteriores a la versión multiempresa, sin dueño, son de la empresa principal) */
-const edUser=()=>((ME.empresa&&ME.empresa.id)||'')+':'+(ME.name||'');
-function edSaved(code){try{const k=JSON.parse(localStorage.getItem(EDK)||'null');if(k&&k.code===(code||'')&&Date.now()-k.t<14*864e5&&(k.u?k.u===edUser():(ME.empresa&&ME.empresa.id)==='principal'))return k}catch(e){}return null}
+function edGuardado(k,det){
+  const e=$('#edst');if(!e)return;e.dataset.estado=k||'';
+  e.textContent=({
+    local:`Guardado en este equipo · ${hora()} · todavía no se envía al servidor`,
+    guardando:'Guardando…',
+    error:`No se pudo guardar · ${hora()}. ${det||''} Lo escrito sigue guardado en este equipo.`,
+    'sin-local':'Sin copia local. Mantén el editor abierto e intenta guardar de nuevo.',
+    demo:'Práctica · Los cambios se borran al salir.',
+    abierto:'Sin cambios'
+  })[k]||'';
+}
+function edClear(id=edId){
+  clearTimeout(edT);
+  if(!window.KDEMO&&id&&!edBoveda().eliminar(id))toast('No se pudo quitar la copia de este equipo.');
+}
+function edSaved(code){
+  if(window.KDEMO)return null;
+  return edBoveda().lista().find(x=>x.code===(code||''))||null;
+}
+function revisarCopia(id){
+  const k=edBoveda().leerCopia(id);
+  if(!k||!canW||(k.code&&!editable(S.poev[k.code]))){toast('La copia ya no está disponible para editar.');return}
+  VOLVER=null;openEditor(k.code,null,k);
+}
+function recuperarCopia(){
+  const k=edBoveda().leerCopia(oferta);
+  if(!k||k.code!==(Dnew?'':D.codigo)){toast('La copia ya no está disponible.');return}
+  if(Ddirty&&!confirm('¿Retomar la copia en lugar de lo que estás editando?'))return;
+  if(Ddirty&&!edStore()){toast('No se pudo respaldar la edición actual.');return}
+  const cod=D.codigo;
+  D=k.D;
+  if(!Dnew)D.codigo=cod;
+  (D.pasos||[]).forEach(x=>{if(x&&!x.id)x.id=rid()});
+  if(!Dnew&&k.base!=null)Dbase=k.base;
+  // Recuperar en una clave nueva evita sobrescribir una pestaña que siga editando.
+  edId=globalThis.crypto?.randomUUID?.()||rid()+rid();Ddirty=true;
+  const ok=edStore();
+  if(ok&&edBoveda().leerCopia(k.id)?.t===k.t)edBoveda().eliminar(k.id);
+  oferta=null;drawEditor();$('#edrec').innerHTML='';
+  toast('Recuperaste tu copia. Usa Guardar para enviarla al servidor.');
+}
 /* estado de cada sección en el índice del editor. Se distingue lo automático (se genera solo, nadie lo valida), lo que tiene
    contenido, lo que tiene algo que impide aprobar (evaluación común: un paso sin acción ya no deja «lista» la sección) */
 const secDeObs=(o,sc)=>{const d=o.donde;if(d.tipo==='seccion')return d.sec;const t=d.tipo==='paso'?'pasos':d.tabla==='pq'?'parametros':d.tabla;const s=t&&sc.find(x=>x.tabla===t);return s?sk(s.id):''};
@@ -795,7 +880,26 @@ function drawIndex(){const e=$('#edx');if(!e||!D)return;
     e.innerHTML=`<div class="edp"><b>Paso ${EDP+1} de ${P.total}</b>${pgBar(Math.round((EDP+1)/P.total*100),'Pantalla del paso a paso')}<span class="sm mut">Contenido listo: ${m.con} de ${m.total} secciones obligatorias (${m.pct} %)</span></div>`+P.PANTALLAS.map((x,i)=>{const f=x.id==='revisar'?0:faltanEn(g[x.id]).length;return`<a href="#" data-act="edirp" data-p="${i}" class="e-${i===EDP?'ok':f?'no':'ok'}" ${i===EDP?'aria-current="step"':''}><i aria-hidden="true">${i+1}</i>${h(x.t)}${f?`<span class="sm mut"> · ${f} por completar</span>`:''}</a>`}).join("");return}
   const E=edEstado();e.innerHTML=idxHTML(E);
   document.querySelectorAll('#ed details.edg').forEach(d=>{const r=d.querySelector(':scope>summary .edgr');if(r)r.textContent=grupoRes(d.dataset.g,E.G,E.st)})}
-document.addEventListener('input',e=>{if(!D||!e.target.closest||!e.target.closest('#ed'))return;Ddirty=true;clearTimeout(edT);edT=setTimeout(()=>{if(!D)return;sync();drawIndex();edLive();edStore();document.querySelectorAll('#ed [id^="sug-"]').forEach(c=>{const x=sugHTML(+c.id.slice(4));if(c.innerHTML!==x)c.innerHTML=x})},500)});
+function actualizarSugerencia(i){
+  const c=$('#sug-'+i);if(!c)return;
+  const x=sugHTML(i);if(c.innerHTML!==x)c.innerHTML=x;
+}
+document.addEventListener('input',e=>{
+  if(!D||!e.target.closest?.('#ed'))return;
+  Ddirty=true;
+  const cambio=/^pasos\.(\d+)\.accion$/.exec(e.target.dataset.k||'');
+  if(cambio&&D.pasos[+cambio[1]]){
+    D.pasos[+cambio[1]].accion=e.target.value;
+    if(!e.isComposing)actualizarSugerencia(+cambio[1]);
+  }
+  clearTimeout(edT);
+  edT=setTimeout(()=>{
+    if(!D||!$('#ed'))return;
+    sync();edStore();
+    document.querySelectorAll('#ed [id^="sug-"]').forEach(c=>actualizarSugerencia(+c.id.slice(4)));
+    drawIndex();edLive();
+  },400);
+});
 /* lo escrito se guarda en este equipo de inmediato si se sale del editor por otro camino (atrás, otra pantalla, cerrar la pestaña) */
 const edFlush=()=>{if(D&&Ddirty&&$('#ed')){clearTimeout(edT);sync();edStore()}};
 addEventListener('hashchange',edFlush);addEventListener('pagehide',edFlush);document.addEventListener('visibilitychange',()=>{if(document.hidden)edFlush()});
@@ -945,14 +1049,32 @@ function difCopias(a,b){const out=[],tx=v=>String(v??'').trim();if(!b)return['Do
   const sa=a.sec||{},sb=b.sec||{};secciones(a.tipo||'POEV').forEach(x=>{const q=sk(x.id);if(tx((sa[q]||{}).t)!==tx((sb[q]||{}).t)||!!(sa[q]||{}).na!==!!(sb[q]||{}).na)out.push('Sección '+x.t)});
   if(tx(a.pendientes)!==tx(b.pendientes))out.push('Pendientes para validar');return out}
 function recHTML(k,code){const srv=code?S.poev[code]:null,dif=difCopias(k.D,srv),cambio=code&&k.base!=null&&db&&db.ver&&db.ver('poev/'+code)!==k.base,quien=(k.u||'').split(':').slice(1).join(':')||'este equipo';
-  return`<div class="rec" role="status"><b>Hay una copia de este documento guardada en este equipo</b> por ${h(quien)} el ${new Date(k.t).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}, que no llegó al servidor.${cambio?` <b>Ojo:</b> después de esa copia alguien guardó el documento en el servidor${srv&&srv.actualizado?' (el '+h(fmtD(srv.actualizado))+')':''}. Si recuperas tu copia, al guardar te preguntaremos antes de reemplazar lo suyo.`:''}
+  return`<div class="rec" role="status"><b>Hay una copia de este documento guardada en este equipo</b> «${h(k.D.titulo||code||"Sin título")}» por ${h(quien)} el ${new Date(k.t).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}, que no llegó al servidor.${cambio?` <b>Ojo:</b> después de esa copia alguien guardó el documento en el servidor${srv&&srv.actualizado?' (el '+h(fmtD(srv.actualizado))+')':''}. Si recuperas tu copia, al guardar te preguntaremos antes de reemplazar lo suyo.`:''}
   ${dif.length?`<details class="sm" ${dif.length<=4?'open':''}><summary>Qué cambia respecto del servidor (${dif.length})</summary><ul>${dif.slice(0,12).map(x=>`<li>${h(x)}</li>`).join('')}</ul></details>`:'<p class="sm mut">No hay diferencias con lo guardado en el servidor.</p>'}
   <div class="row" style="margin-top:8px"><button class="p sm" data-act="edrec">Recuperar mi copia</button><button class="sm" data-act="edrec-no">Descartar mi copia</button></div></div>`}
 
 document.addEventListener('focusin',e=>{const t=e.target;if(t.closest&&t.closest('#ed')&&/TEXTAREA|INPUT/.test(t.tagName)&&t.type!=='checkbox'&&t.type!=='date'&&t.dataset.k)lastF=t});
-function insertMark(m){if(!lastF||!document.contains(lastF)){toast('Toca primero el campo donde va');return}const el=lastF,a=el.selectionStart??el.value.length,b=el.selectionEnd??a;el.value=el.value.slice(0,a)+m+el.value.slice(b);el.focus();try{el.setSelectionRange(a+m.length,a+m.length)}catch(e){}}
+function insertMark(m){if(!lastF||!document.contains(lastF)){toast('Toca primero el campo donde va');return}const el=lastF,a=el.selectionStart??el.value.length,b=el.selectionEnd??a;el.value=el.value.slice(0,a)+m+el.value.slice(b);el.focus();try{el.setSelectionRange(a+m.length,a+m.length)}catch(e){}el.dispatchEvent(new Event('input',{bubbles:true}))}
 function volverABorrador(data){data.estado='Borrador';data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Editado durante la revisión: vuelve a borrador',resp:yo()||G().elab}]}
 async function saveEditor(){
+  if(!D||guardando)return;
+  guardando=true;
+  const box=$('#edl');
+  try{
+    clearTimeout(edT);sync();
+    if(Ddirty)edStore();
+    if(box)box.inert=true;
+    await guardarEnServidor();
+  }catch(e){
+    if(D){Ddirty=true;if(edStore())edGuardado('error')}
+    toast('No se confirmó el guardado. Revisa el estado del editor antes de cerrar.');
+  }finally{
+    guardando=false;
+    if(box)box.inert=false;
+    document.querySelectorAll('#modal [data-act=guardar]').forEach(b=>b.disabled=false);
+  }
+}
+async function guardarEnServidor(){
   sync();if(!D.etapa){toast('Elige la etapa');return}if(!D.titulo.trim()){toast('Escribe el título');return}
   const old=D.codigo;let code=Dnew?codeFor(D.etapa,D.tipo||'POEV'):String(D.codigoNuevo||old).trim().toUpperCase();
   if(!Dnew&&code!==old){if(!/^[A-Z0-9][A-Z0-9._-]*$/.test(code)){toast('Código inválido: usa letras, números y guiones');return}if(S.poev[code]){toast('Ya existe un documento '+code);return}}
@@ -963,38 +1085,67 @@ async function saveEditor(){
   if(!Dnew&&code!==old)data.cambios=[...(data.cambios||[]),{v:data.version||0,fecha:today(),desc:'Código cambiado de '+old+' a '+code,resp:yo()||G().elab}];
   const b=document.querySelectorAll('[data-act=guardar]');b.forEach(x=>x.disabled=true);edGuardado('guardando');
   if(Dnew&&!D.dupOk){const C=parecidosA(data);if(C.length){const r=await avisoParecidos(data,C,{nota:'Lo que escribiste queda guardado en este equipo: si vuelves sin crear, lo recuperas al abrir «Nuevo documento».'});
-    if(r!=='otro'){b.forEach(x=>x.disabled=false);edGuardado(Ddirty?'local':'abierto');if(r==='existente'){edStore();closeModal();D=null}return}D.dupOk=true;code=codigoNuevo(D.etapa,D.tipo||'POEV',C)}}
+    if(r!=='otro'){b.forEach(x=>x.disabled=false);if(Ddirty)edStore();else edGuardado('abierto');if(r==='existente'){edStore();closeModal();D=null}return}D.dupOk=true;code=codigoNuevo(D.etapa,D.tipo||'POEV',C)}}
   let creado=null;
-  const ok=Dnew?!!(creado=await crearDoc(code,data)):!Dnew&&code!==old?await renameDoc(old,code,data):await write('poev/'+code,data,false,{base:Dbase,onConflict:e=>conflicto(e,code,data)});
+  const ok=Dnew?!!(creado=await crearDoc(code,data)):!Dnew&&code!==old?await renameDoc(old,code,data):await write('poev/'+code,data,false,{base:Dbase,onConflict:e=>{if(e.conflict)return conflicto(e,code,data);toast(e.message);return false}});
+  if(ok&&window.TERRENO)TERRENO.finalizarPasos(creado||code,data).catch(()=>toast('Se guardó el documento. Revisa las notas por clasificar.'));
   if(ok&&Dnew&&creado!==code){edClear();Ddirty=false;closeModal();D=null;toast('Guardado '+creado+' (el código '+code+' ya estaba ocupado)');location.hash='poev-'+creado.toLowerCase();return}
   if(ok){edClear();Ddirty=false;closeModal();D=null;if(Dnew)EVT('doc_nuevo',{codigo:code,...data});if(VOLVER&&!Dnew&&code===old){const n=VOLVER.nombre;volverOrigen();toast('Guardado '+code+' · sincronizado '+hora()+'. Volviste a '+n+'.')}else{VOLVER=null;toast('Guardado '+code+' · sincronizado '+hora());location.hash='poev-'+code.toLowerCase();render()}}
-  else{b.forEach(x=>x.disabled=false);if(D){Ddirty=true;edStore();edGuardado('error','')}}
+  else{b.forEach(x=>x.disabled=false);if(D){Ddirty=true;if(edStore())edGuardado('error','')}}
 }
 /* Renombrar el documento y sus versiones. El historial de otros módulos no se modifica. */
 async function renameDoc(old,neu,data){
   const p0=S.poev[old]||{};
   if(!isAdmin&&((+p0.version||0)>0||p0.vigente)){toast('Solo el supervisor puede cambiar el código de un documento que ya tiene versiones aprobadas');return false}
   if(!isAdmin&&Array.isArray(p0.revisiones)&&p0.revisiones.length){toast('Solo el supervisor puede cambiar el código de un documento que ya tiene observaciones de revisión (para no perder su historial)');return false}
-  if(!await write('poev/'+neu,data,false,isAdmin?{restore:true}:undefined))return false;
-  if(isAdmin)try{const v=await db.collection('poev/'+old+'/versiones').get();for(const d of v.docs){await write(`poev/${neu}/versiones/${d.id}`,d.data(),false,{restore:true});await del(`poev/${old}/versiones/${d.id}`)}}catch(e){console.error(e)}
+  if(!await write('poev/'+old,data,false,{base:Dbase,nuevoCodigo:neu}))return false;
   EVT('doc_renombrado',{old,neu});
-  await del('poev/'+old);return true}
+  return true}
 
 /* ---------- photo capture + annotate ---------- */
 let PH=null;
 function pickPhoto(target){
   const f=document.createElement('input');f.type='file';f.accept='image/*';
-  f.onchange=()=>{const file=f.files[0];if(!file)return;const u=URL.createObjectURL(file),im=new Image();im.onload=()=>{PH={im,circles:[],target,u};annotate()};im.onerror=()=>toast('No se pudo leer la imagen');im.src=u};f.click();
+  const doc=D,paso=doc?.pasos[target];
+  f.onchange=()=>{
+    const file=f.files[0];if(!file)return;
+    const u=URL.createObjectURL(file),im=new Image();
+    im.onload=()=>{
+      if(D!==doc||!doc||$('#modal2 .box')){URL.revokeObjectURL(u);return}
+      PH={im,circles:[],target,u,paso};annotate();
+    };
+    im.onerror=()=>{URL.revokeObjectURL(u);toast('No se pudo leer la imagen')};im.src=u;
+  };f.click();
 }
 function annotate(){
   modal('Marca lo importante','<p class="sm">Toca la foto para poner un círculo rojo donde hay que mirar (opcional).</p><canvas class="an" id="cv"></canvas><div class="row" style="margin-top:10px"><button data-act="ph-undo">Deshacer círculo</button><button class="p" data-act="ph-ok">Usar foto</button></div><p class="sm mut" id="phs"></p>','','#modal2');
   const c=$('#cv'),im=PH.im,sc=Math.min(1,1600/Math.max(im.width,im.height));c.width=Math.round(im.width*sc);c.height=Math.round(im.height*sc);drawPh();
-  c.addEventListener('pointerdown',ev=>{const r=c.getBoundingClientRect();PH.circles.push([(ev.clientX-r.left)/r.width*c.width,(ev.clientY-r.top)/r.height*c.height]);drawPh()});
+  c.addEventListener('pointerdown',ev=>{if(!PH||PH.enviando)return;const r=c.getBoundingClientRect();PH.circles.push([(ev.clientX-r.left)/r.width*c.width,(ev.clientY-r.top)/r.height*c.height]);drawPh()});
 }
 function drawPh(){const c=$('#cv');if(!c)return;const x=c.getContext('2d');x.drawImage(PH.im,0,0,c.width,c.height);const R=Math.max(c.width,c.height)*.07;x.lineWidth=Math.max(5,R*.14);x.strokeStyle='#e10600';PH.circles.forEach(([a,b])=>{x.beginPath();x.arc(a,b,R,0,7);x.stroke()})}
 async function savePhoto(){
-  const c=$('#cv');$('#phs').textContent='Subiendo foto…';document.querySelectorAll('[data-act=ph-ok]').forEach(b=>b.disabled=true);
-  c.toBlob(async blob=>{try{const r=await assets.upload(blob);sync();if(PH.target==='diag')D.diagrama=r.id;else if(/^ax/.test(PH.target))D.anexos[+PH.target.slice(2)].foto=r.id;else D.pasos[+PH.target].foto=r.id;URL.revokeObjectURL(PH.u);PH=null;closeModal('#modal2');Ddirty=true;drawEditor();toast('Foto lista. Recuerda Guardar.')}catch(e){$('#phs').textContent='No se pudo subir: '+(e&&e.message||e);document.querySelectorAll('[data-act=ph-ok]').forEach(b=>b.disabled=false)}},'image/jpeg',.82);
+  const c=$('#cv'),foto=PH,doc=D;
+  if(!c||!foto||foto.enviando||!doc)return;
+  const estado=$('#phs'),botones=$('#modal2').querySelectorAll('[data-act=ph-ok],[data-act=ph-undo]');
+  foto.enviando=true;estado.textContent='Subiendo foto…';botones.forEach(b=>b.disabled=true);
+  try{
+    const blob=await new Promise(ok=>c.toBlob(ok,'image/jpeg',.85));
+    if(!blob)throw new Error('No se pudo preparar la imagen.');
+    const r=await assets.upload(blob);
+    if(!r?.id||doc!==D||foto!==PH||!c.isConnected)throw new Error('Comprueba el documento antes de adjuntar.');
+    sync();
+    if(foto.target==='diag')D.diagrama=r.id;
+    else if(/^ax/.test(foto.target))D.anexos[+foto.target.slice(2)].foto=r.id;
+    else{
+      const p=D.pasos.find(x=>x===foto.paso);
+      if(!p)throw new Error('El paso original ya no está en este documento.');
+      p.foto=r.id;
+    }
+    foto.enviando=false;closeModal('#modal2');Ddirty=true;drawEditor();
+    toast('Foto lista. Recuerda Guardar.');
+  }catch(e){
+    estado.textContent='No se pudo adjuntar la foto. '+(e?.message||e);
+  }finally{foto.enviando=false;botones.forEach(b=>b.disabled=false)}
 }
 
 /* ---------- workflow ---------- */
@@ -1304,14 +1455,14 @@ document.addEventListener('click',e=>{
    'dup-dif':()=>dupDif(b.dataset.c,b),'dup-otro':()=>DUP&&DUP.fin('otro'),'dup-no':()=>DUP&&DUP.fin(null),
    na:()=>marcarNA(code),nuevo:()=>{VOLVER=null;nuevoDoc()},editar:()=>{VOLVER=null;openEditor(code)},guardar:saveEditor,cf:()=>CF&&CF(b.dataset.v==='1'),cerrar:()=>{if(b.dataset.m==='#modal'&&!leaveEditor())return;closeModal(b.dataset.m);if(b.dataset.m==='#modal'){const ed=!!D;D=null;if(ed)volverOrigen()}},
    edgo:()=>{if(b.closest('#modal2'))closeModal('#modal2');const t=document.getElementById(b.dataset.to);if(t){abreEn(t);t.scrollIntoView({behavior:'smooth',block:'start'});const f=t.querySelector('input,textarea,select');if(f)setTimeout(()=>f.focus({preventScroll:true}),350)}},
-   edrec:()=>{const k=edSaved(Dnew?'':D.codigo);if(k){const cod=D.codigo;D=k.D;if(!Dnew)D.codigo=cod;(D.pasos||[]).forEach(x=>{if(x&&!x.id)x.id=rid()});if(!Dnew&&k.base!=null)Dbase=k.base;Ddirty=true;drawEditor();$('#edrec').innerHTML='';toast('Recuperaste tu copia. Recuerda Guardar: si alguien guardó después, te preguntaremos antes de reemplazar.')}},
+   edrec:recuperarCopia,
    edmodo:()=>{sync();EDM=b.dataset.v==='guiado'?'guiado':'completo';try{localStorage.setItem(EDMK,EDM)}catch(e){}drawEditor();setTimeout(()=>{const x=document.querySelector(`[data-act=edmodo][data-v="${EDM}"]`);if(x)x.focus()},30)},
    edpa:()=>edIr(EDP+(+b.dataset.d)),edirp:()=>edIr(+b.dataset.p),
    edpend:()=>{sync();const P=window.PasoAPaso,pt=P.PANTALLAS[EDP],f=faltanEn(P.agrupar(secciones(D.tipo||'POEV'))[pt.id]);const L=f.map(x=>`[PENDIENTE DE VALIDACIÓN] Completar «${x.t}» (pantalla «${pt.t}» del paso a paso)`).filter(l=>!String(D.pendientes||'').includes(l));if(L.length){D.pendientes=[String(D.pendientes||'').trim(),...L].filter(Boolean).join('\n');Ddirty=true}edIr(EDP+1)},
    edircampo:()=>enfocar(b.dataset.k,b.dataset.a),edguia:edGuia,
    edsug:()=>{sync();const i=+b.dataset.i,x=D.pasos[i],r=window.Redaccion&&Redaccion.sugerencias(x.accion,{maxPalabras:G().maxPalabras}).find(y=>y.regla===b.dataset.r);if(!r||!r.propuesta)return;x.accion=r.propuesta;if(r.alPunto){const t=r.alPunto.charAt(0).toUpperCase()+r.alPunto.slice(1);x.punto=[String(x.punto||'').trim(),t].filter(Boolean).join('. ')}Ddirty=true;drawEditor();setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${i}.accion"]`);if(f)f.focus()},30)},
    edsugno:()=>{sync();const x=D.pasos[+b.dataset.i];EDSUGNO.add(x.id+':'+b.dataset.r+':'+x.accion);const c=$('#sug-'+b.dataset.i);if(c)c.innerHTML=sugHTML(+b.dataset.i);const f=document.querySelector(`#ed [data-k="pasos.${b.dataset.i}.accion"]`);if(f)f.focus()},
-   edundo:()=>{sync();deshacerPaso();Ddirty=true;drawEditor()},'edrec-no':()=>{edClear();$('#edrec').innerHTML=''},
+   edundo:()=>{sync();deshacerPaso();Ddirty=true;drawEditor()},'edrec-no':()=>{if(oferta&&confirm('¿Eliminar esta copia de este equipo? El documento del servidor no cambia.')){if(edBoveda().eliminar(oferta)){oferta=null;$('#edrec').innerHTML=''}else toast('No se pudo eliminar la copia.')}},
    entrenar:()=>{location.hash='entrenar-'+code.toLowerCase()},fichapr:()=>window.PRO&&PRO.fichas([code]),duplicar:()=>window.PRO&&PRO.duplicar(code),
    ptab:()=>{T.poevTab=b.dataset.t;render()},
    rowadd:()=>{sync();D[b.dataset.key].push({});drawEditor()},rowdel:()=>{sync();D[b.dataset.key].splice(+b.dataset.i,1);drawEditor()},
@@ -1336,18 +1487,26 @@ document.addEventListener('click',e=>{
    backup:()=>backup(false),backupzip:()=>backup(true),
    fuente:()=>fuenteForm(b.dataset.id),'fuente-ok':()=>fuenteOk(b.dataset.id),'fuente-del':()=>window.BORRAR?BORRAR.fuenteForm(b.dataset.id):confirm('¿Borrar esta fuente?')&&del('fuentes/'+b.dataset.id).then(ok=>{if(ok){closeModal();toast('Borrado')}})
   };
-  if(M[a]){if(D&&['rowadd','rowdel','pqadd','pqdel','padd','pdel','mv','fotodel','edundo'].includes(a))Ddirty=true;if(a==='nuevo'&&cur()!=='manuales'){location.hash='manuales'}M[a]()}
+  if(M[a]){
+    if(a==='cerrar'&&b.dataset.m==='#modal2'&&window.TERRENO?.ocupado()){toast('Espera a que termine el envío.');return}
+    if(guardando&&b.closest('#modal'))return;
+    if(D&&['rowadd','rowdel','pqadd','pqdel','padd','pdel','mv','fotodel','edundo'].includes(a))Ddirty=true;if(a==='nuevo'&&cur()!=='manuales'){location.hash='manuales'}M[a]()}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if($('#modal2').innerHTML)closeModal('#modal2');else if($('#modal').innerHTML){if(!leaveEditor())return;const ed=!!D;closeModal();D=null;if(ed)volverOrigen()}}});
-function leaveEditor(){if(!D||!Ddirty)return true;sync();edStore();return confirm('Tienes cambios sin guardar.\n\nSi sales, quedan respaldados en este equipo y podrás recuperarlos al volver a abrir el editor. ¿Salir sin guardar?')}
-addEventListener('beforeunload',e=>{if(D&&Ddirty){sync();edStore();e.preventDefault();e.returnValue=''}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(window.TERRENO?.ocupado())return;if($('#modal2').innerHTML)closeModal('#modal2');else if($('#modal').innerHTML){if(!leaveEditor())return;const ed=!!D;closeModal();D=null;if(ed)volverOrigen()}}});
+function leaveEditor(){if(guardando)return false;if(!D||!Ddirty)return true;sync();if(!edStore())return confirm('No hay copia local de los cambios. Si sales ahora se perderán. ¿Salir de todas formas?');return confirm('Tienes cambios sin guardar.\n\nSi sales, quedan respaldados en este equipo y podrás recuperarlos al volver a abrir el editor. ¿Salir sin guardar?')}
+addEventListener('beforeunload',e=>{if(guardando||PH?.enviando||window.TERRENO?.ocupado()||(D&&Ddirty)){if(D){sync();edStore()}e.preventDefault();e.returnValue=''}});
 
+document.addEventListener('keydown',e=>{
+  if((e.ctrlKey||e.metaKey)&&!e.altKey&&!e.shiftKey&&e.key.toLowerCase()==='s'&&D&&$('#ed')&&!$('#modal2').innerHTML){
+    e.preventDefault();if(!e.repeat)saveEditor()
+  }
+});
 /* ---------- boot ---------- */
 /* fase 4: una nota de terreno se convierte en paso: se abre el editor con el paso al final; queda al guardar */
 function agregarPaso(code,paso){if(!(D&&$('#ed')&&D.codigo===code))openEditor(code);if(!D)return;sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:'',...paso});Ddirty=true;
   if(EDM==='guiado'&&window.PasoAPaso)EDP=window.PasoAPaso.indice('describir');drawEditor();const n=D.pasos.length-1;edStore();
   setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);if(f){f.focus();f.scrollIntoView({block:'center'})}},120);toast(`Nota agregada como paso ${n+1}. Revísala y toca Guardar.`)}
-window.APP={buscadorLista,volverLista,flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={revisarCopia,buscadorLista,volverLista,flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}
@@ -1359,6 +1518,9 @@ render();
     window.supervision(ME);
     if(ME.role==='supervisor')return;
   }
+  const inicial=cur();
+  if(inicial.startsWith('proceso-'))render();
+  else if(inicial!=='inicio')$('#main').innerHTML='<p class="mut" role="status">Cargando datos de la empresa…</p>';
   try{audit=await claude.use('audit')}catch(e){audit=null}
   const timer=setTimeout(()=>banner('La base de datos tarda en responder; lo que ves puede no estar al día.'),10000);
   COLS.forEach(c=>db.collection(c).onSnapshot(s=>{const o={};s.docs.forEach(d=>o[d.id]=d.data());S[c]=o;if(!s.metadata.fromCache){loaded[c]=1;if(Object.keys(loaded).length===COLS.length){clearTimeout(timer);banner('')}}schedule()},err=>{clearTimeout(timer);banner('No se pudo leer la base de datos: '+(err&&err.message||''))}));

@@ -73,7 +73,7 @@ test('un documento completo no tiene bloqueos, pero sigue en borrador hasta que 
 });
 
 test('el servidor rechaza aprobar con pendientes y acepta un documento completo', async () => {
-  await montar();
+  const {sql} = await montar();
   const A = cargarApi();
   await sembrar(A, llamar, cookieDe);
   const entrar = async name => cookieDe(await llamar(A.auth, { method: 'POST', body: { action: 'login', name, password: CLAVE } }));
@@ -85,8 +85,51 @@ test('el servidor rechaza aprobar con pendientes y acepta un documento completo'
   assert.match(r.body.error, /No se puede aprobar: 24 pendientes impiden aprobar/);
   assert.equal(r.body.bloqueos.length, 24);
   assert.ok(r.body.bloqueos.some(b => b.campo === 'pasos.1.accion'));
+  // Simular un fallo al insertar el archivo de la versión. No puede quedar un
+  // original aprobado sin su correspondiente instantánea, ni un producto huérfano.
+  const path='poev/POEV-PAS-009';
+  const data={ ...completo('PAS', 'Documento ficticio completo', ['Abrir la válvula de entrada']), estado:'Aprobado' };
+  await sql`alter table docs add constraint simular_fallo check(col <> 'poev/POEV-PAS-009/versiones')`;
+  const log=[],antes=console.error;
+  let fallo;
+  try{
+    console.error=(...args)=>log.push(args);
+    fallo=await llamar(A.db,{method:'POST',cookie:admin,body:{path,op:'set',data}});
+  }finally{console.error=antes}
+  assert.match(JSON.stringify(log),/23514/);
+  assert.doesNotMatch(JSON.stringify(log),/Documento ficticio completo|params|insert into|demo-lacteos/);
+  assert.equal(fallo.statusCode,500);
+  assert.equal((await leer()).d.poev['POEV-PAS-009'],undefined);
+  assert.equal((await sql`select clave from sv_productos where clave=${path}`).length,0);
+  await sql`alter table docs drop constraint simular_fallo`;
+  const borrado=await llamar(A.db,{method:'POST',cookie:admin,body:{path,op:'set',data,base:123}});
+  assert.equal(borrado.statusCode,409);
+  assert.equal((await leer()).d.poev['POEV-PAS-009'],undefined);
   const ok = await llamar(A.db, { method: 'POST', cookie: admin, body: { path: 'poev/POEV-PAS-009', op: 'set', data: { ...completo('PAS', 'Documento ficticio completo', ['Abrir la válvula de entrada']), estado: 'Aprobado' } } });
   assert.equal(ok.statusCode, 200, JSON.stringify(ok.body));
+  const operar=async body=>llamar(A.db,{method:'POST',cookie:admin,body});
+  const borrador=await operar({op:'update',path,data:{estado:'Borrador'}});
+  assert.equal(borrador.statusCode,200);
+  const editado=(await leer()).d.poev['POEV-PAS-009'];
+  const renombrar=nuevoCodigo=>operar({op:'rename',path,base:borrador.body.v,nuevoCodigo,data:editado});
+  assert.equal((await renombrar('POEV-REC-001')).statusCode,409);
+  assert.equal((await renombrar('POEV-PAS-011')).statusCode,200);
+  const trasCambio=(await leer()).d.poev;
+  assert.equal(trasCambio['POEV-PAS-009'],undefined);
+  assert.equal(trasCambio['POEV-PAS-011'].version,2);
+  assert.equal(trasCambio['POEV-PAS-011'].vigente.v,1);
+  assert.equal((await sql`select id from docs where col='poev/POEV-PAS-011/versiones' and id='v1'`).length,1);
+  assert.equal((await sql`select clave from sv_productos where clave='poev/POEV-PAS-011'`).length,1);
+  const tarea=(id,t,prev)=>llamar(A.db,{method:'POST',cookie:admin,body:{path:'config/tareas',op:'update',data:{[id]:t},previos:{[id]:prev}}});
+  const primera={titulo:'Turno',asignado:''};
+  assert.equal((await tarea('ta',primera,null)).statusCode,200);
+  assert.equal((await tarea('tb',primera,null)).statusCode,200);
+  assert.equal((await tarea('ta',{...primera,asignado:'uno'},primera)).statusCode,200);
+  assert.equal((await tarea('ta',{...primera,asignado:'dos'},primera)).statusCode,409);
+  assert.equal((await tarea('ta',primera,null)).statusCode,409);
+  const actual=await sql`select data from docs where col='config' and id='tareas' and emp='demo-lacteos'`;
+  assert.equal(actual[0].data.ta.asignado,'uno');
+  assert.deepEqual(actual[0].data.tb,primera);
   const lector = await entrar('demo.lector');
   const no = await llamar(A.db, { method: 'POST', cookie: lector, body: { path: 'poev/POEV-PAS-010', op: 'set', data: completo('PAS', 'x', ['Abrir']) } });
   assert.equal(no.statusCode, 403);

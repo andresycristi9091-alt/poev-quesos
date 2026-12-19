@@ -49,6 +49,7 @@ test('anotar desde el documento y clasificar como pregunta, evidencia y paso', o
   await clasificar('Tomar la muestra', 'paso');
   await page.waitForSelector('#ed');
   await page.waitForFunction(() => { const L = [...document.querySelectorAll('#ed [data-k^="pasos."][data-k$=".accion"]')]; return L.length && L.at(-1).value === 'Tomar la muestra con el cucharón esterilizado' });
+  assert.equal(await page.evaluate(()=>TERRENO.porClasificar().filter(n=>n.texto.includes('Tomar la muestra')).length),1,'abrir el editor no resuelve la nota');
   await page.locator('#modal [data-act=guardar]').first().click();
   await page.waitForFunction(c => (window.APP.S().poev[c].pasos || []).some(p => p.accion === 'Tomar la muestra con el cucharón esterilizado' && p.origen === 'Observado en planta'), code);
   const d = (await servidor(page, 'poev')).poev[code];
@@ -109,6 +110,14 @@ test('la bandeja junta reglas y tareas: sin asignar → tomar → míos → resu
   await page.waitForFunction(() => Object.values(window.APP.S().config.tareas || {}).some(t => /rango de pH/.test(t.titulo) && t.asignado === 'demo.editor'));
   await page.goto(E.url + '/#bandeja?ver=mios'); await page.waitForTimeout(250);
   assert.match(await texto(page, '.bdl'), /rango de pH de la salmuera/);
+  await page.fill('#bdq','salmuera PH');
+  assert.equal(await page.locator('.bdi:visible').count(),1);
+  await page.fill('#bdq','sin coincidencias xyz');
+  assert.equal(await page.locator('.bdi:visible').count(),0);
+  assert.equal(await page.isVisible('#bd-vacio'),true);
+  await page.click('#bd-clear');
+  assert.ok(await page.locator('.bdi:visible').count()>=2);
+  await page.fill('#bdq','prensado');
   await page.goto(E.url + '/#bandeja?ver=vencidos'); await page.waitForTimeout(250);
   assert.match(await texto(page, '.bdl'), /tiempo de prensado/);
   await page.locator('.bdi', { hasText: 'tiempo de prensado' }).locator('[data-tn=tk-ok]').click();

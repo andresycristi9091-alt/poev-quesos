@@ -33,13 +33,13 @@ async function cambiarEstado(page, to, campos = {}) {
   await page.waitForFunction(([c, t]) => (APP.S().poev[c] || {}).estado === t, [COD, to]);
 }
 
-test('sin documentos: «¿Qué quieres documentar?» con tres caminos y sin indicadores en cero (fase 2.1)', opc, async () => {
+test('sin documentos: «¿Qué operación vas a documentar?» con tres caminos y sin indicadores en cero (fase 2.1)', opc, async () => {
   const { page, ctx } = await entrar(E, 'vacia.admin');
   const t = await texto(page, '.nxt');
-  assert.match(t, /¿Qué quieres documentar\?/);
+  assert.match(t, /¿Qué operación vas a documentar\?/);
   assert.equal(await page.locator('.nxt [data-cr="rapido"]').innerText(), 'Registrar mi primera operación');
-  assert.equal(await page.locator('.nxt', { hasText: 'Ya tengo fotos o un manual' }).count(), 1);
-  assert.equal(await page.locator('.nxt [data-demo="entrar"]').innerText(), 'Ver un ejemplo');
+  assert.equal(await page.locator('.nxt', { hasText: 'Subir fotos o un manual' }).count(), 1);
+  assert.equal(await page.locator('#main [data-demo="entrar"]').innerText(), 'Ver un ejemplo');
   assert.equal(await page.locator('.kpis, .start').count(), 0, 'una empresa vacía no muestra indicadores en cero ni la lista de primeros pasos');
   assert.match(await texto(page, '#main'), /datos de la empresa/, 'los datos administrativos quedan para después');
   await ctx.close();
@@ -81,7 +81,8 @@ test('listo para enviar → en revisión: el editor consulta, el aprobador abre 
   // fase 2.1: el lector entra a «Consulta» (buscar lo vigente) y ve que hay uno en revisión, sin botones para editar
   const lec = await entrar(E, 'demo.lector');
   const tl = await texto(lec.page, '.nxt');
-  assert.match(tl, /Buscar procedimiento vigente/);
+  assert.match(tl, /Aún no hay documentos vigentes/);
+  assert.equal(await lec.page.locator("#in-q").count(), 0);
   assert.match(tl, /1 en revisión\. Tu usuario es de consulta/);
   assert.equal(await lec.page.locator('.nxt [data-act], .nxt [data-cr]').count(), 0);
   await lec.ctx.close();

@@ -58,7 +58,8 @@ test('Máquinas permite buscar por modelo sin perder el filtro al visitar la fic
   await page.click('.mq-tecnica summary');
   await page.fill('#mqo', 'M-55');
   await page.click('[data-mq=crear]');
-  await page.waitForSelector('.mqquick');
+  await page.waitForSelector('.k-equipo');
+  assert.equal(await page.locator('#main [data-mq=anotar]').count(), 1);
   await page.click('#main a[href="#maquinas"]');
   await page.fill('#lista-q', 'm-55');
   await page.click('.mqc');

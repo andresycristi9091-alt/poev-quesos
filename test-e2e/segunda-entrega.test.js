@@ -88,6 +88,8 @@ test('Capturar conserva la máquina y la etapa de donde se abre', opc, async () 
   await page.waitForSelector('#cp-m');
   assert.equal(await page.inputValue('#cp-m'), 'MQCAP');
   assert.equal(await page.inputValue('#cp-e'), 'REC', 'hereda la etapa de la máquina');
+  assert.match(await texto(page,'#main'), /IA externa/);
+  await page.locator('.cpo .ux-info summary').first().click();
   const t = await texto(page, '#main');
   assert.match(t, /Envasadora de prueba/);
   for (const s of ['Foto', 'Nota', 'Manual de la máquina', 'Admite', 'Se guarda', 'IA externa']) assert.ok(t.includes(s), 'falta ' + s);

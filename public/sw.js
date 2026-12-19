@@ -1,8 +1,31 @@
-const V='kairoth-v32',SHELL=['/marca/planta.svg','/practica.js','/medicion.js','/asistencia.js','/consulta.js','/terreno.js','/pasoapaso.js','/redaccion.js','/','/parecidos.js','/crear.js','/demo.js','/secciones.js','/evaluacion.js','/inicio.js','/revisiones.js','/supervision.js','/multirubro.js','/revision-procesos.js','/salidas-modelo.js','/salidas-procesos.js','/control-multirubro.js','/cruce.js','/maquinas.js','/shim.js','/styles.css','/app.js','/flujos.js','/procesos.js','/ajustes.js','/extra.js','/pro.js','/borrar.js','/control.js','/buscar.js','/manifest.webmanifest','/icons/icon-192.png','/vendor/jszip-3.10.1.min.js','/vendor/qrcode-1.4.4.js','/vendor/fonts/inter-latin-400-normal.woff2','/vendor/fonts/inter-latin-500-normal.woff2','/vendor/fonts/inter-latin-700-normal.woff2','/vendor/fonts/inter-latin-800-normal.woff2','/marca/kairoth-compacto.svg','/marca/kairoth-simbolo.svg','/marca/kairoth-vertical.svg','/marca/kairoth-horizontal.svg','/marca/kairoth-simbolo-azul.svg','/marca/favicon.svg','/etapa-rapida.js','/navegacion.js','/capturar.js'];
+const V='kairoth-v33',SHELL=['/jornada.js','/jornada.css','/continuidad.js','/marca/planta.svg','/practica.js','/medicion.js','/asistencia.js','/consulta.js','/terreno.js','/pasoapaso.js','/redaccion.js','/','/parecidos.js','/crear.js','/demo.js','/secciones.js','/evaluacion.js','/inicio.js','/revisiones.js','/supervision.js','/multirubro.js','/revision-procesos.js','/salidas-modelo.js','/salidas-procesos.js','/control-multirubro.js','/cruce.js','/maquinas.js','/shim.js','/styles.css','/app.js','/flujos.js','/procesos.js','/ajustes.js','/extra.js','/pro.js','/borrar.js','/control.js','/buscar.js','/manifest.webmanifest','/icons/icon-192.png','/vendor/jszip-3.10.1.min.js','/vendor/qrcode-1.4.4.js','/vendor/fonts/inter-latin-400-normal.woff2','/vendor/fonts/inter-latin-500-normal.woff2','/vendor/fonts/inter-latin-700-normal.woff2','/vendor/fonts/inter-latin-800-normal.woff2','/marca/kairoth-compacto.svg','/marca/kairoth-simbolo.svg','/marca/kairoth-vertical.svg','/marca/kairoth-horizontal.svg','/marca/kairoth-simbolo-azul.svg','/marca/favicon.svg','/etapa-rapida.js','/navegacion.js','/capturar.js'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(SHELL)).then(()=>self.skipWaiting()))});
-self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x!==V).map(x=>caches.delete(x)))).then(()=>self.clients.claim()))});
-self.addEventListener('fetch',e=>{
-  const u=new URL(e.request.url);
-  if(e.request.method!=='GET'||u.origin!==location.origin||u.pathname.startsWith('/api/')||u.pathname.startsWith('/_blob/'))return;
-  e.respondWith(fetch(e.request).then(r=>{if(r.ok&&r.type==='basic'){const c=r.clone();caches.open(V).then(x=>x.put(e.request,c))}return r}).catch(()=>caches.match(e.request).then(r=>r||caches.match('/'))));
+// Este trabajador gestiona únicamente los recursos de la aplicación.
+self.addEventListener('activate', e => {
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys
+    .filter(k => /^kairoth-v\d+$/.test(k) && k !== V)
+    .map(k => caches.delete(k)))).then(() => self.clients.claim()));
+});
+const archivos = new Set(SHELL);
+self.addEventListener('fetch', e => {
+  const req = e.request, u = new URL(req.url);
+  if (req.method !== 'GET' || u.origin !== location.origin) return;
+  const path = u.pathname === '/index.html' ? '/' : u.pathname;
+  if (!archivos.has(path) || (path === '/' && req.mode !== 'navigate')) return;
+  const red = fetch(req);
+  const guardar = red.then(r => {
+    if (r.status === 200 && r.type === 'basic' && !r.redirected &&
+        !/no-store|private/i.test(r.headers.get('cache-control') || '') &&
+        (path === '/') === /text\/html/i.test(r.headers.get('content-type') || '') &&
+        !u.search) {
+      const copia = r.clone();
+      return caches.open(V).then(c => c.put(path, copia));
+    }
+  });
+  e.waitUntil(guardar.catch(() => {}));
+  e.respondWith(red.catch(async err => {
+    const local = await (await caches.open(V)).match(path);
+    if (local) return local;
+    throw err;
+  }));
 });

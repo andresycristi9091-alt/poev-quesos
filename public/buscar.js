@@ -60,7 +60,7 @@ function frag(s,w){const n=nz(s);let i=-1,len=0;for(const t of w){const j=n.inde
   return(a?'…':'')+esc(s.slice(a,i))+'<mark>'+esc(s.slice(i,i+len))+'</mark>'+esc(s.slice(i+len,b))+(b<s.length?'…':'')}
 function hl(s,w){const n=nz(s);let i=-1,len=0;for(const t of w){const j=n.indexOf(t);if(j>=0){i=j;len=t.length;break}}return i<0?esc(s):esc(s.slice(0,i))+'<mark>'+esc(s.slice(i,i+len))+'</mark>'+esc(s.slice(i+len))}
 const chip=c=>typeof c==='string'?`<span class="chip">${esc(c)}</span>`:`<span class="chip ${c.cls}">${esc(c.txt)}</span>`;
-const item=(x,i,sel,modal)=>`<a class="gsi${modal&&i===sel?' on':''}" href="${esc(x.href)}" ${modal?`data-gi="${i}" role="option" aria-selected="${i===sel}"`:''}><b>${hl(x.tit,x.w)}</b><span class="gsc">${x.chips.map(chip).join('')}<span class="sm mut">${esc(x.ctx||'')}</span></span>${x.hit?`<span class="sm gsf">${frag(x.hit,x.w)}</span>`:''}</a>`;
+const item=(x,i,sel,modal)=>`<a class="gsi${modal&&i===sel?' on':''}" href="${esc(x.href)}" ${modal?`id="gs-op-${i}" data-gi="${i}" role="option" tabindex="-1" aria-selected="${i===sel}"`:''}><b>${hl(x.tit,x.w)}</b><span class="gsc">${x.chips.map(chip).join('')}<span class="sm mut">${esc(x.ctx||'')}</span></span>${x.hit?`<span class="sm gsf">${frag(x.hit,x.w)}</span>`:''}</a>`;
 function grupos(R,lim,sel,modal){let i=0;return TIPOS.map(([t,n])=>{const T=R.filter(x=>x.t===t),G=T.slice(0,t==='doc'?lim:Math.ceil(lim/2));if(!G.length)return'';
   return`<h3 class="gsh">${n} <span class="mut sm">${T.length}</span></h3>`+G.map(x=>item(x,i++,sel,modal)).join('')+(T.length>G.length&&modal?`<p class="sm mut" style="margin:4px 2px">y ${T.length-G.length} más: Enter en «Ver todos los resultados».</p>`:'')}).join('')}
 
@@ -78,15 +78,21 @@ function pedirRemotos(q,listo){const c=String(q||'').trim();REM.cb=listo; // avi
 let Q='',SEL=0;
 function pintar(){
   const el=$('#gsr');if(!el)return;
-  if(!Q.trim()){el.innerHTML=`<p class="mut sm" style="margin:10px 2px">Busca por código, título, paso, equipo o sección. Por ejemplo, «lista maestra». Puedes omitir las tildes.</p>`;return}
-  const R=buscar(Q).concat(remotos(Q));SEL=Math.min(SEL,Math.max(0,R.length-1));
-  if(!R.length){el.innerHTML=`<p class="mut" style="margin:10px 2px">Sin resultados para «${esc(Q)}».</p>`;return}
-  el.innerHTML=`<div role="listbox" aria-label="Resultados">${grupos(R,12,SEL,true)}</div><p class="sm" style="margin:10px 2px 0"><a href="#buscar?q=${enc(Q)}" data-gall>Ver todos los resultados con filtros</a></p>`;
-  const s=$('#gsr').querySelector('.gsi.on');if(s)s.scrollIntoView({block:'nearest'});
+  const q=$('#gsq'),hay=!!Q.trim(),R=hay?buscar(Q).concat(remotos(Q)):(window.Jornada?.accesos()||[]);
+  const ayuda='<p class="mut sm" style="margin:10px 2px">Busca por código, título, paso, equipo o sección. Puedes omitir las tildes.</p>';
+  const total=hay?TIPOS.reduce((n,[t])=>n+Math.min(t==='doc'?12:6,R.filter(x=>x.t===t).length),0):R.length;
+  SEL=Math.min(SEL,Math.max(0,total-1));
+  q.removeAttribute('aria-activedescendant');
+  q.setAttribute('aria-expanded',String(!!total));
+  if(!total){el.innerHTML=hay?`<p role="status" class="mut" style="margin:10px 2px">Sin resultados para «${esc(Q)}».</p>`:ayuda;return}
+  const opciones=hay?grupos(R,12,SEL,true):R.map((x,i)=>item(x,i,SEL,true)).join('');
+  el.innerHTML=`${hay?'':ayuda+'<h3 class="gsh">Fijados y recientes</h3>'}<div id="gs-lista" role="listbox" aria-label="Resultados">${opciones}</div>${hay?`<p class="sm" style="margin:10px 2px 0"><a href="#buscar?q=${enc(Q)}" data-gall>Ver todos los resultados con filtros</a></p>`:''}`;
+  const s=el.querySelector('.gsi.on');
+  if(s){q.setAttribute('aria-activedescendant',s.id);s.scrollIntoView({block:'nearest'})}
 }
 function abrir(){
   const a=A();if(!a||$('#lg')||$('#modal').innerHTML||$('#modal2').innerHTML)return;
-  a.modal('Buscar en toda la app',`<input id="gsq" type="search" autocomplete="off" placeholder="Documento, máquina, etapa o sección…" aria-label="Buscar" aria-controls="gsr" value="${esc(Q)}"><div id="gsr" class="gsr"></div><p class="sm mut" style="margin:10px 2px 0">↑ ↓ para moverse · Enter para abrir · Esc para cerrar</p>`,'','#modal2','gsbox');
+  a.modal('Buscar en toda la app',`<input id="gsq" type="search" autocomplete="off" placeholder="Documento, máquina, etapa o sección…" aria-label="Buscar" role="combobox" aria-autocomplete="list" aria-controls="gs-lista" aria-expanded="false" value="${esc(Q)}"><div id="gsr" class="gsr"></div><p class="sm mut" style="margin:10px 2px 0">↑ ↓ para moverse · Enter para abrir · Esc para cerrar</p>`,'','#modal2','gsbox');
   pedirRemotos(Q,pintar);pintar();setTimeout(()=>{const i=$('#gsq');if(i){i.focus();i.select()}},40);
 }
 function cerrar(){A().closeModal('#modal2')}

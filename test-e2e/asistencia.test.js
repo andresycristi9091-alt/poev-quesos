@@ -98,9 +98,12 @@ test('indicadores: definición, muestra, período y «Sin datos suficientes»; e
   const m = await page.evaluate(() => window.APP.S().poev[location.hash.slice(6).toUpperCase()].medicion);
   assert.ok(m.inicio && m.primerAvance && Date.parse(m.primerAvance) >= Date.parse(m.inicio));
   await page.goto(E.url + '/#indicadores'); await page.waitForSelector('.mdg');
+  await page.locator('#main details.ux-info > summary').click();
+  await page.locator('.k-metrica .k-def summary').first().click();
   const t = await texto(page, '#main');
+  assert.match(t, /Muestra de 1 registros?/);
   for (const k of ['Tiempo al primer avance', 'Tiempo de elaboración', 'Tiempo de revisión', 'Cobertura documental', 'Cobertura fotográfica', 'Aprobación al primer envío', 'Capacitación al día', 'Pendientes por antigüedad']) assert.match(t, new RegExp(k));
-  assert.match(t, /no prueban un ahorro por sí solos/);
+  assert.match(t, /compara con una línea base de trabajo manual/);
   assert.match(t, /Tiempo al primer avance[\s\S]*Mediana de 1 caso/);
   assert.match(t, /Capacitación al día Sin datos suficientes/);
   assert.match(t, /Solo el supervisor ve la capacitación/);

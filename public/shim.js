@@ -42,9 +42,29 @@ window.blobUrl=id=>!id?'':DEMO?(DBLOB.has(id)?DBLOB.get(id).url:(window.KDEMO_FO
 /* ---------- copia local (IndexedDB) para consultar sin conexión ---------- */
 const IDB={
   open(){return new Promise((ok,no)=>{if(!window.indexedDB)return no(new Error('sin idb'));const r=indexedDB.open('poev',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})},
-  async get(k){try{const d=await this.open();return await new Promise(ok=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null)})}catch(e){return null}},
-  async put(k,v){try{const d=await this.open();await new Promise(ok=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=ok;t.onerror=ok})}catch(e){}},
-  async clear(){try{const d=await this.open();await new Promise(ok=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').clear();t.oncomplete=ok;t.onerror=ok})}catch(e){}}
+  async get(k){
+    let d;
+    try{
+      d=await this.open();
+      return await new Promise(ok=>{
+        const q=d.transaction('kv').objectStore('kv').get(k);
+        q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null);
+      });
+    }catch{return null}finally{d?.close()}
+  },
+  async modificar(f){
+    let d;
+    try{
+      d=await this.open();
+      return await new Promise(ok=>{
+        const t=d.transaction('kv','readwrite');
+        t.oncomplete=()=>ok(true);t.onabort=t.onerror=()=>ok(false);
+        f(t.objectStore('kv'));
+      });
+    }catch{return false}finally{d?.close()}
+  },
+  put(k,v){return this.modificar(store=>store.put(v,k))},
+  clear(){return this.modificar(store=>store.clear())}
 };
 function net(msg,kind){let n=document.getElementById('netst');if(!msg){if(n)n.remove();return}if(!n){n=document.createElement('div');n.id='netst';n.setAttribute('role','status');document.body.appendChild(n)}n.className=kind||'';n.textContent=msg}
 
@@ -226,7 +246,7 @@ function cambioObligatorio(){return new Promise(res=>{
     catch(x){er.textContent=x.message;bt.disabled=false}};
 })}
 
-async function salir(){try{sessionStorage.removeItem('kairoth.demo')}catch(e){}try{await post('/api/auth',{action:'logout'})}catch(e){}try{if(navigator.credentials&&navigator.credentials.preventSilentAccess)await navigator.credentials.preventSilentAccess()}catch(e){}await IDB.clear();try{localStorage.removeItem('poev.me');sessionStorage.removeItem('poev.me')}catch(e){}location.reload()}
+async function salir(){saliendo=true;clearTimeout(saveT);try{sessionStorage.removeItem('kairoth.demo')}catch(e){}try{await post('/api/auth',{action:'logout'})}catch(e){}try{if(navigator.credentials&&navigator.credentials.preventSilentAccess)await navigator.credentials.preventSilentAccess()}catch(e){}await IDB.clear();try{localStorage.removeItem('poev.me');sessionStorage.removeItem('poev.me')}catch(e){}location.reload()}
 
 /* ---------- Mi cuenta ---------- */
 function userMenu(){
@@ -316,7 +336,27 @@ const TOP=window.coleccionesActivas=Object.freeze(['etapas','quesos','poev','fue
 const subs=new Map(),CACHE={},VER={},DVERS={};let timer=null,kick=null,T=0,lastFull=0,busy=null,saveT=null,sig={};
 TOP.forEach(c=>{CACHE[c]={};VER[c]={}});
 const emit=(c,force)=>{const j=JSON.stringify(CACHE[c]);if(force||sig[c]!==j){sig[c]=j;(subs.get(c)||[]).forEach(f=>f.ok(CACHE[c]))}};
-const persist=()=>{if(DEMO)return;clearTimeout(saveT);saveT=setTimeout(()=>IDB.put('cache',{t:T,at:Date.now(),user:ME&&ME.name,d:CACHE,v:VER}),800)};
+let saliendo=false;
+const estadoRed={fase:'inicio',ultima:0,fallos:0,copia:'pendiente'};
+function estado(fase,fecha){
+  const cambio=estadoRed.fase!==fase;
+  Object.assign(estadoRed,{fase,fallos});
+  if(fecha)estadoRed.ultima=fecha;
+  if(!cambio&&fecha)window.Jornada?.conexion();
+  if(cambio)document.dispatchEvent(new CustomEvent('kairoth:conexion',{detail:{...estadoRed}}));
+}
+const persist=()=>{
+  if(DEMO||OFF||saliendo||!Continuidad.usuario(ME))return;
+  clearTimeout(saveT);
+  saveT=setTimeout(async()=>{
+    if(saliendo)return;
+    const version=T;
+    const ok=await IDB.put('cache',{t:version,at:estadoRed.ultima,owner:Continuidad.usuario(ME),role:ME.role,d:CACHE,v:VER});
+    if(saliendo)return;
+    estadoRed.copia=ok?'lista':'error';
+    window.Jornada?.conexion();
+  },500);
+};
 async function sync(force){
   if(DEMO)return new Set();
   /* después de guardar ('w') no sirve la consulta que ya iba en camino (pudo leer antes del cambio): se espera y se consulta otra vez */
@@ -324,6 +364,12 @@ async function sync(force){
   busy=(async()=>{
     const full=force==='full'||!T||Date.now()-lastFull>30*60e3;
     const d=await J('/api/db?cols='+TOP.join(',')+(full?'':'&since='+T),{headers:{'X-Kairoth-Donde':donde()}});
+    const dic=x=>x&&typeof x==='object'&&!Array.isArray(x);
+    if(!d||!Number.isFinite(d.t)||d.t<=0||!dic(d.d)||!dic(d.v)||d.full!==full||
+      TOP.some(k=>!dic(d.d[k])||!dic(d.v[k])||(d.del?.[k]&&!Array.isArray(d.del[k]))||
+        Object.keys(d.d[k]).some(id=>!dic(d.d[k][id])||!Number.isFinite(d.v[k][id])))){
+      const err=new Error('Respuesta incompleta. Se conserva la copia anterior.');err.status=502;throw err;
+    }
     const touched=new Set();
     /* nunca se vuelve a una versión anterior a la que ya se tiene (p. ej. lo recién guardado, si la respuesta salió antes) */
     for(const c of TOP){
@@ -343,18 +389,25 @@ const donde=()=>{let d='';try{d=window.kDonde?window.kDonde():''}catch(e){}if(!d
    insistir en vano; al volver la red o la pestaña, o al guardar, se consulta de inmediato */
 let fallos=0,espera=0;
 async function poll(force){
-  if(document.hidden&&!force)return;
+  if((document.hidden&&!force)||(OFF&&!navigator.onLine))return;
   if(!force&&Date.now()<espera)return;
   try{const touched=await sync(force);
     fallos=0;espera=0;
     if(OFF){location.reload();return} // volvió la conexión después de abrir sin red
-    net('');
+    estado('conectado',Date.now());net('');
     for(const c of TOP)if(force||touched.has(c))emit(c,force===true);
-    if(touched.size)persist();
+    if(touched.size||(force&&estadoRed.copia==='error'))persist();return true;
   }catch(e){
     if(e.status===401){location.reload();return}
-    if(e.offline||e.status>=500){fallos++;espera=Date.now()+Math.min(60e3,6e3*2**Math.min(fallos-1,4));net(e.offline?'Sin conexión: mostrando lo último guardado. Los cambios no se pueden guardar hasta que vuelva la red.':'El servidor no responde; reintentando…','off');return}
-    subs.forEach(a=>a.forEach(f=>f.err&&f.err(e)));
+    if(!T&&window.APP?.me().name){
+      const m=document.getElementById('main');
+      if(m&&!m.querySelector('.j-reintento')){
+        m.innerHTML='<section class="card j-reintento" role="alert"><h1>Falta cargar los datos</h1><p>Seguimos intentando conectar con el servidor. Tus documentos aparecerán cuando recibamos la primera actualización.</p><button class="p" data-j="actualizar">Reintentar ahora</button></section>';
+      }
+    }
+    if(e.offline||e.status>=500){fallos++;estado(e.offline?'sin-red':'error');espera=Date.now()+Math.min(60e3,6e3*2**Math.min(fallos-1,4));net(e.offline?'Sin conexión: mostrando lo último guardado. Los cambios no se pueden guardar hasta que vuelva la red.':'El servidor no responde; reintentando…','off');return}
+    if(!e.offline&&!(e.status>=500))estado('error');
+    subs.forEach(a=>a.forEach(f=>f.err&&f.err(e)));return false;
   }
 }
 const snap=(o,fc)=>({docs:Object.entries(o).map(([id,v])=>({id,data:()=>v})),empty:!Object.keys(o).length,metadata:{fromCache:!!fc}});
@@ -369,18 +422,36 @@ const db={
     onSnapshot(ok,err){const a=subs.get(p)||[];const f={ok:(o,fc)=>ok(snap(o,fc)),err};a.push(f);subs.set(p,a);
       if(DEMO){f.ok(CACHE[p]||{});return()=>{a.splice(a.indexOf(f),1)}}
       if(OFF)f.ok(CACHE[p]||{});else{if(T&&CACHE[p])f.ok(CACHE[p],true);clearTimeout(kick);kick=setTimeout(()=>poll(true),0)}
-      if(!timer){timer=setInterval(()=>poll(false),6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){espera=0;poll(false)}});addEventListener('online',()=>{espera=0;poll(false)})}
+      if(!timer){addEventListener('offline',()=>{if(!OFF){estado('sin-red');net('Sin conexión. Las notas de terreno y las copias del editor pueden guardarse en este equipo.')}});timer=setInterval(()=>poll(false),6000);document.addEventListener('visibilitychange',()=>{if(!document.hidden){espera=0;poll(false)}});addEventListener('online',()=>{espera=0;poll(false)})}
       return()=>{a.splice(a.indexOf(f),1)}}
   }},
   /* set(data,{base,force}) y update(data,{base}): base = versión que se abrió para editar; si otro guardó después, el servidor responde 409 */
   doc(path){const w=async(op,data,o)=>{
+      if(op==='set'&&o?.nuevoCodigo){
+        const nuevo=o.nuevoCodigo,ant=path.slice(5);
+        if(OFF)throw new Error('Para cambiar el código debes estar en línea.');
+        if(DEMO&&CACHE.poev[nuevo])throw new Error('Ese código ya existe.');
+        const r=DEMO?{ok:true,v:(VER.poev[ant]||0)+1}:await post('/api/db',{path,op:'rename',nuevoCodigo:nuevo,base:o.base,data});
+        if(!r?.ok||!r.v)throw new Error('El servidor no confirmó el cambio de código.');
+        VER.poev[nuevo]=r.v;delete VER.poev[ant];
+        delete CACHE.poev[ant];
+        if(DEMO&&DVERS[path+'/versiones']){
+          DVERS['poev/'+nuevo+'/versiones']=DVERS[path+'/versiones'];
+          delete DVERS[path+'/versiones'];
+        }
+        local('poev/'+nuevo,'set',data);
+        if(!DEMO)poll('w');
+        return r;
+      }
       if(DEMO){const s=String(path).split('/');if(s.length===2&&VER[s[0]]){const cur=VER[s[0]][s[1]]||0;
           if(o&&o.base!=null&&cur>o.base&&!o.force){const e=new Error('Otra persona guardó cambios en este documento mientras lo editabas');e.status=409;e.conflict={usr:'',at:null};throw e}
           if(op==='delete')delete VER[s[0]][s[1]];else VER[s[0]][s[1]]=cur+1}
         local(path,op,data);return{ok:true,v:s.length===2&&VER[s[0]]?VER[s[0]][s[1]]:1}}
       if(OFF){const e=new Error('Sin conexión: no se puede guardar ahora');e.offline=true;throw e}
       const b={op,path,data};if(o&&o.base!=null)b.base=o.base;if(o&&o.force)b.force=true;if(o&&o.restore)b.restore=true;
+      if(o?.previos)b.previos=o.previos;
       const r=await post('/api/db',b);
+      if(!r||r.ok!==true){const e=new Error('El servidor no confirmó el guardado.');e.status=502;throw e}
       const s=String(path).split('/');if(s.length===2&&VER[s[0]]){if(op==='delete')delete VER[s[0]][s[1]];else if(r&&r.v)VER[s[0]][s[1]]=r.v}
       local(path,op,data);poll('w');return r};
     return{set:(d,o)=>w('set',d,o),update:(d,o)=>w('update',d,o),delete:()=>w('delete')}},
@@ -388,6 +459,8 @@ const db={
   /* trae lo último del servidor ahora (p. ej. tras un conflicto al crear, o tras observar o asignar por /api/revision).
      Con 'w' no se conforma con una consulta que ya iba en camino: espera y consulta otra vez */
   async refrescar(){if(DEMO||OFF)return;try{await poll('w')}catch(e){}},
+  estado(){return {...estadoRed}},
+  async comprobar(){if(DEMO)return false;return !!(await poll('w'))},
   get offline(){return OFF},
   get demo(){return DEMO}
 };
@@ -405,10 +478,10 @@ async function arranque(){
   catch(e){
     if(DEMO){try{sessionStorage.removeItem('kairoth.demo')}catch(x){}location.reload();return new Promise(()=>{})} // sin red no se entra a la demostración: se abre lo normal
     if(!e.offline)throw e;
-    let me=null;try{me=JSON.parse(localStorage.getItem('poev.me')||sessionStorage.getItem('poev.me')||'null')}catch(x){}
+    let me=null;try{me=JSON.parse(sessionStorage.getItem('poev.me')||localStorage.getItem('poev.me')||'null')}catch(x){}
     const c=await IDB.get('cache');
-    if(!me||!c||c.user!==me.name)throw new Error('Sin conexión y sin copia guardada en este equipo. Conéctate a internet para entrar.');
-    ME=me;OFF=true;T=c.t;for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}
+    if(!Continuidad.mismaCopia(c,me))throw new Error('Sin conexión y sin copia guardada en este equipo. Conéctate a internet para entrar.');
+    ME=me;OFF=true;T=c.t;estadoRed.copia='lista';estado('consulta',c.at);for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}
     net('Sin conexión: estás viendo la copia guardada el '+new Date(c.at).toLocaleString('es-CL')+'. Solo consulta.','off');
     addEventListener('online',()=>location.reload());userMenu();return;
   }
@@ -419,7 +492,7 @@ async function arranque(){
     if(!window.KDEMO_DATOS)await new Promise(r=>{const x=document.createElement('script');x.src='/demo.js';x.onload=x.onerror=r;document.head.appendChild(x)}); // los datos de ejemplo se cargan solo al practicar
     const D=window.KDEMO_DATOS?window.KDEMO_DATOS():{};
     for(const k of TOP){CACHE[k]=D[k]||{};VER[k]={};for(const id of Object.keys(CACHE[k]))VER[k][id]=1}
-    Object.assign(DVERS,D.versiones||{});T=1;userMenu();demoBanner();return;
+    Object.assign(DVERS,D.versiones||{});T=1;estado('demo');userMenu();demoBanner();return;
   }
   if(!info.user){await IDB.clear();await loginUI(info);info=await J('/api/auth')}
   ME=info.user;
@@ -428,7 +501,7 @@ async function arranque(){
   if(cuentas.has(ME.name))cuentas.save(ME.name,ME.role); // actualiza permiso y fecha del usuario recordado
   if(ME.role==='supervisor'){await IDB.clear();userMenu();return}
   const c=await IDB.get('cache');
-  if(c&&c.user===ME.name&&c.t){T=c.t;lastFull=Date.now()-25*60e3;for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}}else if(c)await IDB.clear();
+  if(Continuidad.mismaCopia(c,ME)){T=c.t;estadoRed.copia='lista';estado('copia',c.at);lastFull=Date.now()-25*60e3;for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}}else if(c)await IDB.clear();
   userMenu();
 }
 /* aviso permanente mientras se practica, con el camino de vuelta */
@@ -452,7 +525,7 @@ window.claude={async use(n){
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
 /* versión nueva: el service worker se actualiza solo; se avisa para recargar (útil en tablets que quedan abiertas todo el turno) */
-const APPV='2026.12.8';
+const APPV='2026.12.18';
 if('serviceWorker'in navigator)addEventListener('load',()=>{
   const had=!!navigator.serviceWorker.controller;let last=Date.now(),shown=false;
   navigator.serviceWorker.register('/sw.js').then(r=>{const up=()=>{if(Date.now()-last<6e5)return;last=Date.now();r.update().catch(()=>{})};setInterval(up,36e5);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()})}).catch(()=>{});

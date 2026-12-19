@@ -118,7 +118,11 @@ module.exports = async (req, res) => {
     if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
     const b = await L.body(req);
     const P = parse(b.path); if (!P) return res.status(400).json({ error: 'Ruta inválida' });
-    const { col, id } = P, op = b.op;
+    const { col, id } = P, renombrar = b.op === 'rename', op = renombrar?'set':b.op;
+    const destino = renombrar ? b.nuevoCodigo : id;
+    if(renombrar&&(col!=='poev'||typeof destino!=='string'||destino===id||!/^[A-Z0-9][A-Z0-9._-]{0,119}$/.test(destino)||
+       b.restore||b.force||!Number.isFinite(b.base)||b.base<=0))
+      return res.status(400).json({error:'Revisa el código y vuelve a abrir el documento antes de cambiarlo.'});
     if (!['set', 'update', 'delete'].includes(op)) return res.status(400).json({ error: 'Operación desconocida' });
     let data = op === 'delete' ? null : b.data;
     if (op !== 'delete' && (!data || typeof data !== 'object' || Array.isArray(data))) return res.status(400).json({ error: 'Datos inválidos' });
@@ -157,6 +161,15 @@ module.exports = async (req, res) => {
         (await L.sql`select 1 from sv_vinculos where emp=${u.e} and autor=${u.id}`).length)
       return res.status(403).json({error:'Crea un borrador y envíalo desde Supervisión.'});
     let snap = null, retirar = null, previo = null;
+    if(renombrar){
+      if(!old)return res.status(409).json({error:'El documento ya no existe con este código.'});
+      if(!['Borrador','En revisión'].includes(old.estado||'Borrador')||(data.estado||'Borrador')!=='Borrador')
+        return res.status(409).json({error:'Solo se puede cambiar el código al guardar un borrador.'});
+      if(asignado||(!L.isAdmin(u)&&(old.version>0||old.vigente||old.revisiones?.length)))
+        return res.status(403).json({error:'El documento tiene historial de revisión o está bajo supervisión.'});
+      if((await L.sql`select 1 from docs where emp=${u.e} and ((col='poev' and id=${destino}) or col=${'poev/'+destino+'/versiones'}) limit 1`).length)
+        return res.status(409).json({error:'El código de destino ya tiene documentos o versiones. Elige otro código.'});
+    }
     if (col === 'poev' && neu && !restore) {
       // Supervisión: observaciones, responsable y plazo los escribe api/revision.js. Al crear, el responsable es quien crea
       // (o la persona del equipo indicada) y no se traen observaciones de otro documento.
@@ -207,33 +220,79 @@ module.exports = async (req, res) => {
       return res.status(409).json({ error: 'Otra persona guardó cambios en este documento mientras lo editabas', conflict: { usr: w ? w.usr : '', at: w ? w.at : null } });
     }
 
-    if (previo) await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + previo.version}, ${JSON.stringify(previo)}::jsonb, now()) on conflict(emp, col, id) do nothing`;
     let v = null;
     if (col==='poev') {
+      if (!cur && base > 0) return res.status(409).json({error:'El documento se eliminó mientras lo editabas. Se conserva tu copia local si está disponible.'});
       const ops=[];
+      // El bloqueo comprueba incluso los cambios dentro del mismo milisegundo.
+      // Si la fila cambió, SQLSTATE 22012 revierte la operación completa y se devuelve 409.
+      if (cur) ops.push(L.sql`with protegido as (select id from docs where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur.marca} for update)
+        select 1/count(*) from protegido`);
       if (!old && neu) ops.push(L.sql`insert into sv_productos(emp,clave,autor) values(${u.e},${'poev/'+id},${u.id})`);
-      if (old && !neu) ops.push(L.sql`with protegido as (select id from docs where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur.marca} for update)
-        select 1/count(*) from protegido`,L.sql`delete from sv_productos where emp=${u.e} and clave=${'poev/'+id} and ronda=0 and token is null`);
+      if (old && !neu) ops.push(L.sql`delete from sv_productos where emp=${u.e} and clave=${'poev/'+id} and ronda=0 and token is null`);
+      if (previo) ops.push(L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + previo.version}, ${JSON.stringify(previo)}::jsonb, now()) on conflict(emp, col, id) do nothing`);
       const escritura=!neu
         ? L.sql`delete from docs where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur?.marca||null} returning 0 v`
         : !cur
           ? L.sql`insert into docs(emp,col,id,data) values(${u.e},'poev',${id},${JSON.stringify(data)}::jsonb) returning floor(extract(epoch from updated_at)*1000)::bigint v`
-          : L.sql`update docs set data=${JSON.stringify(op==='update'?{...old,...data}:data)}::jsonb,updated_at=clock_timestamp()
+          : L.sql`update docs set id=${destino}, data=${JSON.stringify(op==='update'?{...old,...data}:data)}::jsonb,updated_at=clock_timestamp()
               where emp=${u.e} and col='poev' and id=${id} and updated_at=${cur.marca} returning floor(extract(epoch from updated_at)*1000)::bigint v`;
-      const [row]=(await L.sql.transaction([...ops,escritura])).at(-1);
+      const posicion=ops.length;
+      ops.push(escritura);
+      if (snap) ops.push(L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + snap.version}, ${JSON.stringify(snap)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now()`);
+      // la versión aprobada anterior deja de regir (reemplazada por la nueva) o todo se retira (obsoleto)
+      if (retirar) ops.push(L.sql`update docs set data = data || ${JSON.stringify(retirar.marca)}::jsonb, updated_at = now() where emp = ${u.e} and col = ${'poev/' + id + '/versiones'} and data->>'estado' = 'Aprobado' and id <> ${retirar.salvo || ''}`);
+      // Mover el original, el archivo y su autor en una única transacción. No
+      // concatenar historiales si existe un documento anterior con ese código.
+      if(renombrar){
+        ops.push(L.sql`with ocupado as (select 1 from docs where emp=${u.e} and col=${'poev/'+destino+'/versiones'}
+            union all select 1 from sv_productos where emp=${u.e} and clave=${'poev/'+id} and (ronda>0 or token is not null))
+          select 1/(case when count(*)=0 then 1 else 0 end) from ocupado`);
+        ops.push(L.sql`update docs set col=${'poev/'+destino+'/versiones'},updated_at=clock_timestamp()
+          where emp=${u.e} and col=${'poev/'+id+'/versiones'}`);
+        ops.push(L.sql`update sv_productos set clave=${'poev/'+destino} where emp=${u.e} and clave=${'poev/'+id}`);
+      }
+      const [row]=(await L.sql.transaction(ops))[posicion];
       if(!row && cur) return res.status(409).json({error:'El producto cambió. Vuelve a abrirlo.'});
       v=neu?row.v:null;
+    }
+    // Comparar únicamente las claves de las tareas o notas modificadas. Dos
+    // personas pueden trabajar en registros diferentes sin bloquear toda la bandeja.
+    else if (col==='config' && ['tareas','notas'].includes(id) && op==='update' && b.previos!=null) {
+      const a=b.previos,keys=Object.keys(data);
+      if(typeof a!=='object'||Array.isArray(a)||!keys.length||Object.keys(a).length!==keys.length||
+        !keys.every(k=>Object.hasOwn(a,k)))return res.status(400).json({error:'Falta el estado previo de los registros.'});
+      const limpio=keys.every(k=>a[k]===null);
+      const [fila]=limpio
+        ? await L.sql`insert into docs(emp,col,id,data,updated_at) values(${u.e},${col},${id},${JSON.stringify(data)}::jsonb,clock_timestamp())
+          on conflict(emp,col,id) do update set data=docs.data || excluded.data, updated_at=clock_timestamp()
+          where not exists(select 1 from jsonb_object_keys(excluded.data) as x(k) where docs.data ? x.k)
+          returning floor(extract(epoch from updated_at)*1000)::bigint v`
+        : await L.sql`update docs set data=data || ${JSON.stringify(data)}::jsonb, updated_at=clock_timestamp()
+          where emp=${u.e} and col=${col} and id=${id} and not exists(
+            select 1 from jsonb_each(${JSON.stringify(a)}::jsonb) as x(k,valor)
+            where (docs.data->x.k) is distinct from nullif(x.valor,'null'::jsonb)
+          ) returning floor(extract(epoch from updated_at)*1000)::bigint v`;
+      if(!fila)return res.status(409).json({error:'El registro cambió en otra sesión. Actualiza la bandeja y revisa el cambio.'});
+      v=fila.v;
+    }
+    // Al cargar por primera vez una evidencia o máquina, base 0 significa crear, nunca reemplazar.
+    else if(op==='set'&&b.base!=null&&base===0&&!b.force&&!restore) {
+      const [fila]=await L.sql`insert into docs(emp,col,id,data,updated_at) values(${u.e},${col},${id},${JSON.stringify(data)}::jsonb,now())
+        on conflict(emp,col,id) do nothing returning floor(extract(epoch from updated_at)*1000)::bigint v`;
+      if(!fila)return res.status(409).json({error:'Código ocupado. Actualiza la página y vuelve a intentar.'});
+      v=fila.v;
     }
     else if (op === 'set') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
     else if (op === 'update') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = docs.data || excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
     else await L.sql`delete from docs where emp = ${u.e} and col = ${col} and id = ${id}`;
-    if (snap) await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${'poev/' + id + '/versiones'}, ${'v' + snap.version}, ${JSON.stringify(snap)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now()`;
-    // la versión aprobada anterior deja de regir (reemplazada por la nueva) o todo se retira (obsoleto)
-    if (retirar) await L.sql`update docs set data = data || ${JSON.stringify(retirar.marca)}::jsonb, updated_at = now() where emp = ${u.e} and col = ${'poev/' + id + '/versiones'} and data->>'estado' = 'Aprobado' and id <> ${retirar.salvo || ''}`;
 
     const info = { restore: restore || undefined, campos: op === 'delete' ? undefined : changed(old, neu), nuevo: !old || undefined, estado: (neu || old || {}).estado, version: (neu || old || {}).version, titulo: label(neu || old) };
     if (old && neu && (old.estado || '') !== (neu.estado || '')) info.de = old.estado || 'Borrador';
-    await L.audit(req, u, op === 'delete' ? 'delete' : old ? 'update' : 'create', col, id, info);
+    if(renombrar){
+      await L.audit(req,u,'delete',col,id,{nuevoCodigo:destino,titulo:label(old)});
+      await L.audit(req,u,'create',col,destino,{...info,codigoAnterior:id});
+    }else await L.audit(req, u, op === 'delete' ? 'delete' : old ? 'update' : 'create', col, id, info);
     res.json({ ok: true, v: v == null ? null : Number(v), stamp: snap ? neu.aprobacion : undefined });
   } catch (e) {
     if(e.code==='22012') return res.status(409).json({error:'El producto cambió.'});

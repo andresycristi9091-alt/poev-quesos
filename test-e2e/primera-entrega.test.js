@@ -26,9 +26,9 @@ const crearEtapa = async (page, nombre) => {
 
 test('biblioteca vacía: «Crea tu primer documento», sin buscador ni filtros ni «sin coincidencias»', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'vacia.admin', '#manuales');
-  await page.waitForSelector('#list .lib0');
+  await page.waitForSelector('#list .k-entrada');
   const t = await texto(page, '#main');
-  assert.match(t, /Aún no hay documentos/);
+  assert.match(t, /Crea tu primer documento/);
   assert.doesNotMatch(t, /Sin resultados|con estos filtros/);
   assert.equal(await page.locator('#fq, #fbox').count(), 0);
   assert.equal(await page.locator('#main button.p').count(), 1, 'un solo botón principal');
@@ -105,7 +105,7 @@ test('Subir material: el material, el título y el tipo se conservan al crear la
 
 test('Inicio con etapas y sin documentos: el panel azul con enlaces legibles y «Nuevo documento» sin etapa elegida', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'vacia.admin');
-  // la tarjeta de Inicio sin documentos es la de la fase 2 («¿Qué quieres documentar?»); ver bienvenida.test.js
+  // la tarjeta de Inicio sin documentos es la de la fase 2 («¿Qué operación vas a documentar?»); ver bienvenida.test.js
   assert.equal(await page.locator('#nx-go').innerText(), 'Registrar mi primera operación');
   assert.equal(await page.locator('.kpis').count(), 0);
   assert.doesNotMatch(await texto(page, '#main'), /Nada pendiente/);

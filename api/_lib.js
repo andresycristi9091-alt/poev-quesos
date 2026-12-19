@@ -113,7 +113,7 @@ async function migrar() {
 
 /* mejoras que no son imprescindibles (índices, tabla de bloqueos): si algo no se puede crear se registra y se sigue */
 async function opcionales() {
-  const run = async (n, q) => { try { await q() } catch (e) { console.error('ensure ' + n, e.message) } };
+  const run = async (n, q) => { try { await q() } catch (e) { console.error('ensure '+n, diagnostico(e)) } };
   await Promise.all([
     run('auth_fail', () => sql`create table if not exists auth_fail(k text primary key, n int not null default 0, first_at timestamptz not null default now(), until timestamptz)`),
     run('audit_emp_at', () => sql`create index if not exists audit_emp_at on audit(emp, at)`),
@@ -294,14 +294,26 @@ async function body(req) { if (req.body && typeof req.body === 'object' && !Buff
 async function audit(req, u, op, col, did, info, emp) {
   const e = emp !== undefined ? emp : (u && u.e) || null;
   try { await ensure(); await sql`insert into audit(emp, usr, rol, ip, op, col, did, info) values(${e}, ${u ? u.n : null}, ${u ? u.r : null}, ${ip(req)}, ${op}, ${col || null}, ${did || null}, ${info ? JSON.stringify(info) : null}::jsonb)` }
-  catch (x) { console.error('audit', x) }
+  catch (x) { console.error('audit', diagnostico(x)) }
   if (e) SS.evento(e, op, col, u && u.id);
 }
 /* Errores: el detalle queda en el registro del servidor; al navegador va un mensaje y un código para buscarlo */
+// Un error de Postgres puede adjuntar la consulta, los parámetros y hasta la
+// fila completa. Solo registrar clase, código y ubicación en el código propio.
+function diagnostico(e) {
+  const codigo=String(e?.code||'');
+  const sitio=String(e?.stack||'').split('\n').slice(1)
+    .map(line=>line.match(/\b((?:api|lib)\/[\w./-]+\.js:\d+:\d+)\)?$/)?.[1]).find(Boolean);
+  return {
+    tipo:['TypeError','RangeError','ReferenceError','SyntaxError'].includes(e?.name)?e.name:'Error',
+    codigo:/^[A-Z0-9]{5}$|^(ETIMEDOUT|ECONNRESET|ECONNREFUSED)$/.test(codigo)?codigo:undefined,
+    sitio
+  };
+}
 function fail(res, e) {
   if ((e.code==='KAIROTH_PREVIEW_DB' || e.code==='KAIROTH_SIN_SECRETO') && !res.headersSent) { if (e.code==='KAIROTH_SIN_SECRETO') console.error(e.message); return res.status(503).json({error:e.message}); }
   const ref = crypto.randomBytes(4).toString('hex');
-  console.error('ERR', ref, e);
+  console.error('ERR', ref, diagnostico(e));
   if (!res.headersSent) res.status(500).json({ error: 'Error del servidor (ref. ' + ref + '). Intenta de nuevo; si sigue, avisa al supervisor de tu empresa.' });
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }

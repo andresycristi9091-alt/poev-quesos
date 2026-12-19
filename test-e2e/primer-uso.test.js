@@ -35,7 +35,7 @@ test('«Crear o registrar» explica cada opción y separa máquina de línea nue
   await page.click('#modal [data-cr="maq"]');
   await page.waitForSelector('#modal h2:has-text("Agregar una máquina")');
   assert.equal(new URL(page.url()).hash, '#maquinas');
-  assert.match(await texto(page, '#modal'), /Asociarla a una etapa hace que su manual aparezca/);
+  assert.match(await texto(page, '#modal'), /El manual aparecerá junto a los documentos de la etapa que elijas/);
   await page.click('#modal [data-act="cerrar"]');
   // línea nueva: el asistente
   await page.goto(E.url + '/#inicio'); await page.waitForSelector('.nxt');
@@ -188,7 +188,8 @@ test('Inicio según la situación: revisar, consultar y cambiar de vista sin cam
   // el lector solo tiene consulta: sin selector de vista
   const lec = await entrar(E, 'demo.lector');
   assert.equal(await lec.page.locator('.vsel').count(), 0);
-  assert.match(await texto(lec.page, '.nxt'), /Buscar procedimiento vigente/);
+  assert.match(await texto(lec.page, '.nxt'), /Aún no hay documentos vigentes/);
+  assert.equal(await lec.page.locator("#in-q").count(), 0);
   await lec.ctx.close();
 });
 
@@ -328,7 +329,7 @@ test('empresa vacía: registrar la primera operación crea la etapa y un borrado
   assert.equal(s.poev['POEV-REC-001'].estado, 'Borrador');
   await page.goto(E.url + '/#inicio');
   await page.waitForSelector('.nxt');
-  assert.doesNotMatch(await texto(page, '.nxt'), /¿Qué quieres documentar\?/);
+  assert.doesNotMatch(await texto(page, '.nxt'), /¿Qué operación vas a documentar\?/);
   assert.equal(await page.locator('.kpis').count(), 1);
   assert.deepEqual(errores, []);
   await ctx.close();

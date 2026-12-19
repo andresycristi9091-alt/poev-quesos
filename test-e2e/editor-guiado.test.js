@@ -169,7 +169,7 @@ test('si se corta la red al guardar, se avisa de verdad, queda la copia en el eq
   assert.equal(await valor(page, 'pasos.0.accion'), 'Cerrar la válvula de salida antes de cargar');
   await page.locator('#modal [data-act=guardar]').first().click();
   await page.waitForFunction(c => (window.APP.S().poev[c].pasos[0].accion === 'Cerrar la válvula de salida antes de cargar'), code);
-  assert.equal(await page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('poev.ed') && k !== 'poev.edmodo' && localStorage.getItem(k) && localStorage.getItem(k).includes('Cerrar la válvula')).length), 0, 'al guardar se borra la copia local');
+  assert.equal(await page.evaluate(() => Continuidad.actual().lista().filter(k => JSON.stringify(k.D).includes('Cerrar la válvula')).length), 0, 'al guardar se borra la copia local');
   assert.deepEqual(errores.filter(e => !/Failed to fetch|NetworkError|ERR_INTERNET/.test(e)), []);
   await ctx.close();
 });
