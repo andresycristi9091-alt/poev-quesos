@@ -12,6 +12,7 @@
 | [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md) | Instalación, alta de empresas y configuración estándar |
 | [`docs/SUPERSUITE.md`](docs/SUPERSUITE.md) | Órdenes de la Supersuite y migración multiempresa |
 | [`docs/AUDITORIA_TECNICA.md`](docs/AUDITORIA_TECNICA.md) | Seguridad, rendimiento, dependencias y operación: hallazgos, cambios y pendientes |
+| [`docs/ANALISIS_MULTIRUBRO.md`](docs/ANALISIS_MULTIRUBRO.md) | Análisis por módulo y hoja de ruta para un Kairoth multirubro universal |
 
 ## En pocas palabras
 - **Procesos**: cada etapa se levanta con su ficha (SIPOC, actividades, decisiones, responsables).
