@@ -61,6 +61,15 @@ test('del Word sintético a seis borradores, edición de diagrama, búsqueda y e
     await page.locator('[data-mr-quitar="0"]').click();
     await page.getByRole('button',{name:'Guardar proceso'}).click();
     await page.getByText('Proceso guardado').first().waitFor();
+    // Fase 3: el proceso importado pasa a documento editable (mismo contenido, en Documentos, como borrador)
+    await page.getByRole('button',{name:'Pasar a documento editable'}).click();
+    await page.waitForURL(/#poev-poev-adq-\d+/);
+    await page.locator('h1').filter({hasText:'Compra Ágil'}).first().waitFor();
+    const creado=await page.evaluate(()=>{const S=window.APP.S(),c=Object.keys(S.poev).find(k=>S.poev[k].deProceso);return c&&{c,...S.poev[c]}});
+    assert.equal(creado.estado,'Borrador');
+    assert.equal(creado.etapa,'ADQ');
+    assert.ok(creado.pasos.length>0,'los pasos del proceso llegan al documento');
+    assert.equal(creado.deProceso.codigo.startsWith('ADQ-'),true);
     assert.deepEqual(errores,[]);
   } finally {await e.cerrar();}
 });

@@ -474,39 +474,19 @@ function bpmnScene(m){
 }
 const docOf=n=>[TIPO[n.shape]?'Tipo: '+TIPO[n.shape]:'',one(n.sub),n.star?'★ Punto crítico'+(n.crit?': '+one(n.crit):''):'',n.danger?'⚠ Riesgo / seguridad'+(n.riesgo?': '+one(n.riesgo):''):''].filter(Boolean).join('\n');
 const bcolor=n=>n.k==='start'?['#e7f5ec','#157347']:n.k==='end'?['#ffe8ea','#c4162a']:n.k==='gw'?['#fff6d6','#b38600']:isBad(n)?['#ffe8ea','#c4162a']:n.danger?['#ffffff','#c4162a']:n.star?['#fff6d6','#b38600']:n.k==='sub'&&n.band?['#ffffff',n.band]:null;
+/* la escena trazada, escrita como BPMN 2.0 por el escritor único (public/bpmn.js) */
 function bpmn(m){
  const {nodes,edges,notes,Q,pool,pool2,title,subt,dx,dy}=bpmnScene(m);
- const X=v=>Math.round(v+dx),Y=v=>Math.round(v+dy),Z=v=>Math.round(v);
- const bounds=b=>`<dc:Bounds x="${X(b[0])}" y="${Y(b[1])}" width="${Z(b[2])}" height="${Z(b[3])}"/>`;
- const wps=pts=>pts.map(p=>`<di:waypoint x="${X(p[0])}" y="${Y(p[1])}"/>`).join('');
+ const mv=b=>[b[0]+dx,b[1]+dy,b[2],b[3]],mp=pts=>pts.map(p=>[p[0]+dx,p[1]+dy]);
  let seq=0;nodes.forEach(n=>{n.bid=KID[n.k]+'_'+(++seq)});Q.forEach(n=>{n.bid='Activity_'+(++seq)});
  edges.forEach((e,i)=>{e.bid='Flow_'+(i+1)});notes.forEach((t,i)=>{t.bid='TextAnnotation_'+(i+1);t.aid='Association_'+(i+1)});
- const cattr=c=>c?` color:background-color="${c[0]}" color:border-color="${c[1]}"`:'';
- const el=n=>{const d=docOf(n),io=edges.filter(e=>e.to===n.id).map(e=>`<bpmn:incoming>${e.bid}</bpmn:incoming>`).join('')+edges.filter(e=>e.from===n.id).map(e=>`<bpmn:outgoing>${e.bid}</bpmn:outgoing>`).join('');
-  return`    <bpmn:${KTAG[n.k]} id="${n.bid}" name="${xe(one(n.label))}">${d?`<bpmn:documentation>${xe(d)}</bpmn:documentation>`:''}${io}${n.k==='timer'?`<bpmn:timerEventDefinition id="${n.bid}_timer"/>`:''}</bpmn:${KTAG[n.k]}>\n`};
- const shp=n=>`      <bpmndi:BPMNShape id="${n.bid}_di" bpmnElement="${n.bid}"${n.k==='gw'?' isMarkerVisible="true"':''}${n.k==='sub'?' isExpanded="false"':''}${cattr(bcolor(n))}>${bounds([n.x,n.y,n.w,n.h])}${n.lb?`<bpmndi:BPMNLabel>${bounds(n.lb)}</bpmndi:BPMNLabel>`:''}</bpmndi:BPMNShape>\n`;
- let proc=`  <bpmn:process id="Process_1" name="${xe(title)}" isExecutable="false">\n${subt?`    <bpmn:documentation>${xe(subt)}</bpmn:documentation>\n`:''}`;
- proc+=nodes.map(el).join('');
- proc+=edges.map(e=>`    <bpmn:sequenceFlow id="${e.bid}"${e.label?` name="${xe(one(e.label))}"`:''} sourceRef="${nodes.find(n=>n.id===e.from).bid}" targetRef="${nodes.find(n=>n.id===e.to).bid}"/>\n`).join('');
- proc+=notes.map(t=>`    <bpmn:textAnnotation id="${t.bid}"><bpmn:text>${xe(t.text)}</bpmn:text></bpmn:textAnnotation>\n    <bpmn:association id="${t.aid}" associationDirection="None" sourceRef="${t.n.bid}" targetRef="${t.bid}"/>\n`).join('');
- proc+='  </bpmn:process>\n';
- if(pool2)proc+=`  <bpmn:process id="Process_2" name="Procesos de apoyo (transversales)" isExecutable="false">\n${Q.map(el).join('')}  </bpmn:process>\n`;
- let di=`      <bpmndi:BPMNShape id="Participant_1_di" bpmnElement="Participant_1" isHorizontal="true">${bounds(pool)}</bpmndi:BPMNShape>\n`;
- if(pool2)di+=`      <bpmndi:BPMNShape id="Participant_2_di" bpmnElement="Participant_2" isHorizontal="true">${bounds(pool2)}</bpmndi:BPMNShape>\n`;
- di+=nodes.map(shp).join('')+Q.map(shp).join('');
- di+=edges.map(e=>`      <bpmndi:BPMNEdge id="${e.bid}_di" bpmnElement="${e.bid}"${e.color?` color:border-color="${e.color}"`:''}>${wps(e.pts)}${e.lb?`<bpmndi:BPMNLabel>${bounds(e.lb)}</bpmndi:BPMNLabel>`:''}</bpmndi:BPMNEdge>\n`).join('');
- di+=notes.map(t=>`      <bpmndi:BPMNShape id="${t.bid}_di" bpmnElement="${t.bid}">${bounds(t.b)}</bpmndi:BPMNShape>\n      <bpmndi:BPMNEdge id="${t.aid}_di" bpmnElement="${t.aid}">${wps(t.pts)}</bpmndi:BPMNEdge>\n`).join('');
- return`<?xml version="1.0" encoding="UTF-8"?>
-<bpmn:definitions xmlns:bpmn="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:bpmndi="http://www.omg.org/spec/BPMN/20100524/DI" xmlns:dc="http://www.omg.org/spec/DD/20100524/DC" xmlns:di="http://www.omg.org/spec/DD/20100524/DI" xmlns:color="http://www.omg.org/spec/BPMN/non-normative/color/1.0" id="Definitions_1" targetNamespace="urn:kairoth:bpmn" exporter="Kairoth" exporterVersion="1">
-  <bpmn:collaboration id="Collaboration_1">
-    <bpmn:participant id="Participant_1" name="${xe(title)}" processRef="Process_1"/>
-${pool2?'    <bpmn:participant id="Participant_2" name="Procesos de apoyo (transversales)" processRef="Process_2"/>\n':''}  </bpmn:collaboration>
-${proc}  <bpmndi:BPMNDiagram id="BPMNDiagram_1" name="${xe(title)}">
-    <bpmndi:BPMNPlane id="BPMNPlane_1" bpmnElement="Collaboration_1">
-${di}    </bpmndi:BPMNPlane>
-  </bpmndi:BPMNDiagram>
-</bpmn:definitions>
-`;
+ const nodo=n=>({id:n.bid,tipo:n.k,nombre:one(n.label),documentacion:docOf(n),bounds:mv([n.x,n.y,n.w,n.h]),etiqueta:n.lb&&mv(n.lb),color:bcolor(n),expandido:n.k==='sub'?false:undefined});
+ const bid=id=>nodes.find(n=>n.id===id).bid,apoyo='Procesos de apoyo (transversales)';
+ const P=[{id:'Participant_1',nombre:title,proceso:{id:'Process_1',nombre:title,documentacion:subt},bounds:mv(pool),nodos:nodes.map(nodo),
+  flujos:edges.map(e=>({id:e.bid,de:bid(e.from),a:bid(e.to),nombre:e.label&&one(e.label),puntos:mp(e.pts),etiqueta:e.lb&&mv(e.lb),color:e.color})),
+  notas:notes.map(t=>({id:t.bid,texto:t.text,bounds:mv(t.b),asociacion:{id:t.aid,de:t.n.bid,puntos:mp(t.pts)}}))}];
+ if(pool2)P.push({id:'Participant_2',nombre:apoyo,proceso:{id:'Process_2',nombre:apoyo},bounds:mv(pool2),nodos:Q.map(nodo),flujos:[]});
+ return window.Bpmn.xml({nombre:title,piscinas:P});
 }
 /* el mismo diagrama BPMN dibujado en la app (de izquierda a derecha, en su piscina, como en Bizagi) */
 function bpmnSVG(m){

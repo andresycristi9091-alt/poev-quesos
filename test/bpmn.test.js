@@ -14,7 +14,7 @@ function cargar(datos = {}) {
     G: () => ({ inicioFlujo: 'Recepción', finFlujo: 'Producto listo', empresa: 'Planta', area: 'Producción' }),
     fieldShow: (f, v) => v, PC: '[POR COMPLETAR]', CT: '[CONTRADICCIÓN]', fmtD: d => d, today: () => '2026-12-15'
   };
-  const ctx = { window: { APP, escapeHTML: esc, JSZip: datos.JSZip }, document: { addEventListener() {} } };
+  const ctx = { window: { APP, escapeHTML: esc, JSZip: datos.JSZip, Bpmn: require('../public/bpmn') }, document: { addEventListener() {} } };
   vm.createContext(ctx);
   vm.runInContext('var window=this.window,document=this.document;' + fs.readFileSync(path.join(__dirname, '../public/flujos.js'), 'utf8'), ctx);
   return ctx.window.FLOW;
