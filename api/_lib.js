@@ -49,9 +49,33 @@ const b64 = b => Buffer.from(b).toString('base64url');
 /* La compatibilidad histórica migra automáticamente en producción. En una preview aislada se puede
    habilitar la migración explícitamente con KAIROTH_MIGRAR=1. */
 const puedeMigrar = () => { const v = process.env.VERCEL_ENV; return !v || v === 'production' || process.env.KAIROTH_MIGRAR === '1' };
+/* Columnas que el esquema fue sumando con las fases. Van aparte de migrar() porque una base que YA tenía la marca
+   `multiempresa` (migrada antes de que existieran) también las necesita: sin ellas el inicio de sesión falla.
+   Solo agregan lo que falta (idempotente). */
+const columnas = () => sql`do $$ begin
+  alter table docs add column if not exists emp text;
+  alter table blobs add column if not exists emp text;
+  alter table blobs add column if not exists creado timestamptz default now();
+  alter table blobs add column if not exists bytes int;
+  alter table blobs add column if not exists ubicacion text;
+  alter table users add column if not exists emp text;
+  alter table empresas add column if not exists plan text;
+  alter table users add column if not exists sv int not null default 0;
+  alter table users add column if not exists last_login timestamptz;
+  alter table users add column if not exists prev_login timestamptz;
+  alter table users add column if not exists cambiar boolean not null default false;
+  alter table users add column if not exists act_hash text;
+  alter table users add column if not exists act_exp timestamptz;
+  alter table users add column if not exists cuenta int references users(id) on delete cascade;
+  alter table users add column if not exists correo text;
+  alter table users add column if not exists ultima text;
+  alter table users add column if not exists perfil text;
+  alter table users add column if not exists unidad text;
+  alter table audit add column if not exists emp text;
+end $$`;
 async function migrar() {
   const [{ t }] = await sql`select to_regclass('kairoth_meta') is not null t`;
-  if (t && (await sql`select 1 from kairoth_meta where k = 'multiempresa'`).length) return;
+  if (t && (await sql`select 1 from kairoth_meta where k = 'multiempresa'`).length) return columnas();
   if (!puedeMigrar()) {
     const [{ hay }] = await sql`select (to_regclass('docs') is not null or to_regclass('users') is not null) hay`;
     if (hay) throw new Error('Migración multiempresa pendiente: la aplica solo el despliegue de producción (o KAIROTH_MIGRAR=1). Esta vista previa no toca la base.');
@@ -65,27 +89,7 @@ async function migrar() {
     sql`create table if not exists blobs(emp text, id text not null, mime text, data bytea, creado timestamptz default now())`,
     sql`create table if not exists users(id serial primary key, emp text, name text unique not null, pw text not null, role text not null default 'editor')`,
     sql`create table if not exists audit(id bigserial primary key, at timestamptz not null default now(), emp text, usr text, rol text, ip text, op text not null, col text, did text, info jsonb)`,
-    sql`do $$ begin
-      alter table docs add column if not exists emp text;
-      alter table blobs add column if not exists emp text;
-      alter table blobs add column if not exists creado timestamptz default now();
-      alter table blobs add column if not exists bytes int;
-      alter table blobs add column if not exists ubicacion text;
-      alter table users add column if not exists emp text;
-      alter table empresas add column if not exists plan text;
-      alter table users add column if not exists sv int not null default 0;
-      alter table users add column if not exists last_login timestamptz;
-      alter table users add column if not exists prev_login timestamptz;
-      alter table users add column if not exists cambiar boolean not null default false;
-      alter table users add column if not exists act_hash text;
-      alter table users add column if not exists act_exp timestamptz;
-      alter table users add column if not exists cuenta int references users(id) on delete cascade;
-      alter table users add column if not exists correo text;
-      alter table users add column if not exists ultima text;
-      alter table users add column if not exists perfil text;
-      alter table users add column if not exists unidad text;
-      alter table audit add column if not exists emp text;
-    end $$`,
+    columnas(),
     // la planta que ya existía pasa a ser la empresa `principal` (solo si había datos)
     sql`insert into empresas(id, nombre)
       select ${P}, coalesce(nullif(btrim((select data->>'nombre' from docs where col = 'config' and id = 'empresa' and emp is null limit 1)), ''), 'Empresa principal')
