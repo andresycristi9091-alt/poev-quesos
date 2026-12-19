@@ -362,8 +362,18 @@ async function sync(force){
   /* después de guardar ('w') no sirve la consulta que ya iba en camino (pudo leer antes del cambio): se espera y se consulta otra vez */
   if(busy){if(force!=='w')return busy;const prev=busy;try{await prev}catch(e){}if(busy&&busy!==prev)return busy}
   busy=(async()=>{
-    const full=force==='full'||!T||Date.now()-lastFull>30*60e3;
-    const d=await J('/api/db?cols='+TOP.join(',')+(full?'':'&since='+T),{headers:{'X-Kairoth-Donde':donde()}});
+    let full=force==='full'||!T||Date.now()-lastFull>30*60e3;
+    const pedir=q=>J('/api/db?cols='+TOP.join(',')+q,{headers:{'X-Kairoth-Donde':donde()}});
+    let d=await pedir(full?'&n=2000':'&since='+T);
+    // el servidor ya no guarda los borrados de hace tanto: se recarga todo
+    if(!full&&d&&d.reset){full=true;d=await pedir('&n=2000')}
+    /* carga completa por páginas: se juntan todas y se aplican de una vez; la «t» es la de la primera página */
+    for(let n=0;full&&d&&d.sig&&n<500;n++){
+      const s=await pedir('&n=2000&pag='+encodeURIComponent(d.sig));
+      if(!s||!s.full||!s.d||!s.v){d=null;break}
+      for(const c of TOP){Object.assign(d.d[c]||(d.d[c]={}),s.d[c]||{});Object.assign(d.v[c]||(d.v[c]={}),s.v[c]||{})}
+      d.sig=s.sig;
+    }
     const dic=x=>x&&typeof x==='object'&&!Array.isArray(x);
     if(!d||!Number.isFinite(d.t)||d.t<=0||!dic(d.d)||!dic(d.v)||d.full!==full||
       TOP.some(k=>!dic(d.d[k])||!dic(d.v[k])||(d.del?.[k]&&!Array.isArray(d.del[k]))||

@@ -40,24 +40,33 @@ async function get(req, res, u) {
   const cols = String(req.query.cols || '').split(',').filter(Boolean);
   if (!cols.length || cols.length > 20 || !cols.every(okCol)) return res.status(400).json({ error: 'Colección no válida' });
   if (!Number(req.query.since) && cols.includes('config')) await alDia(u.e); // versiones nuevas de los paquetes de rubro
-  // Formato incremental: solo lo que cambió desde "since" (ms del servidor), más los borrados
+  // Formato incremental: solo lo que cambió desde "since" (ms del servidor), más los borrados (tabla tombstones)
   const since = Math.max(0, Number(req.query.since) || 0);
+  // más atrasado que las marcas de borrado que se conservan: no se puede saber qué se borró, la app recarga todo
+  if (since && since < await L.tombstonesDesde()) return res.json({ reset: true });
+  /* Carga completa por páginas, en orden de (colección, id): «pag» es el último «col/id» recibido y «n» el tamaño
+     (hasta 5000). La app pide la siguiente mientras venga «sig», y después sigue en incremental desde la «t» de la
+     primera página: lo que cambie entre páginas llega en esa consulta. Sin «n», todo de una vez (como antes). */
+  const n = req.query.n == null ? 1e9 : Math.min(5000, Math.max(1, Number(req.query.n) || 2000));
+  const pag = !since && typeof req.query.pag === 'string' && req.query.pag.includes('/') ? req.query.pag : null;
+  const [pc, pi] = pag ? [pag.slice(0, pag.indexOf('/')), pag.slice(pag.indexOf('/') + 1)] : ['', ''];
   const d = {}, v = {}, del = {}; for (const c of cols) { d[c] = {}; v[c] = {}; }
-  /* La app consulta cada 6 s: la hora, los cambios y los borrados viajan juntos en UN pedido a la base (antes eran tres),
+  /* La app consulta cada 6 s: la hora, los cambios y los borrados viajan juntos en UN pedido a la base,
      de solo lectura y sobre la misma fotografía de los datos. */
   const desde = (since - OVERLAP) / 1000;
   const [[{ t }], rows, dr] = await L.sql.transaction([
     L.sql`select floor(extract(epoch from clock_timestamp())*1000)::bigint t`,
     since
       ? L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols}) and updated_at > to_timestamp(${desde})`
-      : L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols})`,
+      : L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols}) and (col, id) > (${pc}, ${pi}) order by col, id limit ${n + 1}`,
     since
-      ? L.sql`select distinct col, did from audit where emp = ${u.e} and op = 'delete' and col = any(${cols}) and at > to_timestamp(${desde})`
+      ? L.sql`select col, id did from tombstones where emp = ${u.e} and col = any(${cols}) and at > to_timestamp(${desde})`
       : L.sql`select null col, null did where false`
   ], { readOnly: true, isolationLevel: 'RepeatableRead' });
-  for (const x of rows) { d[x.col][x.id] = x.data; v[x.col][x.id] = Number(x.v) || 0; }
+  const mas = !since && rows.length > n;
+  for (const x of mas ? rows.slice(0, n) : rows) { d[x.col][x.id] = x.data; v[x.col][x.id] = Number(x.v) || 0; }
   for (const x of dr) if (!(x.did in d[x.col])) (del[x.col] = del[x.col] || []).push(x.did);
-  res.json({ t: Number(t), full: !since, d, v, del });
+  res.json({ t: Number(t), full: !since, d, v, del, ...(mas ? { sig: rows[n - 1].col + '/' + rows[n - 1].id } : {}) });
 }
 
 /* Firma electrónica y control de versiones de un documento (lo decide el servidor, no el navegador):

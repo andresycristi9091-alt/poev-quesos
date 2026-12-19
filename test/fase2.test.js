@@ -95,3 +95,46 @@ test('planes: cada plan trae su cupo; sin plan sigue el techo de siempre', async
   assert.equal((await orden('planes.listar', {})).datos.planes.corporativo.accesos, 5000);
   assert.equal((await sql`select plan from empresas where id=${emp}`)[0].plan, 'organizacion');
 });
+
+test('sincronización: carga completa por páginas, borrados desde tombstones (con audit purgada) y recarga si el cliente está muy atrasado', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const A = cargarApi();
+  const { llamar, cookieDe } = require('./_db');
+  const { sembrar, CLAVE } = require('../scripts/semilla');
+  await sembrar(A, llamar, cookieDe);
+  const c = cookieDe(await llamar(A.auth, { method: 'POST', body: { action: 'login', name: 'demo.admin', password: CLAVE } }));
+  const get = query => llamar(A.db, { cookie: c, query: { cols: 'maquinas', ...query } });
+  const post = body => llamar(A.db, { method: 'POST', cookie: c, body });
+  for (let i = 1; i <= 5; i++) assert.equal((await post({ path: 'maquinas/MQ-P' + i, op: 'set', data: { nombre: 'Máquina ' + i } })).statusCode, 200);
+
+  const todo = await get({});
+  assert.equal(todo.body.sig, undefined, 'sin «n», todo de una vez (como antes)');
+  const total = Object.keys(todo.body.d.maquinas).length;
+  assert.ok(total >= 5);
+  const vistos = [], ts = [];
+  let r = await get({ n: '2' });
+  for (let k = 0; k < 20; k++) {
+    assert.equal(r.statusCode, 200);
+    assert.ok(Object.keys(r.body.d.maquinas).length <= 2);
+    vistos.push(...Object.keys(r.body.d.maquinas)); ts.push(r.body.t);
+    if (!r.body.sig) break;
+    r = await get({ n: '2', pag: r.body.sig });
+  }
+  assert.deepEqual(vistos.sort(), Object.keys(todo.body.d.maquinas).sort(), 'las páginas traen todo, sin repetir');
+
+  const t0 = todo.body.t;
+  assert.equal((await post({ path: 'maquinas/MQ-P2', op: 'delete' })).statusCode, 200);
+  await sql`delete from audit`; // la auditoría se puede purgar: los borrados no dependen de ella
+  const inc = await get({ since: String(t0) });
+  assert.deepEqual(inc.body.del.maquinas, ['MQ-P2']);
+  assert.equal((await sql`select count(*)::int n from tombstones where col='maquinas' and id='MQ-P2'`)[0].n, 1);
+
+  // volver a crear el mismo código: aparece como cambio, no como borrado
+  await post({ path: 'maquinas/MQ-P2', op: 'set', data: { nombre: 'De nuevo' } });
+  const otra = await get({ since: String(t0) });
+  assert.equal(otra.body.d.maquinas['MQ-P2'].nombre, 'De nuevo');
+  assert.equal((otra.body.del.maquinas || []).includes('MQ-P2'), false);
+
+  assert.deepEqual((await get({ since: '1000' })).body, { reset: true }, 'más atrasado que las marcas que se guardan: recargar todo');
+});

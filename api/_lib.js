@@ -141,6 +141,7 @@ async function opcionales() {
     run('audit_emp_at', () => sql`create index if not exists audit_emp_at on audit(emp, at)`),
     run('audit_emp_doc', () => sql`create index if not exists audit_emp_doc on audit(emp, col, did, id)`),
     run('docs_emp_updated', () => sql`create index if not exists docs_emp_updated on docs(emp, updated_at)`),
+    run('tombstones', ensureTombstones),
     run('users_emp', () => sql`create index if not exists users_emp on users(emp)`),
     // un nombre de usuario es único en todo Kairoth, sin importar mayúsculas (así se entra sin escribir la empresa)
     run('users_name_lower', () => sql`create unique index if not exists users_name_lower on users(lower(name))`),
@@ -290,6 +291,34 @@ function urlBase(req) {
   const h = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
   return h ? 'https://' + h : '';
 }
+/* Borrados para la sincronización incremental (antes se deducían de audit, que así no se podía purgar).
+   Un disparador anota cada documento borrado, o que cambió de código, sea cual sea la ruta que lo hizo. Las marcas viven
+   TOMBSTONE_DIAS días; un cliente más atrasado que eso (o que sincronizó antes de que existieran) recarga todo. */
+const TOMBSTONE_DIAS = 60;
+async function ensureTombstones() {
+  await sql.transaction([
+    sql`create table if not exists tombstones(emp text not null, col text not null, id text not null, at timestamptz not null default clock_timestamp(), primary key(emp, col, id))`,
+    sql`create index if not exists tombstones_emp_at on tombstones(emp, at)`,
+    sql`create or replace function kairoth_tombstone() returns trigger language plpgsql as $f$
+      begin
+        insert into tombstones(emp, col, id, at) values(old.emp, old.col, old.id, clock_timestamp())
+          on conflict(emp, col, id) do update set at = excluded.at;
+        return null;
+      end $f$`,
+    sql`drop trigger if exists docs_tombstone_del on docs`,
+    sql`create trigger docs_tombstone_del after delete on docs for each row execute function kairoth_tombstone()`,
+    sql`drop trigger if exists docs_tombstone_mov on docs`,
+    sql`create trigger docs_tombstone_mov after update of col, id on docs for each row when (old.col is distinct from new.col or old.id is distinct from new.id) execute function kairoth_tombstone()`,
+    sql`insert into kairoth_meta(k, v) values('tombstones_desde', to_jsonb(floor(extract(epoch from clock_timestamp())*1000)::bigint)) on conflict(k) do nothing`,
+    sql`delete from tombstones where at < now() - make_interval(days => ${TOMBSTONE_DIAS})`
+  ]);
+}
+let tombDesde = null;
+async function tombstonesDesde() {
+  if (tombDesde == null) { const [x] = await sql`select v from kairoth_meta where k = 'tombstones_desde'`; tombDesde = x ? Number(x.v) : Date.now(); }
+  return Math.max(tombDesde, Date.now() - TOMBSTONE_DIAS * 864e5);
+}
+
 /* Cuántos accesos usa una empresa y cuántos tiene */
 async function accesos(emp) {
   const [x] = await sql`select e.max_usuarios m, e.plan, (select count(*)::int from users where emp = ${emp}) n from empresas e where e.id = ${emp}`;
@@ -380,4 +409,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
