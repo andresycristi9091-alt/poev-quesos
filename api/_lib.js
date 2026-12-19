@@ -17,6 +17,25 @@ const DAYS = 30, HOURS_SHORT = 12; // sesión recordada: 30 días deslizantes ·
 /* Cupo del plan histórico. Las licencias multirubro se asignan desde la Supersuite. */
 const limite=Number(process.env.KAIROTH_MAX_ACCESOS);
 const MAX_ACCESOS = Number.isSafeInteger(limite) && limite>=3 && limite<=100000 ? limite : 3;
+/* Planes: cada uno trae su cupo de accesos. Una orden con plan acepta hasta el cupo del plan (y ese es el cupo si no
+   indica usuariosMax); una orden sin plan sigue como antes, con el techo de KAIROTH_MAX_ACCESOS. El cupo de cada empresa
+   queda guardado en empresas.max_usuarios y su plan en empresas.plan. */
+const PLANES = {
+  basico: { nombre: 'Básico', accesos: 3 },
+  equipo: { nombre: 'Equipo', accesos: 25 },
+  organizacion: { nombre: 'Organización', accesos: 250 },
+  corporativo: { nombre: 'Corporativo', accesos: 5000 }
+};
+/* plan y cupo pedidos en una orden → {plan, max} o error con el motivo */
+function cupoDe(d, porDefecto) {
+  const plan = d.plan == null || d.plan === '' ? null : String(d.plan).toLowerCase();
+  if (plan && !PLANES[plan]) throw new Error('plan no válido: usa ' + Object.keys(PLANES).join(', '));
+  const techo = plan ? PLANES[plan].accesos : MAX_ACCESOS;
+  const max = d.usuariosMax == null || d.usuariosMax === '' ? (plan ? techo : porDefecto) : Number(d.usuariosMax);
+  if (!Number.isInteger(max) || max < 1) throw new Error(`usuariosMax debe ser un número de 1 a ${techo} (en Kairoth no existe «sin tope»)`);
+  if (max > techo) throw new Error(plan ? `El plan ${PLANES[plan].nombre} permite como máximo ${techo} accesos por empresa` : `Kairoth permite como máximo ${techo} accesos por empresa sin plan: indica un plan (${Object.keys(PLANES).join(', ')})`);
+  return { plan, max };
+}
 const PRINCIPAL = 'principal'; // la planta que ya usaba Kairoth antes de ser multiempresa
 const b64 = b => Buffer.from(b).toString('base64url');
 const J = o => JSON.stringify(o);
@@ -50,13 +69,21 @@ async function migrar() {
       alter table docs add column if not exists emp text;
       alter table blobs add column if not exists emp text;
       alter table blobs add column if not exists creado timestamptz default now();
+      alter table blobs add column if not exists bytes int;
+      alter table blobs add column if not exists ubicacion text;
       alter table users add column if not exists emp text;
+      alter table empresas add column if not exists plan text;
       alter table users add column if not exists sv int not null default 0;
       alter table users add column if not exists last_login timestamptz;
       alter table users add column if not exists prev_login timestamptz;
       alter table users add column if not exists cambiar boolean not null default false;
       alter table users add column if not exists act_hash text;
       alter table users add column if not exists act_exp timestamptz;
+      alter table users add column if not exists cuenta int references users(id) on delete cascade;
+      alter table users add column if not exists correo text;
+      alter table users add column if not exists ultima text;
+      alter table users add column if not exists perfil text;
+      alter table users add column if not exists unidad text;
       alter table audit add column if not exists emp text;
     end $$`,
     // la planta que ya existía pasa a ser la empresa `principal` (solo si había datos)
@@ -116,12 +143,34 @@ async function opcionales() {
   const run = async (n, q) => { try { await q() } catch (e) { console.error('ensure '+n, diagnostico(e)) } };
   await Promise.all([
     run('auth_fail', () => sql`create table if not exists auth_fail(k text primary key, n int not null default 0, first_at timestamptz not null default now(), until timestamptz)`),
+    // contador de peticiones por ventana (subidas, ficha pública por QR): frena el abuso sin bloquear el uso normal
+    run('limites', () => sql`create table if not exists limites(k text primary key, n int not null default 0, desde timestamptz not null default now())`),
     run('audit_emp_at', () => sql`create index if not exists audit_emp_at on audit(emp, at)`),
     run('audit_emp_doc', () => sql`create index if not exists audit_emp_doc on audit(emp, col, did, id)`),
     run('docs_emp_updated', () => sql`create index if not exists docs_emp_updated on docs(emp, updated_at)`),
+    run('tombstones', ensureTombstones),
+    /* Estructura de la organización: sedes y unidades en árbol (padre), y perfiles propios (rol base + permisos recortados) */
+    run('organizacion', async () => {
+      await sql`create table if not exists unidades(emp text not null, id text not null, nombre text not null, tipo text not null default 'unidad', padre text, creada timestamptz not null default now(), primary key(emp, id))`;
+      await sql`create table if not exists perfiles(emp text not null, clave text not null, nombre text not null, base text not null, permisos text[] not null default '{}', origen text, borrado boolean not null default false, creado timestamptz not null default now(), primary key(emp, clave))`;
+    }),
     run('users_emp', () => sql`create index if not exists users_emp on users(emp)`),
-    // un nombre de usuario es único en todo Kairoth, sin importar mayúsculas (así se entra sin escribir la empresa)
-    run('users_name_lower', () => sql`create unique index if not exists users_name_lower on users(lower(name))`),
+    /* Cuentas y membresías: una persona tiene UNA cuenta (fila principal, cuenta is null: contraseña y correo) y, por cada
+       otra empresa a la que se une, una fila vinculada (cuenta = id de la principal) con su propio rol en esa empresa.
+       El nombre de la cuenta es único en todo Kairoth, sin importar mayúsculas (así se entra sin escribir la empresa); dentro
+       de cada empresa tampoco se repite. El correo, si lo tiene, también sirve para entrar y no se repite.
+       Los índices nuevos se crean ANTES de quitar los antiguos: si algo falla, queda la unicidad global de siempre. */
+    run('cuentas', async () => {
+      await sql`create unique index if not exists users_nombre_cuenta on users(lower(name)) where cuenta is null`;
+      await sql`create unique index if not exists users_emp_nombre on users(emp, lower(name))`;
+      await sql`create unique index if not exists users_correo on users(lower(correo)) where correo is not null`;
+      await sql`create index if not exists users_cuenta on users(cuenta) where cuenta is not null`;
+      await sql`drop index if exists users_name_lower`;
+      await sql`alter table users drop constraint if exists users_name_key`;
+      // invitaciones a unirse a una empresa: enlace de un solo uso; en la base queda solo su SHA-256
+      await sql`create table if not exists invitaciones(hash text primary key, emp text not null, role text not null, por text, nota text, exp timestamptz not null, creada timestamptz not null default now())`;
+      await sql`create index if not exists invitaciones_emp on invitaciones(emp)`;
+    }),
     run('users_act', () => sql`create index if not exists users_act on users(act_hash) where act_hash is not null`),
     // presencia (Supervisión → Equipo): última señal de la app abierta y en qué pantalla está, solo dentro de la empresa
     run('users_visto', () => sql`alter table users add column if not exists visto timestamptz, add column if not exists donde text`),
@@ -129,8 +178,26 @@ async function opcionales() {
     run('evaluaciones', async () => {
       await sql`create table if not exists evaluaciones(id bigserial primary key, emp text not null, usr text not null, autor text not null, periodo text, data jsonb not null default '{}'::jsonb, visible boolean not null default false, creada timestamptz not null default now())`;
       await sql`create index if not exists evaluaciones_emp_usr on evaluaciones(emp, usr)`;
+      // la persona evaluada también se guarda por su id (el nombre queda para mostrar); las antiguas se completan por nombre
+      await sql`alter table evaluaciones add column if not exists usr_id int`;
+      await sql`create index if not exists evaluaciones_emp_usr_id on evaluaciones(emp, usr_id)`;
+      await sql`update evaluaciones e set usr_id = u.id from users u where e.usr_id is null and u.emp = e.emp and lower(u.name) = lower(e.usr)`;
     })
   ]);
+  /* RLS por empresa (defensa adicional al «emp = …» de cada consulta). Sin kairoth.emp declarado la política deja pasar
+     (instalación, Supersuite, mantenimiento); con él (L.conEmpresa, api/db.js), solo las filas de esa empresa, también para el
+     dueño de las tablas (force). Idempotente: solo toca lo que falta, así no bloquea tablas en cada arranque. */
+  await run('rls', () => sql`do $$ declare t text; begin
+    foreach t in array array['docs','blobs','tombstones','unidades','perfiles'] loop
+      if to_regclass(t) is null then continue; end if;
+      if not exists (select 1 from pg_class where oid = to_regclass(t) and relrowsecurity and relforcerowsecurity) then
+        execute format('alter table %I enable row level security', t);
+        execute format('alter table %I force row level security', t);
+      end if;
+      if not exists (select 1 from pg_policies where schemaname = current_schema() and tablename = t and policyname = 'kairoth_emp') then
+        execute format('create policy kairoth_emp on %I using (coalesce(current_setting(''kairoth.emp'', true), '''') in ('''', emp)) with check (coalesce(current_setting(''kairoth.emp'', true), '''') in ('''', emp))', t);
+      end if;
+    end loop; end $$`);
 }
 
 let ensured = null;
@@ -203,27 +270,59 @@ async function meCookie(req) {
   const t = cookie(req, 'poev'), p = verify(t); if (!p) return null;
 
   await ensure();
-  const r = await sql`select u.id, u.name, u.role, u.sv, u.cambiar, u.emp, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.name = ${p.n}`;
-  const x = r[0];
-  const u = x && Number(x.id)===p.id && (x.sv || 0) === (p.v || 0) && x.estado === 'activa'
-    ? { id: Number(x.id), n: x.name, r: ROLES.includes(x.role) ? x.role : 'lector', e: x.emp, en: x.en, exp: p.exp, sv: x.sv || 0, rm: p.rm !== 0, cambiar: !!x.cambiar } : null;
-
-  return u;
+  /* p.id es la cuenta (fila principal). p.e, si viene, es la otra empresa en que trabaja ahora: se usa su fila vinculada
+     (rol y datos de esa empresa) y además su propia versión de sesión (p.w), para poder cerrar sesiones por empresa. */
+  const [a] = await sql`select u.id, u.name, u.role, u.sv, u.cambiar, u.emp, u.cuenta, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.id = ${Number(p.id) || 0}`;
+  if (!a || a.cuenta != null || a.name !== p.n || (a.sv || 0) !== (p.v || 0)) return null;
+  let x = a;
+  if (p.e && p.e !== a.emp) {
+    [x] = await sql`select u.id, u.name, u.role, u.sv, u.emp, e.nombre en, e.estado from users u join empresas e on e.id = u.emp where u.cuenta = ${a.id} and u.emp = ${String(p.e)}`;
+    if (!x || (x.sv || 0) !== (p.w || 0)) return null;
+  }
+  if (x.estado !== 'activa') return null;
+  const r = ROLES.includes(x.role) ? x.role : 'lector';
+  /* perfil propio y unidad de la persona en ESTA empresa (si las tablas aún no existen, rige el rol base sin alcance) */
+  let perfil = null, unidad = null, alcance = null;
+  try {
+    const [o] = await sql`select u.unidad, p.clave, p.nombre, p.base, p.permisos from users u left join perfiles p on p.emp = u.emp and p.clave = u.perfil and not p.borrado and p.base = u.role where u.id = ${x.id}`;
+    if (o && o.clave) perfil = { clave: o.clave, nombre: o.nombre, permisos: o.permisos || [] };
+    if (o && o.unidad) { unidad = o.unidad; alcance = await alcanceDe(x.emp, o.unidad); }
+  } catch (e) { /* tablas por crear */ }
+  return { id: Number(x.id), n: x.name, r, e: x.emp, en: x.en, exp: p.exp, sv: a.sv || 0, rm: p.rm !== 0, cambiar: !!a.cambiar,
+    cid: Number(a.id), cn: a.name, ce: x === a ? null : x.emp, svl: x === a ? 0 : (x.sv || 0),
+    perfil, p: new Set(Permisos.de(r, perfil)), unidad, alcance };
+}
+/* Consultas con RLS: la transacción declara la empresa (kairoth.emp) y las políticas de las tablas de datos dejan ver y
+   escribir solo sus filas. Devuelve la lista de resultados (uno por consulta). */
+const conEmpresa = (emp, qs) => sql.transaction([sql`select set_config('kairoth.emp', ${String(emp)}, true)`, ...qs]).then(r => r.slice(1));
+/* Unidades que alcanza quien está asignado a `unidad`: ella y todas las que cuelgan de ella */
+async function alcanceDe(emp, unidad) {
+  const r = await sql`with recursive a(id, n) as (select id, 0 from unidades where emp = ${emp} and id = ${unidad}
+      union all select u.id, a.n + 1 from unidades u join a on u.padre = a.id where u.emp = ${emp} and a.n < 20)
+    select distinct id from a`;
+  return r.length ? r.map(x => x.id) : [unidad];
 }
 /* rm (recordar) = true: cookie persistente de 30 días. rm = false: cookie de sesión (sin Max-Age), vale 12 h como máximo */
 function setSession(res, u, rm = true) {
   // sin secreto, la cookie no se podría verificar y la persona quedaría entrando y saliendo: se avisa claro y no se emite
   if (!SECRET) throw Object.assign(new Error('Falta configurar AUTH_SECRET en el servidor: no se pueden abrir sesiones.'), { code: 'KAIROTH_SIN_SECRETO' });
   const exp = Date.now() + (rm ? DAYS * 864e5 : HOURS_SHORT * 36e5);
-  res.setHeader('Set-Cookie', `poev=${sign({ id:Number(u.id), n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 })}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
+  const p = { id: Number(u.id), n: u.name, v: u.sv || 0, exp, rm: rm ? 1 : 0 };
+  if (u.e) { p.e = u.e; p.w = u.w || 0; }
+  res.setHeader('Set-Cookie', `poev=${sign(p)}; Path=/; HttpOnly; Secure; SameSite=Strict${rm ? '; Max-Age=' + DAYS * 86400 : ''}`);
 }
+/* Renueva la cookie de quien ya tiene sesión, en la misma cuenta y empresa (sv: nueva versión si se cambió la clave) */
+const renovar = (res, u, sv) => setSession(res, { id: u.cid, name: u.cn, sv: sv == null ? u.sv : sv, e: u.ce, w: u.svl }, u.rm);
 function clearSession(res) { res.setHeader('Set-Cookie', 'poev=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'); }
 function forget() {} // El rol se consulta en cada petición.
 
 /* ---------- permisos ---------- */
 // quien debe cambiar su contraseña (cuenta nueva o clave restablecida) solo puede leer hasta cambiarla
-const canWrite = u => !!u && !u.cambiar && ['admin', 'aprobador', 'editor'].includes(u.r);
-const canApprove = u => !!u && (u.r === 'admin' || u.r === 'aprobador');
+/* ¿Tiene el permiso atómico k? (rol base recortado por su perfil; ver public/permisos.js) */
+const Permisos = require('../public/permisos');
+const puede = (u, k) => !!u && (u.p instanceof Set ? u.p.has(k) : (Permisos.BASE[u.r] || []).includes(k));
+const canWrite = u => !!u && !u.cambiar && puede(u, 'doc.editar');
+const canApprove = u => puede(u, 'doc.aprobar');
 const isAdmin = u => !!u && u.r === 'admin';
 /* El rol interno `admin` es el que la app llama «Supervisor»: aprueba, supervisa al equipo y administra la empresa. */
 const isSupervisor = isAdmin;
@@ -245,6 +344,7 @@ async function presencia(u, donde) {
 }
 
 /* ---------- usuarios y contraseñas ---------- */
+const okCorreo = c => c.length <= 190 && /^[^\s@<>"]{1,64}@[^\s@<>"]+\.[A-Za-z]{2,}$/.test(c);
 const okName = n => n.length >= 2 && n.length <= 60 && !/[\u0000-\u001f<>]/.test(n);
 const COMUNES = new Set(['12345678', '123456789', '1234567890', '87654321', '11111111', '00000000', '12341234', '123123123', 'password', 'password1', 'contraseña', 'contrasena', 'qwerty123', 'qwertyui', 'abcd1234', 'abc12345', 'iloveyou', 'admin123', 'administrador', 'poev1234', 'queso123', 'quesos123', 'planta123', 'alsur123', 'surlat123', 'cambiar123', 'bienvenido', 'chile123', 'asdfghjk', '11223344', 'kairoth', 'kairoth1', 'kairoth123', 'aether123', 'empresa123', 'supersuite']);
 function claveDebil(pw, name) {
@@ -264,15 +364,43 @@ function urlBase(req) {
   const h = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
   return h ? 'https://' + h : '';
 }
+/* Borrados para la sincronización incremental (antes se deducían de audit, que así no se podía purgar).
+   Un disparador anota cada documento borrado, o que cambió de código, sea cual sea la ruta que lo hizo. Las marcas viven
+   TOMBSTONE_DIAS días; un cliente más atrasado que eso (o que sincronizó antes de que existieran) recarga todo. */
+const TOMBSTONE_DIAS = 60;
+async function ensureTombstones() {
+  await sql.transaction([
+    sql`create table if not exists tombstones(emp text not null, col text not null, id text not null, at timestamptz not null default clock_timestamp(), primary key(emp, col, id))`,
+    sql`create index if not exists tombstones_emp_at on tombstones(emp, at)`,
+    sql`create or replace function kairoth_tombstone() returns trigger language plpgsql as $f$
+      begin
+        insert into tombstones(emp, col, id, at) values(old.emp, old.col, old.id, clock_timestamp())
+          on conflict(emp, col, id) do update set at = excluded.at;
+        return null;
+      end $f$`,
+    sql`drop trigger if exists docs_tombstone_del on docs`,
+    sql`create trigger docs_tombstone_del after delete on docs for each row execute function kairoth_tombstone()`,
+    sql`drop trigger if exists docs_tombstone_mov on docs`,
+    sql`create trigger docs_tombstone_mov after update of col, id on docs for each row when (old.col is distinct from new.col or old.id is distinct from new.id) execute function kairoth_tombstone()`,
+    sql`insert into kairoth_meta(k, v) values('tombstones_desde', to_jsonb(floor(extract(epoch from clock_timestamp())*1000)::bigint)) on conflict(k) do nothing`,
+    sql`delete from tombstones where at < now() - make_interval(days => ${TOMBSTONE_DIAS})`
+  ]);
+}
+let tombDesde = null;
+async function tombstonesDesde() {
+  if (tombDesde == null) { const [x] = await sql`select v from kairoth_meta where k = 'tombstones_desde'`; tombDesde = x ? Number(x.v) : Date.now(); }
+  return Math.max(tombDesde, Date.now() - TOMBSTONE_DIAS * 864e5);
+}
+
 /* Cuántos accesos usa una empresa y cuántos tiene */
 async function accesos(emp) {
-  const [x] = await sql`select e.max_usuarios m, (select count(*)::int from users where emp = ${emp}) n from empresas e where e.id = ${emp}`;
-  return x ? { usados: x.n, max: Number(x.m) || MAX_ACCESOS } : { usados: 0, max: 0 };
+  const [x] = await sql`select e.max_usuarios m, e.plan, (select count(*)::int from users where emp = ${emp}) n from empresas e where e.id = ${emp}`;
+  return x ? { usados: x.n, max: Number(x.m) || MAX_ACCESOS, ...(x.plan && PLANES[x.plan] ? { plan: PLANES[x.plan].nombre } : {}) } : { usados: 0, max: 0 };
 }
 
 /* ---------- Supersuite: ficha de una empresa (nombre, estado y accesos; nunca datos de sus documentos ni de sus personas) ---------- */
 async function fichaEmpresa(emp) {
-  const [x] = await sql`select e.id, e.nombre, e.estado, e.max_usuarios, e.creada, (select count(*)::int from users where emp = e.id) usuarios from empresas e where e.id = ${emp}`;
+  const [x] = await sql`select e.id, e.nombre, e.estado, e.max_usuarios, e.plan, e.creada, (select count(*)::int from users where emp = e.id) usuarios from empresas e where e.id = ${emp}`;
   if (x) SS.ficha(x, MAX_ACCESOS);
   return x || null;
 }
@@ -287,7 +415,43 @@ const FIRMAS = {
   'application/pdf': b => b.length > 5 && b.subarray(0, 1024).toString('latin1').includes('%PDF-')
 };
 function tipoReal(mime, buf) { const f = FIRMAS[mime]; return !f || f(buf) ? mime : 'application/octet-stream' }
-function ip(req) { return String(req.headers['x-forwarded-for'] || req.headers['x-real-ip'] || '').split(',')[0].trim().slice(0, 64); }
+/* Dirección del cliente. En Vercel la escribe la plataforma (x-vercel-forwarded-for / x-real-ip, y reemplaza la
+   x-forwarded-for que mande el navegador), así que no se puede falsear. Fuera de Vercel se toma la última dirección de
+   x-forwarded-for, la que agregó el proxy más cercano (la primera la puede inventar cualquiera), o la del socket. */
+/* Región de la organización (país, zona, idioma, identificador fiscal), leída de config/empresa con 30 s de caché */
+const Region = require('../public/region');
+const REGIONES = new Map();
+async function region(emp) {
+  const c = REGIONES.get(emp);
+  if (c && c.t > Date.now()) return c.r;
+  let d = {};
+  try { const [x] = await sql`select data from docs where emp = ${emp} and col = 'config' and id = 'empresa'`; d = (x && x.data) || {} }
+  catch (e) { console.error('region', e.message) }
+  const r = Region.region(d);
+  REGIONES.set(emp, { r, t: Date.now() + 30e3 });
+  return r;
+}
+const olvidarRegion = emp => REGIONES.delete(emp);
+function ip(req) {
+  const h = req.headers || {}, lista = x => String(x || '').split(',').map(s => s.trim()).filter(Boolean);
+  const v = process.env.VERCEL
+    ? lista(h['x-vercel-forwarded-for'])[0] || lista(h['x-real-ip'])[0] || lista(h['x-forwarded-for'])[0]
+    : lista(h['x-forwarded-for']).pop() || lista(h['x-real-ip'])[0] || (req.socket && req.socket.remoteAddress);
+  return String(v || '').slice(0, 64);
+}
+/* ¿Se pasó del tope? Cuenta una petición más para la clave `k` en una ventana de `min` minutos y responde true si
+   superó `lim`. Si la base no responde se deja pasar (es un freno contra abuso, no un control de acceso). */
+async function frenar(k, lim, min = 10) {
+  try {
+    const [r] = await sql`insert into limites(k, n, desde) values(${k}, 1, now())
+      on conflict(k) do update set
+        n = case when limites.desde < now() - make_interval(mins => ${min}) then 1 else limites.n + 1 end,
+        desde = case when limites.desde < now() - make_interval(mins => ${min}) then now() else limites.desde end
+      returning n`;
+    if (Math.random() < 0.01) sql`delete from limites where desde < now() - interval '1 day'`.catch(() => {});
+    return r.n > lim;
+  } catch (e) { console.error('limites', e.message); return false; }
+}
 async function body(req) { if (req.body && typeof req.body === 'object' && !Buffer.isBuffer(req.body)) return req.body; try { return JSON.parse(Buffer.isBuffer(req.body) ? req.body.toString() : (req.body || '{}')) } catch { return {} } }
 /* Auditoría: cada registro queda en la empresa del usuario (o en `emp` si se indica: órdenes de la Supersuite, intentos fallidos).
    Además viaja a la Supersuite como evento (solo empresa, módulo, operación e id opaco del usuario). */
@@ -318,4 +482,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, puede, Permisos, alcanceDe, conEmpresa, setSession, renovar, clearSession, okCorreo, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

@@ -101,7 +101,7 @@ document.addEventListener('click',async e=>{
 /* ---------- estado del sistema (administrador): espacio usado y archivos sin uso ---------- */
 const ST={d:null,cargando:false,err:''};
 const tam=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(b?1:0,Math.round(b/1e3))+' KB';
-const fch=t=>t?new Date(t).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'—';
+const fch=t=>t?new Date(t).toLocaleDateString(Region.idioma(),{timeZone:Region.zona(),day:'2-digit',month:'short',year:'numeric'}):'—';
 async function cargarEstado(){ST.cargando=true;ST.err='';
  try{const r=await fetch('/api/blob?estado=1',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Error '+r.status);ST.d=d}
  catch(e){ST.err=e.message||String(e)}

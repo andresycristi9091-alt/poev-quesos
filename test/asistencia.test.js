@@ -21,7 +21,7 @@ test('cita la fuente de cada sugerencia con archivo, línea y fragmento', () => 
   assert.ok(s, 'encuentra el valor de F-101');
   assert.equal(s.fuente.linea, 3);
   assert.match(s.fuente.fragmento, /Temperatura de pasteurización: 72 °C/);
-  assert.equal(s.origen, 'Autorizado');
+  assert.equal(s.origen, 'autorizado', 'se guarda la clave interna, aunque la fuente use el texto antiguo «Autorizado»');
   assert.equal(s.estado, 'Extraído de una fuente');
 });
 

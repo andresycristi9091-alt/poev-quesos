@@ -425,9 +425,9 @@ function vEmpresa(enAjustes=false){
  const f=(k,l,ph)=>`<label for="e_${k}">${esc(l)}</label><input id="e_${k}" value="${esc(E[k])}" placeholder="${esc(ph||'')}" ${ro}>`;
  const pair=(n,c,l,ph)=>`<fieldset><legend>${esc(l)}</legend><div class="row" style="flex-wrap:nowrap"><div style="flex:1">${f(n,'Nombre',ph)}</div><div style="flex:1">${f(c,'Cargo')}</div></div></fieldset>`;
  return `${enAjustes?'':'<p class="sm"><a href="#ajustes">← Configuración</a></p><h1>Empresa y formato</h1>'}<p class="mut">Estos datos salen en el encabezado de todos los documentos, en las fichas de estación y en el Word. Los firmantes se proponen solos en cada documento nuevo.</p>
- <div class="emp"><div><fieldset><legend>Identidad</legend>${f('nombre','Razón social o nombre de la empresa')}${f('planta','Planta o área','Producción')}
+ <div class="emp"><div><fieldset><legend>Identidad</legend>${f('nombre','Razón social o nombre de la empresa')}${f('planta',T('area'),T('area.def'))}
  <label>Logo</label><div class="lgbox">${lg?`<img src="${a.img(lg)}" alt="Logo actual">`:'<span class="nl">SIN LOGO</span>'}</div>${a.isAdmin&&a.assets?`<div class="row" style="margin-top:8px"><button class="sm" data-pa="logo">${lg?'Cambiar logo':'Subir logo'}</button>${lg?'<button class="x sm" data-pa="logo-del">Quitar</button>':''}</div><p class="sm mut">PNG o JPG con fondo blanco o transparente. Se ajusta solo.</p>`:''}
- ${f('pie','Nota al pie de cada página','Copia impresa no controlada…')}</fieldset></div>
+ ${f('pie','Nota al pie de cada página','Copia impresa no controlada…')}</fieldset>${region(E,ro)}</div>
  <div>${pair('elabN','elabC','Elabora (por defecto)','Vacío = la persona que crea el documento')}${pair('revN','revC','Revisa (calidad / supervisión)')}${pair('aprobN','aprobC','Aprueba (personal autorizado)')}</div></div>
  ${a.isAdmin?'<p><button class="p" data-pa="emp-ok">Guardar datos de la empresa</button></p>':'<p class="mut">Solo el supervisor puede cambiar estos datos.</p>'}
  <section><h2>Vista previa del encabezado</h2><div class="sheet" style="padding:12px;border-radius:8px">${docHead({codigo:'POEV-PRO-001',titulo:'Carga de materia prima en la mezcladora',tipo:'POEV',version:1,estado:'Aprobado',actualizado:a.today(),firmas:{aprobo:{f:a.today()}}},srcLive)}</div></section>`;
@@ -435,7 +435,20 @@ function vEmpresa(enAjustes=false){
 async function pickLogo(){const a=A(),i=document.createElement('input');i.type='file';i.accept='image/*';i.onchange=async()=>{const file=i.files[0];if(!file)return;
  try{const bmp=await createImageBitmap(file),k=Math.min(1,600/Math.max(bmp.width,bmp.height)),c=document.createElement('canvas');c.width=Math.round(bmp.width*k);c.height=Math.round(bmp.height*k);c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
   const blob=await new Promise(r=>c.toBlob(r,'image/png'));const r=await a.assets.upload(blob);LOGO=r.id;a.render();a.toast('Logo listo: toca «Guardar datos de la empresa»')}catch(e){a.toast('No se pudo subir el logo: '+(e.message||e))}};i.click()}
-async function empOk(){const a=A(),d={...(a.S().config.empresa||{})};['nombre','planta','pie','elabN','elabC','revN','revC','aprobN','aprobC'].forEach(k=>d[k]=a.val('e_'+k));if(LOGO!=null)d.logo=LOGO;if(!d.nombre){a.toast('Escribe el nombre de la empresa');return}
+/* región: país, zona horaria, idioma de fechas e identificador fiscal. Vacío = lo habitual del país */
+function region(E,ro){
+ const R=window.Region,r=R.region(E),pais=E.pais||'',P=R.PAISES[r.pais]||{};
+ const zonas=(()=>{try{return Intl.supportedValuesOf('timeZone')}catch(e){return [...new Set(Object.values(R.PAISES).map(x=>x.zona))]}})();
+ return `<fieldset><legend>Región</legend><p class="sm mut">Define el «hoy» de los vencimientos y plazos, y cómo se escriben las fechas en pantallas y documentos.</p>
+ <label for="e_pais">País</label><select id="e_pais" ${ro}><option value="">Chile (por defecto)</option>${Object.entries(R.PAISES).filter(([k])=>k!=='CL').map(([k,x])=>`<option value="${k}" ${pais===k?'selected':''}>${esc(x.nombre)}</option>`).join('')}${pais==='CL'?'<option value="CL" selected>Chile</option>':''}</select>
+ <label for="e_zona">Zona horaria</label><input id="e_zona" list="e_zonas" value="${esc(E.zona||'')}" placeholder="${esc(P.zona||r.zona)} (la del país)" ${ro}><datalist id="e_zonas">${zonas.map(z=>`<option value="${esc(z)}">`).join('')}</datalist>
+ <label for="e_idioma">Idioma de fechas y orden alfabético</label><input id="e_idioma" value="${esc(E.idioma||'')}" placeholder="${esc(P.idioma||r.idioma)} (el del país)" ${ro}>
+ <label for="e_idFiscal">Nombre del identificador fiscal</label><input id="e_idFiscal" value="${esc(E.idFiscal||'')}" placeholder="${esc(P.idFiscal||r.idFiscal)}" ${ro}>
+ <label for="e_rut">${esc(r.idFiscal)} de la organización</label><input id="e_rut" value="${esc(E.rut||'')}" ${ro}></fieldset>`;
+}
+async function empOk(){const a=A(),d={...(a.S().config.empresa||{})};['nombre','planta','pie','elabN','elabC','revN','revC','aprobN','aprobC','pais','zona','idioma','idFiscal','rut'].forEach(k=>d[k]=a.val('e_'+k));
+ const R=window.Region;if(d.zona&&!R.zonaOk(d.zona)){a.toast('La zona horaria no es válida. Elige una de la lista (por ejemplo, America/Lima).');return}
+ if(d.idioma&&!R.idiomaOk(d.idioma)){a.toast('El idioma no es válido. Usa un código como es-PE o en-US.');return}if(LOGO!=null)d.logo=LOGO;if(!d.nombre){a.toast('Escribe el nombre de la empresa');return}
  if(await a.write('config/empresa',d)){LOGO=null;a.toast('Datos de la empresa guardados')}}
 
 /* ================= eventos ================= */

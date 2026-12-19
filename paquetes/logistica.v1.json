@@ -19,7 +19,11 @@
       "codigo": "PIC",
       "nombre": "Preparación de pedidos",
       "orden": 30,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "claves": [
+        "picking",
+        "preparacion de pedidos"
+      ]
     },
     {
       "codigo": "DES",
@@ -31,7 +35,12 @@
       "codigo": "DEV",
       "nombre": "Devoluciones",
       "orden": 50,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "claves": [
+        "devolucion",
+        "devoluciones",
+        "logistica inversa"
+      ]
     }
   ],
   "productos": [],
@@ -165,5 +174,47 @@
     "inventario",
     "picking",
     "logistica"
-  ]
+  ],
+  "vocabulario": {
+    "lugar": "bodega",
+    "lugar.titulo": "Bodega",
+    "area": "Centro de distribución o bodega",
+    "area.def": "Operaciones",
+    "equipo": "equipo",
+    "equipos": "equipos",
+    "Equipo": "Equipo o vehículo",
+    "Equipos": "Equipos y vehículos",
+    "equipo.nuevo": "Agregar un equipo o vehículo",
+    "operador": "operario",
+    "origen.observado": "Observado en bodega",
+    "vocabulario": "Vocabulario de bodega",
+    "ej.operacion": "Verificar la cantidad recibida contra la guía de despacho",
+    "ej.primero": "Escanear la etiqueta del pallet",
+    "ej.etapa": "controlar la guía forma parte de la recepción",
+    "ej.funcion": "Grúa horquilla para mover pallets de hasta 1.500 kg"
+  },
+  "politica": {
+    "pcc": false,
+    "epp": true,
+    "segbad": true
+  },
+  "menu": {
+    "ocultar": []
+  },
+  "terminos": {
+    "magnitudes": [
+      {
+        "clave": "stock",
+        "patron": "\\bstock"
+      },
+      {
+        "clave": "altura",
+        "patron": "altura de (?:apilamiento|estiba)"
+      }
+    ],
+    "unidades": [
+      "pallets?",
+      "bultos?"
+    ]
+  }
 }

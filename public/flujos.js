@@ -142,7 +142,11 @@ function render(nodes,edges,opt={}){
 /* ---------- datos de la plataforma ---------- */
 const S=()=>A().S();
 const etapasAll=()=>A().etapas();
-const esApoyo=e=>e.tipo?e.tipo==='apoyo':['CAL','LIM','NUE'].includes(e.id);
+/* apoyo = proceso transversal. Lo dice la etapa (tipo) o, si no lo trae, el paquete del rubro (config/rubro.apoyo). Las
+   organizaciones anteriores a los rubros (sin config/rubro) eran plantas de quesos: para ellas siguen siendo apoyo las del
+   paquete de alimentos. */
+const APOYO_PREVIO=['CAL','LIM','NUE'];
+const esApoyo=e=>{if(e.tipo)return e.tipo==='apoyo';const r=(S().config||{}).rubro;return(r&&r.rubro&&Array.isArray(r.apoyo)?r.apoyo:APOYO_PREVIO).includes(e.id)};
 const principales=()=>etapasAll().filter(e=>!esApoyo(e));
 const apoyo=()=>etapasAll().filter(esApoyo);
 const levE=e=>e.lev||'Por levantar';

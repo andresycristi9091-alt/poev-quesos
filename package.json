@@ -9,6 +9,7 @@
     "orden": "node scripts/orden.js",
     "dev": "node scripts/dev.js",
     "migrate:multirubro": "node scripts/migrar-multirubro.js",
+    "mover:archivos": "node scripts/mover-archivos.js",
     "build": "node scripts/preparar-visual.js",
     "preview:multirubro": "npm run build && node scripts/dev.js --multirubro",
     "verificar": "node scripts/verificar.js"

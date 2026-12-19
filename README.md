@@ -12,6 +12,7 @@
 | [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md) | Instalación, alta de empresas y configuración estándar |
 | [`docs/SUPERSUITE.md`](docs/SUPERSUITE.md) | Órdenes de la Supersuite y migración multiempresa |
 | [`docs/AUDITORIA_TECNICA.md`](docs/AUDITORIA_TECNICA.md) | Seguridad, rendimiento, dependencias y operación: hallazgos, cambios y pendientes |
+| [`docs/ANALISIS_MULTIRUBRO.md`](docs/ANALISIS_MULTIRUBRO.md) | Análisis por módulo y hoja de ruta para un Kairoth multirubro universal |
 
 ## En pocas palabras
 - **Procesos**: cada etapa se levanta con su ficha (SIPOC, actividades, decisiones, responsables).
@@ -106,6 +107,7 @@ En Vercel, de tipo «sensible»; nunca en el código.
 | `SUPERSUITE_WEBHOOK_SECRET` | Secreto compartido para firmar las órdenes. Sin él no se pueden crear empresas |
 | `SUPERSUITE_URL`, `SUPERSUITE_KEY` | Opcionales: telemetría hacia la Supersuite (solo ids) |
 | `KAIROTH_URL` | Opcional: dirección pública para los enlaces de activación |
+| `KAIROTH_S3_ENDPOINT`, `KAIROTH_S3_BUCKET`, `KAIROTH_S3_KEY`, `KAIROTH_S3_SECRET` | Opcionales: guardan los archivos (fotos, PDF) en un almacenamiento S3-compatible (S3, R2, MinIO) en vez de en Postgres; `KAIROTH_S3_REGION` y `KAIROTH_S3_PREFIX` también opcionales. Los archivos antiguos se mueven con `npm run mover:archivos` (ver `lib/archivos.js`) |
 
 ## Desplegar
 1. En Vercel: *Add New Project* con este repositorio. Framework: Other. Build command: vacío. Output directory: `public`.

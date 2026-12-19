@@ -15,8 +15,8 @@ const A=()=>window.APP,h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<
 const $=s=>document.querySelector(s);
 const yo=()=>((A().me()||{}).name)||'';
 const mismo=(x,y)=>String(x||'').toLowerCase()===String(y||'').toLowerCase();
-const hoyCL=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago'}).format(new Date());
-const fdt=ts=>{const t=Date.parse(ts);return isFinite(t)?new Date(t).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short',hourCycle:'h23'}):''};
+const hoyCL=()=>Region.hoyAqui(); // «hoy» en la zona horaria de la organización
+const fdt=ts=>{const t=Date.parse(ts);return isFinite(t)?new Date(t).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short',hourCycle:'h23'}):''};
 const docH=c=>'#poev-'+String(c).toLowerCase();
 const plq=(n,u,v)=>n===1?u:v;
 
@@ -142,7 +142,7 @@ function convertir(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)return;
   a.modal(pr?'Clasificar el proceso':'Clasificar la nota',`<div style="max-height:40vh;overflow:auto;margin-bottom:8px">${contenidoNota(n,true)}</div>
    <fieldset><legend>¿Qué es?</legend>
    <label class="ck"><input type="radio" name="trk" value="paso"${ar?'':' checked'}> <span><b>${pr?`Los ${n.pasos.length} pasos del procedimiento`:'Un paso del procedimiento'}</b><br><span class="sm mut">Se abre el editor con ${pr?'los pasos agregados':'el paso agregado'} al final${pr?', en el mismo orden y con la primera foto de cada uno':''}. Queda en el documento cuando tocas Guardar.</span></span></label>
-   <label class="ck"><input type="radio" name="trk" value="evidencia"${ar?' checked':''}> <span><b>Una evidencia</b><br><span class="sm mut">Queda como fuente «Observado en planta»${ar?' con el archivo adjunto':''}, vinculada al documento y por revisar.</span></span></label>
+   <label class="ck"><input type="radio" name="trk" value="evidencia"${ar?' checked':''}> <span><b>Una evidencia</b><br><span class="sm mut">Queda como fuente «${h(T('origen.observado'))}»${ar?' con el archivo adjunto':''}, vinculada al documento y por revisar.</span></span></label>
    <label class="ck"><input type="radio" name="trk" value="pregunta"> <span><b>Una pregunta por resolver</b><br><span class="sm mut">Se agrega a «Pendientes para validar» del documento. No se inventa la respuesta.</span></span></label></fieldset>
    <label for="trd">Documento</label><select id="trd"><option value="">Elegir documento…</option>${L.map(p=>`<option value="${h(p.codigo)}" ${p.codigo===def?'selected':''}>${h(p.codigo+' · '+(p.titulo||'(sin título)'))}</option>`).join('')}</select>
    ${L.length?'':'<p class="sm warn">No hay documentos en borrador o en revisión. Crea uno primero.</p>'}`,`<button class="p" data-tn="conv-ok" data-id="${h(id)}">Clasificar</button>`,'#modal2');
@@ -171,7 +171,7 @@ async function convertirOk(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)ret
     if(!await marcar(n,{estado:'convertida',uso:{tipo:'pregunta',codigo:code,ts:new Date().toISOString()}})){if(b)b.disabled=false;a.toast('Falta confirmar la clasificación. Inténtalo de nuevo.');return}a.closeModal('#modal2');a.toast('Pregunta agregada a los pendientes de '+code);a.render();return}
   if(k==='evidencia'){
     const anterior=Object.keys(a.S().fuentes||{}).find(c=>a.S().fuentes[c]?.notaTerreno===n.id&&a.S().fuentes[c].poev===code);
-    const fc=anterior||a.nextF(),ok=!!anterior||await a.write('fuentes/'+fc,{notaTerreno:n.id,titulo:(esProceso(n)?'Proceso registrado en terreno: '+(n.titulo||''):n.archivo&&n.archivo.nombre?'Archivo de terreno: '+n.archivo.nombre:'Nota de terreno: '+(n.texto||'foto')).slice(0,80),tipo:'Observación en planta',por:n.usr,fecha:String(n.ts).slice(0,10),etapas:p.etapa||'',quesos:'',poev:code,estado:'por revisar',vacios:'',archivo:'',rol:'obs',orig:'Observado en planta',blob:(n.archivo&&n.archivo.id)||n.foto||'',mime:n.archivo&&n.archivo.id?n.archivo.mime||'application/octet-stream':n.foto?'image/jpeg':'',desc:n.texto||'',paso:'',nchars:0,maquina:''},false,{base:0});
+    const fc=anterior||a.nextF(),ok=!!anterior||await a.write('fuentes/'+fc,{notaTerreno:n.id,titulo:(esProceso(n)?'Proceso registrado en terreno: '+(n.titulo||''):n.archivo&&n.archivo.nombre?'Archivo de terreno: '+n.archivo.nombre:'Nota de terreno: '+(n.texto||'foto')).slice(0,80),tipo:'Observación en '+T('lugar'),por:n.usr,fecha:String(n.ts).slice(0,10),etapas:p.etapa||'',quesos:'',poev:code,estado:'por revisar',vacios:'',archivo:'',rol:'obs',orig:Origen.OBS,blob:(n.archivo&&n.archivo.id)||n.foto||'',mime:n.archivo&&n.archivo.id?n.archivo.mime||'application/octet-stream':n.foto?'image/jpeg':'',desc:n.texto||'',paso:'',nchars:0,maquina:''},false,{base:0});
     if(!ok){if(b)b.disabled=false;return}
     if(!await marcar(n,{estado:'convertida',uso:{tipo:'evidencia',codigo:code,fuente:fc,ts:new Date().toISOString()}})){if(b)b.disabled=false;a.toast('Falta confirmar la clasificación. Inténtalo de nuevo.');return}a.closeModal('#modal2');a.toast(`Evidencia ${fc} vinculada a ${code}, por revisar`);a.render();return}
   // paso: se agrega en el editor y queda al guardar
@@ -181,7 +181,7 @@ async function convertirOk(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)ret
   }
   a.closeModal('#modal2');location.hash='poev-'+code.toLowerCase();
   const pasos=esProceso(n)?n.pasos.map(x=>({accion:x.texto||'',foto:(x.fotos||[])[0]||''})):[{accion:n.texto,foto:n.foto||''}];
-  setTimeout(()=>{for(const x of pasos)a.agregarPaso(code,{notaTerreno:id,...x,origen:'Observado en planta'})},80)}
+  setTimeout(()=>{for(const x of pasos)a.agregarPaso(code,{notaTerreno:id,...x,origen:Origen.OBS})},80)}
 async function descartar(id){const a=A(),n=mias().find(x=>x.id===id);if(!n)return;
   if(n.enCola){if(enEnvio.has(id)){a.toast('La nota se está enviando. Espera a que termine.');return}if(!confirm('¿Borrar esta nota que todavía está solo en este equipo?'))return;if(!Continuidad.actual().confirmar(id)){a.toast('No se pudo quitar la nota de este equipo.');return}cambio();a.render();return}
   if(await marcar(n,{estado:'descartada',uso:{tipo:'descartada',ts:new Date().toISOString()}})){a.toast('Nota descartada. Puedes recuperarla en «Resueltos»');a.render()}}

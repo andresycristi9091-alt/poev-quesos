@@ -9,7 +9,7 @@ const AU={rows:[],users:[],more:false,f:{col:'',usr:'',op:'',desde:'',hasta:'',q
 const day=d=>new Date(String(d).slice(0,10)+'T12:00:00');
 const addM=(d,m)=>{const x=day(d);if(isNaN(x))return'';x.setMonth(x.getMonth()+m);return x.toISOString().slice(0,10)};
 const dias=d=>Math.round((day(d)-day(A().today()))/864e5);
-const fdt=s=>s?new Date(s).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}):'';
+const fdt=s=>s?new Date(s).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'}):'';
 const REV={Vencida:'pc',['Por vencer']:'chip warnc',Vigente:'chip okc','Sin fecha':'chip','—':'mut'};
 
 /* ---------- lista maestra ---------- */

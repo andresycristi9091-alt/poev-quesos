@@ -124,8 +124,8 @@ const cuentas={
 };
 const pref={get(k,d){try{const v=localStorage.getItem('kairoth.'+k);return v==null?d:v==='1'}catch(e){return d}},set(k,v){try{localStorage.setItem('kairoth.'+k,v?'1':'0')}catch(e){}}};
 const ini=n=>String(n||'?').trim().split(/[\s._-]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
-const hace=t=>{if(!t)return'';const d=Math.round((Date.now()-t)/864e5);return d<=0?'hoy':d===1?'ayer':d<30?'hace '+d+' días':new Date(t).toLocaleDateString('es-CL',{day:'numeric',month:'short'})};
-const fdt=s=>s?new Date(s).toLocaleString('es-CL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const hace=t=>{if(!t)return'';const d=Math.round((Date.now()-t)/864e5);return d<=0?'hoy':d===1?'ayer':d<30?'hace '+d+' días':new Date(t).toLocaleDateString(Region.idioma(),{timeZone:Region.zona(),day:'numeric',month:'short'})};
+const fdt=s=>s?new Date(s).toLocaleString(Region.idioma(),{timeZone:Region.zona(),day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
 
 /* ---------- inicio de sesión ---------- */
 function marcaAcceso(clave=false){
@@ -148,7 +148,7 @@ function loginUI(info){return new Promise(res=>{
    ${marcaAcceso()}
    <form aria-labelledby="lgt" novalidate>${emp}<h1 id="lgt">Iniciar sesión</h1><p class="lead">Usa tu cuenta de Kairoth para continuar.</p>
    <div class="saved" id="lgs"></div>
-   <label for="lgn">Usuario</label><div class="login-user"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><input id="lgn" placeholder="Tu usuario" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
+   <label for="lgn">Usuario o correo</label><div class="login-user"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><input id="lgn" placeholder="Tu usuario o correo" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
    ${pwField({id:'lgp',name:'password',label:'Contraseña',ac:'current-password',user:'lgn',min:1})}
    <label class="ckl"><input type="checkbox" id="lgr"${rec?' checked':''}><span>Recordar mi usuario en este equipo</span></label>
    <label class="ckl"><input type="checkbox" id="lgk"${keep?' checked':''}><span>Mantener la sesión iniciada<small>Hasta 30 días. Desmarca ambas opciones si compartes el equipo.</small></span></label>
@@ -171,7 +171,7 @@ function loginUI(info){return new Promise(res=>{
     const fg=e.target.closest('[data-forget]');if(fg){cuentas.drop(fg.dataset.forget);if(n.value===fg.dataset.forget)n.value='';drawSaved();n.focus()}});
   n.addEventListener('input',()=>{f.querySelectorAll('.sacc').forEach(s=>s.classList.toggle('on',s.querySelector('[data-pick]').dataset.pick.toLowerCase()===n.value.trim().toLowerCase()))});
   f.onsubmit=async e=>{e.preventDefault();er.textContent='';const bt=f.querySelector('button[type=submit]'),name=n.value.trim(),pw=p.value;
-    if(!name){er.textContent='Escribe tu usuario';n.focus();return}
+    if(!name){er.textContent='Escribe tu usuario o tu correo';n.focus();return}
     if(!pw){er.textContent='Escribe tu contraseña';p.focus();return}
     const rec=f.querySelector('#lgr').checked,keep=f.querySelector('#lgk').checked;
     bt.disabled=true;bt.textContent='Entrando…';
@@ -219,6 +219,27 @@ function activarUI(token){return new Promise(async res=>{
     catch(x){er.textContent=x.message;bt.disabled=false;bt.textContent='Activar y entrar'}};
 })}
 
+/* ---------- invitación a otra empresa (#unirse=CÓDIGO): la entrega el supervisor de esa empresa. Se abre después de iniciar
+   sesión con la cuenta de siempre; al aceptar, la persona queda como miembro con el rol de la invitación. ---------- */
+function tomarUnirse(){const m=/^#unirse=([A-Za-z0-9_-]{20,100})$/.exec(location.hash||'');if(!m)return null;try{history.replaceState(null,'',location.pathname+location.search+'#inicio')}catch(e){}return m[1]}
+function unirseUI(token){return new Promise(async res=>{
+  const d=document.createElement('div');d.id='lg';
+  d.innerHTML=`<div class="lgw">${marcaAcceso(true)}<form aria-labelledby="unt" novalidate><p class="eb">Invitación</p><h1 id="unt">Comprobando la invitación…</h1></form>${LGF()}</div>`;
+  document.body.appendChild(d);
+  const f=d.querySelector('form'),fin=v=>{d.remove();res(v)};
+  let info;
+  try{info=await post('/api/auth',{action:'unirse_info',token})}
+  catch(x){f.innerHTML=`<p class="eb">Invitación</p><h1 id="unt">No se pudo usar la invitación</h1><p class="lead">${esc(x.offline?'Sin conexión: conéctate a internet y vuelve a abrir el enlace.':x.message)}</p><button class="p" type="button" id="ir">Seguir a Kairoth</button>`;
+    f.querySelector('#ir').onclick=()=>fin(null);f.querySelector('#ir').focus();return}
+  f.innerHTML=`<p class="eb">Invitación</p><h1 id="unt">Unirte a ${esc(info.empresa)}</h1><p class="lead">Te invitaron a trabajar en <b>${esc(info.empresa)}</b> como <b>${esc(ROLES[info.rol]||info.rol)}</b>. Entrarás con tu misma cuenta (<b>${esc(info.cuenta)}</b>) y podrás cambiar de empresa desde «Mi cuenta». Tus datos de cada empresa quedan separados.</p>
+   <div class="er" role="alert" aria-live="assertive"></div>
+   <button class="p" type="submit">Unirme y entrar a ${esc(info.empresa)}</button><button type="button" class="x" id="no">Ahora no</button>`;
+  const er=f.querySelector('.er');f.querySelector('#no').onclick=()=>fin(null);setTimeout(()=>f.querySelector('button[type=submit]').focus(),50);
+  f.onsubmit=async e=>{e.preventDefault();er.textContent='';const bt=f.querySelector('button[type=submit]');bt.disabled=true;
+    try{const r=await post('/api/auth',{action:'unirse',token});await post('/api/auth',{action:'entrar_empresa',emp:r.empresa.id});fin(r.empresa)}
+    catch(x){er.textContent=x.message;bt.disabled=false}};
+})}
+
 /* cuenta nueva o clave restablecida por el administrador: hay que cambiarla antes de usar la plataforma */
 function cambioObligatorio(){return new Promise(res=>{
   const d=document.createElement('div');d.id='lg';
@@ -262,13 +283,15 @@ function abrirCuenta(){
     document.body.append(bg,m);m.querySelector('#cl').onclick=cerrarCuenta;m.focus();return}
   const bg=document.createElement('div');bg.className='umbg';bg.onclick=cerrarCuenta;
   const m=document.createElement('div');m.className='um';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','umt');m.tabIndex=-1;
-  const recordado=cuentas.has(ME.name),admin=ME.role==='admin'&&!OFF;
+  const recordado=cuentas.has(ME.name),admin=tiene('usuarios.admin')&&!OFF;
   m.innerHTML=`<div class="umh"><span class="av lg" aria-hidden="true">${esc(ini(ME.name))}</span><div><p class="eb">Mi cuenta</p><b id="umt">${esc(ME.name)}</b><span class="rl">${esc(ROLES[ME.role]||ME.role)}${OFF?' · sin conexión':''}</span></div><button type="button" id="cl" aria-label="Cerrar el panel">✕</button></div>
   <div class="umb">
-   <section><h3>Sesión</h3><dl class="kv">${ME.empresa&&ME.empresa.nombre?`<dt>Empresa</dt><dd>${esc(ME.empresa.nombre)}</dd>`:''}<dt>Permiso</dt><dd>${esc(ROLES[ME.role]||ME.role)} <span class="mut2">· ${esc(ROLDESC[ME.role]||'')}</span></dd>
+   <section><h3>Sesión</h3><dl class="kv">${ME.empresa&&ME.empresa.nombre?`<dt>Empresa</dt><dd>${esc(ME.empresa.nombre)}</dd>`:''}<dt>Permiso</dt><dd>${esc(ROLES[ME.role]||ME.role)} <span class="mut2">· ${esc(ROLDESC[ME.role]||'')}</span></dd>${ME.perfil?`<dt>Perfil</dt><dd>${esc(ME.perfil.nombre)}</dd>`:''}${ME.unidad?`<dt>Unidad</dt><dd>${esc(((ME.unidades||[]).find(x=>x.id===ME.unidad)||{}).nombre||ME.unidad)} <span class="mut2">· ves los documentos de tu unidad y de toda la organización</span></dd>`:''}
     <dt>En este equipo</dt><dd>${ME.rm===false?'Se cierra al cerrar el navegador':'Iniciada hasta 30 días sin uso'}</dd>
     ${ME.prev?`<dt>Ingreso anterior</dt><dd>${esc(fdt(ME.prev))}</dd>`:''}</dl>
     ${OFF?'':`<div class="acts"><button type="button" class="sm" id="lo2">Cerrar sesión en los demás equipos</button></div><p class="mut2">Útil si entraste en un equipo ajeno o perdiste una tablet: este equipo sigue conectado.</p>`}</section>
+   ${!OFF&&(ME.empresas||[]).length>1?`<section id="emps"><h3>Mis empresas</h3><p class="mut2">Trabajas en ${ME.empresas.length} empresas con la misma cuenta. Los datos de cada una están separados.</p>${ME.empresas.map(e=>`<div class="r"><span class="who">${esc(e.nombre)}<small>${esc(ROLES[e.rol]||e.rol)}${e.propia?' · empresa de tu cuenta':''}</small></span><div class="ctl">${e.actual?'<span class="chip">Aquí estás</span>':`<button type="button" class="sm p" data-emp="${esc(e.id)}">Entrar</button>`}${e.propia?'':`<button type="button" class="sm x" data-dejar="${esc(e.id)}" data-nom="${esc(e.nombre)}">Dejar</button>`}</div></div>`).join('')}</section>`:''}
+   ${OFF?'':`<section><h3>Correo para entrar</h3><form id="cof" novalidate><p class="mut2">${ME.correo?`Puedes entrar con <b>${esc(ME.correo)}</b> o con tu usuario.`:'Anota un correo para poder entrar con él además de tu usuario.'}</p><label for="coe">Correo</label><input id="coe" type="email" autocomplete="email" autocapitalize="none" spellcheck="false" value="${esc(ME.correo||'')}">${pwField({id:'cop',label:'Tu contraseña, para confirmar',ac:'current-password'})}<div class="acts"><button class="sm" type="submit">Guardar correo</button></div></form></section>`}
    ${OFF?'':`<section><h3>Contraseña</h3><form id="cpf" novalidate><input type="text" name="username" autocomplete="username" value="${esc(ME.name)}" hidden>
     ${pwField({id:'op',label:'Contraseña actual',ac:'current-password'})}
     ${pwField({id:'np',label:'Nueva contraseña (mínimo 8)',ac:'new-password',meter:true,gen:true,min:8})}
@@ -307,23 +330,40 @@ function abrirCuenta(){
     if(OFF){msg('Sin conexión: no se puede comprobar la contraseña ahora');return}
     try{await post('/api/auth',{action:'verify',password:v});await guardarEnNavegador(ME.name,v);cuentas.save(ME.name,ME.role);m.querySelector('#rcu').checked=true;m.querySelector('#spp').value='';m.querySelector('#spf').hidden=true;msg('Listo. Si el navegador lo pregunta, acepta guardar la contraseña.',true)}
     catch(x){msg(x.message)}};
+  m.querySelectorAll('[data-emp]').forEach(b=>b.onclick=async()=>{b.disabled=true;try{await post('/api/auth',{action:'entrar_empresa',emp:b.dataset.emp});await IDB.clear();location.hash='#inicio';location.reload()}catch(e){msg(e.message);b.disabled=false}});
+  m.querySelectorAll('[data-dejar]').forEach(b=>b.onclick=async()=>{if(!confirm('¿Dejar '+b.dataset.nom+'? Para volver necesitarás otra invitación de su supervisor.'))return;try{const r=await post('/api/auth',{action:'dejar_empresa',emp:b.dataset.dejar});if(ME.empresa&&ME.empresa.id===b.dataset.dejar||r.empresa){await IDB.clear();location.reload();return}b.closest('.r').remove();msg('Dejaste '+b.dataset.nom+'.',true)}catch(e){msg(e.message)}});
+  const cof=m.querySelector('#cof');if(cof)cof.onsubmit=async e=>{e.preventDefault();const c=m.querySelector('#coe').value.trim(),p=m.querySelector('#cop');
+    if(!p.value){msg('Escribe tu contraseña para confirmar');p.focus();return}
+    try{const r=await post('/api/auth',{action:'mi_correo',correo:c,actual:p.value});ME.correo=r.correo;p.value='';msg(r.correo?'Listo: ya puedes entrar con '+r.correo+'.':'Se quitó el correo: entrarás solo con tu usuario.',true)}catch(x){msg(x.message)}};
   if(admin)usuariosAdmin(m,msg);
 }
 function usuariosAdmin(m,msg){
   const us=m.querySelector('#us');
   const opts=sel=>Object.keys(ROLES).map(r=>`<option value="${r}"${r===sel?' selected':''}>${ROLES[r]}</option>`).join('');
-  const fd=s=>s?new Date(s).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'nunca';
-  const draw=async()=>{const {users,accesos}=await post('/api/auth',{action:'list'});
+  const fd=s=>s?new Date(s).toLocaleDateString(Region.idioma(),{timeZone:Region.zona(),day:'2-digit',month:'short',year:'numeric'}):'nunca';
+  const draw=async()=>{const {users,accesos,invitaciones,unidades,perfiles}=await post('/api/auth',{action:'list'});
+    const U=unidades||[],Pf=perfiles||[],nomU=id=>(U.find(x=>x.id===id)||{}).nombre||id;
+    const asig=(x,i)=>x.name===ME.name||(!U.length&&!Pf.length)?'':`<div class="ctl asig" data-asig="${esc(x.name)}">${U.length?`<select data-k="unidad" aria-label="Unidad de ${esc(x.name)}"><option value="">Toda la organización</option>${U.map(u=>`<option value="${esc(u.id)}"${u.id===x.unidad?' selected':''}>${esc(u.nombre)}</option>`).join('')}</select>`:''}${Pf.some(p=>p.base===x.role)||x.perfil?`<select data-k="perfil" aria-label="Perfil de ${esc(x.name)}"><option value="">Solo su permiso</option>${Pf.filter(p=>p.base===x.role).map(p=>`<option value="${esc(p.clave)}"${p.clave===x.perfil?' selected':''}>${esc(p.nombre)}</option>`).join('')}</select>`:''}</div>`;
     const ac=accesos||{usados:users.length,max:3},lleno=ac.usados>=ac.max;
-    us.innerHTML=`<h3>Usuarios <span class="chip${lleno?' warnc':''}" title="Accesos usados de los disponibles para tu empresa">${ac.usados} de ${ac.max} accesos</span></h3>`+'<details class="more"><summary>Qué puede hacer cada permiso</summary><p class="mut2">'+Object.keys(ROLES).map(r=>`<b>${ROLES[r]}:</b> ${ROLDESC[r]}`).join('<br>')+'</p></details>'+users.map((x,i)=>`<div class="r"><span class="av" aria-hidden="true">${esc(ini(x.name))}</span><span class="who">${esc(x.name)}<small>${esc(ROLES[x.role]||x.role)} · último ingreso: ${fd(x.last_login)}${x.cambiar?' · <b>debe cambiar su clave</b>':''}</small></span>${x.name===ME.name?'':`<div class="ctl"><select data-a="role" data-n="${esc(x.name)}" aria-label="Permiso de ${esc(x.name)}">${opts(x.role)}</select><button type="button" class="sm" data-a="reset" data-i="${i}" data-n="${esc(x.name)}">Nueva clave</button><button type="button" class="sm x" data-a="delete" data-n="${esc(x.name)}">Borrar</button></div><div class="rp" data-rp="${i}" hidden>${pwField({id:'rp'+i,label:'Nueva contraseña para '+esc(x.name)+' (mín. 8)',ac:'new-password',meter:true,gen:true,req:false})}<label class="ckl"><input type="checkbox" data-cb="${i}" checked><span>Que la cambie al entrar</span></label><div class="acts"><button type="button" class="p sm" data-a="resetok" data-i="${i}" data-n="${esc(x.name)}">Guardar clave</button><button type="button" class="sm" data-a="resetno" data-i="${i}">Cancelar</button></div><p class="mut2">Se cerrará su sesión en todos sus equipos. Entrégale la clave en persona.</p></div>`}</div>`).join('')
+    us.innerHTML=`<h3>Usuarios <span class="chip${lleno?' warnc':''}" title="Accesos usados de los disponibles para tu empresa">${ac.usados} de ${ac.max} accesos</span></h3>`+'<details class="more"><summary>Qué puede hacer cada permiso</summary><p class="mut2">'+Object.keys(ROLES).map(r=>`<b>${ROLES[r]}:</b> ${ROLDESC[r]}`).join('<br>')+'</p></details>'+users.map((x,i)=>`<div class="r"><span class="av" aria-hidden="true">${esc(ini(x.name))}</span><span class="who">${esc(x.name)}<small>${esc(ROLES[x.role]||x.role)}${x.externo?' · <b>de otra empresa</b>':''}${x.correo?' · '+esc(x.correo):''}${x.unidad?' · '+esc(nomU(x.unidad)):''} · último ingreso: ${fd(x.last_login)}${x.cambiar&&!x.externo?' · <b>debe cambiar su clave</b>':''}</small></span>${x.name===ME.name?'':`<div class="ctl"><select data-a="role" data-n="${esc(x.name)}" aria-label="Permiso de ${esc(x.name)}">${opts(x.role)}</select>${x.externo?'':`<button type="button" class="sm" data-a="reset" data-i="${i}" data-n="${esc(x.name)}">Nueva clave</button>`}<button type="button" class="sm x" data-a="${x.externo?'quitar':'delete'}" data-n="${esc(x.name)}">${x.externo?'Quitar':'Borrar'}</button></div>${asig(x,i)}<div class="rp" data-rp="${i}" hidden>${pwField({id:'rp'+i,label:'Nueva contraseña para '+esc(x.name)+' (mín. 8)',ac:'new-password',meter:true,gen:true,req:false})}<label class="ckl"><input type="checkbox" data-cb="${i}" checked><span>Que la cambie al entrar</span></label><div class="acts"><button type="button" class="p sm" data-a="resetok" data-i="${i}" data-n="${esc(x.name)}">Guardar clave</button><button type="button" class="sm" data-a="resetno" data-i="${i}">Cancelar</button></div><p class="mut2">Se cerrará su sesión en todos sus equipos. Entrégale la clave en persona.</p></div>`}</div>`).join('')
       +(lleno?`<div class="newu"><h3 style="margin-top:12px">Agregar usuario</h3><p class="mut2">Tu empresa ya usa sus ${ac.max} accesos${ac.usados>ac.max?` (tiene ${ac.usados}; el máximo actual es ${ac.max})`:''}. Para agregar a alguien solicita una ampliación de tu plan.</p></div><p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`:
-      `<div class="newu"><h3 style="margin-top:12px">Agregar usuario</h3><p class="mut2">Quedan ${ac.max-ac.usados} de ${ac.max} accesos. Los nombres de usuario son únicos en todo Kairoth: usa algo como nombre.apellido.</p><label for="nn">Nombre de usuario</label><input id="nn" autocomplete="off" autocapitalize="none" spellcheck="false">${pwField({id:'npw',label:'Contraseña inicial (mínimo 8)',ac:'new-password',meter:true,gen:true,req:false,user:'nn'})}<label for="nr">Permiso</label><select id="nr">${opts('editor')}</select><label class="ckl"><input type="checkbox" id="ncb" checked><span>Que la cambie al entrar por primera vez<small>Así solo esa persona conoce su clave (su firma electrónica). Desmárcalo solo para cuentas compartidas de planta.</small></span></label><div class="acts"><button type="button" id="add" class="p sm">Agregar usuario</button></div></div><p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`);
+      `<div class="newu"><h3 style="margin-top:12px">Agregar usuario</h3><p class="mut2">Quedan ${ac.max-ac.usados} de ${ac.max} accesos. Los nombres de usuario son únicos en todo Kairoth: usa algo como nombre.apellido.</p><label for="nn">Nombre de usuario</label><input id="nn" autocomplete="off" autocapitalize="none" spellcheck="false">${pwField({id:'npw',label:'Contraseña inicial (mínimo 8)',ac:'new-password',meter:true,gen:true,req:false,user:'nn'})}<label for="nce">Correo (opcional, para entrar con él)</label><input id="nce" type="email" autocomplete="off" autocapitalize="none" spellcheck="false"><label for="nr">Permiso</label><select id="nr">${opts('editor')}</select><label class="ckl"><input type="checkbox" id="ncb" checked><span>Que la cambie al entrar por primera vez<small>Así solo esa persona conoce su clave (su firma electrónica). Desmárcalo solo para cuentas compartidas de planta.</small></span></label><div class="acts"><button type="button" id="add" class="p sm">Agregar usuario</button></div></div>
+      <div class="newu"><h3 style="margin-top:12px">Invitar a alguien con cuenta en otra empresa</h3><p class="mut2">Genera un enlace de un solo uso (vale 7 días). La persona lo abre, entra con su cuenta de siempre y queda en tu empresa con el permiso que elijas. Usa uno de tus accesos.</p><label for="ivr">Permiso</label><select id="ivr">${opts('editor')}</select><label for="ivn">Nota (para reconocerla)</label><input id="ivn" maxlength="80" autocomplete="off"><div class="acts"><button type="button" id="inv" class="sm">Crear enlace de invitación</button></div><div id="ivl"></div></div>
+      <p><a href="#auditoria" id="aud">Ver registro de auditoría →</a></p>`)
+      +((invitaciones||[]).length?`<div class="newu"><h3 style="margin-top:12px">Invitaciones pendientes</h3>${invitaciones.map(v=>`<div class="r"><span class="who">${esc(v.nota||'Sin nota')}<small>${esc(ROLES[v.role]||v.role)} · por ${esc(v.por||'')} · vence ${fd(v.exp)}</small></span><div class="ctl"><button type="button" class="sm x" data-a="cancelinv" data-n="${esc(v.id)}">Cancelar</button></div></div>`).join('')}</div>`:'');
     const add=us.querySelector('#add');if(add)add.onclick=async()=>{const nn=us.querySelector('#nn').value.trim(),pw=us.querySelector('#npw').value;if(!nn){msg('Escribe el nombre del usuario');return}if(pw.length<8){msg('La contraseña inicial debe tener al menos 8 caracteres');return}
-      const cb=us.querySelector('#ncb').checked;try{await post('/api/auth',{action:'create',name:nn,password:pw,role:us.querySelector('#nr').value,cambiar:cb});msg('Usuario '+nn+' creado. Entrégale su contraseña inicial en persona'+(cb?': al entrar por primera vez deberá crear la suya.':'.'),true);draw()}catch(e){msg(e.message)}};
+      const cb=us.querySelector('#ncb').checked;try{await post('/api/auth',{action:'create',name:nn,password:pw,role:us.querySelector('#nr').value,cambiar:cb,correo:us.querySelector('#nce').value.trim()});msg('Usuario '+nn+' creado. Entrégale su contraseña inicial en persona'+(cb?': al entrar por primera vez deberá crear la suya.':'.'),true);draw()}catch(e){msg(e.message)}};
     us.querySelector('#aud').onclick=cerrarCuenta;
-    us.querySelectorAll('select[data-a=role]').forEach(s=>s.onchange=async()=>{try{await post('/api/auth',{action:'role',name:s.dataset.n,role:s.value});msg('Permiso de '+s.dataset.n+': '+ROLES[s.value],true)}catch(e){msg(e.message);draw()}});
+    const inv=us.querySelector('#inv');if(inv)inv.onclick=async()=>{inv.disabled=true;try{const r=await post('/api/auth',{action:'invitar',role:us.querySelector('#ivr').value,nota:us.querySelector('#ivn').value});
+      await draw();const l=us.querySelector('#ivl')||us;l.insertAdjacentHTML('beforeend',`<label for="ivu">Enlace para entregar (se muestra una sola vez)</label><input id="ivu" readonly value="${esc(r.enlace)}"><div class="acts"><button type="button" class="sm" id="ivc">Copiar enlace</button></div>`);
+      const u=us.querySelector('#ivu');u.select();us.querySelector('#ivc').onclick=async()=>{try{await navigator.clipboard.writeText(r.enlace);msg('Enlace copiado. Entrégalo solo a esa persona.',true)}catch(e){u.select();msg('Cópialo manualmente (Ctrl+C).')}};msg('Invitación creada.',true)}catch(e){msg(e.message)}finally{inv.disabled=false}};
+    us.querySelectorAll('[data-asig] select').forEach(s=>s.onchange=async()=>{const row=s.closest('[data-asig]'),val=k=>{const e=row.querySelector(`select[data-k="${k}"]`);return e?e.value:''};
+      try{await post('/api/auth',{action:'asignar',name:row.dataset.asig,unidad:val('unidad'),perfil:val('perfil')});msg('Acceso de '+row.dataset.asig+' actualizado. Rige desde su próximo pedido.',true)}catch(e){msg(e.message);draw()}});
+    us.querySelectorAll('select[data-a=role]').forEach(s=>s.onchange=async()=>{try{await post('/api/auth',{action:'role',name:s.dataset.n,role:s.value});msg('Permiso de '+s.dataset.n+': '+ROLES[s.value],true);draw()}catch(e){msg(e.message);draw()}});
     us.querySelectorAll('button[data-a]').forEach(b=>b.onclick=async()=>{const a=b.dataset.a,rp=b.dataset.i!=null?us.querySelector(`[data-rp="${b.dataset.i}"]`):null;try{
       if(a==='delete'){if(!confirm('¿Borrar a '+b.dataset.n+'? Su historial queda en la auditoría.'))return;await post('/api/auth',{action:'delete',name:b.dataset.n});msg('');draw()}
+      else if(a==='quitar'){if(!confirm('¿Quitar a '+b.dataset.n+' de tu empresa? Su cuenta sigue en su empresa de origen.'))return;await post('/api/auth',{action:'delete',name:b.dataset.n});msg('');draw()}
+      else if(a==='cancelinv'){await post('/api/auth',{action:'cancelar_invitacion',id:b.dataset.n});msg('Invitación cancelada.',true);draw()}
       else if(a==='reset'){rp.hidden=!rp.hidden;if(!rp.hidden)rp.querySelector('input').focus()}
       else if(a==='resetno'){rp.hidden=true}
       else if(a==='resetok'){const v=rp.querySelector('input').value;if(v.length<8){msg('Mínimo 8 caracteres');return}const cb=rp.querySelector('[data-cb]').checked;await post('/api/auth',{action:'reset',name:b.dataset.n,password:v,cambiar:cb});msg('Clave de '+b.dataset.n+' cambiada. Su sesión se cerró en todos sus equipos'+(cb?' y deberá crear una nueva al entrar.':'.'),true);draw()}
@@ -362,8 +402,18 @@ async function sync(force){
   /* después de guardar ('w') no sirve la consulta que ya iba en camino (pudo leer antes del cambio): se espera y se consulta otra vez */
   if(busy){if(force!=='w')return busy;const prev=busy;try{await prev}catch(e){}if(busy&&busy!==prev)return busy}
   busy=(async()=>{
-    const full=force==='full'||!T||Date.now()-lastFull>30*60e3;
-    const d=await J('/api/db?cols='+TOP.join(',')+(full?'':'&since='+T),{headers:{'X-Kairoth-Donde':donde()}});
+    let full=force==='full'||!T||Date.now()-lastFull>30*60e3;
+    const pedir=q=>J('/api/db?cols='+TOP.join(',')+q,{headers:{'X-Kairoth-Donde':donde()}});
+    let d=await pedir(full?'&n=2000':'&since='+T);
+    // el servidor ya no guarda los borrados de hace tanto: se recarga todo
+    if(!full&&d&&d.reset){full=true;d=await pedir('&n=2000')}
+    /* carga completa por páginas: se juntan todas y se aplican de una vez; la «t» es la de la primera página */
+    for(let n=0;full&&d&&d.sig&&n<500;n++){
+      const s=await pedir('&n=2000&pag='+encodeURIComponent(d.sig));
+      if(!s||!s.full||!s.d||!s.v){d=null;break}
+      for(const c of TOP){Object.assign(d.d[c]||(d.d[c]={}),s.d[c]||{});Object.assign(d.v[c]||(d.v[c]={}),s.v[c]||{})}
+      d.sig=s.sig;
+    }
     const dic=x=>x&&typeof x==='object'&&!Array.isArray(x);
     if(!d||!Number.isFinite(d.t)||d.t<=0||!dic(d.d)||!dic(d.v)||d.full!==full||
       TOP.some(k=>!dic(d.d[k])||!dic(d.v[k])||(d.del?.[k]&&!Array.isArray(d.del[k]))||
@@ -473,6 +523,7 @@ const audit={async doc(path,limit){if(DEMO)return[];return (await J('/api/audit?
 /* Arranque: con red valida la sesión; sin red abre la última copia guardada en este equipo (solo consulta) */
 async function arranque(){
   const tk=tomarEnlace();if(tk)await activarUI(tk);
+  const inv=tomarUnirse();
   let info;
   try{info=await J('/api/auth')}
   catch(e){
@@ -482,7 +533,7 @@ async function arranque(){
     const c=await IDB.get('cache');
     if(!Continuidad.mismaCopia(c,me))throw new Error('Sin conexión y sin copia guardada en este equipo. Conéctate a internet para entrar.');
     ME=me;OFF=true;T=c.t;estadoRed.copia='lista';estado('consulta',c.at);for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}
-    net('Sin conexión: estás viendo la copia guardada el '+new Date(c.at).toLocaleString('es-CL')+'. Solo consulta.','off');
+    net('Sin conexión: estás viendo la copia guardada el '+new Date(c.at).toLocaleString(Region.idioma(),{timeZone:Region.zona()})+'. Solo consulta.','off');
     addEventListener('online',()=>location.reload());userMenu();return;
   }
   BRAND=info.brand;
@@ -497,6 +548,7 @@ async function arranque(){
   if(!info.user){await IDB.clear();await loginUI(info);info=await J('/api/auth')}
   ME=info.user;
   if(ME.cambiar){await cambioObligatorio();info=await J('/api/auth');ME=info.user}
+  if(inv&&await unirseUI(inv)){await IDB.clear();location.reload();return new Promise(()=>{})}
   if(DEMO)return;try{const j=JSON.stringify(ME);if(ME.rm===false){localStorage.removeItem('poev.me');sessionStorage.setItem('poev.me',j)}else{localStorage.setItem('poev.me',j);sessionStorage.removeItem('poev.me')}}catch(e){}
   if(cuentas.has(ME.name))cuentas.save(ME.name,ME.role); // actualiza permiso y fecha del usuario recordado
   if(ME.role==='supervisor'){await IDB.clear();userMenu();return}
@@ -513,14 +565,17 @@ window.DEMO={get activa(){return DEMO},
   salir(){try{sessionStorage.removeItem('kairoth.demo')}catch(e){}location.hash='#inicio';location.reload()}};
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-demo]');if(!b)return;e.preventDefault();if(b.dataset.demo==='salir')window.DEMO.salir();else if(b.dataset.demo==='entrar')window.DEMO.entrar()});
 let ready=null;
+/* permisos atómicos de la persona (public/permisos.js, los entrega /api/auth); una copia antigua sin ellos usa su rol */
+const PERM_ROL={admin:['doc.editar','doc.aprobar','doc.borrar','archivos.subir','auditoria.ver','equipo.ver','config.editar','usuarios.admin'],aprobador:['doc.editar','doc.aprobar','archivos.subir','auditoria.ver','equipo.ver'],editor:['doc.editar','archivos.subir']};
+const tiene=k=>!!ME&&(Array.isArray(ME.permisos)?ME.permisos:(PERM_ROL[ME.role]||[])).includes(k);
 window.claude={async use(n){
   if(!ready)ready=arranque();
   try{await ready}catch(e){const m=document.getElementById('main');if(m)m.innerHTML='<div class="card"><h2>No se pudo abrir la plataforma</h2><p>'+esc(e.message)+'</p><p><button class="p">Reintentar</button></p></div>';const b=m&&m.querySelector('button');if(b)b.addEventListener('click',()=>location.reload());throw e}
   if(n==='db')return db;
-  if(n==='assets')return ['lector','validador','supervisor'].includes(ME.role)||OFF?null:assets;
+  if(n==='assets')return !tiene('archivos.subir')||OFF?null:assets;
   if(n==='downloads')return dl;
   if(n==='audit')return OFF?null:audit;
-  if(n==='user')return{can:async()=>!['lector','validador','supervisor'].includes(ME.role)&&!OFF,canEdit:async()=>ME.role==='admin'&&!OFF,canApprove:()=>(ME.role==='admin'||ME.role==='aprobador')&&!OFF,me:()=>({...ME}),roles:ROLES,offline:()=>OFF,brand:()=>BRAND};
+  if(n==='user')return{can:async()=>tiene('doc.editar')&&!OFF,canEdit:async()=>tiene('config.editar')&&!OFF,canApprove:()=>tiene('doc.aprobar')&&!OFF,tiene,me:()=>({...ME}),roles:ROLES,offline:()=>OFF,brand:()=>BRAND};
   return null;
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});

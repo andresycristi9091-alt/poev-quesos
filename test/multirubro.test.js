@@ -231,7 +231,7 @@ test('producción prepara multirubro para empresas existentes y nuevas sin ampli
   const ruta = require('../api/multirubro');
   const { llamar, cookieDe } = require('./_db');
   assert.equal((await llamar(ruta, {})).statusCode, 401);
-  assert.equal((await sql`select count(*)::int n from mr_migraciones`)[0].n, 5);
+  assert.equal((await sql`select count(*)::int n from mr_migraciones`)[0].n, 6);
   const instalado = await sql`select nombre from mr_catalogos where emp='existente' and codigo='REC'`;
   assert.equal(instalado[0].nombre, 'Recepción propia');
 
@@ -265,11 +265,12 @@ test('la instalación automática es idempotente y respeta una reversión manual
     migrar(sql, 'up', { automatico:true }),
     migrar(sql, 'up', { automatico:true })
   ]);
-  assert.equal(primera.flat().length, 5);
+  assert.equal(primera.flat().length, 6);
+  assert.deepEqual(await migrar(sql,'down'), ['006-paquetes-historial.up.sql']);
   assert.deepEqual(await migrar(sql,'down'), ['005-control.up.sql']);
   assert.deepEqual(await migrar(sql,'up',{automatico:true}), []);
   assert.equal((await sql`select to_regclass('mr_eventos') is null archivada`)[0].archivada, true);
-  assert.deepEqual(await migrar(sql,'up'), ['005-control.up.sql']);
+  assert.deepEqual(await migrar(sql,'up'), ['005-control.up.sql','006-paquetes-historial.up.sql']);
   assert.equal((await sql`select to_regclass('mr_eventos') is not null restaurada`)[0].restaurada, true);
 });
 

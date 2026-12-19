@@ -63,7 +63,12 @@
     if (!contenedor) return;
     editor=new window.BpmnJS({container:contenedor,keyboard:{bindTo:disponible(r)?document:null}});
     if (!disponible(r)) contenedor.classList.add('mr-visor');
-    await editor.importXML(M.bpmn(r.modelo));
+    const original=r.modelo.proceso.metadatos_rubro?.bpmn_original;
+    let abierto=false;
+    if (original?.xml && original.huella===huella(r.modelo)) {
+      try { await editor.importXML(original.xml);abierto=true; } catch { abierto=false; }
+    }
+    if (!abierto) await editor.importXML(M.bpmn(r.modelo));
     editor.get('canvas').zoom('fit-viewport');
   }
   async function flujo(r) {
@@ -97,10 +102,50 @@
       <label>Foto JPEG o PNG<input type="file" accept="image/png,image/jpeg" name="foto" required></label>
       <div><button class="p">Guardar foto</button></div></form>`);
   }
+  /* El procedimiento guarda pasos, carriles y conexiones de un solo proceso. Lo demás que permite dibujar el editor
+     (otras piscinas, contenido de subprocesos, eventos de borde, datos, notas, tipo de compuerta o de evento) no tiene
+     lugar en el modelo: se avisa antes de guardar y el dibujo completo se conserva aparte (bpmn_original). */
+  const FUERA={'bpmn:Participant':'piscina adicional','bpmn:MessageFlow':'flujo de mensaje','bpmn:BoundaryEvent':'evento de borde',
+    'bpmn:DataObjectReference':'objeto de datos','bpmn:DataStoreReference':'almacén de datos','bpmn:TextAnnotation':'nota de texto',
+    'bpmn:Group':'grupo','bpmn:CallActivity':'actividad de llamada','bpmn:Transaction':'transacción'};
+  const SIN_PERDIDA=new Set(['bpmn:Process','bpmn:Collaboration','bpmn:Lane','bpmn:LaneSet','bpmn:SequenceFlow','label','__implicitroot',
+    'bpmn:Association','bpmn:DataInputAssociation','bpmn:DataOutputAssociation']);
+  const MAX_ORIGINAL=300000;
+  function procesoPrincipal() {
+    const todos=editor.get('elementRegistry').getAll();
+    const pisc=todos.find(e=>e.type==='bpmn:Participant' && e.businessObject?.processRef);
+    if (pisc) return pisc.businessObject.processRef;
+    return todos.find(e=>e.businessObject?.$type==='bpmn:Process')?.businessObject || null;
+  }
+  function perdidas() {
+    const principal=procesoPrincipal(), cuenta=new Map(), sumar=t=>cuenta.set(t,(cuenta.get(t)||0)+1);
+    let piscinas=0;
+    for (const e of editor.get('elementRegistry').getAll()) {
+      const ob=e.businessObject;
+      if (!ob || SIN_PERDIDA.has(e.type)) continue;
+      if (e.type==='bpmn:Participant') { if (++piscinas>1) sumar(FUERA[e.type]); continue; }
+      if (pasosBpmn[e.type]) {
+        if (ob.$parent?.$type==='bpmn:SubProcess') { sumar('paso dentro de un subproceso'); continue; }
+        if (ob.$parent!==principal) { sumar('paso de otra piscina'); continue; }
+        if (e.type==='bpmn:ParallelGateway') sumar('compuerta paralela (queda como decisión)');
+        if (e.type==='bpmn:InclusiveGateway') sumar('compuerta inclusiva (queda como decisión)');
+        if (ob.eventDefinitions?.length) sumar('detalle de evento: temporizador, mensaje u otro (queda como evento simple)');
+        continue;
+      }
+      sumar(FUERA[e.type] || 'otro elemento ('+String(e.type).replace('bpmn:','')+')');
+    }
+    return [...cuenta].map(([t,n])=>n+' × '+t);
+  }
+  /* Huella de los pasos: si cambian fuera del diagrama, el dibujo guardado ya no corresponde y se vuelve a generar. */
+  function huella(m) {
+    const s=JSON.stringify(m.pasos.map(p=>[p.id,String(p.actividad||'').trim(),p.tipo,String(p.responsable||'').trim(),(p.siguiente||[]).join(',')]));
+    let x=5381;for (let i=0;i<s.length;i++) x=(x*33+s.charCodeAt(i))>>>0;
+    return s.length+':'+x.toString(36);
+  }
   function convertirDiagrama(row) {
-    const m=structuredClone(row.modelo), viejos=new Map(m.pasos.map(x=>['Paso_'+x.id,x]));
+    const m=structuredClone(row.modelo), viejos=new Map(m.pasos.map(x=>['Paso_'+x.id,x])), principal=procesoPrincipal();
     const shapes=editor.get('elementRegistry').getAll()
-      .filter(e=>e.businessObject?.$parent?.$type==='bpmn:Process' && pasosBpmn[e.type] && e.id!=='Inicio' && e.id!=='Fin');
+      .filter(e=>e.businessObject?.$parent===principal && pasosBpmn[e.type] && e.id!=='Inicio' && e.id!=='Fin');
     if (shapes.length>200) throw new Error('El proceso admite hasta 200 pasos.');
     const ids=new Map(shapes.map(e=>[e.id,viejos.get(e.id)?.id || ('p_'+e.id.replace(/[^a-zA-Z0-9_-]/g,'_')).slice(0,65)]));
     const layout={};
@@ -146,7 +191,15 @@
   async function exportar(accion) {
     if (!editor || !fila) return;
     if (accion==='ajustar') { editor.get('canvas').zoom('fit-viewport');return; }
-    if (accion==='guardar') { await guardar(convertirDiagrama(fila));A().toast('Diagrama guardado');return; }
+    if (accion==='guardar') {
+      const {xml}=await editor.saveXML({format:false}), lista=perdidas(), cabe=xml.length<=MAX_ORIGINAL;
+      if (lista.length && !confirm('Estos elementos del dibujo no tienen lugar en los pasos del procedimiento:\n\n• '+lista.join('\n• ')+
+        (cabe?'\n\nEl dibujo completo se guarda tal cual y se vuelve a abrir así mientras los pasos no cambien.':
+          '\n\nEl dibujo es demasiado grande para guardarlo completo: descárgalo en BPMN antes de continuar.')+'\n\n¿Guardar los cambios?')) return;
+      const m=convertirDiagrama(fila), meta=m.proceso.metadatos_rubro;
+      if (cabe) meta.bpmn_original={xml,huella:huella(m),fecha:new Date().toISOString()}; else delete meta.bpmn_original;
+      await guardar(m);A().toast('Diagrama guardado');return;
+    }
     if (accion==='bpmn') { await download((await editor.saveXML({format:true})).xml,fila.codigo+'.bpmn','application/xml');return; }
     const {svg}=await editor.saveSVG();
     if (accion==='svg') { await download(svg,fila.codigo+'.svg','image/svg+xml');return; }

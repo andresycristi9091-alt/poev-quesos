@@ -5,8 +5,8 @@ const $=s=>document.querySelector(s);
 const esc=window.escapeHTML;
 const ROLES=[['paso','Foto de un paso'],['equipo','Foto de equipo o lugar'],['diagrama','Diagrama de flujo'],['manual','Manual o instructivo existente'],['nota','Nota o entrevista']];
 const rolName=r=>(ROLES.find(x=>x[0]===r)||['',r||'Archivo'])[1];
-const ORIGS=['Observado en planta','Autorizado'];
-const X={q:[],busy:false,seq:0,lastF:0,fil:{etapa:''},gen:{etapa:'',tipo:'POEV',titulo:'',quesos:[],nl:false},texts:null,note:{t:'',etapa:'',queso:'',orig:'Observado en planta'}};
+const ORIGS=[Origen.OBS,Origen.AUT]; // claves internas; la palabra que se ve sale del vocabulario del rubro
+const X={q:[],busy:false,seq:0,lastF:0,fil:{etapa:''},gen:{etapa:'',tipo:'POEV',titulo:'',quesos:[],nl:false},texts:null,note:{t:'',etapa:'',queso:'',orig:Origen.OBS}};
 const MAXB=4e6;
 const ICF='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>',ICN='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12l-4 4H4z"/><path d="M8 9h8M8 13h5"/></svg>';
 
@@ -88,7 +88,7 @@ const sizeTxt=b=>b>1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' 
 
 /* ---------- cola de subida ---------- */
 function addFiles(list){
- const d=X.def||(X.def={etapa:'',queso:'',orig:'Observado en planta'});
+ const d=X.def||(X.def={etapa:'',queso:'',orig:Origen.OBS});
  for(const f of list){X.q.push({id:++X.seq,file:f,name:f.name,rol:guessRol(f),etapa:d.etapa,queso:d.queso,orig:d.orig,desc:'',paso:'',st:'',err:'',url:f.type.startsWith('image/')?URL.createObjectURL(f):''})}
  A().render();
 }
@@ -105,9 +105,9 @@ async function uploadAll(){
    if(blob.size>MAXB)throw new Error('Pesa más de 4 MB');
    const r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':mime},body:blob});const j=await r.json().catch(()=>({}));
    if(!r.ok)throw new Error(j.error||('Error '+r.status));
-   const code=nextCode(),texto2=texto.slice(0,60000);
-   const okw=await A().write('fuentes/'+code,{titulo:it.desc||it.name,tipo:rolName(it.rol),por:'',fecha:A().today(),etapas:it.etapa,quesos:it.queso,poev:'',estado:it.orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:it.name,rol:it.rol,orig:it.orig,blob:j.id,mime,desc:it.desc,paso:it.paso,nchars:texto2.length,sinTexto:!texto2&&!mime.startsWith('image/')});
-   if(!okw)throw new Error('No se pudo guardar la fuente');
+   const texto2=texto.slice(0,60000);
+   const code=await A().crearFuente({titulo:it.desc||it.name,tipo:rolName(it.rol),por:'',fecha:A().today(),etapas:it.etapa,quesos:it.queso,poev:'',estado:Origen.esAut(it.orig)?'vigente':'por revisar',vacios:'',archivo:it.name,rol:it.rol,orig:it.orig,blob:j.id,mime,desc:it.desc,paso:it.paso,nchars:texto2.length,sinTexto:!texto2&&!mime.startsWith('image/')});
+   if(!code)throw new Error('No se pudo guardar la fuente');
    if(texto2)await A().write('textos/'+code,{texto:texto2});
    it.st='ok';it.code=code;
   }catch(e){it.st='error';it.err=e.message||String(e)}
@@ -116,7 +116,6 @@ async function uploadAll(){
  X.busy=false;X.q.filter(i=>i.st==='ok').forEach(i=>{if(i.url)URL.revokeObjectURL(i.url)});X.q=X.q.filter(i=>i.st!=='ok');X.texts=null;A().render();
  A().toast(X.q.length?'Algunos archivos no se subieron: revisa los avisos en rojo':'Archivos subidos y guardados como fuentes');
 }
-function nextCode(){let m=X.lastF;for(const c of Object.keys(A().S().fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)m=Math.max(m,+r[1])}X.lastF=m+1;return 'F-'+String(m+1).padStart(3,'0')}
 function paint(it){const e=document.getElementById('qi'+it.id);if(!e)return;e.className='qi '+(it.st==='ok'?'ok':it.st==='error'?'err':'');const s=e.querySelector('.stt');if(s)s.innerHTML=it.st==='subiendo'?'Subiendo…':it.st==='error'?`<span class="pc">${esc(it.err)}</span>`:it.st==='ok'?'<span class="good">Listo</span>':''}
 
 /* ---------- vista Subir material (antes «Subir y armar») ---------- */
@@ -134,7 +133,7 @@ function qItem(it){
   <label><span>Qué es</span><select data-xf="rol" data-id="${it.id}">${opt(ROLES,it.rol)}</select></label>
   <label><span>Etapa *</span><select data-xf="etapa" data-id="${it.id}" required>${etSel(it.etapa,'Elegir etapa…')}</select></label>
   <label><span>Producto</span><select data-xf="queso" data-id="${it.id}">${opt(qOpts(),it.queso,'No sé / ninguno')}</select></label>
-  <label><span>Origen del dato</span><select data-xf="orig" data-id="${it.id}">${opt(ORIGS.map(o=>[o,o==='Autorizado'?'Autorizado (manual oficial)':'Observado en planta']),it.orig)}</select></label>
+  <label><span>Origen del dato</span><select data-xf="orig" data-id="${it.id}">${opt(ORIGS.map(o=>[o,Origen.esAut(o)?T('origen.autorizado.largo'):T('origen.observado')]),Origen.clave(it.orig))}</select></label>
   <label style="grid-column:1/-1"><span>${it.rol==='paso'?'¿Qué acción muestra? (queda como el paso)':'Descripción corta (opcional)'}</span><input data-xf="desc" data-id="${it.id}" value="${esc(it.desc)}" placeholder="${it.rol==='paso'?'Ej.: Abrir la válvula de entrada':'Ej.: Manual del fabricante de la tina'}"></label>
   ${it.rol==='paso'?`<label><span>N.º de paso (opcional)</span><input data-xf="paso" data-id="${it.id}" inputmode="numeric" value="${esc(it.paso)}" placeholder="1, 2, 3…"></label>`:''}
  </div>
@@ -143,7 +142,7 @@ function qItem(it){
 function vSubir(){
  const a=A(),W=a.canW&&a.assets;
  if(!W)return `<h1>Subir material</h1><p><a class="btn" href="#analizar">Analizar procedimientos</a></p><div class="empty">Tu usuario es de solo lectura. Pide al supervisor que te dé permiso de creador de documentos para subir archivos.</div>`;
- const d=X.def||(X.def={etapa:'',queso:'',orig:'Observado en planta'});
+ const d=X.def||(X.def={etapa:'',queso:'',orig:Origen.OBS});
  /* desde Capturar con una etapa (#subir?etapa=ENV): se propone para lo que aún no tiene etapa, una vez por dirección */
  const qe=a.qp().get('etapa')||'';if(qe&&a.S().etapas[qe]&&X.ctxEt!==qe){X.ctxEt=qe;if(!d.etapa)d.etapa=qe;if(!X.gen.etapa)X.gen.etapa=qe;X.q.forEach(i=>{if(!i.etapa)i.etapa=qe})}
  const S=srcList(),fil=S.filter(f=>!X.fil.etapa||f.etapas===X.fil.etapa);
@@ -169,7 +168,7 @@ function vSubir(){
 function srcRow(f){
  const th=f.mime&&f.mime.startsWith('image/')&&f.blob?`<img src="${esc(blobUrl(f.blob))}" alt="${esc(f.desc||f.titulo)}" loading="lazy">`:(f.rol==='nota'?ICN:ICF);
  const a=A();
- return `<div class="src"><div class="th">${th}</div><div><b>${esc(f.id)}</b> · ${esc(f.titulo||f.archivo)}<br><span class="chip">${esc(f.etapas?f.etapas+' · '+a.etName(f.etapas):'Sin etapa')}</span> <span class="chip">${esc(f.quesos?a.qName(f.quesos):'Sin producto')}</span> <span class="chip">${esc(rolName(f.rol))}</span> <span class="chip ${f.orig==='Autorizado'?'st-Aprobado':'st-Borrador'}">${esc(f.orig||'Sin clasificar')}</span> ${f.nchars?`<span class="chip">Texto leído: ${f.nchars} caracteres</span>`:(f.sinTexto?'<span class="chip pc">No se pudo leer el texto</span>':'')}</div>
+ return `<div class="src"><div class="th">${th}</div><div><b>${esc(f.id)}</b> · ${esc(f.titulo||f.archivo)}<br><span class="chip">${esc(f.etapas?f.etapas+' · '+a.etName(f.etapas):'Sin etapa')}</span> <span class="chip">${esc(f.quesos?a.qName(f.quesos):'Sin producto')}</span> <span class="chip">${esc(rolName(f.rol))}</span> <span class="chip ${Origen.esAut(f.orig)?'st-Aprobado':'st-Borrador'}">${esc(f.orig?Origen.etiqueta(f.orig):'Sin clasificar')}</span> ${f.nchars?`<span class="chip">Texto leído: ${f.nchars} caracteres</span>`:(f.sinTexto?'<span class="chip pc">No se pudo leer el texto</span>':'')}</div>
  <div class="ac2 row">${f.blob?`<a class="sm" href="${esc(blobUrl(f.blob))}" target="_blank" rel="noopener">Abrir</a>`:''}${f.nchars?`<button class="sm" data-xa="vtxt" data-id="${esc(f.id)}">Ver texto leído</button>`:''}<button class="sm" data-xa="etq" data-id="${esc(f.id)}">Etiquetas</button><button class="sm x" data-xa="fdel" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.id)}">Quitar</button></div></div></div>`;
 }
 function matching(g){
@@ -200,10 +199,14 @@ function headOf(line){
  const core=t.replace(/^(\d+(\.\d+)*[.)]?|[ivx]+\.)\s*/i,'').replace(/:$/,'').toLowerCase();if(core.length>48)return null;
  for(const [id,re] of HD)if(re.test(core))return id;return null;
 }
-const UNIT='(?:°\\s?C|º\\s?C|°\\s?B[eé]|%|min(?:utos?)?|h(?:oras?)?|seg(?:undos?)?|kg|ml|lt|litros?|bar|psi|rpm|mm|cm|g|l)';
-const VAL=new RegExp('(?<![\\w.,])-?\\d{1,4}(?:[.,]\\d{1,2})?(?:\\s?(?:a|-|–)\\s?-?\\d{1,4}(?:[.,]\\d{1,2})?)?\\s?'+UNIT+'(?![\\wáéíóúñ])','i');
+/* unidades y palabras clave genéricas; las del rubro (°Bé, salmuera, cuajo…) vienen de Vocab.terminos() (paquetes/*.json) */
+const UNIT_GEN=['°\\s?C','º\\s?C','%','min(?:utos?)?','h(?:oras?)?','seg(?:undos?)?','kg','ml','lt','litros?','bar','psi','rpm','mm','cm','g','l'];
+const KEY_GEN='temperatura|tiempo|presi[oó]n|dosis|concentraci|acidez|caudal|velocidad|humedad|duraci|\\bph\\b|peso|volumen';
+let RV=-1,VAL,KEY;
+function armarRe(){if(RV===Vocab.terminosV())return;RV=Vocab.terminosV();const t=Vocab.terminos();
+  VAL=new RegExp('(?<![\\w.,])-?\\d{1,4}(?:[.,]\\d{1,2})?(?:\\s?(?:a|-|–)\\s?-?\\d{1,4}(?:[.,]\\d{1,2})?)?\\s?(?:'+[...t.unidades,...UNIT_GEN].join('|')+')(?![\\wáéíóúñ])','i');
+  KEY=new RegExp([KEY_GEN,...t.magnitudes.map(m=>m.patron),...(t.unidades.length?['b[eé]']:[])].join('|'),'i')}
 const PHV=/\bpH\s*[:=]?\s*\d+(?:[.,]\d+)?/i;
-const KEY=/temperatura|tiempo|presi[oó]n|dosis|concentraci|acidez|caudal|velocidad|humedad|duraci|\bph\b|b[eé]|salmuera|cuajo|fermento|cloruro|peso|volumen|grasa/i;
 const words=s=>s.trim().split(/\s+/).filter(Boolean).length;
 function parseText(texto){
  const blocks={};let cur=null,free=[];
@@ -228,7 +231,7 @@ function buildDraft(g,srcs,texts){
  doc.titulo=g.titulo.trim();doc.quesos=g.quesos.slice();doc.nuevaLinea=!!g.nl;
  const ord=[...srcs].sort((x,y)=>x.id.localeCompare(y.id));
  const sec={},secSrc={},pend=[],noText=[],params=[],stepsT=[],seenParam=new Set();
- const origOf=f=>f.orig==='Autorizado'?'Autorizado':'Observado en planta';
+ const origOf=f=>Origen.esAut(f.orig)?Origen.AUT:Origen.OBS;
  const mark=(id,f,txt)=>{(sec[id]=sec[id]||[]).push(txt);(secSrc[id]=secSrc[id]||new Map()).set(f.id,origOf(f))};
  for(const f of ord){
   if(f.rol!=='manual'&&f.rol!=='nota')continue;
@@ -243,7 +246,7 @@ function buildDraft(g,srcs,texts){
   const fl=free.join('\n').trim();
   if(fl&&Object.keys(blocks).length===0)pend.push(`${f.id} no tiene títulos de sección reconocibles. Texto sin clasificar: «${fl.replace(/\s+/g,' ').slice(0,400)}${fl.length>400?'…':''}». Ubicarlo a mano en su sección.`);
   else if(fl)pend.push(`${f.id} tiene texto antes del primer título que no se ubicó: «${fl.replace(/\s+/g,' ').slice(0,200)}…».`);
-  const all=t.split(/\r?\n/);
+  const all=t.split(/\r?\n/);armarRe();
   for(const ln of all){
    const l=ln.trim();if(l.length<6||l.length>300)continue;
    const m=VAL.exec(l)||PHV.exec(l);
@@ -255,7 +258,7 @@ function buildDraft(g,srcs,texts){
  }
  for(const [id,parts] of Object.entries(sec)){
   const m=secSrc[id],ors=[...m.values()];
-  doc.sec[id]={t:parts.join('\n\n'),origen:ors.every(o=>o==='Autorizado')?'Autorizado':'Observado en planta',fuente:[...m.keys()].join(', ')};
+  doc.sec[id]={t:parts.join('\n\n'),origen:ors.every(o=>Origen.esAut(o))?Origen.AUT:Origen.OBS,fuente:[...m.keys()].join(', ')};
   if(m.size>1)pend.push(`La sección «${id}» sale de ${m.size} fuentes (${[...m.keys()].join(', ')}): revisar si se contradicen y, si es así, marcar ${a.CT}.`);
  }
  /* fotos y diagramas */
@@ -275,8 +278,8 @@ function buildDraft(g,srcs,texts){
  doc.parametros=params;
  if(params.length)pend.push(`Se detectaron ${params.length} parámetros por su texto (valor tal como aparece en la fuente). Confirmar cada uno, completar rango, frecuencia, quién mide y acción si está fuera de rango, y marcar los críticos ★.`);
  if(noText.length)pend.push(`No se pudo leer el texto de ${noText.join(', ')} (¿PDF escaneado o formato no compatible?). Revisar el archivo a mano y copiar lo necesario.`);
- const obs=ord.filter(f=>origOf(f)!=='Autorizado').map(f=>f.id);
- if(obs.length)pend.push(`Fuentes marcadas como «Observado en planta» (${obs.join(', ')}): validar con jefatura para dejarlas «Autorizado» antes de aprobar.`);
+ const obs=ord.filter(f=>!Origen.esAut(origOf(f))).map(f=>f.id);
+ if(obs.length)pend.push(`Fuentes marcadas como «${T('origen.observado')}» (${obs.join(', ')}): validar con jefatura para dejarlas «${T('origen.autorizado')}» antes de aprobar.`);
  const faltan=window.Secciones.faltantes(doc,a.secciones(a.tipoDe(doc)).filter(s=>!s.tabla));
  if(faltan.length)pend.push(`Sin información en las fuentes para: ${faltan.join(', ')}.`);
  doc.pendientes=pend.map((x,i)=>(i+1)+'. '+x).join('\n');
@@ -350,16 +353,16 @@ function aplicarAsistencia(doc,rev,manual){const a=A(),P=a.PC,yo=a.yo(),ts=new D
  for(const s of rev.sugerencias.filter(s=>!s.enContradiccion)){const d=manual?'pendiente':val('as-'+s.id)||'pendiente';
   if(d==='rechazar'){dec.push({clave:s.clave,valor:s.valor,fuente:fte(s.fuente),decision:'rechazada',por:yo,ts});continue}
   if(d==='corregir'){const v=((document.querySelector(`[data-asc="${CSS.escape(s.id)}"]`)||{}).value||'').trim();
-   if(v){out.push(prm(s,v,'Observado en planta','Propuesto por '+yo+' (la fuente '+fte(s.fuente)+' decía '+s.valor+')'));dec.push({clave:s.clave,valor:s.valor,corregido:v,fuente:fte(s.fuente),decision:'corregida',por:yo,ts});continue}}
+   if(v){out.push(prm(s,v,Origen.OBS,'Propuesto por '+yo+' (la fuente '+fte(s.fuente)+' decía '+s.valor+')'));dec.push({clave:s.clave,valor:s.valor,corregido:v,fuente:fte(s.fuente),decision:'corregida',por:yo,ts});continue}}
   out.push(prm(s,s.valor,s.origen,fte(s.fuente)));
   dec.push({clave:s.clave,valor:s.valor,fuente:fte(s.fuente),decision:d==='aceptar'?'aceptada':'pendiente',por:d==='aceptar'?yo:'',ts});
   if(d!=='aceptar')pend.push(`Confirmar «${s.param}» (${s.valor}), extraído de ${fte(s.fuente)}.`)}
  const con=[];
  for(const c of rev.contradicciones){const d=manual?'pendiente':val('ax-'+c.id)||'pendiente',L=c.opciones.map(o=>`${o.valor} (${fte(o.fuente)}: «${o.fuente.fragmento}»)`).join(' / ');
-  if(d!=='pendiente'){const o=c.opciones[+d];out.push({param:c.clave,critico:false,objetivo:o.valor,rango:P,frec:P,quien:P,accion:P,origen:o.fuente.id&&rev.sugerencias.find(s=>s.id===o.sug)?.origen||'Observado en planta',fuente:fte(o.fuente)});
+  if(d!=='pendiente'){const o=c.opciones[+d];out.push({param:c.clave,critico:false,objetivo:o.valor,rango:P,frec:P,quien:P,accion:P,origen:o.fuente.id&&rev.sugerencias.find(s=>s.id===o.sug)?.origen||Origen.OBS,fuente:fte(o.fuente)});
    con.push({clave:c.clave,opciones:c.opciones.map(o=>({valor:o.valor,fuente:fte(o.fuente)})),resuelta:{elegido:o.valor,fuente:fte(o.fuente),por:yo,ts}});
    pend.push(`Diferencia entre fuentes en «${c.clave}»: ${L}. Resuelta por ${yo} el ${a.fmtD(a.today())}: se usó ${o.valor}. Confirmar con quien aprueba.`)}
-  else{out.push({param:c.clave,critico:false,objetivo:a.CT,rango:P,frec:P,quien:P,accion:P,origen:'Observado en planta',fuente:c.opciones.map(o=>fte(o.fuente)).join(' / ')});
+  else{out.push({param:c.clave,critico:false,objetivo:a.CT,rango:P,frec:P,quien:P,accion:P,origen:Origen.OBS,fuente:c.opciones.map(o=>fte(o.fuente)).join(' / ')});
    con.push({clave:c.clave,opciones:c.opciones.map(o=>({valor:o.valor,fuente:fte(o.fuente)})),resuelta:null});
    pend.push(`${a.CT} Las fuentes no coinciden en «${c.clave}»: ${L}. Pregunta para el responsable: ¿cuál es el valor correcto?`)}}
  for(const v of rev.vacios)pend.push(`${P} Pregunta para el responsable: ${v.pregunta}`);
@@ -386,19 +389,19 @@ document.addEventListener('click',async e=>{
  if(k==='gen-empty'){createFrom([]);return}
  if(k==='note'){
   if(b.dataset.et&&a.S().etapas[b.dataset.et])X.note.etapa=b.dataset.et;
-  const n=X.note;a.modal('Escribir una nota','<p class="sm mut">Sirve para entrevistas o datos que alguien te dicta. Si usas títulos como «Objetivo:», «Procedimiento:» o «Parámetros:» y pasos numerados (1. 2. 3.), el borrador se arma mejor.</p><label for="nt">Texto</label><textarea id="nt" style="min-height:180px"></textarea><label for="ne">Etapa *</label><select id="ne">'+etSel(n.etapa,'Elegir etapa…')+'</select><label for="nq">Producto</label><select id="nq">'+opt(qOpts(),n.queso,'No sé / ninguno')+'</select><label for="no">Origen</label><select id="no">'+opt(ORIGS.map(o=>[o,o]),n.orig)+'</select><label for="nd">Título corto</label><input id="nd" placeholder="Ej.: Entrevista a operador de tina"><p class="row"><button class="p" data-xa="note-ok">Guardar nota</button></p>');
+  const n=X.note;a.modal('Escribir una nota','<p class="sm mut">Sirve para entrevistas o datos que alguien te dicta. Si usas títulos como «Objetivo:», «Procedimiento:» o «Parámetros:» y pasos numerados (1. 2. 3.), el borrador se arma mejor.</p><label for="nt">Texto</label><textarea id="nt" style="min-height:180px"></textarea><label for="ne">Etapa *</label><select id="ne">'+etSel(n.etapa,'Elegir etapa…')+'</select><label for="nq">Producto</label><select id="nq">'+opt(qOpts(),n.queso,'No sé / ninguno')+'</select><label for="no">Origen</label><select id="no">'+opt(ORIGS.map(o=>[o,Origen.etiqueta(o)]),Origen.clave(n.orig))+'</select><label for="nd">Título corto</label><input id="nd" placeholder="Ej.: Entrevista a operador de tina"><p class="row"><button class="p" data-xa="note-ok">Guardar nota</button></p>');
   return;
  }
  if(k==='note-ok'){
   const t=a.val('nt'),et=a.val('ne');if(!t){a.toast('Escribe el texto');return}if(!et){a.toast('Elige la etapa');return}
-  const code=nextCode(),orig=a.val('no');
+  const orig=a.val('no');let code='';
   X.note={t:'',etapa:et,queso:a.val('nq'),orig};
-  if(await a.write('fuentes/'+code,{titulo:a.val('nd')||'Nota '+code,tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:et,quesos:a.val('nq'),poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:'',rol:'nota',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000)})&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){X.texts=null;a.closeModal();a.toast('Nota guardada como '+code)}
+  if((code=await a.crearFuente({titulo:a.val('nd')||'Nota de '+a.today(),tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:et,quesos:a.val('nq'),poev:'',estado:Origen.esAut(orig)?'vigente':'por revisar',vacios:'',archivo:'',rol:'nota',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000)}))&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){X.texts=null;a.closeModal();a.toast('Nota guardada como '+code)}
   return;
  }
  if(k==='vtxt'){const T=await loadTexts();a.modal('Texto leído de '+id,`<p class="sm mut">Así lo leyó la app. Si faltan partes (tablas, imágenes), cópialas a mano en el documento.</p><pre class="txt">${esc((T[id]||{}).texto||'(vacío)')}</pre>`);return}
- if(k==='etq'){const f=a.S().fuentes[id];if(!f)return;a.modal('Etiquetas de '+id,`<label for="te">Etapa</label><select id="te">${etSel(f.etapas,'Elegir etapa…')}</select><label for="tq">Producto</label><select id="tq">${opt(qOpts(),f.quesos,'No sé / ninguno')}</select><label for="tr">Qué es</label><select id="tr">${opt(ROLES,f.rol)}</select><label for="to">Origen</label><select id="to">${opt(ORIGS.map(o=>[o,o]),f.orig)}</select><label for="td">Descripción</label><input id="td" value="${esc(f.desc||'')}"><label for="tp">N.º de paso</label><input id="tp" inputmode="numeric" value="${esc(f.paso||'')}"><p class="row"><button class="p" data-xa="etq-ok" data-id="${esc(id)}">Guardar</button></p>`);return}
- if(k==='etq-ok'){const o=a.val('to');if(await a.write('fuentes/'+id,{etapas:a.val('te'),quesos:a.val('tq'),rol:a.val('tr'),orig:o,estado:o==='Autorizado'?'vigente':'por revisar',desc:a.val('td'),paso:a.val('tp'),tipo:rolName(a.val('tr'))},true)){a.closeModal();a.toast('Etiquetas guardadas')}return}
+ if(k==='etq'){const f=a.S().fuentes[id];if(!f)return;a.modal('Etiquetas de '+id,`<label for="te">Etapa</label><select id="te">${etSel(f.etapas,'Elegir etapa…')}</select><label for="tq">Producto</label><select id="tq">${opt(qOpts(),f.quesos,'No sé / ninguno')}</select><label for="tr">Qué es</label><select id="tr">${opt(ROLES,f.rol)}</select><label for="to">Origen</label><select id="to">${opt(ORIGS.map(o=>[o,Origen.etiqueta(o)]),Origen.clave(f.orig))}</select><label for="td">Descripción</label><input id="td" value="${esc(f.desc||'')}"><label for="tp">N.º de paso</label><input id="tp" inputmode="numeric" value="${esc(f.paso||'')}"><p class="row"><button class="p" data-xa="etq-ok" data-id="${esc(id)}">Guardar</button></p>`);return}
+ if(k==='etq-ok'){const o=a.val('to');if(await a.write('fuentes/'+id,{etapas:a.val('te'),quesos:a.val('tq'),rol:a.val('tr'),orig:o,estado:Origen.esAut(o)?'vigente':'por revisar',desc:a.val('td'),paso:a.val('tp'),tipo:rolName(a.val('tr'))},true)){a.closeModal();a.toast('Etiquetas guardadas')}return}
  if(k==='fdel'){a.modal('¿Quitar '+id+'?','<p>La fuente deja de usarse en los borradores nuevos. Los manuales que ya la citan no cambian.</p><p class="row"><button class="d" data-xa="fdel-ok" data-id="'+esc(id)+'">Sí, quitar</button><button data-act="cerrar" data-m="#modal">No</button></p>');return}
  if(k==='fdel-ok'){if(await a.del('fuentes/'+id)){await a.del('textos/'+id);X.texts=null;a.closeModal();a.toast('Fuente quitada')}return}
 });
@@ -457,5 +460,5 @@ document.addEventListener('keydown',e=>{
  const f=[...box.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled])')].filter(x=>x.offsetParent);if(!f.length)return;
  const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
 });
-window.XTRA={readText,shrink,rolName,etapaPorDefecto:et=>{X.def={...(X.def||{etapa:'',queso:'',orig:'Observado en planta'}),etapa:et};X.gen.etapa=et}};
+window.XTRA={readText,shrink,rolName,etapaPorDefecto:et=>{X.def={...(X.def||{etapa:'',queso:'',orig:Origen.OBS}),etapa:et};X.gen.etapa=et}};
 })();

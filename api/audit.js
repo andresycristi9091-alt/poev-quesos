@@ -28,7 +28,7 @@ module.exports = async (req, res) => {
       const rows = await L.sql`select id, at, usr, rol, op, col, did, info from audit where emp = ${u.e} and col = ${s.slice(0, i)} and did = ${s.slice(i + 1)} order by id desc limit ${lim}`;
       return res.json({ rows });
     }
-    if (!L.canApprove(u)) return res.status(403).json({ error: 'Solo el supervisor o un aprobador puede ver el registro completo' });
+    if (!L.puede(u, 'auditoria.ver')) return res.status(403).json({ error: 'Solo el supervisor o un aprobador puede ver el registro completo' });
     const col = q.col ? String(q.col) : null, usr = q.usr ? String(q.usr) : null, op = q.op ? String(q.op) : null;
     // fechas solo AAAA-MM-DD (otra cosa haría fallar la consulta) y el texto se busca literal: % y _ no son comodines
     const fecha = v => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !isNaN(Date.parse(String(v))) ? String(v) : null;
@@ -43,7 +43,7 @@ module.exports = async (req, res) => {
         and (${hasta}::date is null or at < ${hasta}::date + 1)
         and (${txt}::text is null or lower(coalesce(did, '') || ' ' || coalesce(usr, '') || ' ' || coalesce(info::text, '')) like ${txt}::text)
       order by id desc limit ${lim}`;
-    if (!L.isAdmin(u)) rows.forEach(r => delete r.ip);
+    if (!L.puede(u, 'usuarios.admin')) rows.forEach(r => delete r.ip);
     const users = await L.sql`select distinct usr from audit where emp = ${u.e} and usr is not null order by usr limit 200`;
     res.json({ rows, users: users.map(x => x.usr), more: rows.length === lim });
   } catch (e) { L.fail(res, e); }

@@ -13,7 +13,7 @@ Igual que en Aether, **Kairoth no tiene superusuarios ni pantalla de plataforma*
 | `SUPERSUITE_WEBHOOK_SECRET` | Sí, para recibir órdenes | Secreto compartido con la Supersuite para firmar las órdenes. Sin ella, `/api/supersuite/ordenes` responde 503 y no se puede crear ninguna empresa. Generarlo con `openssl rand -base64 48`. |
 | `SUPERSUITE_URL` | No | Dirección de la Supersuite para la telemetría (fichas de empresa, eventos y presencia). |
 | `SUPERSUITE_KEY` | No | Llave de ingesta de Kairoth en la Supersuite (cabecera `X-Api-Key`). Sin `SUPERSUITE_URL` y `SUPERSUITE_KEY` la telemetría no hace nada. |
-| `KAIROTH_MAX_ACCESOS` | No | Máximo configurable para órdenes de cupos. Admite entre 3 y 100000, por defecto 3. Las empresas existentes mantienen su cupo hasta recibir una orden. |
+| `KAIROTH_MAX_ACCESOS` | No | Techo de accesos para las órdenes **sin plan** (una orden con `plan` usa el cupo del plan). Admite entre 3 y 100000, por defecto 3. Las empresas existentes mantienen su cupo hasta recibir una orden. |
 | `KAIROTH_URL` | No | Dirección pública para armar los enlaces de activación (por ejemplo `https://www.kairoth.online`). Si falta, se usa el dominio por el que llegó la orden. |
 
 En la Supersuite, Kairoth se registra como un proyecto más del ecosistema con:
@@ -47,12 +47,13 @@ Todas las órdenes son **idempotentes**: si la confirmación se pierde y la Supe
 | `tipo` | `clienteId` | `datos` | Qué hace |
 |---|---|---|---|
 | `ping` | — | — | Comprueba la conexión. Responde la versión de Kairoth. |
-| `empresa.crear` | — | `razonSocial` (o `nombre`); usuario del administrador en `usuario`, `adminUsuario`, `correoDueno`, `adminCorreo` o `nombreDueno`; opcionales `rut`, `usuariosMax` (1 a `KAIROTH_MAX_ACCESOS`, por omisión 3) y `adminClave` | Crea la empresa y su administrador. **Sin `adminClave`** la respuesta trae `enlaceActivacion` (un solo uso, vence en 7 días) para que la persona cree su contraseña. **Con `adminClave`** entra con esa clave y debe cambiarla en el primer ingreso (hasta entonces es solo lectura). Responde `datos.empresaId` (por ejemplo `emp_1a2b3c4d5e`), que es el `clienteId` de las demás órdenes. Si la misma orden llega de nuevo y el administrador aún no activa su cuenta, responde un enlace nuevo. |
-| `limites.ajustar` | empresa | `usuariosMax` (1 a `KAIROTH_MAX_ACCESOS`) | Cambia el tope de accesos. No baja de los usuarios que ya tiene la empresa: primero su administrador debe borrar alguno. No existe «sin tope». |
+| `empresa.crear` | — | `razonSocial` (o `nombre`); usuario del administrador en `usuario`, `adminUsuario`, `correoDueno`, `adminCorreo` o `nombreDueno`; opcionales `rut`, `plan` (`basico` 3, `equipo` 25, `organizacion` 250 o `corporativo` 5000 accesos), `usuariosMax` (hasta el cupo del plan, que es el valor por omisión; sin plan, 1 a `KAIROTH_MAX_ACCESOS`, por omisión 3) y `adminClave` | Crea la empresa y su administrador. **Sin `adminClave`** la respuesta trae `enlaceActivacion` (un solo uso, vence en 7 días) para que la persona cree su contraseña. **Con `adminClave`** entra con esa clave y debe cambiarla en el primer ingreso (hasta entonces es solo lectura). Responde `datos.empresaId` (por ejemplo `emp_1a2b3c4d5e`), que es el `clienteId` de las demás órdenes. Si la misma orden llega de nuevo y el administrador aún no activa su cuenta, responde un enlace nuevo. Si trae `correoDueno` (o `adminCorreo`) válido y libre, queda además como correo de inicio de sesión de esa cuenta. |
+| `limites.ajustar` | empresa | `plan` y/o `usuariosMax` (hasta el cupo del plan indicado o, si no se indica, del que ya tiene la empresa; sin plan, 1 a `KAIROTH_MAX_ACCESOS`) | Cambia el plan y el tope de accesos. No baja de los usuarios que ya tiene la empresa: primero su administrador debe borrar alguno. No existe «sin tope». |
 | `cuenta.suspender` | empresa | `motivo` (opcional) | Sus usuarios pierden el acceso en segundos (como máximo 15; al entrar ven «El acceso de tu empresa a Kairoth está suspendido»). No se borra nada. |
 | `cuenta.reactivar` | empresa | — | Devuelve el acceso con todo como estaba. |
 | `sesiones.cerrar` | empresa | `usuario` (opcional) | Cierra las sesiones de toda la empresa o de un usuario: deben volver a entrar. |
 | `usuario.restablecer` (o `acceso.restablecer`) | empresa | `usuario` (opcional; sin él, el primer administrador) | Para quien perdió su clave (por ejemplo el único administrador): la clave anterior deja de servir, se cierran sus sesiones, se le quita el bloqueo por intentos fallidos y la respuesta trae un enlace de activación nuevo. |
+| `planes.listar` | — | — | Responde los planes con su cupo de accesos y el techo para empresas sin plan. |
 | `ficha.sincronizar` | empresa u omitido (todas) | — | Reenvía a la Supersuite la ficha de la empresa (o de todas). Necesita `SUPERSUITE_URL` y `SUPERSUITE_KEY`. |
 | `modulos.listar` | — | — | Kairoth no tiene planes ni módulos: responde una lista vacía y el tope de accesos. |
 | `modulo.activar`, `modulo.desactivar`, `plan.cambiar` | — | — | Responden `ok: false`: cada empresa tiene Kairoth completo; lo único ajustable es el tope de accesos. |
@@ -120,3 +121,12 @@ Solo con `SUPERSUITE_URL` y `SUPERSUITE_KEY`. Nunca frena ni hace fallar a Kairo
 ## 7. Pruebas
 
 `npm test` corre las pruebas con un Postgres en memoria (PGlite), sin tocar Neon: migración desde el esquema anterior (y que repetirla no cambia nada), aislamiento entre empresas (documentos, configuración, fotos, auditoría, usuarios y estado del sistema), tope de 3 accesos, órdenes de la Supersuite (firma, reentrega, enlace de un solo uso, límites, suspensión, sesiones, restablecer) y que la telemetría solo lleve ids.
+
+## Cuentas que trabajan en varias empresas
+
+Una persona tiene **una sola cuenta** (usuario, contraseña y, si quiere, un correo con el que también entra). Para trabajar en otra empresa, el supervisor de esa empresa crea en «Mi cuenta → Usuarios» un **enlace de invitación** (un solo uso, 7 días) con el permiso que tendrá allí. La persona lo abre, entra con su cuenta de siempre y queda como miembro: ocupa un acceso de esa empresa y cambia de empresa desde «Mi cuenta». Los datos de cada empresa siguen separados.
+
+- `usuario.restablecer` y el enlace de activación solo actúan sobre cuentas **propias** de la empresa (no sobre quienes se unieron desde otra); `datos.usuario` puede ser el nombre o el correo.
+- `sesiones.cerrar` también cierra las sesiones que los miembros externos tienen abiertas **en esa empresa**, sin tocar las de su empresa de origen.
+- Las cuentas de la ficha (`usuarios`) cuentan a los miembros externos, porque usan un acceso.
+

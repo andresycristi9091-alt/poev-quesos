@@ -80,7 +80,7 @@ function vIndicadores(q){const a=A();if(!a.canW&&!a.canAprob)return`<div class="
   const grupo=ks=>`<div class="mdg">${ks.map(k=>tarjeta(R[k])).join('')}</div>`;
   return`<div class="pgh"><h1>Indicadores de mejora</h1></div>
    ${window.KDEMO?'<p class="warn" role="note">Estás en el ejemplo: estos números son de datos ficticios y no se suman a tu empresa.</p>':''}
-   <p class="sm mut">${h(emp.nombre||'')} · actualizado ${h(new Date().toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short',hourCycle:'h23'}))}. Se excluyen obsoletos y duplicados.</p>
+   <p class="sm mut">${h(emp.nombre||'')} · actualizado ${h(new Date().toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short',hourCycle:'h23'}))}. Se excluyen obsoletos y duplicados.</p>
    <form class="row" data-md="filtro"><label for="mdp" style="margin:0">Período</label><select id="mdp" style="width:auto;max-width:100%">${PER.map(([k,t])=>`<option value="${k}" ${k===per?'selected':''}>${t}</option>`).join('')}</select>
     <label for="mde" style="margin:0">Etapa</label><select id="mde" style="width:auto;max-width:100%"><option value="">Todas</option>${a.etapas().map(e=>`<option value="${h(e.id)}" ${e.id===et?'selected':''}>${h(e.id+' · '+e.nombre)}</option>`).join('')}</select></form>
    ${!docs.length?`<section class="card ux-inicio"><h2>${et?'No hay documentos en esta etapa':'Aún no hay documentos'}</h2>

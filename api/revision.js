@@ -10,7 +10,7 @@ const RV = require('../public/revisiones');
    - verificar  {ronda, obs, estado: 'verificada'|'abierta', texto}    supervisor o aprobador: confirma o reabre
    - asignar    {asignado, plazo}   supervisor o aprobador; quien edita solo puede tomar un documento sin responsable
    La hora y el usuario los pone el servidor. Cada acción queda en la auditoría. Multiempresa: solo la empresa de la sesión. */
-const hoyCL = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+// «hoy» en la zona horaria de la organización (config/empresa)
 const SEG = /^[^\u0000-\u001f/]{1,120}$/;
 const nuevoId = () => crypto.randomBytes(6).toString('base64url');
 
@@ -24,11 +24,12 @@ module.exports = async (req, res) => {
     const b = await L.body(req), codigo = String(b.codigo || '').trim();
     if (!SEG.test(codigo)) return res.status(400).json({ error: 'Documento no válido' });
     const quien = { n: u.n, r: u.r, aprobar: L.canApprove(u), escribir: L.canWrite(u) };
+    const hoy = L.Region.hoy((await L.region(u.e)).zona);
     const miembros = b.action === 'asignar' ? (await L.sql`select name from users where emp = ${u.e}`).map(x => x.name) : [];
     for (let intento = 0; intento < 3; intento++) {
       const [cur] = await L.sql`select data, updated_at::text t from docs where emp = ${u.e} and col = 'poev' and id = ${codigo}`;
       if (!cur) return res.status(404).json({ error: 'No existe el documento ' + codigo });
-      const r = RV.aplicar(cur.data || {}, b.action, b, quien, { ts: new Date().toISOString(), hoy: hoyCL(), id: nuevoId, miembros });
+      const r = RV.aplicar(cur.data || {}, b.action, b, quien, { ts: new Date().toISOString(), hoy, id: nuevoId, miembros });
       if (r.error) return res.status(r.status || 400).json({ error: r.error });
       // se guarda solo si nadie cambió el documento desde que se leyó; si cambió, se vuelve a aplicar sobre lo nuevo
       const ok = await L.sql`update docs set data = ${JSON.stringify(r.doc)}::jsonb, updated_at = now()

@@ -4,13 +4,14 @@
    al cerrar el proceso, todo se pierde.
 
    Uso:  npm run dev            → http://localhost:5173
+         npm run dev -- --rubros → además, una organización de demostración por rubro (usuario <rubro>.admin)
          PORT=8080 npm run dev
    Usuarios y contraseña: ver el comentario de scripts/semilla.js. */
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { montar, cargarApi, llamar, cookieDe } = require('../test/_db');
-const { sembrar, CLAVE } = require('./semilla');
+const { sembrar, sembrarRubros, CLAVE } = require('./semilla');
 const { migrar } = require('../lib/multirubro/migraciones');
 const { paquete, consultasSemilla } = require('../lib/multirubro/paquetes');
 const { crearDAF } = require('../test/fixtures/daf');
@@ -29,7 +30,7 @@ function adaptar(res) {
 }
 async function leer(req) { const ch = []; for await (const c of req) ch.push(c); return Buffer.concat(ch) }
 
-async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = true, silencioso = false, multirubro = process.argv.includes('--multirubro') } = {}) {
+async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = true, silencioso = false, multirubro = process.argv.includes('--multirubro'), rubros = process.argv.includes('--rubros') } = {}) {
   delete process.env.DATABASE_URL; delete process.env.SUPERSUITE_URL; delete process.env.SUPERSUITE_KEY;
   const { sql, db } = await montar();
   const A = cargarApi();
@@ -44,6 +45,7 @@ async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = tr
     }
     await sql.transaction(consultasSemilla(sql,id,paquete('municipal')));
   }
+  if (rubros) await sembrarRubros(A, sql); // una organización por paquete: alimentos.admin, clinico.admin…
   const RUTAS = { '/api/supervision': require('../api/supervision'), '/api/multirubro': require('../api/multirubro'), '/api/auth': A.auth, '/api/db': A.db, '/api/audit': A.audit, '/api/blob': A.blob, '/api/supersuite/ordenes': A.ordenes, '/api/revision': A.revision, '/api/equipo': A.equipo, '/api/salud': require('../api/salud') };
 
   const srv = http.createServer(async (req, res) => {
