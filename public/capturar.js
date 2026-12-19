@@ -47,6 +47,9 @@ function vCapturar(){const a=A(),S=a.S(),c=ctx();
  return`${volver?`<p class="sm">${volver}</p>`:''}<div class="pgh"><div><h1>Capturar</h1><p class="mut" style="margin:0">Elige qué quieres registrar.</p></div></div>
  <section class="card cpx" aria-labelledby="cpx-h"><h2 id="cpx-h" class="sr">Para qué es</h2><p style="margin:0 0 8px">${para}.</p>
   <div class="cpx-s"><label>Máquina<select ${M.length?'':'disabled'} id="cp-m" aria-describedby="cpx-h">${optM}</select></label><label>Etapa<select id="cp-e">${optE}</select></label></div>${M.length?'':'<a class="sm ux-link" href="#maquinas">Agregar la primera máquina</a>'}</section>
+ <section class="card cpcel" aria-labelledby="cpcel-h"><div class="cpcel-t"><h2 id="cpcel-h" style="margin:0 0 4px">En el celular, usa Kairoth Terreno</h2>
+  <p class="mut" style="margin:0 0 8px">Una app para anotar en planta con una mano: foto, nota, proceso paso a paso o archivo. Funciona sin señal y lo enviado llega a <a href="#notas">Por clasificar</a>, donde lo ordenas aquí.</p>
+  <p class="sm" style="margin:0">Escanea el código con el celular o abre <a href="/movil/" target="_blank" rel="noopener"><b>${esc(location.host)}/movil/</b></a> e instálala con «Agregar a inicio».</p></div><div id="cp-qr" class="cpcel-qr" aria-hidden="true"></div></section>
  <ul class="cpos">${L.join('')}</ul>
  <section class="card cpm" aria-labelledby="cpm-h"><div class="row" style="justify-content:space-between"><h2 id="cpm-h" style="margin:0">Anotar en una máquina</h2><a href="#maquinas">Ver todas las máquinas</a></div>
   ${M.length?`<div class="row" style="margin-top:10px">${M.slice(0,8).map(m=>`<button class="sm" data-mq="anotar" data-id="${esc(m.id)}">${esc(m.nombre||m.id)}</button>`).join('')}</div>`:'<p class="mut" style="margin:8px 0 0">Aún no hay máquinas. <a href="#maquinas">Agregar una máquina</a>: solo pide el nombre.</p>'}
@@ -58,7 +61,9 @@ document.addEventListener('change',e=>{const t=e.target;if(t.id!=='cp-m'&&t.id!=
 document.addEventListener('kairoth:etapa-creada',e=>{if(A().cur()!=='capturar'||!e.detail)return;const c=ctx();c.et=e.detail.id;A().rutaReemplazar(ruta(c));setTimeout(()=>A().render(),0)});
 
 const prevAfter=window.XAFTER;
-window.XAFTER=function(r,m){if(prevAfter)prevAfter(r,m);if(r==='capturar')document.title='Capturar · Kairoth'};
+window.XAFTER=function(r,m){if(prevAfter)prevAfter(r,m);if(r==='capturar'){document.title='Capturar · Kairoth';qrMovil()}};
+/* código QR que abre la app del celular (la librería se carga solo al verlo) */
+async function qrMovil(){const el=document.getElementById('cp-qr');if(!el||!window.PRO||!PRO.qrSVG)return;const svg=await PRO.qrSVG(location.origin+'/movil/');if(svg&&el.isConnected)el.innerHTML=svg}
 window.XV=Object.assign(window.XV||{},{capturar:vCapturar});
 window.CAPTURAR={ctx,ruta};
 })();
