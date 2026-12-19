@@ -17,6 +17,25 @@ const DAYS = 30, HOURS_SHORT = 12; // sesión recordada: 30 días deslizantes ·
 /* Cupo del plan histórico. Las licencias multirubro se asignan desde la Supersuite. */
 const limite=Number(process.env.KAIROTH_MAX_ACCESOS);
 const MAX_ACCESOS = Number.isSafeInteger(limite) && limite>=3 && limite<=100000 ? limite : 3;
+/* Planes: cada uno trae su cupo de accesos. Una orden con plan acepta hasta el cupo del plan (y ese es el cupo si no
+   indica usuariosMax); una orden sin plan sigue como antes, con el techo de KAIROTH_MAX_ACCESOS. El cupo de cada empresa
+   queda guardado en empresas.max_usuarios y su plan en empresas.plan. */
+const PLANES = {
+  basico: { nombre: 'Básico', accesos: 3 },
+  equipo: { nombre: 'Equipo', accesos: 25 },
+  organizacion: { nombre: 'Organización', accesos: 250 },
+  corporativo: { nombre: 'Corporativo', accesos: 5000 }
+};
+/* plan y cupo pedidos en una orden → {plan, max} o error con el motivo */
+function cupoDe(d, porDefecto) {
+  const plan = d.plan == null || d.plan === '' ? null : String(d.plan).toLowerCase();
+  if (plan && !PLANES[plan]) throw new Error('plan no válido: usa ' + Object.keys(PLANES).join(', '));
+  const techo = plan ? PLANES[plan].accesos : MAX_ACCESOS;
+  const max = d.usuariosMax == null || d.usuariosMax === '' ? (plan ? techo : porDefecto) : Number(d.usuariosMax);
+  if (!Number.isInteger(max) || max < 1) throw new Error(`usuariosMax debe ser un número de 1 a ${techo} (en Kairoth no existe «sin tope»)`);
+  if (max > techo) throw new Error(plan ? `El plan ${PLANES[plan].nombre} permite como máximo ${techo} accesos por empresa` : `Kairoth permite como máximo ${techo} accesos por empresa sin plan: indica un plan (${Object.keys(PLANES).join(', ')})`);
+  return { plan, max };
+}
 const PRINCIPAL = 'principal'; // la planta que ya usaba Kairoth antes de ser multiempresa
 const b64 = b => Buffer.from(b).toString('base64url');
 const J = o => JSON.stringify(o);
@@ -51,6 +70,7 @@ async function migrar() {
       alter table blobs add column if not exists emp text;
       alter table blobs add column if not exists creado timestamptz default now();
       alter table users add column if not exists emp text;
+      alter table empresas add column if not exists plan text;
       alter table users add column if not exists sv int not null default 0;
       alter table users add column if not exists last_login timestamptz;
       alter table users add column if not exists prev_login timestamptz;
@@ -272,13 +292,13 @@ function urlBase(req) {
 }
 /* Cuántos accesos usa una empresa y cuántos tiene */
 async function accesos(emp) {
-  const [x] = await sql`select e.max_usuarios m, (select count(*)::int from users where emp = ${emp}) n from empresas e where e.id = ${emp}`;
-  return x ? { usados: x.n, max: Number(x.m) || MAX_ACCESOS } : { usados: 0, max: 0 };
+  const [x] = await sql`select e.max_usuarios m, e.plan, (select count(*)::int from users where emp = ${emp}) n from empresas e where e.id = ${emp}`;
+  return x ? { usados: x.n, max: Number(x.m) || MAX_ACCESOS, ...(x.plan && PLANES[x.plan] ? { plan: PLANES[x.plan].nombre } : {}) } : { usados: 0, max: 0 };
 }
 
 /* ---------- Supersuite: ficha de una empresa (nombre, estado y accesos; nunca datos de sus documentos ni de sus personas) ---------- */
 async function fichaEmpresa(emp) {
-  const [x] = await sql`select e.id, e.nombre, e.estado, e.max_usuarios, e.creada, (select count(*)::int from users where emp = e.id) usuarios from empresas e where e.id = ${emp}`;
+  const [x] = await sql`select e.id, e.nombre, e.estado, e.max_usuarios, e.plan, e.creada, (select count(*)::int from users where emp = e.id) usuarios from empresas e where e.id = ${emp}`;
   if (x) SS.ficha(x, MAX_ACCESOS);
   return x || null;
 }
@@ -360,4 +380,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

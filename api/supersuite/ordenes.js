@@ -38,7 +38,7 @@ const texto = (v, max = 200) => (typeof v === 'string' ? v.trim() : typeof v ===
 const primero = (d, ...ks) => { for (const k of ks) { const v = texto(d[k]); if (v) return v } return '' };
 async function empresaDe(o) {
   if (!o.clienteId) throw new Error('La orden no indica la empresa (clienteId)');
-  const [e] = await L.sql`select id, nombre, estado, max_usuarios from empresas where id = ${String(o.clienteId)}`;
+  const [e] = await L.sql`select id, nombre, estado, max_usuarios, plan from empresas where id = ${String(o.clienteId)}`;
   if (!e) throw new Error(`La empresa ${o.clienteId} no existe en Kairoth`);
   return e;
 }
@@ -66,8 +66,7 @@ async function crearEmpresa(o, req) {
   const usuario = (primero(d, 'adminUsuario', 'usuario', 'correoDueno', 'adminCorreo') || primero(d, 'nombreDueno', 'adminNombre')).replace(/^(.*@.*)$/, m => m.toLowerCase());
   if (!usuario) throw new Error('Falta el usuario del administrador (adminUsuario o correoDueno)');
   if (!L.okName(usuario)) throw new Error('El usuario del administrador debe tener de 2 a 60 caracteres, sin < ni >');
-  const max = d.usuariosMax == null || d.usuariosMax === '' ? 3 : Number(d.usuariosMax);
-  if (!Number.isInteger(max) || max < 1 || max > L.MAX_ACCESOS) throw new Error(`usuariosMax debe ser de 1 a ${L.MAX_ACCESOS}: Kairoth permite como máximo ${L.MAX_ACCESOS} accesos por empresa`);
+  const { plan, max } = L.cupoDe(d, 3);
   const clave = typeof d.adminClave === 'string' ? d.adminClave : '';
   if (clave) { const dbl = L.claveDebil(clave, usuario); if (dbl) throw new Error('adminClave: ' + dbl) }
   const origen = 'supersuite:' + o.id;
@@ -89,7 +88,7 @@ async function crearEmpresa(o, req) {
   const pw = L.hashPw(clave || crypto.randomBytes(24).toString('base64url')); // sin clave: una al azar que nadie conoce
   try {
     await L.sql.transaction([
-      L.sql`insert into empresas(id, nombre, rut, max_usuarios, origen) values(${id}, ${nombre}, ${texto(d.rut, 20) || null}, ${max}, ${origen})`,
+      L.sql`insert into empresas(id, nombre, rut, max_usuarios, plan, origen) values(${id}, ${nombre}, ${texto(d.rut, 20) || null}, ${max}, ${plan}, ${origen})`,
       L.sql`insert into users(emp, name, pw, role, cambiar, act_hash, act_exp) values(${id}, ${usuario}, ${pw}, 'admin', true, ${enl ? enl.hash : null}, ${enl ? enl.exp.toISOString() : null})`,
       ...(p ? PAQ.consultasSemilla(L.sql,id,p) : [])
     ]);
@@ -120,22 +119,21 @@ async function reentrega(e, req) {
   return { mensaje: `La empresa ${e.nombre} ya estaba creada. Nuevo enlace de activación para ${adm.name}: ${url}`, datos: { empresaId: e.id, usuario: adm.name, enlaceActivacion: url, enlaceVence: enl.exp.toISOString() } };
 }
 
-/* ---- limites.ajustar: tope de accesos (usuariosMax, 1 a 3) ---- */
+/* ---- limites.ajustar: plan y tope de accesos (usuariosMax hasta el cupo del plan; sin plan, hasta KAIROTH_MAX_ACCESOS) ---- */
 async function ajustarLimites(o, req) {
   const e = await empresaDe(o), d = o.datos || {};
-  if (d.usuariosMax === undefined) throw new Error('Kairoth solo tiene tope de accesos: envía usuariosMax (1 a ' + L.MAX_ACCESOS + ')');
-  const max = Number(d.usuariosMax);
-  if (d.usuariosMax === null || !Number.isInteger(max) || max < 1) throw new Error('usuariosMax debe ser un número de 1 a ' + L.MAX_ACCESOS + ' (en Kairoth no existe «sin tope»)');
-  if (max > L.MAX_ACCESOS) throw new Error(`Kairoth permite como máximo ${L.MAX_ACCESOS} accesos por empresa`);
+  if (d.usuariosMax === undefined && !d.plan) throw new Error('Envía plan (' + Object.keys(L.PLANES).join(', ') + ') o usuariosMax (1 a ' + L.MAX_ACCESOS + ' sin plan)');
+  if (d.usuariosMax === null) throw new Error('usuariosMax debe ser un número (en Kairoth no existe «sin tope»)');
+  const { plan, max } = L.cupoDe({ ...d, plan: d.plan || e.plan }, 3); // sin plan en la orden, el que ya tiene la empresa
   // la fila de la empresa se bloquea primero: el conteo no puede cambiar entre medio (crear usuario usa el mismo candado)
   const [, r] = await L.sql.transaction([
     L.sql`select id from empresas where id = ${e.id} for update`,
-    L.sql`update empresas set max_usuarios = ${max}, actualizada = now() where id = ${e.id} and (select count(*) from users where emp = ${e.id}) <= ${max} returning id`
+    L.sql`update empresas set max_usuarios = ${max}, plan = coalesce(${plan}, plan), actualizada = now() where id = ${e.id} and (select count(*) from users where emp = ${e.id}) <= ${max} returning id`
   ]);
   if (!r.length) { const ac = await L.accesos(e.id); throw new Error(`${e.nombre} ya tiene ${ac.usados} usuarios: su administrador debe borrar alguno antes de bajar el tope a ${max}`) }
-  await audita(req, e.id, 'limites_ajustados', e.id, { usuariosMax: max });
+  await audita(req, e.id, 'limites_ajustados', e.id, { usuariosMax: max, ...(plan ? { plan } : {}) });
   await L.fichaEmpresa(e.id);
-  return { mensaje: `${e.nombre}: hasta ${max} acceso${max === 1 ? '' : 's'}`, datos: { usuariosMax: max } };
+  return { mensaje: `${e.nombre}: ${plan ? 'plan ' + L.PLANES[plan].nombre + ', ' : ''}hasta ${max} acceso${max === 1 ? '' : 's'}`, datos: { usuariosMax: max, ...(plan ? { plan } : {}) } };
 }
 
 /* ---- cuenta.suspender / cuenta.reactivar: sus usuarios pierden (o recuperan) el acceso de inmediato; no se borra nada ---- */
@@ -231,8 +229,8 @@ async function restablecer(o, req) {
 async function sincronizar(o) {
   if (!SS.activa()) return { ok: false, mensaje: 'Kairoth no tiene SUPERSUITE_URL y SUPERSUITE_KEY configurados: no hay a dónde enviar las fichas' };
   const lista = o.clienteId
-    ? await L.sql`select e.id, e.nombre, e.estado, e.max_usuarios, e.creada, (select count(*)::int from users where emp = e.id) usuarios from empresas e where e.id = ${String(o.clienteId)}`
-    : await L.sql`select e.id, e.nombre, e.estado, e.max_usuarios, e.creada, (select count(*)::int from users where emp = e.id) usuarios from empresas e order by e.creada`;
+    ? await L.sql`select e.id, e.nombre, e.estado, e.max_usuarios, e.plan, e.creada, (select count(*)::int from users where emp = e.id) usuarios from empresas e where e.id = ${String(o.clienteId)}`
+    : await L.sql`select e.id, e.nombre, e.estado, e.max_usuarios, e.plan, e.creada, (select count(*)::int from users where emp = e.id) usuarios from empresas e order by e.creada`;
   if (o.clienteId && !lista.length) throw new Error(`La empresa ${o.clienteId} no existe en Kairoth`);
   const ok = await SS.fichas(lista, L.MAX_ACCESOS);
   return { ok, mensaje: ok ? `Ficha${lista.length === 1 ? '' : 's'} enviada${lista.length === 1 ? '' : 's'}: ${lista.length}` : 'La Supersuite no recibió las fichas (ver el registro de Kairoth)', datos: { empresas: lista.length } };
@@ -259,7 +257,8 @@ const MANEJADORES = {
   'acceso.restablecer': restablecer,
   'ficha.sincronizar': sincronizar,
   'rubros.listar': () => ({ datos: { rubros: PAQ.publicos() } }),
-  'modulos.listar': () => ({ datos: { modulos: PAQ.MODULOS, accesosMax: L.MAX_ACCESOS } }),
+  'modulos.listar': () => ({ datos: { modulos: PAQ.MODULOS, accesosMax: L.MAX_ACCESOS, planes: L.PLANES } }),
+  'planes.listar': () => ({ datos: { planes: L.PLANES, sinPlan: L.MAX_ACCESOS } }),
   'modulo.activar': () => { throw new Error('Actualiza los módulos con plan.cambiar'); },
   'modulo.desactivar': () => { throw new Error('Actualiza los módulos con plan.cambiar'); },
   'plan.cambiar': licencia

@@ -63,3 +63,35 @@ test('versión nueva de un paquete: llega lo nuevo, se conserva lo de la organiz
   assert.deepEqual([h[0].rubro, h[0].de, h[0].a], ['alimentos', 0, p.version]);
   assert.deepEqual(await P.actualizarPaquetes(sql, 'org'), [], 'una sola vez');
 });
+
+test('planes: cada plan trae su cupo; sin plan sigue el techo de siempre', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const SECRETO = 'secreto-fase2-'.repeat(3);
+  process.env.SUPERSUITE_WEBHOOK_SECRET = SECRETO;
+  delete process.env.SUPERSUITE_URL; delete process.env.SUPERSUITE_KEY;
+  t.after(() => { delete process.env.SUPERSUITE_WEBHOOK_SECRET });
+  const A = cargarApi();
+  await A.L.ensure();
+  const { firmar } = require('../scripts/orden');
+  const { llamar } = require('./_db');
+  let n = 0;
+  const orden = async (tipo, datos, clienteId = null) => {
+    const cuerpo = JSON.stringify({ id: 'f2-' + (++n), tipo, clienteId, datos, creadaEn: new Date().toISOString(), intento: 1 });
+    return (await llamar(A.ordenes, { method: 'POST', raw: cuerpo, headers: { 'content-type': 'application/json', 'x-supersuite-firma': firmar(SECRETO, cuerpo) } })).body;
+  };
+  const r = await orden('empresa.crear', { razonSocial: 'Clínica Ficticia', adminUsuario: 'clinica.admin', plan: 'equipo' });
+  assert.equal(r.ok, true, r.mensaje);
+  const emp = r.datos.empresaId;
+  assert.deepEqual(await A.L.accesos(emp), { usados: 1, max: 25, plan: 'Equipo' }, 'sin usuariosMax, el cupo del plan');
+  assert.match((await orden('empresa.crear', { razonSocial: 'Otra', adminUsuario: 'otra.admin', plan: 'equipo', usuariosMax: 30 })).mensaje, /Equipo permite como máximo 25/);
+  assert.match((await orden('empresa.crear', { razonSocial: 'Otra', adminUsuario: 'otra.admin', usuariosMax: 5 })).mensaje, /sin plan/, 'sin plan, el techo de KAIROTH_MAX_ACCESOS');
+  assert.match((await orden('empresa.crear', { razonSocial: 'Otra', adminUsuario: 'otra.admin', plan: 'oro' })).mensaje, /plan no válido/);
+  const sube = await orden('limites.ajustar', { plan: 'organizacion', usuariosMax: 120 }, emp);
+  assert.equal(sube.ok, true, sube.mensaje);
+  assert.deepEqual(await A.L.accesos(emp), { usados: 1, max: 120, plan: 'Organización' });
+  assert.equal((await orden('limites.ajustar', { usuariosMax: 200 }, emp)).ok, true, 'sin plan en la orden, vale el plan que ya tiene');
+  assert.match((await orden('limites.ajustar', { usuariosMax: 300 }, emp)).mensaje, /Organización permite como máximo 250/);
+  assert.equal((await orden('planes.listar', {})).datos.planes.corporativo.accesos, 5000);
+  assert.equal((await sql`select plan from empresas where id=${emp}`)[0].plan, 'organizacion');
+});
