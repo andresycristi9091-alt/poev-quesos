@@ -20,12 +20,12 @@ const docH=c=>'#poev-'+String(c).toLowerCase();
 const perH=n=>'#persona-'+enc(n);
 const ini=n=>String(n||'?').split(/[\s._-]+/).filter(Boolean).slice(0,2).map(x=>x[0]).join('').toUpperCase()||'?';
 const pctTxt=x=>x==null?'–':Math.round(x*100)+'%';
-const hoyCL=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Santiago'}).format(new Date());
+const hoyCL=()=>Region.hoyAqui(); // «hoy» en la zona horaria de la organización
 const hoy=()=>(EQ&&EQ.hoy)||hoyCL();
 function hace(ts){const t=Date.parse(ts);if(!isFinite(t))return'';const s=(Date.now()-t)/1e3;
   if(s<90)return'hace un momento';if(s<3600)return`hace ${Math.round(s/60)} min`;if(s<86400)return`hace ${Math.round(s/3600)} h`;
-  const d=Math.floor(s/86400);if(d<2)return'ayer';if(d<30)return`hace ${d} días`;return'el '+new Date(t).toLocaleDateString('es-CL')}
-const fdt=ts=>{const t=Date.parse(ts);return isFinite(t)?new Date(t).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}):''};
+  const d=Math.floor(s/86400);if(d<2)return'ayer';if(d<30)return`hace ${d} días`;return'el '+new Date(t).toLocaleDateString(Region.idioma(),{timeZone:Region.zona()})}
+const fdt=ts=>{const t=Date.parse(ts);return isFinite(t)?new Date(t).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'}):''};
 const diasDesde=ts=>{const t=Date.parse(ts);return isFinite(t)?Math.max(0,Math.floor((Date.now()-t)/864e5)):null};
 function ultDias(n){const t=Date.parse(hoy()+'T12:00:00Z'),o=[];for(let i=n-1;i>=0;i--)o.push(new Date(t-i*864e5).toISOString().slice(0,10));return o}
 const diaLbl=d=>{const x=new Date(d+'T12:00:00Z');return DIAS[x.getUTCDay()]+' '+x.getUTCDate()};

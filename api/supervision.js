@@ -87,9 +87,9 @@ async function validar(u,k,d){
     verificar({modelo:d.datos},formato);
     return formato;
   }
-  const c=Object.fromEntries((await sql`select id,data from docs where emp=${u.e} and col='config' and id in ('estructura','campos')`).map(r=>[r.id,r.data||{}]));
+  const c=Object.fromEntries((await sql`select id,data from docs where emp=${u.e} and col='config' and id in ('estructura','campos','rubro')`).map(r=>[r.id,r.data||{}]));
   const errores=EV.bloqueos({...d.datos,codigo:d.codigo},'aprobar',{
-    secciones:estructura(c.estructura||{},d.datos.tipo||'POEV'),tablas:EV.tablasDe(c.campos||{})});
+    secciones:estructura(c.estructura||{},d.datos.tipo||'POEV'),tablas:EV.tablasDe(c.campos||{}),politica:(c.rubro||{}).politica});
   exigir(!errores.length,400,errores.slice(0,5).map(e=>e.motivo).join(' · '));
 }
 

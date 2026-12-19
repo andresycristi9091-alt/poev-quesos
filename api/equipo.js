@@ -10,12 +10,14 @@ const L = require('./_lib');
    Multiempresa: cada consulta se limita a la empresa de la sesión (emp = u.e). */
 const SIN_TRABAJO = ['login', 'logout', 'login_fallido', 'error_cliente', 'sesiones_cerradas', 'clave_cambiada', 'cuenta_activada', 'clave_restablecida'];
 const CRITERIOS = ['calidad', 'plazos', 'autonomia', 'colaboracion'];
-const hoyCL = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+// «hoy» y los días de actividad se cuentan en la zona horaria de la organización (config/empresa)
+const hoyDe = async emp => L.Region.hoy((await L.region(emp)).zona);
 const cut = (s, n) => String(s == null ? '' : s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').trim().slice(0, n);
 const quiet = async (f, d) => { try { return await f() } catch (e) { console.error('equipo', e.message); return d } };
 
 async function actividad(emp, usr) {
-  const dias = await L.sql`select usr, to_char(at at time zone 'America/Santiago', 'YYYY-MM-DD') d, count(*)::int n, count(distinct case when col = 'poev' then did end)::int docs
+  const { zona } = await L.region(emp);
+  const dias = await L.sql`select usr, to_char(at at time zone ${zona}, 'YYYY-MM-DD') d, count(*)::int n, count(distinct case when col = 'poev' then did end)::int docs
     from audit where emp = ${emp} and usr is not null and (${usr}::text is null or usr = ${usr}::text)
       and at > now() - interval '30 days' and not (op = any(${SIN_TRABAJO})) group by 1, 2`;
   const ult = await L.sql`select distinct on (usr) usr, at, op, col, did, info->>'titulo' titulo from audit
@@ -72,7 +74,7 @@ module.exports = async (req, res) => {
         ? { name: x.name, role: x.role, last_login: x.last_login, cambiar: !!x.cambiar, visto: x.visto || null, donde: x.donde || null, enLinea: !!x.en_linea || x.name === u.n }
         : { name: x.name, role: x.role });
       const act = await actividad(u.e, sup ? null : u.n);
-      return res.json({ yo: u.n, rol: u.r, hoy: hoyCL(), ahora: Date.now(), equipo, actividad: act });
+      return res.json({ yo: u.n, rol: u.r, hoy: await hoyDe(u.e), ahora: Date.now(), equipo, actividad: act });
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
     if (!L.isSupervisor(u)) return res.status(403).json({ error: 'Solo el supervisor registra evaluaciones del desempeño' });
@@ -90,7 +92,7 @@ module.exports = async (req, res) => {
       // fotografía de los indicadores al momento de evaluar (solo números), para leer la evaluación con su contexto
       const mt = b.metricas && typeof b.metricas === 'object' ? b.metricas : {};
       data.metricas = Object.fromEntries(Object.entries(mt).filter(([k, v]) => /^[a-zA-Z]{1,30}$/.test(k) && (typeof v === 'number' && isFinite(v) || v === null)).slice(0, 20));
-      const periodo = cut(b.periodo, 40) || hoyCL().slice(0, 7);
+      const periodo = cut(b.periodo, 40) || (await hoyDe(u.e)).slice(0, 7);
       const [r] = await L.sql`insert into evaluaciones(emp, usr, usr_id, autor, periodo, data, visible) values(${u.e}, ${m.name}, ${m.id}, ${u.n}, ${periodo}, ${JSON.stringify(data)}::jsonb, ${!!b.visible}) returning id`;
       await L.audit(req, u, 'evaluacion_registrada', 'equipo', m.name, { periodo, visible: !!b.visible });
       return res.json({ ok: true, id: Number(r.id) });
@@ -106,7 +108,7 @@ module.exports = async (req, res) => {
       if (!doc) return res.status(400).json({ error: 'No existe el documento ' + codigo });
       const version = parseInt(b.version);
       if (!(version >= 1)) return res.status(400).json({ error: 'Indica la versión aprobada que se estudió' });
-      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.fecha || '') ? b.fecha : hoyCL();
+      const fecha = /^\d{4}-\d{2}-\d{2}$/.test(b.fecha || '') ? b.fecha : await hoyDe(u.e);
       const uno = (v, ok) => ok.includes(v) ? v : '';
       const t = b.teorica || {}, pr = b.practica || {};
       const data = { tipo: 'capacitacion', codigo, version, fecha,

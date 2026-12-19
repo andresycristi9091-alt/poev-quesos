@@ -15,7 +15,7 @@ const RV = require('../public/revisiones');
    Multiempresa: TODA consulta lleva `emp = u.e` (la empresa del usuario de la sesión); nunca se lee ni escribe otra empresa. */
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
 const COLS = ['etapas', 'quesos', 'poev', 'fuentes', 'config', 'textos', 'maquinas', ...HISTORICAS];
-const CONFIG_ADMIN = ['general', 'empresa', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia'];
+const CONFIG_ADMIN = ['general', 'empresa', 'rubro', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia'];
 const MAX = 1.5e6; // tamaño máximo de un documento (bytes de JSON)
 const SEG = /^[^\u0000-\u001f/]{1,120}$/;
 const OVERLAP = 15000; // ms de solape entre consultas incrementales (escrituras que terminan tarde)
@@ -64,9 +64,10 @@ async function get(req, res, u) {
    - la fecha de aprobación la fija el servidor (un aprobador puede indicar otra, para registrar una aprobación hecha en papel).
    - al abrir una versión nueva, la aprobada sigue rigiendo en planta (campo vigente) hasta que se apruebe la nueva. */
 const SIGN = ['aprobacion', 'retiro', 'envioRevision', 'vigente'];
-const hoyCL = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago' }).format(new Date());
+// «hoy» en la zona horaria de la organización (config/empresa); sin dato, la de Chile
+const hoyDe = zona => L.Region.hoy(zona);
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;
-function firma(u, old, neu, was, est) {
+function firma(u, old, neu, was, est, hoy = hoyDe()) {
   const ts = new Date().toISOString(), fix = {}, o = old || {}, r = { fix };
   for (const k of SIGN) fix[k] = o[k] != null ? o[k] : null;
   const fir = { ...(neu.firmas || {}) }, ap = { ...(fir.aprobo || {}) }, oap = (o.firmas || {}).aprobo || {};
@@ -74,20 +75,20 @@ function firma(u, old, neu, was, est) {
   let version = old ? +o.version || 0 : 0;
   let fecha = o.fechaAprob || null;
   // Una fecha indicada a mano (aprobación hecha en papel) nunca puede ser futura; la hora real de la firma queda en aprobacion.ts.
-  const pedida = L.canApprove(u) && FECHA.test(String(neu.fechaAprob || '')) && neu.fechaAprob <= hoyCL() ? neu.fechaAprob : null;
+  const pedida = L.canApprove(u) && FECHA.test(String(neu.fechaAprob || '')) && neu.fechaAprob <= hoy ? neu.fechaAprob : null;
   if (pedida && est === 'Aprobado' && was === 'Aprobado') fecha = pedida; // corrección de la fecha por un aprobador
   if (old && was !== est) {
     if ((was === 'Aprobado' || was === 'Obsoleto') && (est === 'Borrador' || est === 'En revisión')) {
       if (was === 'Aprobado') {
         fix.vigente = o.vigente && o.vigente.v === version ? o.vigente : { v: version, usr: (o.aprobacion || {}).usr || '', ts: (o.aprobacion || {}).ts || '', fecha: o.fechaAprob || ((o.aprobacion || {}).ts || '').slice(0, 10), n: oap.n || '' };
-        r.archivarPrevio = { ...o, version, archivado: hoyCL() }; // por si no quedó archivada (documentos antiguos)
+        r.archivarPrevio = { ...o, version, archivado: hoy }; // por si no quedó archivada (documentos antiguos)
       } else fix.vigente = null;
       version += 1; fix.aprobacion = null; fix.retiro = null; fix.envioRevision = null; delete ap.usr; delete ap.ts; fecha = null;
     }
     if (est === 'En revisión') fix.envioRevision = { usr: u.n, ts };
     if (est === 'Borrador' && was === 'En revisión') fix.envioRevision = null; // devuelto a borrador
     if (est === 'Aprobado') {
-      version = Math.max(version, 1); fecha = pedida || hoyCL();
+      version = Math.max(version, 1); fecha = pedida || hoy;
       fix.aprobacion = { usr: u.n, rol: u.r, ts }; ap.usr = u.n; ap.ts = ts; fix.retiro = null;
       fix.vigente = { v: version, usr: u.n, ts, fecha, n: ap.n || '' };
       r.retirar = { marca: { estado: 'Obsoleto', reemplazada: { por: 'v' + version, usr: u.n, ts } }, salvo: 'v' + version };
@@ -98,12 +99,12 @@ function firma(u, old, neu, was, est) {
     }
   } else if (!old) {
     version = 0; fecha = null;
-    if (est === 'Aprobado') { version = 1; fecha = pedida || hoyCL(); fix.aprobacion = { usr: u.n, rol: u.r, ts }; ap.usr = u.n; ap.ts = ts; fix.vigente = { v: 1, usr: u.n, ts, fecha, n: ap.n || '' }; }
+    if (est === 'Aprobado') { version = 1; fecha = pedida || hoy; fix.aprobacion = { usr: u.n, rol: u.r, ts }; ap.usr = u.n; ap.ts = ts; fix.vigente = { v: 1, usr: u.n, ts, fecha, n: ap.n || '' }; }
     if (est === 'En revisión') fix.envioRevision = { usr: u.n, ts };
     if (est === 'Obsoleto') fix.retiro = { usr: u.n, rol: u.r, ts };
   }
   fir.aprobo = ap; fix.firmas = fir; fix.version = version; fix.fechaAprob = fecha;
-  if (est === 'Aprobado' && was !== 'Aprobado') r.snap = { ...neu, ...fix, archivado: hoyCL() };
+  if (est === 'Aprobado' && was !== 'Aprobado') r.snap = { ...neu, ...fix, archivado: hoy };
   return r;
 }
 
@@ -202,17 +203,17 @@ module.exports = async (req, res) => {
         }
         if (est === 'Aprobado' && was !== est) {
           // la misma evaluación que muestra la app (public/evaluacion.js): lo que «impide aprobar» lo rechaza también el servidor
-          const cfg = Object.fromEntries((await L.sql`select id, data from docs where emp = ${u.e} and col = 'config' and id in ('estructura', 'campos', 'general')`).map(r => [r.id, r.data || {}]));
+          const cfg = Object.fromEntries((await L.sql`select id, data from docs where emp = ${u.e} and col = 'config' and id in ('estructura', 'campos', 'general', 'rubro')`).map(r => [r.id, r.data || {}]));
           // Funciones separadas (Configuración → Mapa y límites): quien elaboró o envió a revisión no aprueba su propio documento.
           if (!restore && (cfg.general || {}).separarFunciones === true) {
             const mismo = x => !!x && String(x).toLowerCase() === String(u.n).toLowerCase();
             if (was !== 'En revisión') return res.status(403).json({ error: 'Con funciones separadas, el documento se envía a revisión antes de aprobarlo.', separacion: true });
             if (mismo((old.envioRevision || {}).usr) || mismo(old.asignado)) return res.status(403).json({ error: 'Con funciones separadas, quien elaboró o envió el documento a revisión no puede aprobarlo. Pide la aprobación a otra persona.', separacion: true });
           }
-          const bl = EV.bloqueos({ ...neu, codigo: id }, 'aprobar', { secciones: estructura(cfg.estructura || {}, neu.tipo || 'POEV'), tablas: EV.tablasDe(cfg.campos || {}) });
+          const bl = EV.bloqueos({ ...neu, codigo: id }, 'aprobar', { secciones: estructura(cfg.estructura || {}, neu.tipo || 'POEV'), tablas: EV.tablasDe(cfg.campos || {}), politica: (cfg.rubro || {}).politica });
           if (bl.length) return res.status(400).json({ error: `No se puede aprobar: ${bl.length} ${bl.length === 1 ? 'pendiente impide' : 'pendientes impiden'} aprobar. ` + bl.slice(0, 6).map(o => o.motivo).join('; ') + (bl.length > 6 ? `; y ${bl.length - 6} más` : '') + '.', bloqueos: bl.map(o => ({ regla: o.regla, ubic: o.ubic, motivo: o.motivo, campo: o.donde.campo })) });
         }
-        const r = firma(u, old, neu, was, est);
+        const r = firma(u, old, neu, was, est, hoyDe((await L.region(u.e)).zona));
         neu = { ...neu, ...r.fix };
         if (op === 'update') data = { ...data, ...r.fix };
         else { data = { ...neu }; for (const k of Object.keys(data)) if (data[k] === null) delete data[k]; }
@@ -311,6 +312,7 @@ module.exports = async (req, res) => {
       await L.audit(req,u,'delete',col,id,{nuevoCodigo:destino,titulo:label(old)});
       await L.audit(req,u,'create',col,destino,{...info,codigoAnterior:id});
     }else await L.audit(req, u, op === 'delete' ? 'delete' : old ? 'update' : 'create', col, id, info);
+    if (col === 'config' && id === 'empresa') L.olvidarRegion(u.e);
     res.json({ ok: true, v: v == null ? null : Number(v), stamp: snap ? neu.aprobacion : undefined });
   } catch (e) {
     if(e.code==='22012') return res.status(409).json({error:'El producto cambió.'});

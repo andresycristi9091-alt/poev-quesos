@@ -143,7 +143,7 @@
       const datos = new FormData(form);
       const { fila } = await api({ ...Object.fromEntries(datos), accion: 'catalogo', archivado: datos.has('archivado') });
       S.datos.catalogos = S.datos.catalogos.filter(x => x.clase !== fila.clase || x.codigo !== fila.codigo).concat(fila)
-        .sort((a,b) => a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es-CL'));
+        .sort((a,b) => a.orden - b.orden || Region.comparar(a.codigo, b.codigo));
       A().toast('Catálogo guardado');
       A().render();
     } catch (error) {

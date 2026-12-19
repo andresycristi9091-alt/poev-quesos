@@ -8,7 +8,7 @@ const getP=(o,p)=>String(p).split('.').reduce((x,k)=>x==null?x:x[k],o);
 const setP=(o,p,v)=>{const k=String(p).split('.');let x=o;for(let i=0;i<k.length-1;i++)x=x[k[i]];x[k.at(-1)]=v};
 const TABS=[['general','General'],['empresa','Empresa y formato'],['tipos','Tipos de documento'],['estructura','Secciones'],['tablas','Tablas y columnas'],['campos','Campos de fichas'],['plantillas','Plantillas']];
 /* índice por tema (auditoría, tercera entrega): reemplaza las siete pestañas, que a 1024 px dejaban Plantillas fuera de la vista */
-const TEMAS=[['Empresa',[['empresa','Empresa y formato','Nombre, logo, firmantes y formato de impresión'],['general','Mapa y límites','Entrada y salida del mapa, máximos por documento y revisión periódica']]],
+const TEMAS=[['Empresa',[['empresa','Empresa y formato','Nombre, logo, firmantes y formato de impresión'],['general','Mapa y límites','Entrada y salida del mapa, máximos por documento y revisión periódica'],['rubro','Rubro y vocabulario','Palabras que ve la gente, requisitos que aplican y entradas del menú']]],
  ['Documentos',[['tipos','Tipos de documento','Siglas y nombres que forman el código'],['estructura','Secciones','Qué secciones tiene cada tipo y en qué orden'],['plantillas','Plantillas','Responsables y EPP con que parte cada documento']]],
  ['Datos',[['tablas','Tablas y columnas','Columnas de parámetros, controles, fallas y otras tablas'],['campos','Campos de fichas','Campos extra de productos, etapas y fuentes']]]];
 const FT=[['','Texto corto'],['ta','Texto largo'],['num','Número'],['date','Fecha'],['chk','Sí / No'],['opt','Lista de opciones'],['sel','Origen (Autorizado / Observado)'],['src','Fuente (F-001…)']];
@@ -27,6 +27,8 @@ function load(){
   case'tablas':{const T=a.tablas(),k=T[C.key]?C.key:Object.keys(T)[0];C.key=k;const t=T[k];return{n:t.n,cols:structuredClone(t.cols).map(x=>({...x,_old:1}))}}
   case'campos':{const k=C.key&&CAMPOS_K.some(x=>x[0]===C.key)?C.key:'queso';C.key=k;const cols=k==='queso'?a.qf():k==='fuente'?a.ffields():(Array.isArray((c.campos||{})[k])?c.campos[k]:[]);return{cols:structuredClone(cols).map(x=>({...x,_old:1}))}}
   case'plantillas':return structuredClone(a.plant());
+  case'rubro':{const r=c.rubro||{},pol={...POL_DEF,...(r.politica||{})},oc=r.menuOcultar||[];
+   return{rubro:r.rubro||'',pol,menu:Object.fromEntries(MENU_OPC.map(([k])=>[k,!oc.includes(k)])),voc:Object.fromEntries(window.Vocab.CLAVES.map(k=>[k.replace(/\./g,'~'),(r.propio||{})[k]||'']))}}
   case'guia':{const x=a.guia();return{reglas:x.reglas.join('\n'),flujo:x.flujo.join('\n'),ejemplos:structuredClone(x.ejemplos),conflictos:structuredClone(x.conflictos),vocab:structuredClone(x.vocab)}}
  }return{};
 }
@@ -81,7 +83,7 @@ function tPlant(){return`<p class="mut">Con estas filas parte cada documento nue
 function tGuia(){return`<p class="mut">Lo que muestra la pantalla «Guía». Si dejas una lista vacía se usa la de fábrica.</p>${cell('reglas',D().reglas,{l:'Reglas de redacción (una por línea)',t:'ta'})}${cell('flujo',D().flujo,{l:'Método de levantamiento (un paso por línea)',t:'ta'})}
  <h3 style="margin-top:16px">Ejemplos (no / sí)</h3>${rows('ejemplos',[{k:'no',l:'Así no',t:'ta'},{k:'si',l:'Así sí',t:'ta'}],'Agregar ejemplo')}
  <h3 style="margin-top:16px">Qué hacer si…</h3>${rows('conflictos',[{k:'s',l:'Situación'},{k:'q',l:'Qué hacer',t:'ta'}],'Agregar caso')}
- <h3 style="margin-top:16px">Vocabulario de planta</h3>${rows('vocab',[{k:'t',l:'Término'},{k:'no',l:'No decir'},{k:'d',l:'Definición',t:'ta'}],'Agregar término')}${save()}`}
+ <h3 style="margin-top:16px">${esc(T('vocabulario'))}</h3>${rows('vocab',[{k:'t',l:'Término'},{k:'no',l:'No decir'},{k:'d',l:'Definición',t:'ta'}],'Agregar término')}${save()}`}
 const CFGDOCS=[['general','Nombres y metas'],['listas','Tipos de documento'],['estructura','Secciones'],['campos','Tablas y campos'],['plantillas','Plantillas'],['guia','Guía'],['empresa','Empresa, logo y firmantes'],['diagramas','Registro de diagramas finales']];
 function tResp(){const a=A(),c=S().config;return`<p class="mut">Guarda toda la configuración en un archivo para copiarla a otra planta o recuperarla.</p>
  <div class="row"><button class="p" data-cs="export">Descargar configuración (.json)</button>${a.isAdmin?'<label class="ck" style="margin:0"><span class="sm">Importar configuración:</span> <input type="file" id="cfimp" accept=".json,application/json" style="min-height:0;width:auto"></label>':''}</div>
@@ -95,7 +97,7 @@ function editarGuia(){
 function vAjustes(){
  if(C.tab==='guia'){C.tab='general';C.dirty=false}
  if(!C.dirty)C.d=null;
- const b={general:tGeneral,empresa:()=>window.XV.empresa(true),tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant}[C.tab]||tGeneral;
+ const b={rubro:tRubro,general:tGeneral,empresa:()=>window.XV.empresa(true),tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant}[C.tab]||tGeneral;
  const act=TEMAS.flatMap(([,L])=>L).find(x=>x[0]===C.tab)||TEMAS[0][1][1];
  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1>${A().isAdmin?'':'<p class="rec" role="note">Solo el <b>supervisor</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
  <div class="cfgl"><nav class="cfgx" aria-label="Temas de configuración">${TEMAS.map(([t,L])=>`<div class="cfgg"><b class="cfgh">${esc(t)}</b>${L.map(([k,l,d])=>`<button type="button" data-ct="${k}" class="${C.tab===k?'on':''}" ${C.tab===k?'aria-current="page"':''}><span>${esc(l)}</span><small>${esc(d)}</small></button>`).join('')}</div>`).join('')}
@@ -104,6 +106,26 @@ function vAjustes(){
  <h2 class="cfgt">${esc(act[1])}</h2><div id="cfgb">${b()}</div></div></div>`;
 }
 
+/* ---------- rubro y vocabulario (config/rubro) ----------
+   Rubro principal: copia el vocabulario, la política de requisitos y el menú de su paquete (paquetes/*.json). Encima, la
+   organización puede cambiar cualquier palabra (campo «propio») y decidir qué requisitos aplican y qué entradas ve. */
+const POL_DEF={pcc:true,epp:true,segbad:true}; // sin rubro elegido: lo de siempre (planta de alimentos)
+const POL_OPC=[['pcc','Exigir puntos críticos de control (PCC/HACCP): sin criterio de control no se aprueba'],['epp','Exigir elementos de protección personal (EPP) cuando el documento los marca'],['segbad','Alertar si un texto parece anular o puentear un dispositivo de seguridad']];
+const MENU_OPC=[['maquinas',()=>T('Equipos')],['capturar',()=>'Capturar'],['indicadores',()=>'Indicadores'],['capacitacion',()=>'Capacitación'],['fuentes',()=>'Fuentes']];
+const VOC_L={'lugar':'Dónde se trabaja («observado en…»)','lugar.titulo':'Título del grupo del menú','area':'Etiqueta del área en el encabezado','area.def':'Área por defecto','equipo':'Equipo (singular)','equipos':'Equipos (plural)','Equipo':'Equipo (singular, con mayúscula)','Equipos':'Equipos (menú y títulos)','equipo.nuevo':'Botón para agregar un equipo','operador':'Quien ejecuta la tarea','producto':'Producto (singular)','productos':'Productos (plural)','Productos':'Productos (títulos)','origen.autorizado':'Dato autorizado','origen.autorizado.largo':'Dato autorizado (explicado)','origen.observado':'Dato observado, por validar','origen.observado.corto':'Dato observado (corto)','vocabulario':'Título del glosario','ej.operacion':'Ejemplo de operación','ej.primero':'Ejemplo de primer paso','ej.etapa':'Ejemplo de qué agrupa una etapa','ej.funcion':'Ejemplo de para qué sirve un equipo'};
+let PAQ=null; // paquetes disponibles (GET /api/multirubro); null = sin consultar, [] = no disponibles
+async function cargarPaquetes(){try{const r=await fetch('/api/multirubro',{credentials:'same-origin'});PAQ=r.ok?((await r.json()).paquetes||[]):[]}catch(e){PAQ=[]}if(C.tab==='rubro')A().render()}
+function tRubro(){
+ const a=A(),d=D(),r=S().config.rubro||{},p=(PAQ||[]).find(x=>x.id===d.rubro),base=window.Vocab.dicDe({vocabulario:p?p.vocabulario:(d.rubro===r.rubro?r.vocabulario:{})});
+ if(PAQ===null){PAQ=[];cargarPaquetes()}
+ const ops=[['','Sin rubro (las palabras de siempre)'],...(PAQ||[]).map(x=>[x.id,x.nombre]),...(r.rubro&&!(PAQ||[]).some(x=>x.id===r.rubro)?[[r.rubro,r.nombre||r.rubro]]:[])];
+ return`<p class="mut">El rubro define las palabras que ve la gente (por ejemplo, «Equipos médicos» en vez de «Máquinas»), qué requisitos impiden aprobar un documento y qué entradas muestra el menú. Las claves guardadas no cambian: cambiar una palabra no altera ningún documento.</p>
+ ${cell('rubro',d.rubro,{k:'rubro',l:'Rubro principal',t:'sel',o:ops})}${a.isAdmin?'<p class="sm mut">Al elegir otro rubro se proponen su vocabulario, sus requisitos y su menú; revisa y guarda.</p>':''}
+ <h3 style="margin-top:16px">Requisitos que aplican</h3>${POL_OPC.map(([k,l])=>cell('pol.'+k,d.pol[k],{k,l,t:'chk'})).join('')}
+ <h3 style="margin-top:16px">Entradas del menú</h3><p class="sm mut">Quitar una entrada no borra nada: la pantalla sigue disponible por su enlace.</p>${MENU_OPC.map(([k,l])=>cell('menu.'+k,d.menu[k],{k,l:'Mostrar «'+l()+'»',t:'chk'})).join('')}
+ <h3 style="margin-top:16px">Vocabulario</h3><p class="sm mut">Vacío = la palabra del rubro (en gris).</p>
+ <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 14px">${window.Vocab.CLAVES.map(k=>cell('voc.'+k.replace(/\./g,'~'),d.voc[k.replace(/\./g,'~')],{k,l:VOC_L[k]||k,ph:base[k]})).join('')}</div>${save()}`}
+
 /* ---------- guardar ---------- */
 async function wcfg(id,data,merge){if(!await A().write('config/'+id,data,merge))return false;const c=S().config;c[id]=merge?{...(c[id]||{}),...data}:data;return true}
 const ok=m=>{C.dirty=false;A().toast(m||'Configuración guardada');C.d=null;A().render()};
@@ -111,6 +133,13 @@ async function doSave(){
  const a=A(),d=D(),c=S().config;
  const clean=arr=>arr.map(({_old,...r})=>r);
  switch(C.tab){
+  case'rubro':{const r=S().config.rubro||{},p=(PAQ||[]).find(x=>x.id===d.rubro);
+   const propio={};for(const k of window.Vocab.CLAVES){const v=String(d.voc[k.replace(/\./g,'~')]||'').trim();if(v)propio[k]=v.slice(0,80)}
+   const doc={rubro:d.rubro,nombre:p?p.nombre:(d.rubro===r.rubro?r.nombre||'':''),version:p?p.version:(d.rubro===r.rubro?r.version||0:0),
+    vocabulario:p?p.vocabulario:(d.rubro===r.rubro?r.vocabulario||{}:{}),politica:{pcc:!!d.pol.pcc,epp:!!d.pol.epp,segbad:!!d.pol.segbad},
+    menuOcultar:MENU_OPC.map(([k])=>k).filter(k=>!d.menu[k]),propio,
+    terminos:p?p.terminos:(d.rubro===r.rubro?r.terminos||{}:{}),apoyo:p?(p.etapas||[]).filter(e=>e.tipo==='apoyo').map(e=>e.codigo):(d.rubro===r.rubro?r.apoyo||[]:[])};
+   if(await wcfg('rubro',doc))ok('Rubro y vocabulario guardados');return}
   case'general':{const g={};for(const [k,,t] of GEN){const v=d.g[k];g[k]=t==='chk'?v===true:t==='num'?(v===''||v==null?'':+v):String(v??'').trim()}if(await wcfg('general',g))ok();return}
   case'tipos':{const L=d.tipos.map(x=>({id:String(x.id||'').trim().toUpperCase().replace(/[^A-Z0-9]/g,''),nombre:String(x.nombre||'').trim()})).filter(x=>x.id);
    if(new Set(L.map(x=>x.id)).size!==L.length){a.toast('Hay siglas repetidas');return}if(!L.length){a.toast('Debe quedar al menos un tipo');return}
@@ -157,7 +186,8 @@ document.addEventListener('click',async ev=>{
 document.addEventListener('change',async ev=>{const t=ev.target;
  if(t.id==='cfk'&&t.dataset.ck){if(C.dirty&&!confirm('¿Cambiar sin guardar?')){t.value=C.key;return}C.key=t.value;C.d=null;A().render();return}
  if(t.id==='cfimp'&&t.files&&t.files[0]){const a=A();try{const j=JSON.parse(await t.files[0].text()),cfg=j.config||j;if(typeof cfg!=='object'||Array.isArray(cfg))throw new Error('Archivo no válido');const ks=Object.keys(cfg).filter(k=>cfg[k]&&typeof cfg[k]==='object');if(!confirm('Se reemplazarán '+ks.length+' grupos de configuración ('+ks.join(', ')+'). ¿Continuar?'))return;let n=0;for(const k of ks)if(await wcfg(k,cfg[k]))n++;ok(n+' grupos importados')}catch(e){a.toast('No se pudo importar: '+e.message)}t.value='';return}
- if(t.dataset.cv){sync(t);if(C.tab==='estructura'&&t.dataset.cv.endsWith('.tabla'))A().render()}
+ if(t.dataset.cv){sync(t);if(C.tab==='estructura'&&t.dataset.cv.endsWith('.tabla'))A().render();
+  if(C.tab==='rubro'&&t.dataset.cv==='rubro'){const p=(PAQ||[]).find(x=>x.id===t.value);if(p){C.d.pol={...POL_DEF,...p.politica};const oc=(p.menu&&p.menu.ocultar)||[];C.d.menu=Object.fromEntries(MENU_OPC.map(([k])=>[k,!oc.includes(k)]))}A().render()}}
 });
 function sync(t){if(!C.d)return;const p=t.dataset.cv;setP(C.d,p,t.type==='checkbox'?t.checked:t.value);if(!C.dirty){C.dirty=true;const s=document.getElementById('cfst');if(s)s.outerHTML=estadoG();const u=document.querySelector('[data-cs=undo]');if(u)u.disabled=false}
  const r=t.closest('details.cfr');if(r&&RESF[r.dataset.p]){const x=r.querySelector(':scope>summary .cfrs'),row=(getP(C.d,r.dataset.p)||[])[+r.dataset.i];if(x&&row)x.textContent=RESF[r.dataset.p](row)}}

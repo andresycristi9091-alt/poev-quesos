@@ -4,7 +4,7 @@
   'use strict';
   const A=()=>window.APP, local=()=>Continuidad.actual(), h=x=>A().h(String(x??''));
   const ic=k=>NAVEG.icono(k), $=s=>document.querySelector(s);
-  const fecha=t=>new Date(t).toLocaleString('es-CL',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+  const fecha=t=>new Date(t).toLocaleString(Region.idioma(),{timeZone:Region.zona(),day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
   const fases={inicio:'Conectando',conectado:'Conectado',demo:'Demostración',copia:'Verificando la copia local',
     'sin-red':'Sin conexión',error:'Servidor sin respuesta',consulta:'Copia de consulta'};
   const red=()=>A().db?.estado?.()||{fase:'inicio'};

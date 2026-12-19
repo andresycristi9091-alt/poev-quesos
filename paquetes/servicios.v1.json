@@ -7,7 +7,13 @@
       "codigo": "SOL",
       "nombre": "Recepción de solicitudes",
       "orden": 10,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "claves": [
+        "solicitud",
+        "ticket",
+        "reclamo",
+        "requerimiento"
+      ]
     },
     {
       "codigo": "GES",
@@ -158,5 +164,45 @@
     "atencion de clientes",
     "mesa de ayuda",
     "oficina"
-  ]
+  ],
+  "vocabulario": {
+    "lugar": "la operación",
+    "lugar.titulo": "Operación",
+    "area": "Área o unidad",
+    "area.def": "Atención",
+    "equipo": "recurso",
+    "equipos": "recursos",
+    "Equipo": "Recurso",
+    "Equipos": "Recursos y equipos",
+    "equipo.nuevo": "Agregar un recurso",
+    "operador": "colaborador",
+    "producto": "servicio",
+    "productos": "servicios",
+    "Productos": "Servicios",
+    "origen.observado": "Observado en la operación",
+    "vocabulario": "Vocabulario del servicio",
+    "ej.operacion": "Registrar una solicitud de un cliente",
+    "ej.primero": "Confirmar los datos de contacto del cliente",
+    "ej.etapa": "clasificar la solicitud forma parte de la recepción de solicitudes",
+    "ej.funcion": "Notebook de soporte en terreno"
+  },
+  "politica": {
+    "pcc": false,
+    "epp": false,
+    "segbad": false
+  },
+  "menu": {
+    "ocultar": [
+      "maquinas"
+    ]
+  },
+  "terminos": {
+    "magnitudes": [
+      {
+        "clave": "respuesta",
+        "patron": "tiempo de respuesta|plazo de respuesta"
+      }
+    ],
+    "unidades": []
+  }
 }

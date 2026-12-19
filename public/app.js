@@ -7,7 +7,7 @@ const S={};COLS.forEach(c=>S[c]={});
 let db=null,assets=null,user=null,dl=null,audit=null,canW=false,isAdmin=false,canAprob=false,loaded={},ready=false,ME={name:'',role:''},Dbase=null;
 /* datos de la empresa (Más → Configuración → Empresa). Kairoth es multiempresa: por defecto, el nombre con que la Supersuite
    habilitó la empresa; nada de una empresa aparece en otra. */
-const EMP=()=>({nombre:(ME.empresa&&ME.empresa.nombre)||'',planta:'Producción',aprobN:'',aprobC:'Jefatura',revN:'',revC:'',elabN:'',elabC:'',pie:'Copia impresa no controlada: verificar que la versión sea la vigente.',logo:'',...(S.config.empresa||{})});
+const EMP=()=>({nombre:(ME.empresa&&ME.empresa.nombre)||'',planta:T('area.def'),aprobN:'',aprobC:'Jefatura',revN:'',revC:'',elabN:'',elabC:'',pie:'Copia impresa no controlada: verificar que la versión sea la vigente.',logo:'',...(S.config.empresa||{})});
 const yo=()=>ME.name||EMP().elabN||'';
 const ESTADOS=['Borrador','En revisión','Aprobado','Obsoleto'];
 /* ---------- valores por defecto: todo se puede cambiar en Más → Configuración ---------- */
@@ -19,9 +19,10 @@ const LST=()=>S.config.listas||{};
 const tiposL=()=>{const t=LST().tipos;return Array.isArray(t)&&t.length?t.map(x=>[x.id,x.nombre||x.id]):DEF_TIPOS};
 const tipoNom=t=>(tiposL().find(x=>x[0]===t)||[t,t])[1];
 const tipoDe=p=>p.tipo||'POEV';
-const ORIG=['Autorizado','Observado en planta'];
+const ORIG=()=>Origen.opciones(); // [clave, etiqueta]: se guarda la clave ('autorizado'/'observado'), se muestra la palabra del rubro
 const {AUTO,DEFAULT_SEC,estructura,sk,sx,conTexto,tablaTiene,vacia,faltantes,siempre}=window.Secciones;
-const secciones=t=>estructura(S.config.estructura||{},t);
+/* con la política del rubro (config/rubro.politica.epp=false) la sección de EPP se ofrece, pero no impide aprobar */
+const secciones=t=>{const L=estructura(S.config.estructura||{},t),pol=window.Evaluacion.politicaDe({politica:(S.config.rubro||{}).politica});return pol.epp?L:L.map(s=>s.tabla==='epp'&&!s.opcional?{...s,opcional:true}:s)};
 /* campos: {k: clave, l: etiqueta, t: tipo ('' texto, ta, chk, date, num, sel=origen, src=fuente, opt=lista), w: ancho, o: opciones "A|B", e: etapa} */
 const fl=a=>a.map(([k,l,t,w,o,e])=>({k,l,t:t||'',w:w||2,o:o||'',e:e||''}));
 /* tablas estándar: viven en evaluacion.js, compartidas con el servidor (qué columnas son datos técnicos con origen y fuente) */
@@ -52,14 +53,14 @@ function fieldInput(f,v,pre){const id=pre+f.k,lab=`<label for="${id}">${h(f.l)}<
   if(f.t==='chk')return`<label class="ck"><input type="checkbox" id="${id}" ${v===true||v==='Sí'?'checked':''}> ${h(f.l)}</label>`;
   if(f.t==='ta')return lab+`<textarea id="${id}">${h(v)}</textarea>`;
   if(f.t==='opt'){const o=String(f.o||'').split('|').map(x=>x.trim()).filter(Boolean);return lab+`<select id="${id}"><option value=""></option>${o.map(x=>`<option ${v===x?'selected':''}>${h(x)}</option>`).join('')}</select>`}
-  if(f.t==='sel')return lab+`<select id="${id}"><option value="">(sin clasificar)</option>${ORIG.map(x=>`<option ${v===x?'selected':''}>${x}</option>`).join('')}</select>`;
+  if(f.t==='sel')return lab+`<select id="${id}"><option value="">(sin clasificar)</option>${ORIG().map(([k,t])=>`<option value="${k}" ${Origen.clave(v)===k?'selected':''}>${h(t)}</option>`).join('')}</select>`;
   return lab+`<input id="${id}" value="${h(v)}" ${f.t==='date'?'type="date"':f.t==='num'?'type="number" step="any"':''} ${f.t==='src'?'list="fl"':''}>`}
 const fieldVal=(f,pre)=>{const e=document.getElementById(pre+f.k);if(!e)return'';return f.t==='chk'?e.checked:e.value.trim()};
 const fieldShow=(f,v)=>f.t==='chk'?(v?'Sí':'No'):f.t==='date'?fmtD(v):v;
 const PC='[PENDIENTE DE VALIDACIÓN]',CT='[CONTRADICCIÓN]';
 const F={etapa:'',queso:'',estado:'',tipo:'',q:'',nl:false};
-const T={poevTab:'pasos'};
-const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const PEST={poevTab:'pasos'};
+const today=()=>Region.hoyAqui(); // «hoy» en la zona horaria de la organización (Configuración → Empresa y formato → Región)
 const fmtD=s=>{if(!s)return'';const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s);return m?m[3]+'-'+m[2]+'-'+m[1]:s};
 const parseD=s=>{const m=/^(\d{4})-(\d\d)-(\d\d)/.exec(s||'');return m?new Date(+m[1],+m[2]-1,+m[3]):null};
 const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
@@ -82,7 +83,7 @@ const activos=()=>poevs().filter(p=>p.estado!=='Obsoleto');
 /* datos por validar: las mismas marcas, con lugar, que cuenta la evaluación común (Inicio, lista, ficha y Pendientes) */
 const pendCount=p=>window.Evaluacion.marcas(p,{secciones:secciones(tipoDe(p)),tablas:tablas()}).length;
 const stCls=e=>'chip st-'+String(e||'Borrador').split(' ')[0];
-const origChip=o=>o==='Autorizado'?'<span class="chip st-Aprobado">Autorizado</span>':o?'<span class="chip st-Borrador">Observado en planta</span>':'<span class="chip">Sin clasificar</span>';
+const origChip=o=>Origen.esAut(o)?`<span class="chip st-Aprobado">${h(T('origen.autorizado'))}</span>`:o?`<span class="chip st-Borrador">${h(T('origen.observado'))}</span>`:'<span class="chip">Sin clasificar</span>';
 /* versión que rige en planta mientras se prepara una nueva (el servidor la anota al abrir la versión nueva) */
 const vigenteDe=p=>p&&p.vigente&&p.vigente.v&&(p.estado||'Borrador')!=='Aprobado'&&p.estado!=='Obsoleto'?p.vigente:null;
 /* Documento de la carga inicial que sigue vacío («contenido por levantar»): al crear un documento de esa etapa y tipo se llena ese
@@ -163,7 +164,7 @@ function dupDif(code,btn){const p=S.poev[code],el=$('#dupd-'+code);if(!p||!el||!
 let CF=null;
 function conflicto(e,code,data){return new Promise(res=>{
   const c=e.conflict||{};CF=async si=>{CF=null;closeModal('#modal2');res(si?await write('poev/'+code,data,false,{force:true,base:Dbase}):false)};
-  modal('Otra persona guardó este documento',`<p><b>${h(c.usr||'Otro usuario')}</b> guardó cambios en <b>${h(code)}</b>${c.at?' el '+new Date(c.at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}):''}, mientras tú lo editabas.</p><p>Si guardas igual, <b>tu versión reemplaza la suya</b> (queda registro en la auditoría). Si prefieres revisar primero, cierra el editor: tus cambios quedan guardados en este equipo y podrás recuperarlos al abrirlo de nuevo.</p>`,'<button class="p" data-act="cf" data-v="0">No guardar todavía</button><button class="x" data-act="cf" data-v="1">Guardar mi versión igual</button>','#modal2');
+  modal('Otra persona guardó este documento',`<p><b>${h(c.usr||'Otro usuario')}</b> guardó cambios en <b>${h(code)}</b>${c.at?' el '+new Date(c.at).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'}):''}, mientras tú lo editabas.</p><p>Si guardas igual, <b>tu versión reemplaza la suya</b> (queda registro en la auditoría). Si prefieres revisar primero, cierra el editor: tus cambios quedan guardados en este equipo y podrás recuperarlos al abrirlo de nuevo.</p>`,'<button class="p" data-act="cf" data-v="0">No guardar todavía</button><button class="x" data-act="cf" data-v="1">Guardar mi versión igual</button>','#modal2');
 })}
 async function del(path){try{await db.doc(path).delete();return true}catch(e){toast('No se pudo borrar: '+(e&&e.message||e));return false}}
 
@@ -197,6 +198,7 @@ const rutaDocs=o=>{const q=new URLSearchParams();for(const [k,v] of Object.entri
 function vNoEncontrada(r){return`<div class="card" role="alert" style="margin-top:18px"><h1 style="font-size:1.6rem">No encontramos esta página</h1><p>La dirección «#${h(r)}» no corresponde a ninguna pantalla. Puede venir de un enlace antiguo o mal copiado.</p><div class="row"><a class="btn p" href="#inicio">Ir a Inicio</a><a class="btn" href="#procesos">Ver Procesos</a><a class="btn" href="#manuales">Ver Documentos</a></div></div>`}
 function render(){
   if(!ME.name||ME.role==="supervisor")return;
+  Region.fijar(S.config.empresa);Vocab.fijar(S.config.rubro); // fechas y palabras de la organización y su rubro
   const {r,q}=ruta();try{decodeURIComponent(r)}catch{$('#main').innerHTML=vNoEncontrada(r);return}
   const top=navTop(r);const XV=window.XV||{};
   if(r==='main'){history.replaceState(null,'','#inicio');return render()}
@@ -344,7 +346,7 @@ function listManuales(){
     return}
   const cantidades=new Map();for(const p of L)cantidades.set(p.etapa,(cantidades.get(p.etapa)||0)+1);
   let last=null;el.innerHTML=L.map(p=>{let hd='';if(p.etapa!==last){if(last!==null)hd='</div>';last=p.etapa;const n=cantidades.get(p.etapa);hd+=`<h3 class="dgh">${etTitulo(p.etapa)}<span>${n}</span></h3>${!p.etapa||S.etapas[p.etapa]||!canW?'':`<p class="sm etv">La etapa <b>${h(p.etapa)}</b> no está entre las etapas de Procesos (puede venir de una etapa borrada o de la carga inicial). Nada se cambia solo. <button class="sm" data-act="etverif" data-et="${h(p.etapa)}">Revisar y reasignar</button></p>`}<div class="dlist">`}
-    const n=(p.pasos||[]).length,f=(p.pasos||[]).filter(s=>s.foto).length,pd=pendCount(p),ms=window.Evaluacion.metricas(p,{secciones:secciones(tipoDe(p))}).secciones;
+    const n=(p.pasos||[]).length,f=(p.pasos||[]).filter(s=>s.foto).length,pd=pendCount(p),ms=window.Evaluacion.metricas(p,{secciones:secciones(tipoDe(p)),politica:POL()}).secciones;
     return hd+`<a class="drow" href="#poev-${h(p.codigo.toLowerCase())}"><span class="dc">${h(p.codigo)}</span><span class="dt"><b>${h(p.titulo||'(sin título)')}</b><small>${h(tipoNom(tipoDe(p)))}${(p.quesos||[]).length?' · '+(p.quesos||[]).map(qName).map(h).join(', '):''}${p.nuevaLinea?' · Nueva línea':''}</small></span><span class="dm">${vacio(p)?'Por levantar':`${n} ${n===1?'paso':'pasos'} · ${f} con foto`}${pd?`<br><span class="pc">${pd} por validar</span>`:''}</span><span class="dp" title="Secciones obligatorias con contenido (sin contar las automáticas)">${pgBar(ms.pct,'Secciones obligatorias con contenido')}<b>${ms.con}/${ms.total}<small> secc.</small></b></span><span class="ds">${vigenteDe(p)?`<span class="chip okc" title="Versión aprobada que rige en planta">rige v${h(p.vigente.v)}</span>`:''}<span class="${stCls(p.estado)}">${h(p.estado||'Borrador')} · v${h(p.version||0)}</span></span></a>`}).join('')+'</div>';
 }
 document.addEventListener('input',e=>{const t=e.target;if(t.id==='fq'){F.q=t.value;listManuales()}});
@@ -384,13 +386,14 @@ document.addEventListener('input',e=>{if(e.target.id==='etnom'){const b=$('[data
 /* ---------- DOCUMENTO ---------- */
 /* Evaluación común (public/evaluacion.js): la misma regla en la ficha, el editor, el diagrama, la lista, Inicio y el servidor.
    conModelo agrega la revisión del modelo del diagrama como sugerencias (no bloquea). */
-const EVAL=(p,conModelo)=>window.Evaluacion.evaluar(p,{secciones:secciones(tipoDe(p)),tablas:tablas(),revision:conModelo&&window.FLOW&&FLOW.revisar?FLOW.revisar(p,G()):[]});
+const POL=()=>(S.config.rubro||{}).politica;
+const EVAL=(p,conModelo)=>window.Evaluacion.evaluar(p,{secciones:secciones(tipoDe(p)),tablas:tablas(),politica:POL(),revision:conModelo&&window.FLOW&&FLOW.revisar?FLOW.revisar(p,G()):[]});
 /* compatibilidad con los módulos que leen calidad(): ok = nada impide aprobar */
 function calidad(p){const e=EVAL(p),n=r=>e.obs.filter(o=>o.regla===r);
   return{pend:e.cuenta.pend,sinFuente:n('sin_fuente').map(o=>o.ubic),noAut:n('sin_autorizar').map(o=>o.ubic),vacias:n('seccion_vacia').map(o=>o.ubic),alertas:e.revisar.map(o=>o.motivo),ok:e.listo.aprobar,ev:e}}
 /* «Secciones con contenido»: obligatorias con contenido o «No aplica» / obligatorias que se llenan a mano (sin las automáticas).
    Es la misma cifra en la lista, la ficha y el editor. Un documento aprobado cuenta 100. Completo no significa aprobado. */
-function progreso(p){if(p.estado==='Aprobado')return 100;return window.Evaluacion.metricas(p,{secciones:secciones(tipoDe(p))}).secciones.pct}
+function progreso(p){if(p.estado==='Aprobado')return 100;return window.Evaluacion.metricas(p,{secciones:secciones(tipoDe(p)),politica:POL()}).secciones.pct}
 const pgBar=(n,lbl)=>`<div class="pg" role="progressbar" aria-valuenow="${n}" aria-valuemin="0" aria-valuemax="100" aria-label="${h(lbl||'Avance')}"><span style="width:${n}%"></span></div>`;
 /* requisitos de un documento: qué impide enviar, qué impide aprobar y qué es sugerencia (evaluación común) */
 const plq=(n,u,v)=>n===1?u:v;
@@ -447,7 +450,7 @@ function marcarNA(code){
 }
 function vPoev(code){
   const p=S.poev[code];if(!p)return`<p>No existe el documento ${h(code)}. <a href="#manuales">Volver</a></p>`;
-  const P={...p,codigo:code},pd=pendCount(P),tab=T.poevTab,est=p.estado||'Borrador';
+  const P={...p,codigo:code},pd=pendCount(P),tab=PEST.poevTab,est=p.estado||'Borrador';
   const tabs=[['pasos','Paso a paso'],['ficha','Ficha rápida'],['flujo','Diagrama de flujo'],['completo','Documento completo'],['eval','Evaluación'],['hist','Versiones']];
   const acts=[],more=[];
   if(canW){
@@ -506,7 +509,7 @@ function pasoGo(code,i,k){
   if(D&&$('#ed')&&(!code||D.codigo===code)){edStep(i,k);return}
   const p=S.poev[code];if(!p)return;
   if(editable(p)){openEditor(code);setTimeout(()=>whenEl('ep-'+i,()=>edStep(i,k)),90);return}
-  T.poevTab='pasos';const hs='poev-'+code.toLowerCase();if(cur()!==hs)location.hash=hs;else render();
+  PEST.poevTab='pasos';const hs='poev-'+code.toLowerCase();if(cur()!==hs)location.hash=hs;else render();
   setTimeout(()=>whenEl('ps-'+i,el=>{el.scrollIntoView({behavior:'smooth',block:'center'});flash(el)}),80)}
 /* Ir al campo exacto de una observación (evaluación común). Si el documento se puede editar abre el editor con el
    campo enfocado y marcado; si no, abre la ficha y explica quién puede corregirlo. VOLVER recuerda desde dónde se vino
@@ -531,7 +534,7 @@ function irCampo(code,k,a,volver){
     const est=p.estado||'Borrador';
     toast(!canW?'Tu usuario solo puede consultar. Lo completa quien edita (creador de documentos, aprobador o supervisor).':est==='Aprobado'?'Este documento está aprobado: para cambiarlo, crea una nueva versión.':'Este documento no se puede editar en estado '+est.toLowerCase()+'.');
     const m=/^pasos\.(\d+)\./.exec(k||'');if(m){pasoGo(code,+m[1]);return}
-    T.poevTab='completo';const hs='poev-'+code.toLowerCase();if(cur()!==hs)location.hash=hs;else render();
+    PEST.poevTab='completo';const hs='poev-'+code.toLowerCase();if(cur()!==hs)location.hash=hs;else render();
     const s=secciones(tipoDe(p)).find(x=>'es-'+sk(x.id)===a),tit=a==='es-pend'?'Pendientes para validar':s?s.t:'',f=/^(?!sec\.|pq\.)[a-z]+\.(\d+)\./i.exec(k||'');
     if(tit)setTimeout(()=>marcarLectura(tit,f?+f[1]:null),120);return}
   if(!(D&&$('#ed')&&D.codigo===code))openEditor(code);
@@ -578,13 +581,13 @@ function model(p){
   sc.forEach(s=>{
     const x=sx(p,s.id),T=s.tabla;B.push({t:'h',x:s.t});
     if(T==='portada'){portada();return}
-    const m=[x.origen,x.fuente&&('Fuente: '+x.fuente)].filter(Boolean).join(' · ');if(m)B.push({t:'meta',x:m});
+    const m=[x.origen&&Origen.etiqueta(x.origen),x.fuente&&('Fuente: '+x.fuente)].filter(Boolean).join(' · ');if(m)B.push({t:'meta',x:m});
     if(x.na)B.push({t:'p',x:'No aplica'});if(x.t)B.push({t:'p',x:x.t});
     const TB=tablas();
-    if(T==='parametros'||(TB[T]&&!SPECIAL_T.includes(T)&&T!=='cambios')){const cols=TB[T].cols;tb(cols.map(c=>c.k==='critico'?'★':c.l),(p[T]||[]).map(r=>cols.map(c=>c.t==='chk'?((r||{})[c.k]?(c.k==='critico'?'★':'✔'):''):c.t==='date'?fmtD((r||{})[c.k]):(r||{})[c.k])),cols.map(c=>+c.w||2));
+    if(T==='parametros'||(TB[T]&&!SPECIAL_T.includes(T)&&T!=='cambios')){const cols=TB[T].cols;tb(cols.map(c=>c.k==='critico'?'★':c.l),(p[T]||[]).map(r=>cols.map(c=>c.t==='chk'?((r||{})[c.k]?(c.k==='critico'?'★':'✔'):''):c.t==='date'?fmtD((r||{})[c.k]):c.t==='sel'?((r||{})[c.k]?Origen.etiqueta(r[c.k]):''):(r||{})[c.k])),cols.map(c=>+c.w||2));
       if(T==='parametros'&&qs.length&&(p.pq||[]).length){B.push({t:'h2',x:'Parámetros según tipo de producto'});tb(['Parámetro',...qs.map(qName)],(p.pq||[]).map(r=>[r.param,...qs.map(q=>(r.v||{})[q])]))}}
     else if(T==='diagrama'){if(p.diagrama)B.push({t:'img',id:p.diagrama});else if(window.FLOW&&(p.pasos||[]).length)B.push({t:'svg',x:safe(FLOW.docSVG,p)});else B.push({t:'p',x:'Sin diagrama: se genera solo cuando el documento tenga pasos.'})}
-    else if(T==='pasos'){tb(['N°','Imagen','Acción','Punto clave','★ ⚠ ✋ · Criterio · Riesgo · Si no resulta','Origen','Fuente'],(p.pasos||[]).map((st,i,a)=>[String(i+1),st.foto?{img:st.foto}:'Falta foto',st.accion,st.punto,[(st.sim||'').trim(),...pasoExtra(st,i,a.length)].filter(Boolean).join(' · '),st.origen,st.fuente]),[1,3,3,3,3,2,2]);B[B.length-1].pasos=p.pasos||[]}
+    else if(T==='pasos'){tb(['N°','Imagen','Acción','Punto clave','★ ⚠ ✋ · Criterio · Riesgo · Si no resulta','Origen','Fuente'],(p.pasos||[]).map((st,i,a)=>[String(i+1),st.foto?{img:st.foto}:'Falta foto',st.accion,st.punto,[(st.sim||'').trim(),...pasoExtra(st,i,a.length)].filter(Boolean).join(' · '),st.origen?Origen.etiqueta(st.origen):'',st.fuente]),[1,3,3,3,3,2,2]);B[B.length-1].pasos=p.pasos||[]}
     else if(T==='anexos'){const auto=(p.pasos||[]).map((st,i)=>st.foto?null:['Foto sugerida · paso '+(i+1),'Mostrar: '+(st.accion||PC),'Sección 13, paso '+(i+1),'[Espacio para fotografía]']).filter(Boolean);const own=(p.anexos||[]).map(a=>[a.titulo,a.desc,a.ubic,a.foto?{img:a.foto}:'[Espacio para fotografía]']);tb(['Título','Descripción','Ubicación','Foto'],[...own,...auto],[3,4,3,3])}
     else if(T==='codigo')tb(['Dato','Valor'],[['Código del documento',p.codigo],['Tipo de documento',tipoNom(tipo)]],[3,7]);
     else if(T==='version')tb(['Dato','Valor'],[['Versión','v'+(p.version||0)],['Fecha de última actualización',fmtD(p.actualizado)],['Estado',p.estado||'Borrador']],[3,7]);
@@ -617,7 +620,7 @@ function evalHTML(p){
 }
 function histHTML(p){
   setTimeout(loadVersions,0,p.codigo);
-  const fe=x=>x&&x.ts?new Date(x.ts).toLocaleString('es-CL',{dateStyle:'medium',timeStyle:'short'}):'';
+  const fe=x=>x&&x.ts?new Date(x.ts).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'medium',timeStyle:'short'}):'';
   const firmas=[['Enviado a revisión',p.envioRevision],['Aprobado (firma electrónica)',p.aprobacion],['Retirado de uso',p.retiro]].filter(x=>x[1]&&x[1].usr);
   if(audit)setTimeout(loadAudit,0,p.codigo);
   return`${firmas.length?`<h3>Firmas electrónicas</h3>${tbl(['Acción','Usuario','Fecha y hora (servidor)'],firmas.map(([a,x])=>[h(a),h(x.usr)+(x.rol?' <span class="mut">('+h(x.rol)+')</span>':''),h(fe(x))]))}`:''}<h3>Control de cambios</h3>${tbl(['Versión','Fecha','Descripción','Responsable'],(p.cambios||[]).map(c=>['v'+h(c.v),fmtD(c.fecha),pc(c.desc),pc(c.resp)]))}<h3>Versiones archivadas (aprobadas y obsoletas)</h3><div id="vers"><p class="mut">Cargando…</p></div>${audit?'<h3>Registro del sistema</h3><p class="sm mut">Cada vez que alguien guardó este documento (lo anota el servidor; no se puede editar).</p><div id="audd"><p class="mut">Cargando…</p></div>':''}`;
@@ -701,7 +704,7 @@ async function loadAudit(code){
   if(!$('#audd'))return;
   try{const rows=await audit.doc('poev/'+code,60);const el=$('#audd');if(!el)return;
     const OPN={create:'Creó',update:'Modificó',delete:'Borró'};
-    el.innerHTML=rows.length?tbl(['Fecha y hora','Usuario','Acción','Detalle'],rows.map(r=>[h(new Date(r.at).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})),h(r.usr||''),h(OPN[r.op]||r.op),h([r.info&&r.info.de?r.info.de+' → '+(r.info.estado||''):'',r.info&&r.info.campos&&r.info.campos.length&&!(r.info.de)?'campos: '+r.info.campos.slice(0,8).join(', '):''].filter(Boolean).join(' · '))])):'<p class="mut">Sin registros todavía (el registro empezó con la versión actual del sistema).</p>';
+    el.innerHTML=rows.length?tbl(['Fecha y hora','Usuario','Acción','Detalle'],rows.map(r=>[h(new Date(r.at).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'})),h(r.usr||''),h(OPN[r.op]||r.op),h([r.info&&r.info.de?r.info.de+' → '+(r.info.estado||''):'',r.info&&r.info.campos&&r.info.campos.length&&!(r.info.de)?'campos: '+r.info.campos.slice(0,8).join(', '):''].filter(Boolean).join(' · '))])):'<p class="mut">Sin registros todavía (el registro empezó con la versión actual del sistema).</p>';
   }catch(e){const el=$('#audd');if(el)el.innerHTML='<p class="mut">'+h(e.message)+'</p>'}
 }
 
@@ -810,7 +813,7 @@ function edStore(){
   edGuardado(ok?'local':'sin-local');
   return ok;
 }
-const hora=t=>new Date(t||Date.now()).toLocaleTimeString('es-CL',{hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+const hora=t=>new Date(t||Date.now()).toLocaleTimeString(Region.idioma(),{timeZone:Region.zona(),hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function edGuardado(k,det){
   const e=$('#edst');if(!e)return;e.dataset.estado=k||'';
   e.textContent=({
@@ -932,7 +935,7 @@ function sync(){if(!D)return;document.querySelectorAll('#ed [data-k]').forEach(e
   const qs=[...document.querySelectorAll('#ed [data-q]')];if(qs.length)D.quesos=qs.filter(e=>e.checked).map(e=>e.dataset.q);
   document.querySelectorAll('#ed [data-sim]').forEach(e=>{const i=+e.dataset.i,s=e.dataset.sim;let cur=D.pasos[i].sim||'';cur=cur.replace(s,'');if(e.checked)cur+=s;D.pasos[i].sim=SYMS.map(x=>x[0]).filter(x=>cur.includes(x)).join('')})}
 function inp(k,v,ph,type){return type==='ta'?`<textarea data-k="${k}" placeholder="${h(ph||'')}" aria-label="${h(ph||'')}">${h(v)}</textarea>`:type==='chk'?`<label class="ck"><input type="checkbox" data-k="${k}" ${v?'checked':''}> ${h(ph)}</label>`:`<input data-k="${k}" value="${h(v)}" placeholder="${h(ph||'')}" aria-label="${h(ph||'')}" ${type==='date'?'type="date"':type==='num'?'type="number" step="any"':''} ${type==='src'?'list="fl"':''}>`}
-function selO(k,v,l){return`<select data-k="${k}" aria-label="${h(l)}"><option value="">${h(l)} (sin clasificar)</option>${ORIG.map(o=>`<option ${v===o?'selected':''}>${o}</option>`).join('')}</select>`}
+function selO(k,v,l){return`<select data-k="${k}" aria-label="${h(l)}"><option value="">${h(l)} (sin clasificar)</option>${ORIG().map(([k,t])=>`<option value="${k}" ${Origen.clave(v)===k?'selected':''}>${h(t)}</option>`).join('')}</select>`}
 function cellEd(key,i,c,v){const k=`${key}.${i}.${c.k}`;return c.t==='chk'?inp(k,v,c.l,'chk'):c.t==='sel'?selO(k,v,c.l):c.t==='opt'?`<select data-k="${k}" aria-label="${h(c.l)}"><option value="">${h(c.l)}…</option>${String(c.o||'').split('|').map(x=>x.trim()).filter(Boolean).map(o=>`<option ${v===o?'selected':''}>${h(o)}</option>`).join('')}</select>`:inp(k,v,c.l,c.t)}
 function tblEd(key){const cols=tcols(key);return`<div class="et">${(D[key]||[]).map((r,i)=>`<div class="r">${cols.map(c=>cellEd(key,i,c,(r||{})[c.k])).join('')}<button class="x sm" data-act="rowdel" data-key="${key}" data-i="${i}" aria-label="Borrar fila">✕</button></div>`).join('')}</div><button class="sm" data-act="rowadd" data-key="${key}" style="margin-top:8px">+ Agregar fila</button>`}
 // texto de ayuda del control según las señales marcadas
@@ -989,7 +992,7 @@ function drawEditor(){
   const cuerpo={};EGRUPOS.forEach(([g])=>cuerpo[g]=E.G[g].map(secEd).join(''));
   cuerpo.ident=identEd('Tipo, etapa y título')+cuerpo.ident;
   cuerpo.evid+=pendEd();
-  e.innerHTML=`${modoBar()}<p class="sm mut">Reglas: no inventes ni supongas parámetros; cada dato técnico lleva su fuente y se marca como <b>Autorizado</b> o <b>Observado en planta</b>. Lo que falta se escribe ${h(PC)}; si dos fuentes se contradicen, ${h(CT)}.</p>
+  e.innerHTML=`${modoBar()}<p class="sm mut">Reglas: no inventes ni supongas parámetros; cada dato técnico lleva su fuente y se marca como <b>${h(T('origen.autorizado'))}</b> o <b>${h(T('origen.observado'))}</b>. Lo que falta se escribe ${h(PC)}; si dos fuentes se contradicen, ${h(CT)}.</p>
   <p class="sm mut edgh">El documento se ordena en cinco grupos. Al imprimir o exportar se mantienen las secciones numeradas en su orden.</p>
   ${EGRUPOS.map(([g,t,d],n)=>grp(g,n+1,t,d,cuerpo[g])).join('')}
   ${flList()}
@@ -1012,7 +1015,7 @@ function adjuntarEd(){if(!D.pasos.length)return`<p class="mut">Todavía no hay p
 function revisarEd(ev){const est=D.estado||'Borrador',ps=D.pasos,f=D.firmas||{};
   const li=o=>`<li class="rq-${o.grav}"><span class="rq-u">${h(o.ubic)}</span><span class="rq-m">${h(o.motivo)}</span>${o.donde&&(o.donde.campo||o.donde.ancla)?`<button type="button" class="sm" data-act="edircampo" data-k="${h(o.donde.campo||'')}" data-a="${h(o.donde.ancla||'')}">Ir al campo</button>`:''}</li>`;
   const sig=est==='Borrador'?(ev.enviar.length?`Todavía no se puede enviar a revisión: ${ev.enviar.length} ${plq(ev.enviar.length,'cosa lo impide','cosas lo impiden')}. Puedes guardarlo como borrador y seguir después.`:'Guárdalo y, en la ficha del documento, usa «Enviar a revisión». Enviar no lo aprueba: lo revisa otra persona.'):est==='En revisión'?'Está en revisión: al guardar cambios vuelve a borrador y hay que enviarlo otra vez.':'';
-  return`<fieldset id="es-vista"><legend>Vista previa</legend><p><b>${h(D.titulo||'(sin título)')}</b> · ${h(D.tipo||'POEV')} · ${h(D.etapa?D.etapa+' '+etName(D.etapa):'sin etapa')} · ${Dnew?'el código se asigna al guardar':h(D.codigo)} · ${h(est)}</p>${ps.length?`<ol class="edg-pv">${ps.map(x=>`<li>${x.foto?`<img src="${img(x.foto)}" alt="">`:'<span class="edg-sf">Sin foto</span>'}<span><b>${h(x.accion||'(sin acción)')}</b>${x.punto?`<br><span class="sm mut">${h(x.punto)}</span>`:''}${x.origen?` <span class="chip">${h(x.origen)}</span>`:''}</span></li>`).join('')}</ol>`:'<p class="mut">Sin pasos todavía.</p>'}</fieldset>
+  return`<fieldset id="es-vista"><legend>Vista previa</legend><p><b>${h(D.titulo||'(sin título)')}</b> · ${h(D.tipo||'POEV')} · ${h(D.etapa?D.etapa+' '+etName(D.etapa):'sin etapa')} · ${Dnew?'el código se asigna al guardar':h(D.codigo)} · ${h(est)}</p>${ps.length?`<ol class="edg-pv">${ps.map(x=>`<li>${x.foto?`<img src="${img(x.foto)}" alt="">`:'<span class="edg-sf">Sin foto</span>'}<span><b>${h(x.accion||'(sin acción)')}</b>${x.punto?`<br><span class="sm mut">${h(x.punto)}</span>`:''}${x.origen?` <span class="chip">${h(Origen.etiqueta(x.origen))}</span>`:''}</span></li>`).join('')}</ol>`:'<p class="mut">Sin pasos todavía.</p>'}</fieldset>
   <fieldset><legend>Lo que falta</legend>${ev.enviar.length?`<p class="sm"><b>Impide enviar a revisión</b></p><ul class="rq">${ev.enviar.map(li).join('')}</ul>`:'<p class="sm">Nada impide enviarlo a revisión.</p>'}${ev.aprobar.length?`<p class="sm"><b>Impide aprobar</b> (lo revisa quien aprueba)</p><ul class="rq">${ev.aprobar.slice(0,12).map(li).join('')}</ul>${ev.aprobar.length>12?`<p class="sm mut">Y ${ev.aprobar.length-12} más: los ves todos en el editor completo.</p>`:''}`:'<p class="sm">Nada impide aprobarlo.</p>'}${D.pendientes?`<p class="sm"><b>Pendientes anotados</b></p><pre class="edg-pd">${h(D.pendientes)}</pre>`:''}</fieldset>
   <fieldset><legend>Quién interviene y qué sigue</legend><p class="sm">Elabora: <b>${h((f.elaboro||{}).n||'sin nombre')}</b> · Revisa: <b>${h((f.reviso||{}).n||'sin indicar')}</b> · Aprueba: <b>${h((f.aprobo||{}).n||'sin indicar')}</b></p><p class="sm" id="edg-sig">${sig}</p><p class="sm mut">«Guardar» deja el borrador guardado. «Enviar a revisión» y «Aprobar versión» son pasos distintos, en la ficha del documento, según tu permiso.</p></fieldset>`}
 function drawGuiado(){
@@ -1043,7 +1046,7 @@ let EDM='completo',EDP=0,EDUNDO=null;const EDSUGNO=new Set(),EDMK='poev.edmodo';
 const edModoPref=()=>{try{return localStorage.getItem(EDMK)}catch(e){return null}};
 function sugHTML(i){const s=D.pasos[i];if(!s||!window.Redaccion)return'';const L=Redaccion.sugerencias(s.accion,{maxPalabras:G().maxPalabras}).filter(x=>!EDSUGNO.has(s.id+':'+x.regla+':'+s.accion));
   return L.map(x=>`<div class="sug"><span class="sm"><b>Sugerencia:</b> ${h(x.razon)}${x.propuesta?` Propuesta: «${h(x.propuesta)}»${x.alPunto?` y pasar «${h(x.alPunto)}» a Punto clave`:''}.`:''}</span><span class="row" style="gap:4px">${x.propuesta?`<button type="button" class="sm" data-act="edsug" data-i="${i}" data-r="${x.regla}">Usar la propuesta</button>`:''}<button type="button" class="sm" data-act="edsugno" data-i="${i}" data-r="${x.regla}">Ignorar</button></span></div>`).join('')}
-function estadoPaso(s){const o=(s.origen||'').trim(),pc=String(s.punto||'').trim();return`Acción: ${String(s.accion||'').trim()?'lista':'falta'} · Punto clave: ${pc?'listo':'falta'} · Foto: ${s.foto?'lista':'falta'} · Origen: ${o||'sin clasificar'}`}
+function estadoPaso(s){const o=s.origen?Origen.etiqueta(s.origen):'',pc=String(s.punto||'').trim();return`Acción: ${String(s.accion||'').trim()?'lista':'falta'} · Punto clave: ${pc?'listo':'falta'} · Foto: ${s.foto?'lista':'falta'} · Origen: ${o||'sin clasificar'}`}
 /* mover un paso de i a j: el paso conserva su identificador, su foto y sus datos; «volver al paso N» sigue apuntando al mismo paso */
 function moverPaso(i,j){if(i===j||i<0||j<0||i>=D.pasos.length||j>=D.pasos.length)return;const ids=D.pasos.map(s=>s.id);const [x]=D.pasos.splice(i,1);D.pasos.splice(j,0,x);
   const pos=new Map(D.pasos.map((s,k)=>[s.id,k+1]));remapVuelve(v=>pos.get(ids[v-1])||0);EDUNDO=null}
@@ -1062,7 +1065,7 @@ function difCopias(a,b){const out=[],tx=v=>String(v??'').trim();if(!b)return['Do
   const sa=a.sec||{},sb=b.sec||{};secciones(a.tipo||'POEV').forEach(x=>{const q=sk(x.id);if(tx((sa[q]||{}).t)!==tx((sb[q]||{}).t)||!!(sa[q]||{}).na!==!!(sb[q]||{}).na)out.push('Sección '+x.t)});
   if(tx(a.pendientes)!==tx(b.pendientes))out.push('Pendientes para validar');return out}
 function recHTML(k,code){const srv=code?S.poev[code]:null,dif=difCopias(k.D,srv),cambio=code&&k.base!=null&&db&&db.ver&&db.ver('poev/'+code)!==k.base,quien=(k.u||'').split(':').slice(1).join(':')||'este equipo';
-  return`<div class="rec" role="status"><b>Hay una copia de este documento guardada en este equipo</b> «${h(k.D.titulo||code||"Sin título")}» por ${h(quien)} el ${new Date(k.t).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}, que no llegó al servidor.${cambio?` <b>Ojo:</b> después de esa copia alguien guardó el documento en el servidor${srv&&srv.actualizado?' (el '+h(fmtD(srv.actualizado))+')':''}. Si recuperas tu copia, al guardar te preguntaremos antes de reemplazar lo suyo.`:''}
+  return`<div class="rec" role="status"><b>Hay una copia de este documento guardada en este equipo</b> «${h(k.D.titulo||code||"Sin título")}» por ${h(quien)} el ${new Date(k.t).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'})}, que no llegó al servidor.${cambio?` <b>Ojo:</b> después de esa copia alguien guardó el documento en el servidor${srv&&srv.actualizado?' (el '+h(fmtD(srv.actualizado))+')':''}. Si recuperas tu copia, al guardar te preguntaremos antes de reemplazar lo suyo.`:''}
   ${dif.length?`<details class="sm" ${dif.length<=4?'open':''}><summary>Qué cambia respecto del servidor (${dif.length})</summary><ul>${dif.slice(0,12).map(x=>`<li>${h(x)}</li>`).join('')}</ul></details>`:'<p class="sm mut">No hay diferencias con lo guardado en el servidor.</p>'}
   <div class="row" style="margin-top:8px"><button class="p sm" data-act="edrec">Recuperar mi copia</button><button class="sm" data-act="edrec-no">Descartar mi copia</button></div></div>`}
 
@@ -1238,7 +1241,7 @@ async function docxBlob(p){
   zip.file('word/header1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:hdr ${NS}><w:tbl><w:tblPr><w:tblW w:w="9900" w:type="dxa"/><w:tblBorders>${['top','left','bottom','right','insideH','insideV'].map(s=>`<w:${s} w:val="single" w:sz="4" w:space="0" w:color="999999"/>`).join('')}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid><w:gridCol w:w="1900"/><w:gridCol w:w="5900"/><w:gridCol w:w="2100"/></w:tblGrid><w:tr><w:trPr><w:trHeight w:val="700" w:hRule="atLeast"/></w:trPr>${E.logo&&info[E.logo]?`<w:tc><w:tcPr><w:tcW w:w="1900" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${pic(E.logo,2.6)}</w:p></w:tc>`:hc('[Logo]',1900,{jc:'center',sz:16,c:'888888'})}${hc(E.nombre+' · '+tipoNom(tipoDe(p))+'\n'+p.titulo,5900,{sz:18,b:1})}${hc(p.codigo+'\nv'+(p.version||0)+' · '+est,2100,{sz:16})}</w:tr></w:tbl>${bor?wpar(est==='Obsoleto'?'OBSOLETO':'BORRADOR · no vigente hasta su revisión y aprobación',{b:1,c:'D62839',sz:16,jc:'center'}):'<w:p/>'}</w:hdr>`);
   zip.file('word/footer1.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ${NS}><w:p><w:pPr><w:jc w:val="center"/></w:pPr>${wrun('Página ',{sz:18})}<w:fldSimple w:instr=" PAGE "><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple>${wrun(' de ',{sz:18})}<w:fldSimple w:instr=" NUMPAGES "><w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:t>1</w:t></w:r></w:fldSimple></w:p>${wpar(E.pie,{jc:'center',sz:14,c:'888888'})}</w:ftr>`);
   if(E.logo&&info[E.logo])zip.file('word/_rels/header1.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="${info[E.logo].rid}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${info[E.logo].name}"/></Relationships>`);
-  zip.file('word/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="21"/><w:lang w:val="es-CL"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="240" w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="48"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="1D2A33"/><w:sz w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="1D2A33"/><w:sz w:val="24"/></w:rPr></w:style></w:styles>`);
+  zip.file('word/styles.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="21"/><w:lang w:val="${Region.idioma()}"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80" w:line="259" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:before="240" w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="48"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="320" w:after="100"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:color w:val="1D2A33"/><w:sz w:val="28"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:color w:val="1D2A33"/><w:sz w:val="24"/></w:rPr></w:style></w:styles>`);
   zip.file('word/settings.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:updateFields w:val="true"/></w:settings>`);
   const R='http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   zip.file('word/_rels/document.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdSt" Type="${R}/styles" Target="styles.xml"/><Relationship Id="rIdSe" Type="${R}/settings" Target="settings.xml"/><Relationship Id="rIdH" Type="${R}/header" Target="header1.xml"/><Relationship Id="rIdF" Type="${R}/footer" Target="footer1.xml"/>${Object.values(info).map(i=>`<Relationship Id="${i.rid}" Type="${R}/image" Target="media/${i.name}"/>`).join('')}</Relationships>`);
@@ -1424,7 +1427,7 @@ async function backup(full){
       banner('Respaldo: comprimiendo…');
       z.file('respaldo.json',JSON.stringify(o,null,1),{compression:'DEFLATE'});
       z.file('archivos.json',JSON.stringify(meta,null,1));
-      z.file('LEAME.txt',`Respaldo completo de Kairoth\r\nEmpresa: ${EMP().nombre||''}\r\nFecha: ${new Date().toLocaleString('es-CL')}\r\nRegistros: respaldo.json · Archivos: ${nf} en la carpeta archivos/ (tipos en archivos.json)\r\n\r\nPara restaurar: Más > Respaldo y exportar > Restaurar respaldo (solo el supervisor), y elegir este ZIP.\r\n`);
+      z.file('LEAME.txt',`Respaldo completo de Kairoth\r\nEmpresa: ${EMP().nombre||''}\r\nFecha: ${new Date().toLocaleString(Region.idioma(),{timeZone:Region.zona()})}\r\nRegistros: respaldo.json · Archivos: ${nf} en la carpeta archivos/ (tipos en archivos.json)\r\n\r\nPara restaurar: Más > Respaldo y exportar > Restaurar respaldo (solo el supervisor), y elegir este ZIP.\r\n`);
       const blob=await z.generateAsync({type:'blob',mimeType:'application/zip'});
       await dl.save({filename:'Respaldo_POEV_completo_'+today()+'.zip',data:blob});
     }
@@ -1477,7 +1480,7 @@ document.addEventListener('click',e=>{
    edsugno:()=>{sync();const x=D.pasos[+b.dataset.i];EDSUGNO.add(x.id+':'+b.dataset.r+':'+x.accion);const c=$('#sug-'+b.dataset.i);if(c)c.innerHTML=sugHTML(+b.dataset.i);const f=document.querySelector(`#ed [data-k="pasos.${b.dataset.i}.accion"]`);if(f)f.focus()},
    edundo:()=>{sync();deshacerPaso();Ddirty=true;drawEditor()},'edrec-no':()=>{if(oferta&&confirm('¿Eliminar esta copia de este equipo? El documento del servidor no cambia.')){if(edBoveda().eliminar(oferta)){oferta=null;$('#edrec').innerHTML=''}else toast('No se pudo eliminar la copia.')}},
    entrenar:()=>{location.hash='entrenar-'+code.toLowerCase()},fichapr:()=>window.PRO&&PRO.fichas([code]),duplicar:()=>window.PRO&&PRO.duplicar(code),
-   ptab:()=>{T.poevTab=b.dataset.t;render()},
+   ptab:()=>{PEST.poevTab=b.dataset.t;render()},
    rowadd:()=>{sync();D[b.dataset.key].push({});drawEditor()},rowdel:()=>{sync();D[b.dataset.key].splice(+b.dataset.i,1);drawEditor()},
    pqadd:()=>{sync();D.pq.push({param:'',v:{}});drawEditor()},pqdel:()=>{sync();D.pq.splice(+b.dataset.i,1);drawEditor()},
    padd:()=>{sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:''});EDUNDO=null;drawEditor();const n=D.pasos.length-1;setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);if(f)f.focus()},30)},pdel:()=>{sync();borrarPaso(+b.dataset.i);drawEditor()},
@@ -1519,7 +1522,7 @@ document.addEventListener('keydown',e=>{
 function agregarPaso(code,paso){if(!(D&&$('#ed')&&D.codigo===code))openEditor(code);if(!D)return;sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:'',...paso});Ddirty=true;
   if(EDM==='guiado'&&window.PasoAPaso)EDP=window.PasoAPaso.indice('describir');drawEditor();const n=D.pasos.length-1;edStore();
   setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);if(f){f.focus();f.scrollIntoView({block:'center'})}},120);toast(`Nota agregada como paso ${n+1}. Revísala y toca Guardar.`)}
-window.APP={revisarCopia,buscadorLista,volverLista,flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{T.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,crearFuente,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={revisarCopia,buscadorLista,volverLista,flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{PEST.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,quesos,qName,etName,nextF,crearFuente,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}

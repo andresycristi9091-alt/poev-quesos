@@ -2,7 +2,7 @@
 window.supervision=function(me){
   const solo=me.role==='supervisor',h=window.escapeHTML;
   const base='/api/supervision',url=t=>location.origin+'/operacion.html#'+t;
-  const fecha=s=>s?new Date(s).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}):'';
+  const fecha=s=>s?new Date(s).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'}):'';
   const btn=(a,t,v='',c='sm')=>`<button type="button" class="${c}" data-sv="${a}" data-v="${h(v)}">${h(t)}</button>`;
   const opt=(v,t,s)=>`<option value="${h(v)}" ${s?'selected':''}>${h(t)}</option>`;
   const root=document.createElement(solo?'section':'dialog');
@@ -122,7 +122,7 @@ window.supervision=function(me){
     if(token){
       const q=qrcode(0,'M');q.addData(url(token));q.make();
       const svg=q.createSvgTag({cellSize:5,margin:20});
-      const pub=detalle.publicado||{},fecha=x=>new Date(x).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'});
+      const pub=detalle.publicado||{},fecha=x=>new Date(x).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'});
       const uso=(pub.vence?`Vence el ${h(pub.vence.split('-').reverse().join('-'))}`:'Sin vencimiento: rige mientras esta versión siga vigente')+
         ` · ${detalle.lecturas?`abierta ${h(detalle.lecturas)} ${detalle.lecturas===1?'vez':'veces'}${detalle.leida?', la última el '+h(fecha(detalle.leida)):''}`:'aún no se ha abierto'}`;
       s=`<h3>QR público · v${h(pub.version)}</h3><p class="sv-uso">${uso}</p><div class="sv-qr">${svg}</div><div class="sv-line"><a href="${url(token)}" target="_blank" rel="noopener">Abrir ficha pública</a><a download="QR.svg" href="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">Descargar QR</a>${btn('revocar','Retirar publicación')}</div>`;

@@ -53,7 +53,8 @@ module.exports = async (req,res) => {
           }
           const firmas=fila.firmas || (fila.estado==='Aprobado' ? (await documentos.version(fila.id,fila.version)).firmas : null);
           const plantilla=firmas?.plantilla || P.plantilla(config,fila.modelo.proceso.rubro,fila.tipo);
-          const doc=dto(fila,usuario.en,firmas,plantilla);
+          const etiquetas=(()=>{try{return P.paquete(fila.modelo.proceso.rubro).metadatos}catch{return {}}})();
+          const doc=dto(fila,usuario.en,firmas,plantilla,await L.region(usuario.e),etiquetas);
           const formato=q.formato;
           const contenido=await (formato==='pdf'?pdf(doc,fotos):word(doc,fotos));
           res.setHeader('Content-Type',formato==='pdf'?'application/pdf':'application/vnd.openxmlformats-officedocument.wordprocessingml.document');

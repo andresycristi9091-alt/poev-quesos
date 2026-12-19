@@ -60,15 +60,18 @@ function clave(r){
  if(r==='editar-guia')return'guia';
  if(['empresa','multirubro'].includes(r))return'ajustes';
  return r||'inicio'}
-const NOMBRE={espacio:'Mi espacio',inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',procesos:'Procesos',maquinas:'Máquinas',manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'};
+const NOMBRE={espacio:'Mi espacio',inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',procesos:'Procesos',get maquinas(){return T('Equipos')},manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'};
 /* grupo al que pertenece cada destino, para la ruta de la cabecera */
 const GRUPO={capacitacion:'manuales',consulta:'manuales',maestra:'manuales',fuentes:'manuales',tablero:'manuales',guia:'ayuda',ajustes:'admin',auditoria:'admin',respaldo:'admin',sistema:'admin',borrar:'admin'};
 
 /* destinos según permiso: [clave, href] */
-function destinos(){const a=A(),w=a.canW,ad=a.isAdmin,ap=a.canAprob,sv=equipo();
+/* entradas que el rubro no usa (config/rubro.menuOcultar; p. ej. «Máquinas» en servicios). La pantalla sigue existiendo por su enlace */
+const oculto=k=>((A().S().config.rubro||{}).menuOcultar||[]).includes(k);
+function destinos(){const a=A(),w=a.canW,ad=a.isAdmin,ap=a.canAprob,sv=equipo(),ver=L=>L.filter(([k])=>!oculto(k));
  return{
-  diario:[['inicio','#inicio'],['espacio','#espacio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],...(w||ap?[['bandeja','#bandeja']]:[]),['procesos','#procesos'],['maquinas','#maquinas'],['manuales','#manuales']],
-  docs:[...(w||ap?[['tablero','#tablero']]:[]),['maestra','#maestra'],['fuentes','#fuentes'],...(ad?[['capacitacion','#capacitacion']]:[]),...(w||ap?[['indicadores','#indicadores']]:[])],
+  diario:[['inicio','#inicio'],['espacio','#espacio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],...(w||ap?[['bandeja','#bandeja']]:[])],
+  lugar:ver([['procesos','#procesos'],['maquinas','#maquinas'],['manuales','#manuales']]),
+  docs:ver([...(w||ap?[['tablero','#tablero']]:[]),['maestra','#maestra'],['fuentes','#fuentes'],...(ad?[['capacitacion','#capacitacion']]:[]),...(w||ap?[['indicadores','#indicadores']]:[])]),
   ayuda:[['guia','#guia']],
   admin:[['ajustes','#ajustes'],...(ap?[['auditoria','#auditoria']]:[]),['respaldo','#respaldo'],...(ad?[['sistema','#sistema']]:[]),...(w?[['borrar','#borrar']]:[])]}}
 
@@ -78,7 +81,7 @@ function secciones(){
  return [
    ...Object.values(destinos()).flat().map(([k,href])=>[href,NOMBRE[k]]),
    ['#consulta',NOMBRE.consulta],['#diagramas','Diagramas de flujo'],['#sipoc','SIPOC'],
-   ['#quesos','Productos'],['#puesta','Hojas de ruta'],['#analizar','Procedimientos importados'],
+   ['#quesos',T('Productos')],['#puesta','Hojas de ruta'],['#analizar','Procedimientos importados'],
    ...(a.canW?[[hrefCapturar(r),'Capturar'],['#subir','Subir material'],['#notas','Notas de terreno'],['#nuevo-proceso','Ingresar nuevo proceso']]:[])
  ];
 }
@@ -103,9 +106,9 @@ const plegado=()=>{try{return localStorage.getItem(PK)==='1'}catch(e){return fal
 function item(k,href,on,extra){const sv=(k==='supervision'||k==='mi-avance')&&equipo(),n=k==='pendientes'?nPend():sv?+sv[3]||0:0,nom=NOMBRE[k],que=sv?sv[4]:'por resolver';
  return`<li><a href="${esc(href)}" class="${on?'on':''}" ${on?'aria-current="page"':''} data-nom="${esc(nom)}" title="${esc(nom)}${n?` (${n})`:''}"><span class="li-ic">${IC[k]||''}</span><span class="li-t">${esc(nom)}</span>${n?`<span class="li-n" aria-label="${n} ${esc(que)}">${n>99?'99+':n}</span>`:''}${extra||''}</a></li>`}
 function panel(r){const k=clave(r),D=destinos(),g=(t,L)=>L.length?`<li class="lg">${t?`<h2 class="lg-t">${t}</h2>`:''}<ul>${L.map(([x,h])=>item(x,h,x===k)).join('')}</ul></li>`:'';
- const cap=A().canW?`<a class="lat-cap ${k==='capturar'?'on':''}" href="${esc(hrefCapturar(r))}" ${k==='capturar'?'aria-current="page"':''} data-nom="Capturar" title="Capturar: foto, nota, archivo o análisis"><span class="li-ic">${IC.capturar}</span><span class="li-t">Capturar</span></a>`:'';
+ const cap=A().canW&&!oculto('capturar')?`<a class="lat-cap ${k==='capturar'?'on':''}" href="${esc(hrefCapturar(r))}" ${k==='capturar'?'aria-current="page"':''} data-nom="Capturar" title="Capturar: foto, nota, archivo o análisis"><span class="li-ic">${IC.capturar}</span><span class="li-t">Capturar</span></a>`:'';
  return`<div class="lat-in"><div class="lat-hd"><span class="lat-tt">Menú</span><button type="button" class="lat-x" data-nav="cerrar" aria-label="Cerrar el menú">${IC.cerrar}</button></div>${cap}
- <ul class="lat-g">${g('Trabajo diario',D.diario.slice(0,-3))}${g('Planta',D.diario.slice(-3))}${g('Control y seguimiento',D.docs)}${g('Administración',D.admin)}${g('',D.ayuda)}</ul>
+ <ul class="lat-g">${g('Trabajo diario',D.diario)}${g(esc(T('lugar.titulo')),D.lugar)}${g('Control y seguimiento',D.docs)}${g('Administración',D.admin)}${g('',D.ayuda)}</ul>
  <button type="button" class="lat-pl" data-nav="plegar" aria-expanded="${!plegado()}" aria-controls="lat">${plegado()?IC.desplegar:IC.plegar}<span class="li-t">${plegado()?'Mostrar nombres':'Plegar menú'}</span></button></div>`}
 
 /* barra inferior del celular: cinco accesos; Máquinas queda a un toque desde Capturar y en Menú */
@@ -113,7 +116,7 @@ function inferior(r){const k=clave(r),a=A();
  const sel=k==='inicio'||k==='pendientes'?'inicio':k==='procesos'?'procesos':k==='capturar'?'capturar':['manuales','maestra','fuentes','tablero'].includes(k)?'manuales':'menu';
  /* lo que espera en Supervisión o Mi trabajo se avisa en «Menú», donde está la entrada */
  const sv=equipo(),n=sv?+sv[3]||0:0;
- const L=[['inicio','#inicio','Inicio'],['procesos','#procesos','Procesos'],...(a.canW?[['capturar',hrefCapturar(r),'Capturar']]:[['maquinas','#maquinas','Máquinas']]),['manuales','#manuales','Documentos']];
+ const L=[['inicio','#inicio','Inicio'],['procesos','#procesos','Procesos'],...(a.canW&&!oculto('capturar')?[['capturar',hrefCapturar(r),'Capturar']]:oculto('maquinas')?[]:[['maquinas','#maquinas',T('Equipos')]]),['manuales','#manuales','Documentos']];
  const on=x=>x===sel||(x==='maquinas'&&k==='maquinas');
  return L.map(([x,h,t])=>`<a href="${esc(h)}" class="${on(x)?'on':''} ${x==='capturar'?'cap':''}" ${on(x)?'aria-current="page"':''}><b aria-hidden="true">${IC[x]}</b><span>${t}</span></a>`).join('')+
   `<button type="button" class="${sel==='menu'&&!(k==='maquinas'&&!a.canW)?'on':''}" data-nav="abrir" aria-controls="lat" aria-expanded="false"><b aria-hidden="true">${IC.menu}${n?`<i class="nb">${n>99?'99+':n}</i>`:''}</b><span>Menú</span>${n?`<span class="sr">, ${n} ${esc(sv[4])} en ${esc(sv[1])}</span>`:''}</button>`}

@@ -1,0 +1,6 @@
+# Picking de pedidos (documento ficticio)
+Paso;Actividad;Responsable;Plazo
+1;Escanear la etiqueta de la ubicación;Operario de bodega;2 minutos
+2;Confirmar la cantidad preparada;Operario de bodega;3 minutos
+Lote: L-2026-001
+Trazabilidad de envío: guía con código de barras

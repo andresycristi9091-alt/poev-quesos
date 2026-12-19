@@ -124,8 +124,8 @@ const cuentas={
 };
 const pref={get(k,d){try{const v=localStorage.getItem('kairoth.'+k);return v==null?d:v==='1'}catch(e){return d}},set(k,v){try{localStorage.setItem('kairoth.'+k,v?'1':'0')}catch(e){}}};
 const ini=n=>String(n||'?').trim().split(/[\s._-]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'?';
-const hace=t=>{if(!t)return'';const d=Math.round((Date.now()-t)/864e5);return d<=0?'hoy':d===1?'ayer':d<30?'hace '+d+' días':new Date(t).toLocaleDateString('es-CL',{day:'numeric',month:'short'})};
-const fdt=s=>s?new Date(s).toLocaleString('es-CL',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+const hace=t=>{if(!t)return'';const d=Math.round((Date.now()-t)/864e5);return d<=0?'hoy':d===1?'ayer':d<30?'hace '+d+' días':new Date(t).toLocaleDateString(Region.idioma(),{timeZone:Region.zona(),day:'numeric',month:'short'})};
+const fdt=s=>s?new Date(s).toLocaleString(Region.idioma(),{timeZone:Region.zona(),day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
 
 /* ---------- inicio de sesión ---------- */
 function marcaAcceso(clave=false){
@@ -312,7 +312,7 @@ function abrirCuenta(){
 function usuariosAdmin(m,msg){
   const us=m.querySelector('#us');
   const opts=sel=>Object.keys(ROLES).map(r=>`<option value="${r}"${r===sel?' selected':''}>${ROLES[r]}</option>`).join('');
-  const fd=s=>s?new Date(s).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'nunca';
+  const fd=s=>s?new Date(s).toLocaleDateString(Region.idioma(),{timeZone:Region.zona(),day:'2-digit',month:'short',year:'numeric'}):'nunca';
   const draw=async()=>{const {users,accesos}=await post('/api/auth',{action:'list'});
     const ac=accesos||{usados:users.length,max:3},lleno=ac.usados>=ac.max;
     us.innerHTML=`<h3>Usuarios <span class="chip${lleno?' warnc':''}" title="Accesos usados de los disponibles para tu empresa">${ac.usados} de ${ac.max} accesos</span></h3>`+'<details class="more"><summary>Qué puede hacer cada permiso</summary><p class="mut2">'+Object.keys(ROLES).map(r=>`<b>${ROLES[r]}:</b> ${ROLDESC[r]}`).join('<br>')+'</p></details>'+users.map((x,i)=>`<div class="r"><span class="av" aria-hidden="true">${esc(ini(x.name))}</span><span class="who">${esc(x.name)}<small>${esc(ROLES[x.role]||x.role)} · último ingreso: ${fd(x.last_login)}${x.cambiar?' · <b>debe cambiar su clave</b>':''}</small></span>${x.name===ME.name?'':`<div class="ctl"><select data-a="role" data-n="${esc(x.name)}" aria-label="Permiso de ${esc(x.name)}">${opts(x.role)}</select><button type="button" class="sm" data-a="reset" data-i="${i}" data-n="${esc(x.name)}">Nueva clave</button><button type="button" class="sm x" data-a="delete" data-n="${esc(x.name)}">Borrar</button></div><div class="rp" data-rp="${i}" hidden>${pwField({id:'rp'+i,label:'Nueva contraseña para '+esc(x.name)+' (mín. 8)',ac:'new-password',meter:true,gen:true,req:false})}<label class="ckl"><input type="checkbox" data-cb="${i}" checked><span>Que la cambie al entrar</span></label><div class="acts"><button type="button" class="p sm" data-a="resetok" data-i="${i}" data-n="${esc(x.name)}">Guardar clave</button><button type="button" class="sm" data-a="resetno" data-i="${i}">Cancelar</button></div><p class="mut2">Se cerrará su sesión en todos sus equipos. Entrégale la clave en persona.</p></div>`}</div>`).join('')
@@ -482,7 +482,7 @@ async function arranque(){
     const c=await IDB.get('cache');
     if(!Continuidad.mismaCopia(c,me))throw new Error('Sin conexión y sin copia guardada en este equipo. Conéctate a internet para entrar.');
     ME=me;OFF=true;T=c.t;estadoRed.copia='lista';estado('consulta',c.at);for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}
-    net('Sin conexión: estás viendo la copia guardada el '+new Date(c.at).toLocaleString('es-CL')+'. Solo consulta.','off');
+    net('Sin conexión: estás viendo la copia guardada el '+new Date(c.at).toLocaleString(Region.idioma(),{timeZone:Region.zona()})+'. Solo consulta.','off');
     addEventListener('online',()=>location.reload());userMenu();return;
   }
   BRAND=info.brand;

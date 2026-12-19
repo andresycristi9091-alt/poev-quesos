@@ -58,18 +58,18 @@ function docsLacteos() {
   rec.cambios = [{ v: 0, fecha: HOY, desc: 'Creación del documento', resp: 'demo.editor' }];
   rec.sec = { objetivo: { t: 'Recibir la leche y los insumos y registrar su estado antes de usarlos.' }, alcance: { t: 'Andén de recepción. ' + PC } };
   rec.pasos = [
-    { accion: 'Registrar el código del lote', punto: 'Anotar en la planilla de recepción', origen: 'Observado en planta' },
+    { accion: 'Registrar el código del lote', punto: 'Anotar en la planilla de recepción', origen: 'observado' },
     { accion: '', punto: '' }, // paso vacío: todavía no indica qué se hace
-    { accion: 'Medir la temperatura de la leche', punto: 'Termómetro calibrado', sim: '★', control: '', origen: 'Observado en planta' }, // ★ sin criterio
-    { accion: 'Tomar muestra para acidez', punto: 'Rango aceptado ' + PC, origen: 'Observado en planta', sino: '' }
+    { accion: 'Medir la temperatura de la leche', punto: 'Termómetro calibrado', sim: '★', control: '', origen: 'observado' }, // ★ sin criterio
+    { accion: 'Tomar muestra para acidez', punto: 'Rango aceptado ' + PC, origen: 'observado', sino: '' }
   ];
-  rec.parametros = [{ param: 'Temperatura de recepción', objetivo: PC, origen: 'Observado en planta' }];
+  rec.parametros = [{ param: 'Temperatura de recepción', objetivo: PC, origen: 'observado' }];
   rec.pendientes = 'Confirmar con calidad el rango de acidez.';
   const pas = vacio('PAS', 'Pasteurización de la leche');
   pas.cambios = [{ v: 0, fecha: HOY, desc: 'Creación del documento', resp: 'demo.editor' }];
   pas.pasos = [
-    { accion: 'Encender el pasteurizador', punto: 'Verificar agua caliente', origen: 'Autorizado', fuente: 'F-001' },
-    { accion: 'Registrar la temperatura de salida', punto: 'Cada 30 minutos', origen: 'Autorizado', fuente: 'F-001' }
+    { accion: 'Encender el pasteurizador', punto: 'Verificar agua caliente', origen: 'autorizado', fuente: 'F-001' },
+    { accion: 'Registrar la temperatura de salida', punto: 'Cada 30 minutos', origen: 'autorizado', fuente: 'F-001' }
   ];
   return {
     'POEV-REC-001': rec,
@@ -88,14 +88,35 @@ function docsLacteos() {
 function completo(etapa, titulo, pasos) {
   const sec = {};
   for (const id of ['objetivo', 'alcance', 'definiciones', 'descripcion', 'previas', 'advertencias', 'detencion', 'limpieza', 'referencias'])
-    sec[id] = { t: 'Texto de prueba para ' + id + ' (dato ficticio).', origen: 'Autorizado', fuente: 'F-001' };
+    sec[id] = { t: 'Texto de prueba para ' + id + ' (dato ficticio).', origen: 'autorizado', fuente: 'F-001' };
   for (const id of ['componentes', 'parametros', 'controles', 'fallas', 'registros']) sec[id] = { na: true };
   return {
     tipo: 'POEV', titulo, etapa, quesos: [], estado: 'Borrador', sec,
     responsables: [{ rol: 'Operador', resp: 'Ejecuta y registra' }], epp: [{ epp: 'Guantes', uso: 'Siempre' }],
-    pasos: pasos.map(a => ({ accion: a, punto: 'Punto clave de prueba', origen: 'Autorizado', fuente: 'F-001' })),
+    pasos: pasos.map(a => ({ accion: a, punto: 'Punto clave de prueba', origen: 'autorizado', fuente: 'F-001' })),
     pq: [], anexos: [], cambios: [{ v: 0, fecha: HOY, desc: 'Creación del documento', resp: 'ver.editor' }], firmas: {}, pendientes: ''
   };
+}
+
+/* Demos por rubro (npm run dev -- --rubros y la matriz de test-e2e/rubros.test.js): una organización por paquete, con su
+   catálogo, vocabulario, requisitos y menú (config/rubro) y un país distinto para ver la región. Usuario <rubro>.admin. */
+const PAIS_DEMO = { alimentos: 'CL', clinico: 'PE', generico: 'ES', logistica: 'MX', manufactura: 'AR', municipal: 'CL', servicios: 'CO' };
+async function sembrarRubros(A, sql) {
+  const { migrar } = require('../lib/multirubro/migraciones');
+  const P = require('../lib/multirubro/paquetes');
+  await A.L.ensure();
+  await migrar(sql, 'up');
+  const hechas = [];
+  for (const { id, nombre } of P.publicos()) {
+    const emp = 'rubro-' + id;
+    if ((await sql`select 1 from empresas where id = ${emp}`).length) continue;
+    await sql`insert into empresas(id, nombre, origen) values(${emp}, ${nombre + ' (demo ficticia)'}, ${'semilla:' + emp})`;
+    for (const [n, r] of [['admin', 'admin'], ['editor', 'editor']]) await sql`insert into users(emp, name, pw, role) values(${emp}, ${id + '.' + n}, ${A.L.hashPw(CLAVE)}, ${r})`;
+    await sql.transaction(P.consultasSemilla(sql, emp, P.paquete(id)));
+    await sql`insert into docs(emp, col, id, data) values(${emp}, 'config', 'empresa', ${JSON.stringify({ nombre: nombre + ' Demo', pais: PAIS_DEMO[id] || 'CL' })}::jsonb) on conflict do nothing`;
+    hechas.push(emp);
+  }
+  return hechas;
 }
 
 async function sembrar(A, llamar, cookieDe) {
@@ -113,7 +134,7 @@ async function sembrar(A, llamar, cookieDe) {
   for (const [i, [id, nombre, tipo, lev]] of ETAPAS.entries())
     await put('demo-lacteos', 'etapas', id, { nombre, tipo, orden: i + 1, lev: lev || 'Por levantar', actividades: [] });
   for (const [c, d] of Object.entries(docsLacteos())) await put('demo-lacteos', 'poev', c, d);
-  await put('demo-lacteos', 'fuentes', 'F-001', { titulo: 'Manual del pasteurizador (ficticio)', tipo: 'Manual o instructivo existente', estado: 'vigente', etapas: 'PAS', orig: 'Autorizado', fecha: HOY });
+  await put('demo-lacteos', 'fuentes', 'F-001', { titulo: 'Manual del pasteurizador (ficticio)', tipo: 'Manual o instructivo existente', estado: 'vigente', etapas: 'PAS', orig: 'autorizado', fecha: HOY });
 
   // Versiones: por la API, para que el servidor ponga versión, firmas, vigencia y archivo
   const login = async name => cookieDe(await llamar(A.auth, { method: 'POST', body: { action: 'login', name, password: CLAVE, rm: true } }));
@@ -125,7 +146,7 @@ async function sembrar(A, llamar, cookieDe) {
   await put('demo-versiones', 'config', 'empresa', { nombre: 'Conservas Ficticias Demo', planta: 'Planta de prueba' });
   for (const [i, [id, nombre, tipo]] of [['REC', 'Recepción de materia prima', 'principal'], ['COC', 'Cocción', 'principal'], ['ENV', 'Envasado', 'principal']].entries())
     await w(ed, 'etapas/' + id, { nombre, tipo, orden: i + 1, lev: 'Levantado', actividades: [] });
-  await w(ed, 'fuentes/F-001', { titulo: 'Ficha técnica (ficticia)', estado: 'vigente', orig: 'Autorizado', fecha: HOY });
+  await w(ed, 'fuentes/F-001', { titulo: 'Ficha técnica (ficticia)', estado: 'vigente', orig: 'autorizado', fecha: HOY });
   const aprobar = async (c, extra = {}) => { const d = { ...(await doc('demo-versiones', c)), estado: 'Aprobado', ...extra }; await w(ap, 'poev/' + c, d) };
   const doc = async (emp, c) => (await sql`select data from docs where emp = ${emp} and col = 'poev' and id = ${c}`)[0].data;
   // A: v1 aprobada y vigente
@@ -156,7 +177,7 @@ async function sembrarEquipo(A, llamar, login, w, sql) {
   await w(sup, 'config/empresa', { nombre: 'Quesería Ficticia Equipo', planta: 'Planta de prueba', aprobN: 'Supervisora de prueba', aprobC: 'Jefatura de calidad' });
   for (const [i, [id, nombre, lev]] of [['REC', 'Recepción de leche', 'Validado'], ['PAS', 'Pasteurización', 'Levantado'], ['MDE', 'Moldeo y prensado', 'En levantamiento'], ['ENV', 'Envasado', 'Levantado'], ['MAD', 'Maduración', 'Por levantar']].entries())
     await w(sup, 'etapas/' + id, { nombre, tipo: 'principal', orden: i + 1, lev, actividades: [] });
-  await w(sup, 'fuentes/F-001', { titulo: 'Manual del pasteurizador (ficticio)', estado: 'vigente', orig: 'Autorizado', fecha: diaCL(-20) });
+  await w(sup, 'fuentes/F-001', { titulo: 'Manual del pasteurizador (ficticio)', estado: 'vigente', orig: 'autorizado', fecha: diaCL(-20) });
   // Ana: aprobado a la primera
   await w(ana, 'poev/POEV-REC-001', conCambios(completo('REC', 'Recepción y muestreo de leche', ['Tomar la muestra del estanque', 'Medir la temperatura', 'Registrar el resultado']), 'eq.ana'));
   await rv(sup, { action: 'asignar', codigo: 'POEV-REC-001', asignado: 'eq.ana', plazo: diaCL(10) });
@@ -180,7 +201,7 @@ async function sembrarEquipo(A, llamar, login, w, sql) {
   await rv(sup, { action: 'asignar', codigo: 'POEV-PAS-002', asignado: 'eq.bruno', plazo: diaCL(5) });
   await estado(bruno, 'POEV-PAS-002', 'En revisión', { firmas: { reviso: { n: 'Supervisora de prueba' } } });
   // Bruno: borrador incompleto con el plazo vencido
-  await w(bruno, 'poev/POEV-MDE-001', conCambios({ tipo: 'POEV', titulo: 'Moldeo y prensado', etapa: 'MDE', quesos: [], estado: 'Borrador', sec: { objetivo: { t: 'Dar forma al queso y eliminar el suero.', origen: 'Observado en planta' } }, pasos: [{ accion: 'Llenar los moldes', punto: '' }], pq: [], anexos: [], firmas: {}, pendientes: '' }, 'eq.bruno'));
+  await w(bruno, 'poev/POEV-MDE-001', conCambios({ tipo: 'POEV', titulo: 'Moldeo y prensado', etapa: 'MDE', quesos: [], estado: 'Borrador', sec: { objetivo: { t: 'Dar forma al queso y eliminar el suero.', origen: 'observado' } }, pasos: [{ accion: 'Llenar los moldes', punto: '' }], pq: [], anexos: [], firmas: {}, pendientes: '' }, 'eq.bruno'));
   await rv(sup, { action: 'asignar', codigo: 'POEV-MDE-001', asignado: 'eq.bruno', plazo: diaCL(-2) });
   // Bruno: devuelto una vez, corregido y aprobado; con una nota de aprobación
   await w(bruno, 'poev/POEV-ENV-001', conCambios(completo('ENV', 'Envasado al vacío', ['Ubicar el queso en la bolsa', 'Sellar al vacío', 'Rotular con el lote']), 'eq.bruno'));
@@ -205,4 +226,4 @@ async function sembrarEquipo(A, llamar, login, w, sql) {
   await sql`update users set visto = now() - interval '3 days', donde = 'inicio', last_login = now() - interval '3 days' where emp = ${E} and name = 'eq.bruno'`;
 }
 
-module.exports = { sembrar, CLAVE, EMPRESAS, ETAPAS, docsLacteos, completo };
+module.exports = { sembrar, sembrarRubros, CLAVE, EMPRESAS, ETAPAS, docsLacteos, completo };

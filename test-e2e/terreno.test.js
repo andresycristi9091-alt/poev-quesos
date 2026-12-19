@@ -51,7 +51,7 @@ test('anotar desde el documento y clasificar como pregunta, evidencia y paso', o
   await page.waitForFunction(() => { const L = [...document.querySelectorAll('#ed [data-k^="pasos."][data-k$=".accion"]')]; return L.length && L.at(-1).value === 'Tomar la muestra con el cucharón esterilizado' });
   assert.equal(await page.evaluate(()=>TERRENO.porClasificar().filter(n=>n.texto.includes('Tomar la muestra')).length),1,'abrir el editor no resuelve la nota');
   await page.locator('#modal [data-act=guardar]').first().click();
-  await page.waitForFunction(c => (window.APP.S().poev[c].pasos || []).some(p => p.accion === 'Tomar la muestra con el cucharón esterilizado' && p.origen === 'Observado en planta'), code);
+  await page.waitForFunction(c => (window.APP.S().poev[c].pasos || []).some(p => p.accion === 'Tomar la muestra con el cucharón esterilizado' && p.origen === 'observado'), code);
   const d = (await servidor(page, 'poev')).poev[code];
   assert.equal(d.estado || 'Borrador', 'Borrador', 'clasificar no cambia el estado del documento');
   // las tres quedan resueltas y la bandeja lo muestra con su origen

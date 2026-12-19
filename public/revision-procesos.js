@@ -36,6 +36,13 @@
   const combo = (label,nombre,vals,actual) => campo(label,`<select${marca(actual)} name="${nombre}">${select(vals,actual || '')}</select>`);
   const text = (label,nombre,valor) => campo(label,`<textarea${marca(valor)} name="${nombre}" rows="2">${h(valor || '')}</textarea>`);
   const simplificar = x => String(x || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+  /* etapa que el paquete del rubro propone para un proceso importado: la primera cuyas claves aparecen en su nombre,
+     descripción o actividades (paquetes/*.json → etapas[].claves) */
+  const sugerida = c => {
+    const p=(s.datos?.paquetes||[]).find(x=>x.id===c.rubro);if(!p)return null;
+    const m=c.modelo||{},txt=' '+simplificar([m.proceso?.nombre,m.proceso?.descripcion,...(m.pasos||[]).map(x=>x.actividad)].join(' ')).replace(/[^a-z0-9]+/g,' ')+' ';
+    return (p.etapas||[]).find(e=>(e.claves||[]).some(k=>txt.includes(' '+simplificar(k)+' ')))||null;
+  };
   const etapas = () => ({ '':'Asignar después', ...opciones('etapa') });
   const tipo = () => ({ '':'Seleccionar', FP:'Ficha de procedimiento', ...opciones('tipo') });
   const bools = { '':'Sin confirmar', true:'Sí',false:'No' };
@@ -83,7 +90,7 @@
         ${reconocidos.map(c=>{
           const m = c.modelo.proceso;
           const nombre = m.nombre===P?'':m.nombre;
-          const ed = Object.entries(opciones('etapa')).find(([id,t])=> c.rubro==='municipal' && (id==='ADQ'||/adquisicion|compras/.test(simplificar(t))));
+          const sug = sugerida(c), ed = sug && Object.entries(opciones('etapa')).find(([id,t])=>id===sug.codigo||simplificar(t)===simplificar(sug.nombre));
           const confiable = c.confianza >= 0.8;
           return `<fieldset data-mr-candidato="${c.indice}" class="card mr-panel">
             <legend>${h(nombre || 'Proceso '+(c.indice+1))}</legend>
@@ -94,7 +101,7 @@
             ${combo('Tipo de documento','tipo',tipo(),confiable ? c.tipo : '')}
             ${combo('Rubro','rubro',{'':'Seleccionar',...rubros()},confiable ? c.rubro : '')}
             ${combo('Etapa','etapa',etapas(),ed?.[0] || (confiable ? c.etapa : ''))}
-            ${c.rubro==='municipal' && !ed ? '<p class="sm"><button type="button" data-mr-sugerir="ADQ">Agregar ADQ · Adquisiciones</button></p>' : ''}
+            ${sug && !ed ? `<p class="sm"><button type="button" data-mr-sugerir="${h(c.rubro)}:${h(sug.codigo)}">Agregar ${h(sug.codigo)} · ${h(sug.nombre)}</button></p>` : ''}
             ${Object.keys(opciones('producto')).length ? campo('Productos o servicios',`<select name="productos" multiple>${select(opciones('producto'))}</select>`) : ''}
           </fieldset>`;
         }).join('')}
@@ -253,8 +260,10 @@
     if (b.hasAttribute('data-mr-abrir')) ejecutar(()=>abrir(b.dataset.mrAbrir));
     if (b.hasAttribute('data-mr-reintentar')) cargar();
     if (b.hasAttribute('data-mr-sugerir')) {
-      if (!A().isAdmin) { A().toast('Pide a la administración que habilite la etapa Adquisiciones.'); return; }
-      ejecutar(async()=>{await api({accion:'catalogo',clase:'etapa',codigo:'ADQ',nombre:'Adquisiciones',orden:10,color:'#31678b'});await recargar();});
+      const [rid,cod]=b.dataset.mrSugerir.split(':'),e=((s.datos?.paquetes||[]).find(p=>p.id===rid)?.etapas||[]).find(x=>x.codigo===cod);
+      if (!e) return;
+      if (!A().isAdmin) { A().toast('Pide a la administración que habilite la etapa '+e.nombre+'.'); return; }
+      ejecutar(async()=>{await api({accion:'catalogo',clase:'etapa',codigo:e.codigo,nombre:e.nombre,orden:e.orden||0,color:e.color||'#31678b'});await recargar();});
     }
     if (b.hasAttribute('data-mr-ref')) {
       const origen=document.getElementById('mr-origen-'+b.dataset.mrRef);

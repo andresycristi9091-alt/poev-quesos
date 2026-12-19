@@ -296,6 +296,20 @@ function tipoReal(mime, buf) { const f = FIRMAS[mime]; return !f || f(buf) ? mim
 /* Dirección del cliente. En Vercel la escribe la plataforma (x-vercel-forwarded-for / x-real-ip, y reemplaza la
    x-forwarded-for que mande el navegador), así que no se puede falsear. Fuera de Vercel se toma la última dirección de
    x-forwarded-for, la que agregó el proxy más cercano (la primera la puede inventar cualquiera), o la del socket. */
+/* Región de la organización (país, zona, idioma, identificador fiscal), leída de config/empresa con 30 s de caché */
+const Region = require('../public/region');
+const REGIONES = new Map();
+async function region(emp) {
+  const c = REGIONES.get(emp);
+  if (c && c.t > Date.now()) return c.r;
+  let d = {};
+  try { const [x] = await sql`select data from docs where emp = ${emp} and col = 'config' and id = 'empresa'`; d = (x && x.data) || {} }
+  catch (e) { console.error('region', e.message) }
+  const r = Region.region(d);
+  REGIONES.set(emp, { r, t: Date.now() + 30e3 });
+  return r;
+}
+const olvidarRegion = emp => REGIONES.delete(emp);
 function ip(req) {
   const h = req.headers || {}, lista = x => String(x || '').split(',').map(s => s.trim()).filter(Boolean);
   const v = process.env.VERCEL
@@ -346,4 +360,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, clearSession, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

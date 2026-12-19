@@ -1,0 +1,6 @@
+# Pasteurización de leche (documento ficticio)
+Paso;Actividad;Responsable;Plazo
+1;Verificar la temperatura del pasteurizador;Operador de pasteurización;10 minutos
+2;Registrar la temperatura en la planilla;Operador de pasteurización;5 minutos
+Límite crítico: 72 °C durante 15 segundos
+Monitoreo del PCC: registro de temperatura cada hora

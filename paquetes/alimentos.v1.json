@@ -67,19 +67,22 @@
       "codigo": "CAL",
       "nombre": "Control de calidad en proceso",
       "orden": 110,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "tipo": "apoyo"
     },
     {
       "codigo": "LIM",
       "nombre": "Limpieza y sanitización",
       "orden": 120,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "tipo": "apoyo"
     },
     {
       "codigo": "NUE",
       "nombre": "Nuevas líneas y variedades",
       "orden": 130,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "tipo": "apoyo"
     }
   ],
   "productos": [
@@ -246,5 +249,41 @@
     "pasteur",
     "cuajad",
     "seguridad alimentaria"
-  ]
+  ],
+  "vocabulario": {},
+  "politica": {
+    "pcc": true,
+    "epp": true,
+    "segbad": true
+  },
+  "menu": {
+    "ocultar": []
+  },
+  "terminos": {
+    "magnitudes": [
+      {
+        "clave": "salmuera",
+        "patron": "salmuera"
+      },
+      {
+        "clave": "cuajo",
+        "patron": "cuajo"
+      },
+      {
+        "clave": "fermento",
+        "patron": "fermento"
+      },
+      {
+        "clave": "cloruro",
+        "patron": "cloruro"
+      },
+      {
+        "clave": "grasa",
+        "patron": "grasa"
+      }
+    ],
+    "unidades": [
+      "°\\s?B[eé]"
+    ]
+  }
 }

@@ -25,7 +25,12 @@
       "codigo": "MEJ",
       "nombre": "Mejora",
       "orden": 40,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "tipo": "apoyo",
+      "claves": [
+        "mejora continua",
+        "accion correctiva"
+      ]
     }
   ],
   "productos": [],
@@ -153,5 +158,38 @@
   "senales": [
     "sistema de gestion de calidad",
     "control de registros"
-  ]
+  ],
+  "vocabulario": {
+    "lugar": "terreno",
+    "lugar.titulo": "Operación",
+    "area": "Área",
+    "area.def": "Operaciones",
+    "equipo": "equipo",
+    "equipos": "equipos",
+    "Equipo": "Equipo",
+    "Equipos": "Equipos",
+    "equipo.nuevo": "Agregar un equipo",
+    "operador": "persona a cargo",
+    "producto": "producto o servicio",
+    "productos": "productos o servicios",
+    "Productos": "Productos y servicios",
+    "origen.observado": "Observado en terreno",
+    "vocabulario": "Vocabulario de la organización",
+    "ej.operacion": "Revisar el avance semanal del plan",
+    "ej.primero": "Reunir los registros de la semana",
+    "ej.etapa": "revisar indicadores forma parte del seguimiento",
+    "ej.funcion": "Equipo de uso general"
+  },
+  "politica": {
+    "pcc": false,
+    "epp": false,
+    "segbad": true
+  },
+  "menu": {
+    "ocultar": []
+  },
+  "terminos": {
+    "magnitudes": [],
+    "unidades": []
+  }
 }

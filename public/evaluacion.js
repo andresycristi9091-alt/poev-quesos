@@ -14,6 +14,8 @@
    - No bloquean: pasos sin foto, alertas de seguridad por revisar a mano y la revisión del modelo del diagrama. */
 (function(){
 const SEC=typeof module==='object'&&module.exports?require('./secciones'):window.Secciones;
+const VC=typeof module==='object'&&module.exports?require('./vocab'):window.Vocab,Origen=VC.Origen; // origen como clave ('autorizado'/'observado'); reconoce también el texto antiguo
+const obsT=()=>VC.T('origen.observado').toLowerCase(),autT=()=>VC.T('origen.autorizado');
 const {AUTO,sk,sx,conTexto,tablaTiene,vacia}=SEC;
 const PC='[PENDIENTE DE VALIDACIÓN]',CT='[CONTRADICCIÓN]',MARCA=/\[PENDIENTE DE VALIDACIÓN\]|\[CONTRADICCIÓN\]/g;
 const one=s=>String(s??'').replace(/\s+/g,' ').trim();
@@ -60,6 +62,13 @@ const POLITICA={
   modelo:{bloquea:[],grav:'sugerencia'}
 };
 const TRANS={enviar:'Enviar a revisión',aprobar:'Aprobar'};
+/* Política de requisitos del rubro (config/rubro.politica, la copia el paquete al instalarlo): una planta de alimentos exige
+   puntos críticos (PCC) y EPP; un municipio o una oficina no. Sin política guardada, todo se exige: así seguían las
+   organizaciones que ya existían, sin cambios. */
+const POL_DEF={pcc:true,epp:true,segbad:true};
+const politicaDe=ctx=>{const x=(ctx&&ctx.politica)||{},r={...POL_DEF};for(const k of Object.keys(POL_DEF))if(typeof x[k]==='boolean')r[k]=x[k];return r};
+/* con la política del rubro, una sección de EPP que no se exige cuenta como opcional */
+const opcional=(s,pol)=>!!s.opcional||(s.tabla==='epp'&&!pol.epp);
 
 /* dónde está un campo del documento, con la clave del editor (data-k) y el ancla de su bloque */
 function lugar(p,ruta,ctx){
@@ -93,7 +102,7 @@ const contarMarcas=p=>(JSON.stringify(p||{}).match(MARCA)||[]).length;
    - autorizadas: de las secciones con contenido, cuántas no tienen nada pendiente ni sin autorizar.
    - pasos: total y con foto. */
 function metricas(p,ctx){
-  const sc=(ctx&&ctx.secciones)||[],man=sc.filter(s=>!AUTO.includes(s.tabla)),obl=man.filter(s=>!s.opcional);
+  const sc=(ctx&&ctx.secciones)||[],pol=politicaDe(ctx),man=sc.filter(s=>!AUTO.includes(s.tabla)),obl=man.filter(s=>!opcional(s,pol));
   const conC=obl.filter(s=>!vacia(p,s)),na=obl.filter(s=>sx(p,s.id).na),ps=p.pasos||[];
   return{secciones:{con:conC.length,total:obl.length,na:na.length,auto:sc.length-man.length,opcionales:man.length-obl.length,pct:obl.length?Math.round(conC.length/obl.length*100):100},
     pasos:{total:ps.length,conFoto:ps.filter(s=>s&&s.foto).length},marcas:contarMarcas(p)};
@@ -101,7 +110,8 @@ function metricas(p,ctx){
 
 function evaluar(p,ctx){
   p=p||{};ctx=ctx||{};const sc=ctx.secciones||[],T=ctx.tablas||TABLAS_BASE,code=p.codigo||ctx.codigo||'',ver=+p.version||0;
-  const obs=[],add=(regla,donde,motivo,accion,extra)=>{const P=POLITICA[regla];obs.push({id:regla+':'+(donde.campo||donde.ancla||''),regla,doc:code,version:ver,donde,ubic:donde.ubic,motivo,accion,grav:P.grav,bloquea:P.bloquea.slice(),...(extra||{})})};
+  const pol=politicaDe(ctx),suave=r=>!pol.pcc&&(r==='pcc_sin_criterio'||r==='pcc_sin_respuesta');
+  const obs=[],add=(regla,donde,motivo,accion,extra)=>{const P=suave(regla)?{grav:'sugerencia',bloquea:[]}:POLITICA[regla];obs.push({id:regla+':'+(donde.campo||donde.ancla||''),regla,doc:code,version:ver,donde,ubic:donde.ubic,motivo,accion,grav:P.grav,bloquea:P.bloquea.slice(),...(extra||{})})};
   // identificación
   if(!one(p.titulo))add('identificacion',{tipo:'campo',campo:'titulo',ancla:'es-ident',ubic:'Título'},'El documento no tiene título','Escribir el título');
   if(!one(p.etapa))add('identificacion',{tipo:'campo',campo:'etapa',ancla:'es-ident',ubic:'Etapa'},'El documento no tiene etapa','Elegir la etapa');
@@ -115,7 +125,7 @@ function evaluar(p,ctx){
     if(!s.foto)add('paso_sin_foto',{...L('foto'),campo:'pasos.'+i+'.foto'},`El paso ${N} no tiene foto`,`Agregar foto al paso ${N}`);
   });
   // secciones obligatorias vacías (la regla que ya aplicaba el servidor)
-  sc.filter(s=>!s.opcional&&vacia(p,s)).forEach(s=>add('seccion_vacia',{tipo:'seccion',sec:sk(s.id),campo:s.sinTexto?'':'sec.'+sk(s.id)+'.t',ancla:'es-'+sk(s.id),ubic:s.t},`«${s.t}» está vacía`,'Completar o marcar «No aplica»'));
+  sc.filter(s=>!opcional(s,pol)&&vacia(p,s)).forEach(s=>add('seccion_vacia',{tipo:'seccion',sec:sk(s.id),campo:s.sinTexto?'':'sec.'+sk(s.id)+'.t',ancla:'es-'+sk(s.id),ubic:s.t},`«${s.t}» está vacía`,'Completar o marcar «No aplica»'));
   // datos marcados como pendientes o contradictorios
   marcas(p,ctx).forEach((m,j)=>add('dato_pendiente',m,`${m.marca===CT?'Dato con contradicción entre fuentes':'Dato pendiente de validación'} en ${m.ubic}`,'Completar el dato con su fuente',{id:'dato_pendiente:'+m.campo+'#'+j,extracto:m.extracto}));
   // datos técnicos: fuente y autorización
@@ -123,12 +133,12 @@ function evaluar(p,ctx){
   for(const [k,t] of Object.entries(T)){if(!(t.cols||[]).some(c=>c.k==='origen'))continue;const c0=(t.cols[0]||{}).k;
     (p[k]||[]).forEach((r,i)=>{if(!rowFull(r))return;const L=lugar(p,[k,String(i),'origen'],ctx),nm=(t.cols[0]||{}).l+': '+(r[c0]||'sin nombre');
       if(!one(r.fuente))add('sin_fuente',lugar(p,[k,String(i),'fuente'],ctx),`${nm} no indica su fuente`,'Indicar la fuente (F-001…)');
-      if(r.origen!=='Autorizado')add('sin_autorizar',L,`${nm}: ${r.origen?'observado en planta':'sin clasificar'}, aún no autorizado`,'Confirmar con el responsable y marcar «Autorizado»')})}
-  ps.forEach((s,i)=>{if(rowFull(s)&&s.origen!=='Autorizado')add('sin_autorizar',lugar(p,['pasos',String(i),'origen'],ctx),`Paso ${i+1}: ${s.origen?'observado en planta':'sin clasificar'}, aún no autorizado`,'Confirmar con el responsable y marcar «Autorizado»')});
+      if(!Origen.esAut(r.origen))add('sin_autorizar',L,`${nm}: ${r.origen?obsT():'sin clasificar'}, aún no autorizado`,`Confirmar con el responsable y marcar «${autT()}»`)})}
+  ps.forEach((s,i)=>{if(rowFull(s)&&!Origen.esAut(s.origen))add('sin_autorizar',lugar(p,['pasos',String(i),'origen'],ctx),`Paso ${i+1}: ${s.origen?obsT():'sin clasificar'}, aún no autorizado`,`Confirmar con el responsable y marcar «${autT()}»`)});
   tec.forEach(s=>{const x=sx(p,s.id),L={tipo:'seccion',sec:sk(s.id),campo:'sec.'+sk(s.id)+'.origen',ancla:'es-'+sk(s.id),ubic:s.t};
     if(!one(x.fuente))add('sin_fuente',{...L,campo:'sec.'+sk(s.id)+'.fuente'},`«${s.t}» es un dato técnico sin fuente`,'Indicar la fuente (F-001…)');
-    if(x.origen!=='Autorizado')add('sin_autorizar',L,`«${s.t}»: ${x.origen?'observado en planta':'sin clasificar'}, aún no autorizado`,'Confirmar con el responsable y marcar «Autorizado»')});
-  if(SEGBAD.test(JSON.stringify([p.sec,p.pasos,p.parametros,p.fallas,p.controles])))add('alerta_seguridad',{tipo:'campo',campo:'',ancla:'es-ident',ubic:'Todo el documento'},'Hay texto que parece hablar de anular o puentear un dispositivo de seguridad: revisarlo a mano; eso nunca se propone.','Revisar el texto');
+    if(!Origen.esAut(x.origen))add('sin_autorizar',L,`«${s.t}»: ${x.origen?obsT():'sin clasificar'}, aún no autorizado`,`Confirmar con el responsable y marcar «${autT()}»`)});
+  if(pol.segbad&&SEGBAD.test(JSON.stringify([p.sec,p.pasos,p.parametros,p.fallas,p.controles])))add('alerta_seguridad',{tipo:'campo',campo:'',ancla:'es-ident',ubic:'Todo el documento'},'Hay texto que parece hablar de anular o puentear un dispositivo de seguridad: revisarlo a mano; eso nunca se propone.','Revisar el texto');
   // revisión del modelo (diagrama): orienta; lo que ya está arriba no se repite
   const ya=new Set(obs.filter(o=>o.donde.tipo==='paso').map(o=>o.donde.i+':'+o.donde.k));
   (ctx.revision||[]).forEach((x,j)=>{if(x.paso!=null&&(ya.has(x.paso+':'+x.k)||(x.k==='foto')))return;if(x.paso==null&&x.k==='pasos'&&!ps.length&&obs.some(o=>o.regla==='seccion_vacia'&&/pasos/.test(o.donde.sec||'')))return;
@@ -146,6 +156,6 @@ const bloqueos=(p,t,ctx)=>evaluar(p,ctx)[t]||[];
 function fotos(docs){const L=[];(docs||[]).forEach(p=>(p.pasos||[]).forEach((s,i)=>L.push({doc:p.codigo,i,foto:!!(s&&s.foto),accion:one(s&&s.accion)})));
   return{total:L.length,con:L.filter(x=>x.foto).length,sin:L.filter(x=>!x.foto)}}
 
-const E={PC,CT,TABLAS_BASE,tablasDe,POLITICA,TRANS,evaluar,bloqueos,marcas,contarMarcas,metricas,fotos,partes,respaldoDe,lugar,rowFull,SEGBAD};
+const E={PC,CT,TABLAS_BASE,tablasDe,POLITICA,POL_DEF,politicaDe,TRANS,evaluar,bloqueos,marcas,contarMarcas,metricas,fotos,partes,respaldoDe,lugar,rowFull,SEGBAD};
 if(typeof module==='object'&&module.exports)module.exports=E;else window.Evaluacion=E;
 })();

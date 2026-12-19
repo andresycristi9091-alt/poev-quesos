@@ -7,13 +7,32 @@
       "codigo": "ADQ",
       "nombre": "Adquisiciones",
       "orden": 10,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "claves": [
+        "adquisicion",
+        "adquisiciones",
+        "compra",
+        "compras",
+        "licitacion",
+        "orden de compra",
+        "cotizacion",
+        "proveedor",
+        "convenio marco"
+      ]
     },
     {
       "codigo": "FIN",
       "nombre": "Finanzas",
       "orden": 20,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "claves": [
+        "presupuesto",
+        "pago",
+        "pagos",
+        "tesoreria",
+        "contabilidad",
+        "devengo"
+      ]
     },
     {
       "codigo": "DAF",
@@ -25,7 +44,13 @@
       "codigo": "ARC",
       "nombre": "Gestión documental",
       "orden": 40,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "claves": [
+        "archivo",
+        "gestion documental",
+        "oficina de partes",
+        "expediente"
+      ]
     }
   ],
   "productos": [],
@@ -212,5 +237,38 @@
     "tipo_actuacion": [
       "Tipo de actuación"
     ]
+  },
+  "vocabulario": {
+    "lugar": "terreno",
+    "lugar.titulo": "Terreno",
+    "area": "Dirección o departamento",
+    "area.def": "Administración municipal",
+    "equipo": "equipo",
+    "equipos": "equipos",
+    "Equipo": "Equipo o vehículo",
+    "Equipos": "Equipos y vehículos",
+    "equipo.nuevo": "Agregar un equipo o vehículo",
+    "operador": "funcionario",
+    "producto": "servicio",
+    "productos": "servicios",
+    "Productos": "Servicios",
+    "origen.observado": "Observado en terreno",
+    "vocabulario": "Vocabulario municipal",
+    "ej.operacion": "Registrar una solicitud de compra",
+    "ej.primero": "Revisar que la solicitud tenga disponibilidad presupuestaria",
+    "ej.etapa": "emitir la orden de compra forma parte de adquisiciones",
+    "ej.funcion": "Camión aljibe para reparto de agua potable"
+  },
+  "politica": {
+    "pcc": false,
+    "epp": false,
+    "segbad": false
+  },
+  "menu": {
+    "ocultar": []
+  },
+  "terminos": {
+    "magnitudes": [],
+    "unidades": []
   }
 }

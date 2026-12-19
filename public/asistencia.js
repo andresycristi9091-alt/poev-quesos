@@ -9,16 +9,22 @@
      desvío), con una pregunta concreta para el responsable. Nada se inventa: lo que falta queda «Pendiente de validación».
    La asistencia no publica, no aprueba y no cambia permisos: solo propone, y la persona acepta, corrige o rechaza. */
 (function(root){
+const VC=typeof module==='object'&&module.exports?require('./vocab'):window.Vocab,Origen=VC.Origen; // origen del dato como clave interna
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
-const UNIT='(?:°\\s?C|º\\s?C|°\\s?B[eé]|%|min(?:utos?)?|h(?:oras?)?|seg(?:undos?)?|kg|ml|lt|litros?|bar|psi|rpm|mm|cm|g|l)';
-const VAL=new RegExp('(?<![\\w.,])-?\\d{1,4}(?:[.,]\\d{1,2})?(?:\\s?(?:a|-|–)\\s?-?\\d{1,4}(?:[.,]\\d{1,2})?)?\\s?'+UNIT+'(?![\\wáéíóúñ])','i');
+/* unidades y magnitudes: las genéricas aquí; las del rubro (°Bé, salmuera…) desde Vocab.terminos() (paquetes/*.json) */
+const UNIT_GEN=['°\\s?C','º\\s?C','%','min(?:utos?)?','h(?:oras?)?','seg(?:undos?)?','kg','ml','lt','litros?','bar','psi','rpm','mm','cm','g','l'];
+const MAG_GEN=[['temperatura',/temperatura/],['tiempo',/\btiempo|duraci/],['presion',/presi[oó]n/],['dosis',/dosis/],['concentracion',/concentraci/],['acidez',/acidez/],['ph',/\bph\b/],['velocidad',/velocidad/],['caudal',/caudal/],['humedad',/humedad/],['peso',/\bpeso/],['volumen',/volumen/]];
+let RV=-1,VAL,MAG;
+function armar(){if(RV===VC.terminosV())return;RV=VC.terminosV();const t=VC.terminos();
+  const UNIT='(?:'+[...t.unidades,...UNIT_GEN].join('|')+')'; // las del rubro primero: «°Bé» antes que «°»… y que «g»
+  VAL=new RegExp('(?<![\\w.,])-?\\d{1,4}(?:[.,]\\d{1,2})?(?:\\s?(?:a|-|–)\\s?-?\\d{1,4}(?:[.,]\\d{1,2})?)?\\s?'+UNIT+'(?![\\wáéíóúñ])','i');
+  MAG=[...MAG_GEN,...t.magnitudes.map(m=>[m.clave,new RegExp(m.patron,'i')])]}
 const PHV=/\bpH\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i;
 /* magnitudes que se comparan entre fuentes; la clave es la magnitud más la palabra que la acompaña («temperatura de pasteurización») */
-const MAG=[['temperatura',/temperatura/],['tiempo',/\btiempo|duraci/],['presion',/presi[oó]n/],['dosis',/dosis/],['concentracion',/concentraci/],['acidez',/acidez/],['ph',/\bph\b/],['salmuera',/salmuera/],['velocidad',/velocidad/],['caudal',/caudal/],['humedad',/humedad/],['peso',/\bpeso/],['volumen',/volumen/]];
 const VACIAS=new Set(['de','del','la','el','los','las','en','a','al','y','para','por','con','se','es','debe','ser','sera','que','un','una','entre']);
-function clave(l){const n=norm(l);const m=MAG.find(([,re])=>re.test(n));if(!m)return null;
+function clave(l){armar();const n=norm(l);const m=MAG.find(([,re])=>re.test(n));if(!m)return null;
   const tras=(n.split(m[1])[1]||'').split(/\d/)[0],w=tras.replace(/[^a-z\s]/g,' ').split(/\s+/).filter(x=>x&&!VACIAS.has(x)&&x.length>2).slice(0,2);return[m[0],...w].join(' ')}
-const valorDe=l=>{const p=PHV.exec(l);if(p&&/\bph\b/i.test(l))return'pH '+p[1].replace(',','.');const m=VAL.exec(l);return m?m[0].replace(/\s+/g,' ').replace(',','.').trim():null};
+const valorDe=l=>{armar();const p=PHV.exec(l);if(p&&/\bph\b/i.test(l))return'pH '+p[1].replace(',','.');const m=VAL.exec(l);return m?m[0].replace(/\s+/g,' ').replace(',','.').trim():null};
 const mismoValor=(a,b)=>norm(a).replace(/\s|º/g,'').replace('°','')===norm(b).replace(/\s|º/g,'').replace('°','');
 /* instrucciones dirigidas al sistema dentro de un archivo: se ignoran y se informan */
 const AJENA=[/\b(ignora|ignorar|olvida|olvidar|omite|omitir|desestima)\b.{0,40}\b(instrucci|indicaci|lo anterior|reglas|todo lo)/i,
@@ -44,7 +50,7 @@ function analizar(fuentes,opt){opt=opt||{};const titulo=opt.titulo||'esta operac
       if(l.length<6||l.length>300)return;const v=valorDe(l),k=clave(l);if(!v||!k)return;
       const id=k+'|'+norm(v)+'|'+f.id;if(visto.has(id))return;visto.add(id);
       const s={id:'s'+sug.length,campo:'parametro',clave:k,param:l.replace(/^\s*(\d{1,2}[.)\-–]|[-•*▪●])\s*/,'').slice(0,90),valor:v,
-        fuente:{id:f.id,titulo:f.titulo||f.id,linea:i+1,fragmento:l.slice(0,300)},origen:f.orig==='Autorizado'?'Autorizado':'Observado en planta',estado:'Extraído de una fuente'};
+        fuente:{id:f.id,titulo:f.titulo||f.id,linea:i+1,fragmento:l.slice(0,300)},origen:Origen.esAut(f.orig)?Origen.AUT:Origen.OBS,estado:'Extraído de una fuente'};
       sug.push(s);if(!porClave.has(k))porClave.set(k,[]);porClave.get(k).push(s)})}
   const contra=[];
   for(const [k,L] of porClave){const fs=new Set(L.map(s=>s.fuente.id));if(fs.size<2)continue;

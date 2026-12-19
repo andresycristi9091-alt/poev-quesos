@@ -8,7 +8,7 @@
     'Aprobado':[['Borrador','Crear versión nueva',ED],['Obsoleto','Dejar obsoleto',AP]],
     'Obsoleto':[['Borrador','Crear versión nueva',AP]]
   };
-  const fecha=x=>new Date(x).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'});
+  const fecha=x=>new Date(x).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'});
   function controles(r) {
     const licencia=R.estado.datos?.config.licencia;
     if (licencia && !licencia.modulos.includes('control')) return '';
