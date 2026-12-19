@@ -45,7 +45,7 @@ const hoy=(zona,d)=>new Intl.DateTimeFormat('en-CA',{timeZone:zonaOk(zona)?zona:
 let actual=region({});
 const fijar=cfg=>{actual=region(cfg);return actual};
 /* una fecha sin hora (AAAA-MM-DD) se muestra tal cual: no se corre al día anterior por la zona horaria */
-const fmt=(x,opt,r)=>{const solo=typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x),t=x instanceof Date?x:new Date(x);if(!isFinite(t))return'';const g=r||actual;
+const fmt=(x,opt,r)=>{const solo=typeof x==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(x),t=x instanceof Date?x:new Date(x);if(!isFinite(+t))return'';const g=r||actual;
   try{return t.toLocaleString(g.idioma,{timeZone:solo?'UTC':g.zona,...(opt||{})})}catch(e){return t.toISOString()}};
 const fecha=(x,opt,r)=>fmt(x,opt||{day:'2-digit',month:'2-digit',year:'numeric'},r);
 const comparar=(a,b,r)=>String(a).localeCompare(String(b),(r||actual).idioma);

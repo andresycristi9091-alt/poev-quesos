@@ -2,13 +2,15 @@ const { neon } = require('@neondatabase/serverless');
 const crypto = require('crypto');
 const SS = require('./_supersuite');
 function sinBasePreview() {
-  const error=new Error('Configura la base de datos aislada para esta vista previa.');
+  const error=/** @type {Error & {code?: string}} */ (new Error('Configura la base de datos aislada para esta vista previa.'));
   error.code='KAIROTH_PREVIEW_DB';
   throw error;
 }
 sinBasePreview.transaction=sinBasePreview;
 const preview=process.env.VERCEL_ENV==='preview';
 const destino=preview?process.env.KAIROTH_PREVIEW_DATABASE_URL:process.env.DATABASE_URL;
+/** @type {import('@neondatabase/serverless').NeonQueryFunction<false, false>} */
+// @ts-ignore: sin base aislada, una vista previa usa sinBasePreview, que rechaza cualquier consulta
 const sql=preview && (!destino || !process.env.KAIROTH_PREVIEW_AUTH_SECRET || destino===process.env.DATABASE_URL)?sinBasePreview:neon(destino);
 const SECRET = (preview ? process.env.KAIROTH_PREVIEW_AUTH_SECRET : process.env.AUTH_SECRET) || '';
 const ROLES = ['supervisor', 'admin', 'aprobador', 'editor', 'validador', 'lector'];
@@ -37,7 +39,6 @@ function cupoDe(d, porDefecto) {
 }
 const PRINCIPAL = 'principal'; // la planta que ya usaba Kairoth antes de ser multiempresa
 const b64 = b => Buffer.from(b).toString('base64url');
-const J = o => JSON.stringify(o);
 
 /* ---------- esquema ----------
    Multiempresa: cada registro (docs, blobs, users, audit) lleva `emp`, el id de su empresa (tabla empresas).

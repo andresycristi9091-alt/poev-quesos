@@ -8,7 +8,7 @@ const A=()=>window.APP,$=s=>document.querySelector(s),esc=window.escapeHTML,enc=
 /* normaliza: minúsculas y sin tildes, para que «valvula» encuentre «Válvula» */
 const nz=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const SKIP=new Set(['foto','diagrama','blob','logo','firmas','cambios','aprobacion','retiro','envioRevision','niveles','nivV','induccion','sub','mime','creada','orden','idc','vigente']);
-function textos(o,out=[],d=0){if(d>5||o==null)return out;if(typeof o==='string'){if(o.trim())out.push(o)}else if(typeof o==='number'){}else if(Array.isArray(o))o.forEach(x=>textos(x,out,d+1));else if(typeof o==='object')for(const [k,v] of Object.entries(o))if(!SKIP.has(k))textos(v,out,d+1);return out}
+function textos(o,out=[],d=0){if(d>5||o==null)return out;if(typeof o==='string'){if(o.trim())out.push(o)}else if(typeof o==='number'){/* los números no se indexan */}else if(Array.isArray(o))o.forEach(x=>textos(x,out,d+1));else if(typeof o==='object')for(const [k,v] of Object.entries(o))if(!SKIP.has(k))textos(v,out,d+1);return out}
 const TIPOS=[['doc','Documentos'],['etapa','Procesos'],['maq','Máquinas'],['prod','Productos'],['fuente','Fuentes'],['universal','Procedimientos importados'],['seccion','Secciones de Kairoth']];
 /* vigencia en palabras: qué rige hoy en planta */
 function vigencia(p){const st=p.estado||'Borrador',v=+p.version||0,vv=p.vigente&&+p.vigente.v;

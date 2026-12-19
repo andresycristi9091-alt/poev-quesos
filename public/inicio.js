@@ -237,7 +237,6 @@ function filas(){const a=A(),L=a.activos(),rows=[];
   return rows}
 function lista(rows){if(!rows.length)return'<p class="mut">Nada pendiente.</p>';
   return`<ul class="tl">${rows.slice(0,10).map(([p,t,b])=>`<li><a href="${docH(p.codigo)}"><b>${esc(p.codigo)}</b> ${esc(p.titulo||'')}</a><span>${t}</span>${b?`<span class="tlb">${b}</span>`:''}</li>`).join('')}</ul>${rows.length>10?`<p class="sm mut">y ${rows.length-10} más en <a href="#manuales">Documentos</a>.</p>`:''}`}
-const falta=()=>lista(filas());
 
 /* ---------- Pendientes: datos por validar y pasos sin foto ---------- */
 function vPendientes(){CACHE=null;

@@ -29,6 +29,10 @@ jobs:
       - run: npm ci
       - name: Sintaxis, uso sin conexión y cabeceras de seguridad
         run: npm run verificar
+      - name: Lint (ESLint)
+        run: npm run lint
+      - name: Tipos del código del servidor (TypeScript sobre JSDoc)
+        run: npm run tipos
       - name: Pruebas con Postgres en memoria
         run: npm test
       - name: Dependencias sin vulnerabilidades altas

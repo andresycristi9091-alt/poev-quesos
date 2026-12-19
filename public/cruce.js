@@ -59,15 +59,15 @@ function parrafos(texto){
 }
 
 /* Códigos de error o alarma escritos en un texto: E01, ER-12, AL 3, F04, «Error 23», «Alarma n.º 5», «código A12». */
-const COD1=/\b(ERR|ER|E|ALM|AL|FLT|F)[\s\-]?(\d{1,4})\b/g;
-const COD2=/\b(error|alarma|falla|fallo|c[oó]digo)\s*(?:n\.?\s*[°ºo]\.?\s*|nro\.?\s*|#\s*)?:?\s*([A-Z]{0,3})[\s\-]?(\d{1,4})\b/gi;
+const COD1=/\b(ERR|ER|E|ALM|AL|FLT|F)[\s-]?(\d{1,4})\b/g;
+const COD2=/\b(error|alarma|falla|fallo|c[oó]digo)\s*(?:n\.?\s*[°ºo]\.?\s*|nro\.?\s*|#\s*)?:?\s*([A-Z]{0,3})[\s-]?(\d{1,4})\b/gi;
 function normCod(letras,num){
  const L=String(letras||'').toUpperCase(),n=parseInt(num,10);
  if(isNaN(n))return '';
  const P={ERR:'E',ER:'E',ERROR:'E',ALM:'AL',ALARMA:'AL',ALARM:'AL',FLT:'F',FALLA:'F',FALLO:'F',FAULT:'F',CODIGO:'',CÓDIGO:''};
  return (L in P?P[L]:L)+n;
 }
-const codigo=s=>{const t=String(s||'').trim();if(!t)return'';const m=/^(alarma|alarm|error|falla|fallo|fault|c[oó]digo|[A-Za-z]{0,3})\s*(?:n\.?\s*[°ºo]\.?\s*|nro\.?\s*|#\s*)?[\s\-]?0*(\d{1,4})$/i.exec(t);return m?normCod(m[1],m[2]):''};
+const codigo=s=>{const t=String(s||'').trim();if(!t)return'';const m=/^(alarma|alarm|error|falla|fallo|fault|c[oó]digo|[A-Za-z]{0,3})\s*(?:n\.?\s*[°ºo]\.?\s*|nro\.?\s*|#\s*)?[\s-]?0*(\d{1,4})$/i.exec(t);return m?normCod(m[1],m[2]):''};
 function codigos(texto){
  const out=new Map();
  for(const linea of String(texto||'').split(/\r?\n/)){
@@ -213,7 +213,7 @@ function armar(maq,an,base,opt){
   return s;
  });
  /* fallas: cada código del manual y cada error visto */
- d.fallas=errores(maq,an).map(e=>({falla:e.codigo.startsWith('sin código')?recorta((e.obs[0]||{}).texto,80):(e.manual&&e.manual.toUpperCase().replace(/[\s\-]/g,'').includes(e.codigo)?recorta(e.manual,110):e.codigo+(e.manual?' · '+recorta(e.manual,90):'')),
+ d.fallas=errores(maq,an).map(e=>({falla:e.codigo.startsWith('sin código')?recorta((e.obs[0]||{}).texto,80):(e.manual&&e.manual.toUpperCase().replace(/[\s-]/g,'').includes(e.codigo)?recorta(e.manual,110):e.codigo+(e.manual?' · '+recorta(e.manual,90):'')),
   causa:(e.obs.find(o=>o.causa)||{}).causa||(e.manual?recorta(e.manual,120):PC),
   accion:e.accion||PC,aviso:(e.obs.find(o=>o.aviso)||{}).aviso||PC,
   origen:e.obs.length?OBS:AUT,fuente:[e.f,...e.obs.map(fuenteObs)].filter(Boolean).join(', ')}));

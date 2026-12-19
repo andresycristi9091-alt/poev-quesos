@@ -75,7 +75,7 @@ window.supervision=function(me){
     return detalle.revisa?`<button class="sv-field" data-sv="ubicar" data-v="${h(texto.slice(0,450))}"><b>${h(ruta)}</b> · ${h(obj)}</button>`:`<div class="sv-row"><b>${h(ruta)}</b> · ${h(obj)}</div>`;
   }
   function ficha(publica=false){
-    const {vista,d}=detalle;
+    const {vista}=detalle;
     const params={clave};if(numero)params.ronda=numero;
     return vista.pasos.map((s,i)=>{
       const lugar='Paso '+(i+1)+' · '+s.accion.slice(0,150);

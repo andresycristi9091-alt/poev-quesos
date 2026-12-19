@@ -1,7 +1,7 @@
 /* Kairoth · capa de conexión: sesión, base de datos (sincronización incremental), copia local sin conexión, fotos y descargas */
 (function(){
 /* Ajustes de lectura guardados y etiquetas de tablas apiladas en celular (antes era un script en línea; la CSP no lo permite) */
-new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;const t=c.closest('table');c.dataset.l=(t&&t.rows[0]&&t.rows[0].cells[i]&&t.rows[0].cells[i].textContent)||''}}).observe(document,{childList:true,subtree:true});
+new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while((p=p.previousElementSibling))i+=p.colSpan;const t=c.closest('table');c.dataset.l=(t&&t.rows[0]&&t.rows[0].cells[i]&&t.rows[0].cells[i].textContent)||''}}).observe(document,{childList:true,subtree:true});
 try{const f=localStorage.getItem('poev.fs'),t=localStorage.getItem('poev.th');if(f)document.documentElement.style.setProperty('--fs',f);if(t)document.documentElement.dataset.theme=t}catch(e){}
 
 const ROLES={supervisor:'Supervisión de práctica',admin:'Supervisor',aprobador:'Aprobador',editor:'Creador de documentos',validador:'Validador / Operador',lector:'Solo lectura'};
@@ -39,74 +39,12 @@ async function demoApi(u,init){const m=((init&&init.method)||'GET').toUpperCase(
 /* URL de un archivo: lleva la empresa, así la caché del navegador nunca mezcla archivos de dos empresas */
 window.blobUrl=id=>!id?'':DEMO?(DBLOB.has(id)?DBLOB.get(id).url:(window.KDEMO_FOTOS&&KDEMO_FOTOS[id])||''):'/_blob/'+(ME&&ME.empresa&&ME.empresa.id?encodeURIComponent(ME.empresa.id)+'/':'')+encodeURIComponent(id);
 
-/* ---------- copia local (IndexedDB) para consultar sin conexión ---------- */
-const IDB={
-  open(){return new Promise((ok,no)=>{if(!window.indexedDB)return no(new Error('sin idb'));const r=indexedDB.open('poev',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)})},
-  async get(k){
-    let d;
-    try{
-      d=await this.open();
-      return await new Promise(ok=>{
-        const q=d.transaction('kv').objectStore('kv').get(k);
-        q.onsuccess=()=>ok(q.result);q.onerror=()=>ok(null);
-      });
-    }catch{return null}finally{d?.close()}
-  },
-  async modificar(f){
-    let d;
-    try{
-      d=await this.open();
-      return await new Promise(ok=>{
-        const t=d.transaction('kv','readwrite');
-        t.oncomplete=()=>ok(true);t.onabort=t.onerror=()=>ok(false);
-        f(t.objectStore('kv'));
-      });
-    }catch{return false}finally{d?.close()}
-  },
-  put(k,v){return this.modificar(store=>store.put(v,k))},
-  clear(){return this.modificar(store=>store.clear())}
-};
+/* copia local (IndexedDB): public/copia-local.js */
+const IDB=window.CopiaLocal;
 function net(msg,kind){let n=document.getElementById('netst');if(!msg){if(n)n.remove();return}if(!n){n=document.createElement('div');n.id='netst';n.setAttribute('role','status');document.body.appendChild(n)}n.className=kind||'';n.textContent=msg}
 
-/* ---------- contraseñas: ver/ocultar, Bloq Mayús, seguridad y confirmación ---------- */
-const EYE_ON='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>';
-const EYE_OFF='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.6 10.6 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4.2M6.6 6.6C3.9 8.3 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>';
-/* f = {id, label, ac (autocomplete), meter, match (id del campo a repetir), gen (botón generar), req, user (id del campo usuario)} */
-function pwField(f){
-  return `<div class="pwf"><label for="${f.id}">${f.label}</label><div class="pwi"><span class="pwbox"><input id="${f.id}" name="${f.name||f.id}" type="password" ${f.id==='lgp'?'placeholder="Tu contraseña"':''} autocomplete="${f.ac||'current-password'}" autocapitalize="none" autocorrect="off" spellcheck="false"${f.req===false?'':' required'}${f.min?` minlength="${f.min}"`:''}${f.meter?` aria-describedby="${f.id}-m"`:''}${f.match?` data-match="${f.match}" aria-describedby="${f.id}-c"`:''}${f.user?` data-user="${f.user}"`:''}><button type="button" class="eye" data-eye="${f.id}" aria-controls="${f.id}" aria-pressed="false" aria-label="Mostrar contraseña" title="Mostrar contraseña">${EYE_ON}</button></span>${f.gen?`<button type="button" class="gen sm" data-gen="${f.id}" title="Crear una contraseña segura al azar">Generar</button>`:''}</div>${f.meter?`<div class="pwm" id="${f.id}-m" data-meter="${f.id}" aria-live="polite"><span><i></i></span><small></small></div>`:''}${f.match?`<small class="match" id="${f.id}-c" aria-live="polite"></small>`:''}<small class="caps" data-caps="${f.id}" hidden>⇪ Bloq Mayús está activado</small></div>`;
-}
-const COMUNES=new Set(['12345678','123456789','1234567890','87654321','11111111','00000000','password','password1','contraseña','contrasena','qwertyui','qwerty123','asdfghjk','abcd1234','abc12345','iloveyou','admin123','administrador','12341234','11223344','queso123','kairoth','aether123']);
-function fuerza(p,u){
-  if(!p)return{l:0,t:''};
-  if(p.length<8)return{l:1,t:'Muy corta (mín. 8)'};
-  const lo=p.toLowerCase();
-  if(COMUNES.has(lo)||/^(.)\1+$/.test(p)||(u&&u.length>2&&lo.includes(u.toLowerCase())))return{l:1,t:'Fácil de adivinar'};
-  let s=0;if(p.length>=12)s++;if(p.length>=16)s++;if(/[a-z]/.test(p)&&/[A-Z]/.test(p))s++;if(/\d/.test(p))s++;if(/[^A-Za-z0-9]/.test(p))s++;
-  const l=s<=1?1:s===2?2:s===3?3:4;
-  return{l,t:['','Débil','Aceptable','Buena','Muy buena'][l]};
-}
-function genPw(){
-  const A='abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789',r=new Uint32Array(12);
-  for(;;){crypto.getRandomValues(r);const p=[...r].map(x=>A[x%A.length]).join('').replace(/(.{4})(?=.)/g,'$1-');if(/[a-z]/.test(p)&&/[A-Z]/.test(p)&&/\d/.test(p))return p}
-}
-function showPw(inp,on){const b=inp.parentElement.querySelector('.eye');inp.type=on?'text':'password';if(b){b.setAttribute('aria-pressed',on?'true':'false');const t=on?'Ocultar contraseña':'Mostrar contraseña';b.setAttribute('aria-label',t);b.title=t;b.innerHTML=on?EYE_OFF:EYE_ON}}
-function pwRefresh(root,inp){
-  const v=inp.value,m=root.querySelector(`[data-meter="${inp.id}"]`);
-  if(m){const un=inp.dataset.user?(root.querySelector('#'+inp.dataset.user)||{}).value:(ME&&ME.name);const f=fuerza(v,un);m.dataset.l=f.l;m.querySelector('small').textContent=f.t}
-  root.querySelectorAll('[data-match]').forEach(c=>{const o=root.querySelector('#'+c.dataset.match),out=root.querySelector('#'+c.id+'-c');if(!o||!out)return;
-    if(!c.value){out.textContent='';out.className='match';return}const ok=c.value===o.value;out.textContent=ok?'✓ Coinciden':'Las contraseñas no coinciden';out.className='match '+(ok?'si':'no')});
-}
-function wirePw(root){
-  root.addEventListener('click',e=>{
-    const b=e.target.closest('[data-eye]');if(b){const i=root.querySelector('#'+b.dataset.eye);if(i){const pos=i.selectionStart;showPw(i,i.type==='password');i.focus();try{i.setSelectionRange(pos,pos)}catch(x){}}return}
-    const g=e.target.closest('[data-gen]');if(g){const i=root.querySelector('#'+g.dataset.gen);if(!i)return;i.value=genPw();showPw(i,true);
-      root.querySelectorAll(`[data-match="${i.id}"]`).forEach(c=>{c.value=i.value;showPw(c,true)});pwRefresh(root,i);i.focus();i.select()}
-  });
-  root.addEventListener('input',e=>{const t=e.target;if(t.matches&&t.matches('.pwi input'))pwRefresh(root,root.querySelector('#'+(t.dataset.match||t.id))||t)});
-  const caps=e=>{const t=e.target;if(!t.matches||!t.matches('.pwi input')||!e.getModifierState)return;const c=root.querySelector(`[data-caps="${t.id}"]`);if(c)c.hidden=!e.getModifierState('CapsLock')};
-  root.addEventListener('keydown',caps);root.addEventListener('keyup',caps);
-  root.addEventListener('focusout',e=>{const t=e.target;if(t.matches&&t.matches('.pwi input')){const c=root.querySelector(`[data-caps="${t.id}"]`);if(c)c.hidden=true}});
-}
+/* contraseñas (ver/ocultar, seguridad, generar, confirmar): public/claves.js */
+const {pwField,showPw,pwRefresh,wirePw}=Claves;Claves.usuario(()=>ME&&ME.name);
 /* el navegador guarda la contraseña en su propio gestor (Chrome, Edge, Safari, Firefox); la app nunca la guarda en el equipo */
 async function guardarEnNavegador(id,password){
   try{if(window.PasswordCredential&&navigator.credentials&&navigator.credentials.store)await navigator.credentials.store(new PasswordCredential({id,password,name:id}))}catch(e){}
@@ -186,6 +124,7 @@ function loginUI(info){return new Promise(res=>{
 /* ---------- enlace de activación (#activar=CÓDIGO): lo entrega la Supersuite al habilitar una empresa o restablecer un acceso.
    La persona crea su propia contraseña; el código se usa una sola vez y se quita de la barra de direcciones al abrirlo. ---------- */
 function tomarEnlace(){const m=/^#activar=([A-Za-z0-9_-]{20,100})$/.exec(location.hash||'');if(!m)return null;try{history.replaceState(null,'',location.pathname+location.search+'#inicio')}catch(e){}return m[1]}
+// eslint-disable-next-line no-async-promise-executor -- la pantalla resuelve al terminar; sus errores se muestran en ella
 function activarUI(token){return new Promise(async res=>{
   const d=document.createElement('div');d.id='lg';
   d.innerHTML=`<div class="lgw">${marcaAcceso(true)}<form aria-labelledby="act" novalidate><p class="eb">Activar acceso</p><h1 id="act">Comprobando el enlace…</h1></form>${LGF()}</div>`;
@@ -222,6 +161,7 @@ function activarUI(token){return new Promise(async res=>{
 /* ---------- invitación a otra empresa (#unirse=CÓDIGO): la entrega el supervisor de esa empresa. Se abre después de iniciar
    sesión con la cuenta de siempre; al aceptar, la persona queda como miembro con el rol de la invitación. ---------- */
 function tomarUnirse(){const m=/^#unirse=([A-Za-z0-9_-]{20,100})$/.exec(location.hash||'');if(!m)return null;try{history.replaceState(null,'',location.pathname+location.search+'#inicio')}catch(e){}return m[1]}
+// eslint-disable-next-line no-async-promise-executor -- la pantalla resuelve al terminar; sus errores se muestran en ella
 function unirseUI(token){return new Promise(async res=>{
   const d=document.createElement('div');d.id='lg';
   d.innerHTML=`<div class="lgw">${marcaAcceso(true)}<form aria-labelledby="unt" novalidate><p class="eb">Invitación</p><h1 id="unt">Comprobando la invitación…</h1></form>${LGF()}</div>`;

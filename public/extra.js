@@ -53,7 +53,6 @@ function XAFTER(r,m){
 window.XAFTER=XAFTER;
 
 /* ---------- archivos: lectura de texto ---------- */
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('No se pudo cargar '+src));document.head.appendChild(s)})}
 const decode=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
 async function docxText(file){
@@ -291,7 +290,7 @@ async function loadTexts(){
  const s=await A().db.collection('textos').get(),o={};s.docs.forEach(d=>o[d.id]=d.data());X.texts=o;return o;
 }
 async function generate(){
- const a=A(),g=X.gen;if(!g.etapa||!g.titulo.trim())return;
+ const g=X.gen;if(!g.etapa||!g.titulo.trim())return;
  const ms=matching(g);
  if(!ms.length){modalNote('No hay material de esta etapa','<p>Todavía no subiste archivos para esta etapa'+(g.productos.length?' y estos productos':'')+'. Puedes armar igual un borrador vacío con todas las secciones, pero todo quedará pendiente.</p><div class="row"><button class="p" data-xa="gen-empty">Armar borrador vacío</button><button data-act="cerrar" data-m="#modal">Volver</button></div>');return}
  await createFrom(ms);

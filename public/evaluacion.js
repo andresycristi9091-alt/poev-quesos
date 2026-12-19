@@ -16,7 +16,7 @@
 const SEC=typeof module==='object'&&module.exports?require('./secciones'):window.Secciones;
 const VC=typeof module==='object'&&module.exports?require('./vocab'):window.Vocab,Origen=VC.Origen; // origen como clave ('autorizado'/'observado'); reconoce también el texto antiguo
 const obsT=()=>VC.T('origen.observado').toLowerCase(),autT=()=>VC.T('origen.autorizado');
-const {AUTO,sk,sx,conTexto,tablaTiene,vacia}=SEC;
+const {AUTO,sk,sx,conTexto,vacia}=SEC;
 const PC='[PENDIENTE DE VALIDACIÓN]',CT='[CONTRADICCIÓN]',MARCA=/\[PENDIENTE DE VALIDACIÓN\]|\[CONTRADICCIÓN\]/g;
 const one=s=>String(s??'').replace(/\s+/g,' ').trim();
 const rowFull=r=>Object.values(r||{}).some(v=>typeof v==='string'&&v.trim());

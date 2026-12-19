@@ -6,7 +6,6 @@ const esc=window.escapeHTML;
 const slug=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9]+/g,' ').trim().split(' ').map((w,i)=>i?w.charAt(0).toUpperCase()+w.slice(1).toLowerCase():w.toLowerCase()).join('').slice(0,30);
 const getP=(o,p)=>String(p).split('.').reduce((x,k)=>x==null?x:x[k],o);
 const setP=(o,p,v)=>{const k=String(p).split('.');let x=o;for(let i=0;i<k.length-1;i++)x=x[k[i]];x[k.at(-1)]=v};
-const TABS=[['general','General'],['empresa','Empresa y formato'],['tipos','Tipos de documento'],['estructura','Secciones'],['tablas','Tablas y columnas'],['campos','Campos de fichas'],['plantillas','Plantillas']];
 /* índice por tema (auditoría, tercera entrega): reemplaza las siete pestañas, que a 1024 px dejaban Plantillas fuera de la vista */
 const TEMAS=[['Empresa',[['empresa','Empresa y formato','Nombre, logo, firmantes y formato de impresión'],['general','Mapa y límites','Entrada y salida del mapa, máximos por documento y revisión periódica'],['rubro','Rubro y vocabulario','Palabras que ve la gente, requisitos que aplican y entradas del menú'],['organizacion','Sedes, unidades y perfiles','Estructura de la organización y permisos a medida']]],
  ['Documentos',[['tipos','Tipos de documento','Siglas y nombres que forman el código'],['estructura','Secciones','Qué secciones tiene cada tipo y en qué orden'],['plantillas','Plantillas','Responsables y EPP con que parte cada documento']]],
@@ -50,7 +49,7 @@ function rows(path,fields,add,res){const arr=getP(D(),path)||[];if(res)RESF[path
  const lista=res?arr.map((r,i)=>`<details class="cfr" data-p="${path}" data-i="${i}" ${!r._old||C.abiertas.has(r)?'open':''}><summary>${/^\d/.test(String(r.t||""))?"":`<b class="cfrn">${i+1}</b>`}<span class="cfrs">${esc(res(r))}</span></summary><div class="r">${fila(r,i)}</div></details>`).join(''):arr.map((r,i)=>`<div class="r">${fila(r,i)}</div>`).join('');
  return`<div class="et${res?' cfrl':''}">${lista||'<p class="mut sm">Vacío.</p>'}</div>${res&&arr.length>1?`<p class="sm"><button class="sm" data-ca="abrir" data-p="${path}">Abrir todas</button> <button class="sm" data-ca="cerrar" data-p="${path}">Plegar todas</button></p>`:''}<button class="sm" data-ca="add" data-p="${path}" style="margin-top:8px">+ ${esc(add||'Agregar')}</button>`}
 const TIPO_L=Object.fromEntries(FT);
-const resSec=r=>{const o=(tablaOpts().find(x=>x[0]===(r.tabla||''))||[,'Texto libre'])[1];return[(r.t||'(sin título)'),o,...(r.opcional?['opcional']:[]),...(r.tecnica?['técnica']:[])].join(' · ')};
+const resSec=r=>{const o=(tablaOpts().find(x=>x[0]===(r.tabla||''))||['','Texto libre'])[1];return[(r.t||'(sin título)'),o,...(r.opcional?['opcional']:[]),...(r.tecnica?['técnica']:[])].join(' · ')};
 const resCol=r=>[(r.l||'(sin nombre)'),TIPO_L[r.t||'']||'Texto corto',...(r.o?['opciones: '+r.o]:[])].join(' · ');
 /* barra de guardado fija al pie: dice si hay «Cambios sin guardar» o si todo está «Guardado» */
 const estadoG=()=>C.dirty?'<span class="cfst sin" id="cfst" role="status">● Cambios sin guardar</span>':'<span class="cfst ok" id="cfst" role="status">✔ Guardado</span>';

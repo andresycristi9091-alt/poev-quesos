@@ -135,6 +135,7 @@ async function panel(u,links,admin){
   const datos=await sql`select clave,autor,rev,fase,ronda,eventos->-1 ultimo,token from sv_productos
     where emp=${e} and (${admin} or autor=any(${ids}::int[]))`;
   const porClave=new Map(datos.map(p=>[p.clave,p]));
+  /** @type {any[]} */
   const lista=filas.filter(d=>admin||porClave.has(d.clave)).map(d=>{
     const p=porClave.get(d.clave);
     return {...d,...p,fase:d.estado==='Aprobado'?'Aprobado':p?.fase==='Aprobado'?'En desarrollo':p?.fase||d.estado};

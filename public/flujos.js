@@ -326,7 +326,7 @@ const productoSVG=qid=>draw(productoModel(qid));
 
 /* flujos de gestión (cómo funciona la plataforma) */
 function gestion(){
- const a=A(),g=a.G();
+ const a=A();
  const F=[];
  F.push({id:'ciclo',t:'Ciclo de vida de un documento',m:()=>({nodes:[{id:'a',shape:'term',label:'Crear o armar el borrador',sub:'Desde «Subir y armar» o «+ Nuevo documento»'},{id:'b',shape:'proc',label:'Borrador v0',sub:'Completar secciones, pasos con foto y fuentes'},{id:'c',shape:'dec',label:'¿Completo? (sin pendientes, con fuentes y «Autorizado»)'},{id:'c2',shape:'proc',side:1,label:'Completar datos, fotos y fuentes',fill:ST.bad.f,stroke:ST.bad.s},{id:'d',shape:'proc',label:'Validar en terreno con el operador'},{id:'e',shape:'proc',label:'Enviar a revisión',sub:'Estado: En revisión (no vigente)'},{id:'f',shape:'dec',label:'¿Lo aprueba la jefatura?'},{id:'f2',shape:'proc',side:1,label:'Devolver a borrador',fill:ST.bad.f,stroke:ST.bad.s},{id:'g',shape:'proc',label:'Aprobado v1+ (vigente)',sub:'Se generan la ficha rápida, la evaluación y el diagrama'},{id:'h',shape:'dec',label:'¿Cambia el proceso?'},{id:'h2',shape:'proc',side:1,label:'Nueva versión',sub:'La anterior queda archivada como obsoleta'},{id:'z',shape:'term',label:'Documento vigente en uso'}],
   edges:[['a','b'],['b','c'],['c','d','Sí'],['c','c2','No'],['c2','b'],['d','e'],['e','f'],['f','g','Sí'],['f','f2','No'],['f2','b'],['g','h'],['h','h2','Sí'],['h2','b'],['h','z','No']].map(([f,t,l])=>({from:f,to:t,label:l})),
@@ -357,9 +357,7 @@ function sipocHTML(list){
    previas no son actividades: pasan a ser anotaciones. El detalle de cada caja (punto clave, ★, ⚠) va en su
    documentación, que Bizagi muestra como descripción. */
 const BCOL=200,BROW=140,BUNIT=282;
-const xe=s=>String(s??'').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const one=s=>String(s??'').replace(/\s+/g,' ').trim();
-const KTAG={start:'startEvent',end:'endEvent',timer:'intermediateCatchEvent',gw:'exclusiveGateway',task:'task',sub:'subProcess'};
 const KID={start:'StartEvent',end:'EndEvent',timer:'Event',gw:'Gateway',task:'Activity',sub:'Activity'};
 const TIPO={insp:'Control / inspección',doc:'Registro',wait:'Espera',trans:'Transporte / traslado',store:'Almacenamiento'};
 const isEv=n=>['start','end','timer'].includes(n.k);

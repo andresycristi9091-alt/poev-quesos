@@ -253,3 +253,39 @@ test('productos en lugar de quesos: la base se migra una vez y las apps y respal
   const hi = await llamar(A.audit, { query: { doc: 'productos/GAU' }, cookie: c });
   assert.equal(hi.body.rows.length, 1);
 });
+
+test('módulos separados de app.js y shim.js: comparar versiones, respaldo y contraseñas se prueban sin navegador', () => {
+  const C = require('../public/comparar');
+  const L = (t, ...xs) => ({ t, L: xs.map(x => ({ k: x, d: x })) });
+  assert.match(C.html([L('Pasos', 'Medir la leche')], [L('Pasos', 'Medir la leche')]), /Sin cambios de contenido/);
+  const r = C.html([L('Pasos', 'Medir la temperatura del estanque', 'Registrar')], [L('Pasos', 'Medir la temperatura del tanque', 'Registrar'), L('Seguridad', 'Usar guantes')]);
+  assert.match(r, /\+ 1 agregado\(s\).*1 modificado\(s\).*− 0 quitado\(s\)/s);
+  assert.match(r, /<del>estanque<\/del>.*<ins>tanque<\/ins>/);
+  assert.match(r, /Seguridad <span class="chip okc">nueva<\/span>/);
+  assert.match(C.porPalabra('a <b>', 'a <i>'), /&lt;b&gt;/, 'escapa el texto');
+  assert.deepEqual(C.lcs([{ k: 1, d: 1 }], [{ k: 2, d: 2 }]).map(o => o.op), ['-', '+']);
+
+  const R = require('../public/respaldo');
+  const cols = ['etapas', 'productos', 'poev', 'fuentes', 'config'];
+  const viejo = { exportado: '2026-01-02', quesos: { GAU: { nombre: 'Gauda' } }, poev: { 'POEV-1': { titulo: 'X', quesos: ['GAU'], foto: 'f1', pasos: [{ foto: 'f2' }] } },
+    versiones: { 'POEV-1': { v1: { quesos: ['GAU'] } } }, config: { campos: { queso: [] } } };
+  assert.equal(R.valido(viejo, cols), true); assert.equal(R.valido({ x: 1 }, cols), false);
+  assert.deepEqual(R.registros(viejo, cols), [
+    ['productos/GAU', { nombre: 'Gauda' }], ['poev/POEV-1', { titulo: 'X', productos: ['GAU'], foto: 'f1', pasos: [{ foto: 'f2' }] }],
+    ['config/campos', { producto: [] }], ['poev/POEV-1/versiones/v1', { productos: ['GAU'] }]
+  ], 'un respaldo anterior a la Fase 3 se restaura con los nombres de hoy');
+  assert.deepEqual([...R.blobIds(viejo)].sort(), ['f1', 'f2']);
+
+  const K = require('../public/claves');
+  assert.equal(K.fuerza('').l, 0); assert.equal(K.fuerza('corta').l, 1); assert.equal(K.fuerza('aaaaaaaaaa').l, 1);
+  assert.equal(K.fuerza('juanperez99', 'juanperez').t, 'Fácil de adivinar');
+  assert.equal(K.fuerza('Larga-Clave-2026!').l, 4);
+  assert.match(K.genPw(), /^[A-Za-z0-9]{4}-[A-Za-z0-9]{4}-[A-Za-z0-9]{4}$/);
+
+  // app.js y shim.js los cargan desde index.html y el modo sin conexión los guarda
+  const html = fs.readFileSync(path.join(__dirname, '../public/index.html'), 'utf8'), sw = fs.readFileSync(path.join(__dirname, '../public/sw.js'), 'utf8');
+  for (const f of ['compat', 'copia-local', 'claves', 'comparar', 'word', 'respaldo']) {
+    assert.ok(html.includes(`src="/${f}.js"`), f); assert.ok(sw.includes(`'/${f}.js'`), f);
+  }
+  assert.ok(html.indexOf('/claves.js') < html.indexOf('/shim.js') && html.indexOf('/respaldo.js') < html.indexOf('/app.js'));
+});

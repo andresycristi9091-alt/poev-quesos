@@ -106,6 +106,7 @@ async function crearEmpresa(o, req) {
   }
   await audita(req, id, 'empresa_creada', id, { orden: o.id, usuario, max });
   await L.fichaEmpresa(id);
+  /** @type {Record<string, any>} */
   const datos = { empresaId: id, usuario, accesosMax: max, ...(p?{rubro:p.id}:{}) };
   if (enl) Object.assign(datos, { enlaceActivacion: enlaceDe(req, enl.token), enlaceVence: enl.exp.toISOString() });
   return {

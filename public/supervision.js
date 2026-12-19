@@ -177,7 +177,7 @@ function rondaHTML(p,r,opt){const o=r.obs||[];
   return`<div class="rd rd-${r.decision}"><p class="rd-h"><b>${h(RV.DECISIONES[r.decision]||r.decision)}</b> · ${h(r.usr)} · ${h(fdt(r.ts))} · v${h(r.v)}</p>${r.comentario?`<blockquote>${h(r.comentario)}</blockquote>`:''}${o.length?`<ul class="obl">${o.map(x=>obsItem(p,r,x,opt)).join('')}</ul>`:''}</div>`}
 /* panel del documento: responsable, plazo y observaciones */
 function panelDoc(P){const a=A(),p=P,est=p.estado||'Borrador';if(est==='Obsoleto')return'';pedir();
-  const R=RV.rondas(p).slice().sort((x,y)=>String(y.ts).localeCompare(String(x.ts))),v=+p.version||0,rs=resp(p),me=yo();
+  const R=RV.rondas(p).slice().sort((x,y)=>String(y.ts).localeCompare(String(x.ts))),v=+p.version||0,rs=resp(p);
   /* a la vista: lo de esta versión (lo aprobado, si está aprobado) con algo sin verificar o la última ronda; y las sugerencias de una aprobación aún sin aplicar */
   const act=r=>+r.v===v&&(r.decision==='aprobado'?est==='Aprobado':est!=='Aprobado'),ult=R.find(act);
   const vig=R.filter(r=>act(r)&&((r.obs||[]).some(o=>o.estado!=='verificada')||r===ult)||r.decision==='aprobado'&&est!=='Aprobado'&&(r.obs||[]).some(o=>o.estado==='abierta'));
@@ -246,7 +246,7 @@ function pasaFiltro(p,f){const a=A();
   if(f.solo==='obs'&&!(RV.pendientes(p).length||RV.porVerificar(p).length))return false;
   if(f.q){const t=f.q.toLowerCase();if(![p.codigo,p.titulo,p.etapa,a.etName(p.etapa)].some(x=>String(x||'').toLowerCase().includes(t)))return false}
   return true}
-function transiciones(p){const a=A(),c=RV.columna(p),est=p.estado||'Borrador',me=yo(),L=[];
+function transiciones(p){const a=A(),c=RV.columna(p),me=yo(),L=[];
   if(['sin','ela','dev'].includes(c)&&a.canW&&a.editable(p))L.push({to:'rev',t:'Enviar a revisión',act:'enviar'});
   if(c==='rev'&&a.canAprob)L.push({to:'apr',t:'Aprobar (con tu firma)',act:'aprobar'},{to:'dev',t:'Devolver con observaciones',act:'devolver'});
   if(c==='rev'&&a.canW&&!a.canAprob)L.push({to:'ela',t:(p.envioRevision||{}).usr===me?'Retirar de revisión (vuelve a borrador)':'Retirar de revisión',act:'retirar'});

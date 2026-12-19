@@ -185,7 +185,7 @@ function home(){const a=A(),E=a.etapas();if(!E.length)return'';const st=window.F
 
 /* ---------- eventos ---------- */
 document.addEventListener('click',async ev=>{
- const b=ev.target.closest('[data-pa]');if(!b)return;const k=b.dataset.pa,a=A(),id=b.dataset.id;
+ const b=ev.target.closest('[data-pa]');if(!b)return;const k=b.dataset.pa,id=b.dataset.id;
  if(k==='nueva')return openForm(null);
  if(k==='editar')return openForm(id);
  if(k==='guardar')return save();

@@ -299,7 +299,7 @@ const procs=()=>((A().S().config.procesos||{}).items)||{};
 /* documentos del proceso: los creados para él (proceso===id) y los existentes que se eligió usar al ingresarlo (lista «usa»; no se
    les cambia nada, así que borrar el proceso nunca los borra) */
 const docsOf=id=>{const u=new Set((procs()[id]||{}).usa||[]);return A().poevs().filter(p=>(p.proceso===id||u.has(p.codigo))&&p.estado!=='Obsoleto')};
-function nextStep(p){const a=A(),q=a.calidad(p),pr=a.progreso(p),ps=p.pasos||[];
+function nextStep(p){const a=A(),q=a.calidad(p),ps=p.pasos||[];
  if(a.vacio(p))return['Levantar información','#subir','Sube fotos, manuales o notas y arma el borrador'];
  if(p.estado==='Borrador'&&!q.ok){const nf=ps.filter(s=>!s.foto).length;return['Completar borrador','#poev-'+p.codigo.toLowerCase(),[q.vacias.length&&q.vacias.length+' secciones obligatorias vacías',q.pend&&q.pend+' pendientes',nf&&nf+' pasos sin foto',q.noAut.length&&q.noAut.length+' datos sin autorizar'].filter(Boolean).join(' · ')||(q.ev.aprobar.length+' cosas impiden aprobar')]}
  if(p.estado==='Borrador')return['Enviar a revisión','#poev-'+p.codigo.toLowerCase(),'Validar en terreno con el operador'];
@@ -469,7 +469,7 @@ document.addEventListener('change',e=>{const k=wField(e.target);if(k&&['nueva','
 /* después de cada pantalla: QR, lote de fichas, título */
 const prevAfter=window.XAFTER;
 window.XAFTER=function(r,m){
- if(prevAfter)prevAfter(r,m);const a=A();
+ if(prevAfter)prevAfter(r,m);
  if(r.startsWith('entrenar-')){document.title='Capacitación · '+r.slice(9).toUpperCase();const i=m.querySelector('.intro');if(i)i.remove();return}
  if(r==='puesta'||r.startsWith('puesta-'))document.title=(r==='puesta'?'Puesta en marcha':'Proceso nuevo')+' · Kairoth';
  if(r==='nuevo-proceso')document.title='Nuevo proceso · Kairoth';
