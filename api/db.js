@@ -4,6 +4,7 @@ const SS = require('./_supersuite');
 const { estructura } = require('../public/secciones');
 const EV = require('../public/evaluacion');
 const RV = require('../public/revisiones');
+const Estados = require('../public/estados'); // motor de estados único: el documento sigue el flujo «documento»
 /* Documentos tipo Firestore: ruta "col/id" o "poev/CODIGO/versiones/vN".
    Reglas de control documental (se aplican aquí, en el servidor; la app solo las refleja):
    - lector: solo lee.
@@ -102,7 +103,7 @@ function firma(u, old, neu, was, est, hoy = hoyDe()) {
   const pedida = L.canApprove(u) && FECHA.test(String(neu.fechaAprob || '')) && neu.fechaAprob <= hoy ? neu.fechaAprob : null;
   if (pedida && est === 'Aprobado' && was === 'Aprobado') fecha = pedida; // corrección de la fecha por un aprobador
   if (old && was !== est) {
-    if ((was === 'Aprobado' || was === 'Obsoleto') && (est === 'Borrador' || est === 'En revisión')) {
+    if (Estados.abreVersion('documento', was, est)) {
       if (was === 'Aprobado') {
         fix.vigente = o.vigente && o.vigente.v === version ? o.vigente : { v: version, usr: (o.aprobacion || {}).usr || '', ts: (o.aprobacion || {}).ts || '', fecha: o.fechaAprob || ((o.aprobacion || {}).ts || '').slice(0, 10), n: oap.n || '' };
         r.archivarPrevio = { ...o, version, archivado: hoy }; // por si no quedó archivada (documentos antiguos)
@@ -227,8 +228,9 @@ module.exports = async (req, res) => {
     }
     if (col === 'poev') {
       const was = old ? old.estado || 'Borrador' : null, est = neu ? neu.estado || 'Borrador' : null;
-      if (neu && est !== was && (est === 'Aprobado' || est === 'Obsoleto') && !L.canApprove(u))
-        return res.status(403).json({ error: 'Solo un aprobador o el supervisor puede ' + (est === 'Aprobado' ? 'aprobar' : 'dejar obsoleto') + ' un documento' });
+      if (neu && !restore && est !== was && !Estados.flujo('documento').estados.includes(est)) return res.status(400).json({ error: 'Estado de documento desconocido: ' + est });
+      if (neu && est !== was && Estados.flujo('documento').estados.includes(est) && !Estados.permite('documento', was, est, u.p))
+        return res.status(403).json({ error: est === 'Aprobado' || est === 'Obsoleto' ? 'Solo un aprobador o el supervisor puede ' + (est === 'Aprobado' ? 'aprobar' : 'dejar obsoleto') + ' un documento' : 'Tu permiso no habilita ese cambio de estado' });
       if (op === 'delete' && old && ((was && was !== 'Borrador') || (+old.version || 0) > 0) && !L.puede(u, 'doc.borrar'))
         return res.status(403).json({ error: 'Solo el supervisor puede borrar un documento que ya fue revisado o aprobado' });
       if (neu && !restore) {
@@ -243,9 +245,9 @@ module.exports = async (req, res) => {
           const cfg = Object.fromEntries((await L.sql`select id, data from docs where emp = ${u.e} and col = 'config' and id in ('estructura', 'campos', 'general', 'rubro')`).map(r => [r.id, r.data || {}]));
           // Funciones separadas (Configuración → Mapa y límites): quien elaboró o envió a revisión no aprueba su propio documento.
           if (!restore && (cfg.general || {}).separarFunciones === true) {
-            const mismo = x => !!x && String(x).toLowerCase() === String(u.n).toLowerCase();
-            if (was !== 'En revisión') return res.status(403).json({ error: 'Con funciones separadas, el documento se envía a revisión antes de aprobarlo.', separacion: true });
-            if (mismo((old.envioRevision || {}).usr) || mismo(old.asignado)) return res.status(403).json({ error: 'Con funciones separadas, quien elaboró o envió el documento a revisión no puede aprobarlo. Pide la aprobación a otra persona.', separacion: true });
+            const sep = Estados.separacion('documento', was, est, u.n, { elaboro: [(old.envioRevision || {}).usr, old.asignado] });
+            if (sep && sep.motivo === 'orden') return res.status(403).json({ error: 'Con funciones separadas, el documento se envía a revisión antes de aprobarlo.', separacion: true });
+            if (sep) return res.status(403).json({ error: 'Con funciones separadas, quien elaboró o envió el documento a revisión no puede aprobarlo. Pide la aprobación a otra persona.', separacion: true });
           }
           const bl = EV.bloqueos({ ...neu, codigo: id }, 'aprobar', { secciones: estructura(cfg.estructura || {}, neu.tipo || 'POEV'), tablas: EV.tablasDe(cfg.campos || {}), politica: (cfg.rubro || {}).politica });
           if (bl.length) return res.status(400).json({ error: `No se puede aprobar: ${bl.length} ${bl.length === 1 ? 'pendiente impide' : 'pendientes impiden'} aprobar. ` + bl.slice(0, 6).map(o => o.motivo).join('; ') + (bl.length > 6 ? `; y ${bl.length - 6} más` : '') + '.', bloqueos: bl.map(o => ({ regla: o.regla, ubic: o.ubic, motivo: o.motivo, campo: o.donde.campo })) });

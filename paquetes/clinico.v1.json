@@ -224,6 +224,7 @@
       "base": "aprobador",
       "permisos": [
         "doc.editar",
+        "doc.validar",
         "doc.aprobar",
         "archivos.subir",
         "equipo.ver",
@@ -235,6 +236,7 @@
       "nombre": "Comité de calidad (revisa y aprueba)",
       "base": "aprobador",
       "permisos": [
+        "doc.validar",
         "doc.aprobar",
         "auditoria.ver"
       ]

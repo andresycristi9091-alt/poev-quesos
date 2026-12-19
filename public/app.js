@@ -9,7 +9,7 @@ let db=null,assets=null,user=null,dl=null,audit=null,canW=false,isAdmin=false,ca
    habilitó la empresa; nada de una empresa aparece en otra. */
 const EMP=()=>({nombre:(ME.empresa&&ME.empresa.nombre)||'',planta:T('area.def'),aprobN:'',aprobC:'Jefatura',revN:'',revC:'',elabN:'',elabC:'',pie:'Copia impresa no controlada: verificar que la versión sea la vigente.',logo:'',...(S.config.empresa||{})});
 const yo=()=>ME.name||EMP().elabN||'';
-const ESTADOS=['Borrador','En revisión','Aprobado','Obsoleto'];
+const ESTADOS=Estados.flujo('documento').estados; // public/estados.js: motor de estados único
 /* ---------- valores por defecto: todo se puede cambiar en Más → Configuración ---------- */
 const DEF_GENERAL={empresa:'',area:'Producción',elab:'',elabCargo:'Responsable de procesos',aprob:'',aprobCargo:'Jefatura',meta:2,maxPasos:12,maxPalabras:15,notaMin:80,fichaPasos:6,revisionMeses:12,avisoRevision:60,inicioFlujo:'Entradas e insumos',finFlujo:'Producto o servicio entregado'};
 /* nombres de empresa y firmantes: vienen de Más → Configuración → Empresa y formato (config.empresa); quien elabora es el usuario que inició sesión */

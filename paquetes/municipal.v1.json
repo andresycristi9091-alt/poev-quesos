@@ -277,6 +277,7 @@
       "nombre": "Revisión jurídica",
       "base": "aprobador",
       "permisos": [
+        "doc.validar",
         "doc.aprobar",
         "auditoria.ver"
       ]

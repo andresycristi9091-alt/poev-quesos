@@ -1,21 +1,13 @@
 (function(){
   const A=()=>window.APP, R=window.MRRevision, {api,h}=window.MRUI;
-  const ED=['admin','aprobador','editor'],VA=['admin','aprobador','validador'],AP=['admin','aprobador'];
-  const flujos={
-    'Borrador':[['En validación','Enviar a validación',ED]],
-    'En validación':[['En revisión','Validar y enviar a revisión',VA],['Borrador','Devolver al borrador',VA]],
-    'En revisión':[['Aprobado','Aprobar y firmar',AP],['Borrador','Devolver al borrador',AP]],
-    'Aprobado':[['Borrador','Crear versión nueva',ED],['Obsoleto','Dejar obsoleto',AP]],
-    'Obsoleto':[['Borrador','Crear versión nueva',AP]]
-  };
   const fecha=x=>new Date(x).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'});
   function controles(r) {
     const licencia=R.estado.datos?.config.licencia;
     if (licencia && !licencia.modulos.includes('control')) return '';
-    const rol=A().me().role;
-    const botones=flujos[r.estado].filter(([, ,p])=>p.includes(rol));
+    // public/estados.js (flujo «proceso»): los mismos botones que el servidor deja usar, según los permisos de la persona
+    const botones=Estados.opciones('proceso',r.estado,A().me().permisos||Permisos.BASE[A().me().role]||[]);
     return `<div class="row mr-control">
-      ${botones.map(([id,t])=>`<button data-mr-transicion="${id}">${t}</button>`).join('')}
+      ${botones.map(o=>`<button data-mr-transicion="${h(o.a)}">${h(o.accion)}</button>`).join('')}
       <button data-mr-historial>Historial y versiones</button></div>`;
   }
   async function confirmar(b) {

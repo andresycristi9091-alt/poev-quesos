@@ -566,7 +566,7 @@ window.DEMO={get activa(){return DEMO},
 document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-demo]');if(!b)return;e.preventDefault();if(b.dataset.demo==='salir')window.DEMO.salir();else if(b.dataset.demo==='entrar')window.DEMO.entrar()});
 let ready=null;
 /* permisos atómicos de la persona (public/permisos.js, los entrega /api/auth); una copia antigua sin ellos usa su rol */
-const PERM_ROL={admin:['doc.editar','doc.aprobar','doc.borrar','archivos.subir','auditoria.ver','equipo.ver','config.editar','usuarios.admin'],aprobador:['doc.editar','doc.aprobar','archivos.subir','auditoria.ver','equipo.ver'],editor:['doc.editar','archivos.subir']};
+const PERM_ROL=Permisos.BASE; // public/permisos.js: lo mismo que decide el servidor
 const tiene=k=>!!ME&&(Array.isArray(ME.permisos)?ME.permisos:(PERM_ROL[ME.role]||[])).includes(k);
 window.claude={async use(n){
   if(!ready)ready=arranque();

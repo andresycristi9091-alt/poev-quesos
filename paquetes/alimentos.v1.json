@@ -293,6 +293,7 @@
       "base": "aprobador",
       "permisos": [
         "doc.editar",
+        "doc.validar",
         "doc.aprobar",
         "archivos.subir",
         "equipo.ver"

@@ -5,6 +5,7 @@
 (function () {
   const PERMISOS = [
     { k: 'doc.editar', t: 'Crear y editar borradores' },
+    { k: 'doc.validar', t: 'Validar procesos antes de su revisión' },
     { k: 'doc.aprobar', t: 'Aprobar documentos o dejarlos obsoletos' },
     { k: 'doc.borrar', t: 'Borrar o corregir documentos ya controlados' },
     { k: 'archivos.subir', t: 'Subir fotos y archivos' },
@@ -16,9 +17,9 @@
   const TODOS = PERMISOS.map(p => p.k);
   const BASE = {
     admin: TODOS,
-    aprobador: ['doc.editar', 'doc.aprobar', 'archivos.subir', 'auditoria.ver', 'equipo.ver'],
+    aprobador: ['doc.editar', 'doc.validar', 'doc.aprobar', 'archivos.subir', 'auditoria.ver', 'equipo.ver'],
     editor: ['doc.editar', 'archivos.subir'],
-    validador: [],
+    validador: ['doc.validar'],
     lector: [],
     supervisor: []
   };
