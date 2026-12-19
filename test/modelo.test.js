@@ -9,11 +9,11 @@ const vm = require('node:vm');
 function cargar(datos = {}) {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const APP = {
-    S: () => ({ quesos: {} }), etapas: () => datos.etapas || [], activos: () => [], quesos: () => [], qf: () => [],
+    S: () => ({ productos: {} }), etapas: () => datos.etapas || [], activos: () => [], productos: () => [], qf: () => [],
     G: () => ({ inicioFlujo: 'Recepción', finFlujo: 'Producto listo', empresa: 'Planta', area: 'Producción' }),
     fieldShow: (f, v) => v, PC: '[POR COMPLETAR]', CT: '[CONTRADICCIÓN]', fmtD: d => d, today: () => '2026-12-15', toast: () => {}
   };
-  const ctx = { window: { APP, escapeHTML: esc }, document: { addEventListener() {} } };
+  const ctx = { window: { APP, escapeHTML: esc, Bpmn: require('../public/bpmn') }, document: { addEventListener() {} } };
   vm.createContext(ctx);
   vm.runInContext('var window=this.window,document=this.document;' + fs.readFileSync(path.join(__dirname, '../public/flujos.js'), 'utf8'), ctx);
   return ctx.window.FLOW;

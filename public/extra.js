@@ -5,8 +5,8 @@ const $=s=>document.querySelector(s);
 const esc=window.escapeHTML;
 const ROLES=[['paso','Foto de un paso'],['equipo','Foto de equipo o lugar'],['diagrama','Diagrama de flujo'],['manual','Manual o instructivo existente'],['nota','Nota o entrevista']];
 const rolName=r=>(ROLES.find(x=>x[0]===r)||['',r||'Archivo'])[1];
-const ORIGS=['Observado en planta','Autorizado'];
-const X={q:[],busy:false,seq:0,lastF:0,fil:{etapa:''},gen:{etapa:'',tipo:'POEV',titulo:'',quesos:[],nl:false},texts:null,note:{t:'',etapa:'',queso:'',orig:'Observado en planta'}};
+const ORIGS=[Origen.OBS,Origen.AUT]; // claves internas; la palabra que se ve sale del vocabulario del rubro
+const X={q:[],busy:false,seq:0,lastF:0,fil:{etapa:''},gen:{etapa:'',tipo:'POEV',titulo:'',productos:[],nl:false},texts:null,note:{t:'',etapa:'',producto:'',orig:Origen.OBS}};
 const MAXB=4e6;
 const ICF='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>',ICN='<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v12l-4 4H4z"/><path d="M8 9h8M8 13h5"/></svg>';
 
@@ -18,7 +18,7 @@ const HELP={
  pendientes:'Cada fila abre el campo o paso exacto. Al guardar vuelves aquí, en el mismo lugar.',
  subir:'Sube fotos, PDF, Word o notas y arma un borrador por etapa. Lo que falte queda marcado [PENDIENTE DE VALIDACIÓN]: la app no inventa datos.',
  manuales:'Solo los documentos aprobados están vigentes. Busca por código o palabra, o filtra por etapa, producto, tipo y estado.',
- quesos:'Parámetros por producto. Lo marcado [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado; toca un producto para completarlo.',
+ productos:'Parámetros por producto. Lo marcado [PENDIENTE DE VALIDACIÓN] aún no tiene un valor confirmado; toca un producto para completarlo.',
  fuentes:'Cada archivo subido queda como fuente (F-001…) para que siempre se sepa de dónde sale un dato.',
  guia:'Ayuda para empezar, el glosario de Kairoth y las reglas para que todos los documentos se lean igual: un paso, una foto, una acción, con el verbo primero.',
  respaldo:'El respaldo completo (ZIP) trae los datos y todos los archivos. Descárgalo al menos una vez al mes y guárdalo fuera de este equipo.',
@@ -47,13 +47,12 @@ function XAFTER(r,m){
    <button type="button" class="cerrar-pista" popovertarget="pista" popovertargetaction="hide" aria-label="Cerrar ayuda">${NAVEG.icono('cerrar')}</button>
    <b>Ayuda de esta pantalla</b><p>${esc(H)}</p>
    <div class="row"><a href="#guia">Ayuda y guía</a><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></div></aside>`);
- const T={inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',notas:'Notas de terreno',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',subir:'Subir material',buscar:'Buscar',manuales:'Documentos',quesos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Ayuda y guía',respaldo:'Respaldo',procesos:'Procesos',maquinas:'Máquinas',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
+ const T={inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',notas:'Notas de terreno',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',subir:'Subir material',buscar:'Buscar',manuales:'Documentos',productos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Ayuda y guía',respaldo:'Respaldo',procesos:'Procesos',maquinas:'Máquinas',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
  document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):r.startsWith('maquina-')?'Máquina':'Kairoth'))+' · Kairoth';
 }
 window.XAFTER=XAFTER;
 
 /* ---------- archivos: lectura de texto ---------- */
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=()=>no(new Error('No se pudo cargar '+src));document.head.appendChild(s)})}
 const decode=s=>s.replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&amp;/g,'&');
 async function docxText(file){
@@ -88,8 +87,8 @@ const sizeTxt=b=>b>1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round(b/1e3))+' 
 
 /* ---------- cola de subida ---------- */
 function addFiles(list){
- const d=X.def||(X.def={etapa:'',queso:'',orig:'Observado en planta'});
- for(const f of list){X.q.push({id:++X.seq,file:f,name:f.name,rol:guessRol(f),etapa:d.etapa,queso:d.queso,orig:d.orig,desc:'',paso:'',st:'',err:'',url:f.type.startsWith('image/')?URL.createObjectURL(f):''})}
+ const d=X.def||(X.def={etapa:'',producto:'',orig:Origen.OBS});
+ for(const f of list){X.q.push({id:++X.seq,file:f,name:f.name,rol:guessRol(f),etapa:d.etapa,producto:d.producto,orig:d.orig,desc:'',paso:'',st:'',err:'',url:f.type.startsWith('image/')?URL.createObjectURL(f):''})}
  A().render();
 }
 async function uploadAll(){
@@ -105,9 +104,9 @@ async function uploadAll(){
    if(blob.size>MAXB)throw new Error('Pesa más de 4 MB');
    const r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':mime},body:blob});const j=await r.json().catch(()=>({}));
    if(!r.ok)throw new Error(j.error||('Error '+r.status));
-   const code=nextCode(),texto2=texto.slice(0,60000);
-   const okw=await A().write('fuentes/'+code,{titulo:it.desc||it.name,tipo:rolName(it.rol),por:'',fecha:A().today(),etapas:it.etapa,quesos:it.queso,poev:'',estado:it.orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:it.name,rol:it.rol,orig:it.orig,blob:j.id,mime,desc:it.desc,paso:it.paso,nchars:texto2.length,sinTexto:!texto2&&!mime.startsWith('image/')});
-   if(!okw)throw new Error('No se pudo guardar la fuente');
+   const texto2=texto.slice(0,60000);
+   const code=await A().crearFuente({titulo:it.desc||it.name,tipo:rolName(it.rol),por:'',fecha:A().today(),etapas:it.etapa,productos:it.producto,poev:'',estado:Origen.esAut(it.orig)?'vigente':'por revisar',vacios:'',archivo:it.name,rol:it.rol,orig:it.orig,blob:j.id,mime,desc:it.desc,paso:it.paso,nchars:texto2.length,sinTexto:!texto2&&!mime.startsWith('image/')});
+   if(!code)throw new Error('No se pudo guardar la fuente');
    if(texto2)await A().write('textos/'+code,{texto:texto2});
    it.st='ok';it.code=code;
   }catch(e){it.st='error';it.err=e.message||String(e)}
@@ -116,7 +115,6 @@ async function uploadAll(){
  X.busy=false;X.q.filter(i=>i.st==='ok').forEach(i=>{if(i.url)URL.revokeObjectURL(i.url)});X.q=X.q.filter(i=>i.st!=='ok');X.texts=null;A().render();
  A().toast(X.q.length?'Algunos archivos no se subieron: revisa los avisos en rojo':'Archivos subidos y guardados como fuentes');
 }
-function nextCode(){let m=X.lastF;for(const c of Object.keys(A().S().fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)m=Math.max(m,+r[1])}X.lastF=m+1;return 'F-'+String(m+1).padStart(3,'0')}
 function paint(it){const e=document.getElementById('qi'+it.id);if(!e)return;e.className='qi '+(it.st==='ok'?'ok':it.st==='error'?'err':'');const s=e.querySelector('.stt');if(s)s.innerHTML=it.st==='subiendo'?'Subiendo…':it.st==='error'?`<span class="pc">${esc(it.err)}</span>`:it.st==='ok'?'<span class="good">Listo</span>':''}
 
 /* ---------- vista Subir material (antes «Subir y armar») ---------- */
@@ -124,7 +122,7 @@ function opt(list,sel,first){return (first!=null?`<option value="">${esc(first)}
 function etOpts(){return A().etapas().map(e=>[e.id,e.id+' · '+e.nombre])}
 /* selector de etapa con «+ Crear etapa…» al final (public/etapa-rapida.js): se crea sin salir de la pantalla */
 function etSel(sel,first){return opt(etOpts(),sel,first)+(window.ETAPA?ETAPA.opcion():'')}
-function qOpts(){return [...A().quesos().map(q=>[q.id,q.nombre]),['TOD','Todos los productos']]}
+function qOpts(){return [...A().productos().map(q=>[q.id,q.nombre]),['TOD','Todos los productos']]}
 function srcList(){return Object.entries(A().S().fuentes).map(([id,f])=>({id,...f})).filter(f=>f.blob||f.rol).sort((a,b)=>b.id.localeCompare(a.id))}
 function qItem(it){
  const th=it.url?`<img src="${it.url}" alt="Vista previa de ${esc(it.name)}">`:(it.rol==='manual'?ICF:ICN);
@@ -133,8 +131,8 @@ function qItem(it){
  <div class="tg">
   <label><span>Qué es</span><select data-xf="rol" data-id="${it.id}">${opt(ROLES,it.rol)}</select></label>
   <label><span>Etapa *</span><select data-xf="etapa" data-id="${it.id}" required>${etSel(it.etapa,'Elegir etapa…')}</select></label>
-  <label><span>Producto</span><select data-xf="queso" data-id="${it.id}">${opt(qOpts(),it.queso,'No sé / ninguno')}</select></label>
-  <label><span>Origen del dato</span><select data-xf="orig" data-id="${it.id}">${opt(ORIGS.map(o=>[o,o==='Autorizado'?'Autorizado (manual oficial)':'Observado en planta']),it.orig)}</select></label>
+  <label><span>Producto</span><select data-xf="producto" data-id="${it.id}">${opt(qOpts(),it.producto,'No sé / ninguno')}</select></label>
+  <label><span>Origen del dato</span><select data-xf="orig" data-id="${it.id}">${opt(ORIGS.map(o=>[o,Origen.esAut(o)?T('origen.autorizado.largo'):T('origen.observado')]),Origen.clave(it.orig))}</select></label>
   <label style="grid-column:1/-1"><span>${it.rol==='paso'?'¿Qué acción muestra? (queda como el paso)':'Descripción corta (opcional)'}</span><input data-xf="desc" data-id="${it.id}" value="${esc(it.desc)}" placeholder="${it.rol==='paso'?'Ej.: Abrir la válvula de entrada':'Ej.: Manual del fabricante de la tina'}"></label>
   ${it.rol==='paso'?`<label><span>N.º de paso (opcional)</span><input data-xf="paso" data-id="${it.id}" inputmode="numeric" value="${esc(it.paso)}" placeholder="1, 2, 3…"></label>`:''}
  </div>
@@ -143,7 +141,7 @@ function qItem(it){
 function vSubir(){
  const a=A(),W=a.canW&&a.assets;
  if(!W)return `<h1>Subir material</h1><p><a class="btn" href="#analizar">Analizar procedimientos</a></p><div class="empty">Tu usuario es de solo lectura. Pide al supervisor que te dé permiso de creador de documentos para subir archivos.</div>`;
- const d=X.def||(X.def={etapa:'',queso:'',orig:'Observado en planta'});
+ const d=X.def||(X.def={etapa:'',producto:'',orig:Origen.OBS});
  /* desde Capturar con una etapa (#subir?etapa=ENV): se propone para lo que aún no tiene etapa, una vez por dirección */
  const qe=a.qp().get('etapa')||'';if(qe&&a.S().etapas[qe]&&X.ctxEt!==qe){X.ctxEt=qe;if(!d.etapa)d.etapa=qe;if(!X.gen.etapa)X.gen.etapa=qe;X.q.forEach(i=>{if(!i.etapa)i.etapa=qe})}
  const S=srcList(),fil=S.filter(f=>!X.fil.etapa||f.etapas===X.fil.etapa);
@@ -156,7 +154,7 @@ function vSubir(){
  <input id="xf" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,.md,.csv,.xlsx" hidden><input id="xcam" type="file" accept="image/*" capture="environment" hidden></div>
  ${X.q.length?`<div class="bulk"><b>Aplicar a todos los archivos de la lista</b><div class="tg row" style="margin-top:6px;align-items:end">
    <label style="margin:0;flex:1 1 180px"><span class="sm">Etapa</span><select data-xd="etapa">${etSel(d.etapa,'Elegir etapa…')}</select></label>
-   <label style="margin:0;flex:1 1 160px"><span class="sm">Producto</span><select data-xd="queso">${opt(qOpts(),d.queso,'No sé / ninguno')}</select></label>
+   <label style="margin:0;flex:1 1 160px"><span class="sm">Producto</span><select data-xd="producto">${opt(qOpts(),d.producto,'No sé / ninguno')}</select></label>
    <label style="margin:0;flex:1 1 180px"><span class="sm">Origen</span><select data-xd="orig">${opt(ORIGS.map(o=>[o,o]),d.orig)}</select></label>
    <button data-xa="applyall">Aplicar a todos</button></div></div>
   <ul class="q" aria-label="Archivos por subir">${X.q.map(qItem).join('')}</ul>
@@ -169,12 +167,12 @@ function vSubir(){
 function srcRow(f){
  const th=f.mime&&f.mime.startsWith('image/')&&f.blob?`<img src="${esc(blobUrl(f.blob))}" alt="${esc(f.desc||f.titulo)}" loading="lazy">`:(f.rol==='nota'?ICN:ICF);
  const a=A();
- return `<div class="src"><div class="th">${th}</div><div><b>${esc(f.id)}</b> · ${esc(f.titulo||f.archivo)}<br><span class="chip">${esc(f.etapas?f.etapas+' · '+a.etName(f.etapas):'Sin etapa')}</span> <span class="chip">${esc(f.quesos?a.qName(f.quesos):'Sin producto')}</span> <span class="chip">${esc(rolName(f.rol))}</span> <span class="chip ${f.orig==='Autorizado'?'st-Aprobado':'st-Borrador'}">${esc(f.orig||'Sin clasificar')}</span> ${f.nchars?`<span class="chip">Texto leído: ${f.nchars} caracteres</span>`:(f.sinTexto?'<span class="chip pc">No se pudo leer el texto</span>':'')}</div>
+ return `<div class="src"><div class="th">${th}</div><div><b>${esc(f.id)}</b> · ${esc(f.titulo||f.archivo)}<br><span class="chip">${esc(f.etapas?f.etapas+' · '+a.etName(f.etapas):'Sin etapa')}</span> <span class="chip">${esc(f.productos?a.qName(f.productos):'Sin producto')}</span> <span class="chip">${esc(rolName(f.rol))}</span> <span class="chip ${Origen.esAut(f.orig)?'st-Aprobado':'st-Borrador'}">${esc(f.orig?Origen.etiqueta(f.orig):'Sin clasificar')}</span> ${f.nchars?`<span class="chip">Texto leído: ${f.nchars} caracteres</span>`:(f.sinTexto?'<span class="chip pc">No se pudo leer el texto</span>':'')}</div>
  <div class="ac2 row">${f.blob?`<a class="sm" href="${esc(blobUrl(f.blob))}" target="_blank" rel="noopener">Abrir</a>`:''}${f.nchars?`<button class="sm" data-xa="vtxt" data-id="${esc(f.id)}">Ver texto leído</button>`:''}<button class="sm" data-xa="etq" data-id="${esc(f.id)}">Etiquetas</button><button class="sm x" data-xa="fdel" data-id="${esc(f.id)}" aria-label="Quitar ${esc(f.id)}">Quitar</button></div></div></div>`;
 }
 function matching(g){
  const S=srcList();
- return S.filter(f=>f.etapas===g.etapa&&f.estado!=='obsoleto'&&(!g.quesos.length||!f.quesos||f.quesos==='TOD'||g.quesos.includes(f.quesos)));
+ return S.filter(f=>f.etapas===g.etapa&&f.estado!=='obsoleto'&&(!g.productos.length||!f.productos||f.productos==='TOD'||g.productos.includes(f.productos)));
 }
 function genPanel(S){
  const g=X.gen,a=A(),sinEt=!a.etapas().length;
@@ -186,7 +184,7 @@ function genPanel(S){
   <label>Etapa *<select data-xg="etapa" aria-describedby="${sinEt?'gen-sinet':''}">${etSel(g.etapa,sinEt?'Aún no hay etapas':'Elegir etapa…')}</select></label>
   <label>Tipo de documento<select data-xg="tipo">${opt(a.TIPOS,g.tipo)}</select></label>
   <label style="grid-column:1/-1">Título del documento<input data-xg="titulo" value="${esc(g.titulo)}" placeholder="Ej.: Carga de materia prima en la mezcladora"></label></div>
- <fieldset style="margin-top:12px"><legend>Productos a los que aplica</legend><div class="row">${[...a.quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-xq="${esc(q.id)}" ${g.quesos.includes(q.id)?'checked':''}> ${esc(q.nombre)}</label>`).join('')}</div></fieldset>
+ <fieldset style="margin-top:12px"><legend>Productos a los que aplica</legend><div class="row">${[...a.productos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-xq="${esc(q.id)}" ${g.productos.includes(q.id)?'checked':''}> ${esc(q.nombre)}</label>`).join('')}</div></fieldset>
  <label class="ck"><input type="checkbox" data-xg="nl" ${g.nl?'checked':''}> Es una estación de la nueva línea (prioridad)</label>
  ${g.etapa?`<div class="sum" aria-live="polite"><span>${ms.length} archivo${ms.length===1?'':'s'} de esta etapa</span><span>${cnt('paso')} foto${cnt('paso')===1?'':'s'} de pasos</span><span>${cnt('manual')+cnt('nota')} documento${cnt('manual')+cnt('nota')===1?'':'s'}/nota${cnt('manual')+cnt('nota')===1?'':'s'}</span><span>${cnt('diagrama')} diagrama${cnt('diagrama')===1?'':'s'}</span></div>`:''}
  <div class="row"><button class="p" data-xa="gen" ${g.etapa&&g.titulo.trim()?'':'disabled'}>Armar borrador</button>${g.etapa&&!g.titulo.trim()?'<span class="sm mut">Escribe el título para continuar.</span>':''}${!g.etapa?`<span class="sm mut">${sinEt?'Crea la primera etapa para continuar.':'Elige una etapa para continuar.'}</span>`:''}</div>
@@ -200,10 +198,14 @@ function headOf(line){
  const core=t.replace(/^(\d+(\.\d+)*[.)]?|[ivx]+\.)\s*/i,'').replace(/:$/,'').toLowerCase();if(core.length>48)return null;
  for(const [id,re] of HD)if(re.test(core))return id;return null;
 }
-const UNIT='(?:°\\s?C|º\\s?C|°\\s?B[eé]|%|min(?:utos?)?|h(?:oras?)?|seg(?:undos?)?|kg|ml|lt|litros?|bar|psi|rpm|mm|cm|g|l)';
-const VAL=new RegExp('(?<![\\w.,])-?\\d{1,4}(?:[.,]\\d{1,2})?(?:\\s?(?:a|-|–)\\s?-?\\d{1,4}(?:[.,]\\d{1,2})?)?\\s?'+UNIT+'(?![\\wáéíóúñ])','i');
+/* unidades y palabras clave genéricas; las del rubro (°Bé, salmuera, cuajo…) vienen de Vocab.terminos() (paquetes/*.json) */
+const UNIT_GEN=['°\\s?C','º\\s?C','%','min(?:utos?)?','h(?:oras?)?','seg(?:undos?)?','kg','ml','lt','litros?','bar','psi','rpm','mm','cm','g','l'];
+const KEY_GEN='temperatura|tiempo|presi[oó]n|dosis|concentraci|acidez|caudal|velocidad|humedad|duraci|\\bph\\b|peso|volumen';
+let RV=-1,VAL,KEY;
+function armarRe(){if(RV===Vocab.terminosV())return;RV=Vocab.terminosV();const t=Vocab.terminos();
+  VAL=new RegExp('(?<![\\w.,])-?\\d{1,4}(?:[.,]\\d{1,2})?(?:\\s?(?:a|-|–)\\s?-?\\d{1,4}(?:[.,]\\d{1,2})?)?\\s?(?:'+[...t.unidades,...UNIT_GEN].join('|')+')(?![\\wáéíóúñ])','i');
+  KEY=new RegExp([KEY_GEN,...t.magnitudes.map(m=>m.patron),...(t.unidades.length?['b[eé]']:[])].join('|'),'i')}
 const PHV=/\bpH\s*[:=]?\s*\d+(?:[.,]\d+)?/i;
-const KEY=/temperatura|tiempo|presi[oó]n|dosis|concentraci|acidez|caudal|velocidad|humedad|duraci|\bph\b|b[eé]|salmuera|cuajo|fermento|cloruro|peso|volumen|grasa/i;
 const words=s=>s.trim().split(/\s+/).filter(Boolean).length;
 function parseText(texto){
  const blocks={};let cur=null,free=[];
@@ -225,10 +227,10 @@ function stepsFrom(lines){
 }
 function buildDraft(g,srcs,texts){
  const a=A(),P=a.PC,doc=a.blankDoc(g.etapa,g.tipo);
- doc.titulo=g.titulo.trim();doc.quesos=g.quesos.slice();doc.nuevaLinea=!!g.nl;
+ doc.titulo=g.titulo.trim();doc.productos=g.productos.slice();doc.nuevaLinea=!!g.nl;
  const ord=[...srcs].sort((x,y)=>x.id.localeCompare(y.id));
  const sec={},secSrc={},pend=[],noText=[],params=[],stepsT=[],seenParam=new Set();
- const origOf=f=>f.orig==='Autorizado'?'Autorizado':'Observado en planta';
+ const origOf=f=>Origen.esAut(f.orig)?Origen.AUT:Origen.OBS;
  const mark=(id,f,txt)=>{(sec[id]=sec[id]||[]).push(txt);(secSrc[id]=secSrc[id]||new Map()).set(f.id,origOf(f))};
  for(const f of ord){
   if(f.rol!=='manual'&&f.rol!=='nota')continue;
@@ -243,7 +245,7 @@ function buildDraft(g,srcs,texts){
   const fl=free.join('\n').trim();
   if(fl&&Object.keys(blocks).length===0)pend.push(`${f.id} no tiene títulos de sección reconocibles. Texto sin clasificar: «${fl.replace(/\s+/g,' ').slice(0,400)}${fl.length>400?'…':''}». Ubicarlo a mano en su sección.`);
   else if(fl)pend.push(`${f.id} tiene texto antes del primer título que no se ubicó: «${fl.replace(/\s+/g,' ').slice(0,200)}…».`);
-  const all=t.split(/\r?\n/);
+  const all=t.split(/\r?\n/);armarRe();
   for(const ln of all){
    const l=ln.trim();if(l.length<6||l.length>300)continue;
    const m=VAL.exec(l)||PHV.exec(l);
@@ -255,7 +257,7 @@ function buildDraft(g,srcs,texts){
  }
  for(const [id,parts] of Object.entries(sec)){
   const m=secSrc[id],ors=[...m.values()];
-  doc.sec[id]={t:parts.join('\n\n'),origen:ors.every(o=>o==='Autorizado')?'Autorizado':'Observado en planta',fuente:[...m.keys()].join(', ')};
+  doc.sec[id]={t:parts.join('\n\n'),origen:ors.every(o=>Origen.esAut(o))?Origen.AUT:Origen.OBS,fuente:[...m.keys()].join(', ')};
   if(m.size>1)pend.push(`La sección «${id}» sale de ${m.size} fuentes (${[...m.keys()].join(', ')}): revisar si se contradicen y, si es así, marcar ${a.CT}.`);
  }
  /* fotos y diagramas */
@@ -275,8 +277,8 @@ function buildDraft(g,srcs,texts){
  doc.parametros=params;
  if(params.length)pend.push(`Se detectaron ${params.length} parámetros por su texto (valor tal como aparece en la fuente). Confirmar cada uno, completar rango, frecuencia, quién mide y acción si está fuera de rango, y marcar los críticos ★.`);
  if(noText.length)pend.push(`No se pudo leer el texto de ${noText.join(', ')} (¿PDF escaneado o formato no compatible?). Revisar el archivo a mano y copiar lo necesario.`);
- const obs=ord.filter(f=>origOf(f)!=='Autorizado').map(f=>f.id);
- if(obs.length)pend.push(`Fuentes marcadas como «Observado en planta» (${obs.join(', ')}): validar con jefatura para dejarlas «Autorizado» antes de aprobar.`);
+ const obs=ord.filter(f=>!Origen.esAut(origOf(f))).map(f=>f.id);
+ if(obs.length)pend.push(`Fuentes marcadas como «${T('origen.observado')}» (${obs.join(', ')}): validar con jefatura para dejarlas «${T('origen.autorizado')}» antes de aprobar.`);
  const faltan=window.Secciones.faltantes(doc,a.secciones(a.tipoDe(doc)).filter(s=>!s.tabla));
  if(faltan.length)pend.push(`Sin información en las fuentes para: ${faltan.join(', ')}.`);
  doc.pendientes=pend.map((x,i)=>(i+1)+'. '+x).join('\n');
@@ -288,9 +290,9 @@ async function loadTexts(){
  const s=await A().db.collection('textos').get(),o={};s.docs.forEach(d=>o[d.id]=d.data());X.texts=o;return o;
 }
 async function generate(){
- const a=A(),g=X.gen;if(!g.etapa||!g.titulo.trim())return;
+ const g=X.gen;if(!g.etapa||!g.titulo.trim())return;
  const ms=matching(g);
- if(!ms.length){modalNote('No hay material de esta etapa','<p>Todavía no subiste archivos para esta etapa'+(g.quesos.length?' y estos productos':'')+'. Puedes armar igual un borrador vacío con todas las secciones, pero todo quedará pendiente.</p><div class="row"><button class="p" data-xa="gen-empty">Armar borrador vacío</button><button data-act="cerrar" data-m="#modal">Volver</button></div>');return}
+ if(!ms.length){modalNote('No hay material de esta etapa','<p>Todavía no subiste archivos para esta etapa'+(g.productos.length?' y estos productos':'')+'. Puedes armar igual un borrador vacío con todas las secciones, pero todo quedará pendiente.</p><div class="row"><button class="p" data-xa="gen-empty">Armar borrador vacío</button><button data-act="cerrar" data-m="#modal">Volver</button></div>');return}
  await createFrom(ms);
 }
 async function createFrom(ms){
@@ -318,7 +320,7 @@ async function createFrom(ms){
   a.closeModal();
   a.EVT('doc_nuevo',{codigo:code,...doc});
   a.toast(`Borrador ${code} listo: ${stats.pasos} pasos, ${stats.params} parámetros por confirmar, ${stats.pend} avisos`);
-  X.gen={etapa:g.etapa,tipo:g.tipo,titulo:'',quesos:[],nl:false};
+  X.gen={etapa:g.etapa,tipo:g.tipo,titulo:'',productos:[],nl:false};
   location.hash='poev-'+code.toLowerCase();
  }catch(e){a.toast('No se pudo armar el borrador: '+(e.message||e))}
  finally{X.creando=false}
@@ -350,16 +352,16 @@ function aplicarAsistencia(doc,rev,manual){const a=A(),P=a.PC,yo=a.yo(),ts=new D
  for(const s of rev.sugerencias.filter(s=>!s.enContradiccion)){const d=manual?'pendiente':val('as-'+s.id)||'pendiente';
   if(d==='rechazar'){dec.push({clave:s.clave,valor:s.valor,fuente:fte(s.fuente),decision:'rechazada',por:yo,ts});continue}
   if(d==='corregir'){const v=((document.querySelector(`[data-asc="${CSS.escape(s.id)}"]`)||{}).value||'').trim();
-   if(v){out.push(prm(s,v,'Observado en planta','Propuesto por '+yo+' (la fuente '+fte(s.fuente)+' decía '+s.valor+')'));dec.push({clave:s.clave,valor:s.valor,corregido:v,fuente:fte(s.fuente),decision:'corregida',por:yo,ts});continue}}
+   if(v){out.push(prm(s,v,Origen.OBS,'Propuesto por '+yo+' (la fuente '+fte(s.fuente)+' decía '+s.valor+')'));dec.push({clave:s.clave,valor:s.valor,corregido:v,fuente:fte(s.fuente),decision:'corregida',por:yo,ts});continue}}
   out.push(prm(s,s.valor,s.origen,fte(s.fuente)));
   dec.push({clave:s.clave,valor:s.valor,fuente:fte(s.fuente),decision:d==='aceptar'?'aceptada':'pendiente',por:d==='aceptar'?yo:'',ts});
   if(d!=='aceptar')pend.push(`Confirmar «${s.param}» (${s.valor}), extraído de ${fte(s.fuente)}.`)}
  const con=[];
  for(const c of rev.contradicciones){const d=manual?'pendiente':val('ax-'+c.id)||'pendiente',L=c.opciones.map(o=>`${o.valor} (${fte(o.fuente)}: «${o.fuente.fragmento}»)`).join(' / ');
-  if(d!=='pendiente'){const o=c.opciones[+d];out.push({param:c.clave,critico:false,objetivo:o.valor,rango:P,frec:P,quien:P,accion:P,origen:o.fuente.id&&rev.sugerencias.find(s=>s.id===o.sug)?.origen||'Observado en planta',fuente:fte(o.fuente)});
+  if(d!=='pendiente'){const o=c.opciones[+d];out.push({param:c.clave,critico:false,objetivo:o.valor,rango:P,frec:P,quien:P,accion:P,origen:o.fuente.id&&rev.sugerencias.find(s=>s.id===o.sug)?.origen||Origen.OBS,fuente:fte(o.fuente)});
    con.push({clave:c.clave,opciones:c.opciones.map(o=>({valor:o.valor,fuente:fte(o.fuente)})),resuelta:{elegido:o.valor,fuente:fte(o.fuente),por:yo,ts}});
    pend.push(`Diferencia entre fuentes en «${c.clave}»: ${L}. Resuelta por ${yo} el ${a.fmtD(a.today())}: se usó ${o.valor}. Confirmar con quien aprueba.`)}
-  else{out.push({param:c.clave,critico:false,objetivo:a.CT,rango:P,frec:P,quien:P,accion:P,origen:'Observado en planta',fuente:c.opciones.map(o=>fte(o.fuente)).join(' / ')});
+  else{out.push({param:c.clave,critico:false,objetivo:a.CT,rango:P,frec:P,quien:P,accion:P,origen:Origen.OBS,fuente:c.opciones.map(o=>fte(o.fuente)).join(' / ')});
    con.push({clave:c.clave,opciones:c.opciones.map(o=>({valor:o.valor,fuente:fte(o.fuente)})),resuelta:null});
    pend.push(`${a.CT} Las fuentes no coinciden en «${c.clave}»: ${L}. Pregunta para el responsable: ¿cuál es el valor correcto?`)}}
  for(const v of rev.vacios)pend.push(`${P} Pregunta para el responsable: ${v.pregunta}`);
@@ -380,25 +382,25 @@ document.addEventListener('click',async e=>{
  if(k==='cam'){$('#xcam').click();return}
  if(k==='qdel'){const it=X.q.find(i=>i.id==id);if(it&&it.url)URL.revokeObjectURL(it.url);X.q=X.q.filter(i=>i.id!=id);a.render();return}
  if(k==='clear'){X.q.forEach(i=>i.url&&URL.revokeObjectURL(i.url));X.q=[];a.render();return}
- if(k==='applyall'){const d=X.def;X.q.forEach(i=>{if(i.st!=='ok'){if(d.etapa)i.etapa=d.etapa;if(d.queso)i.queso=d.queso;i.orig=d.orig}});a.render();return}
+ if(k==='applyall'){const d=X.def;X.q.forEach(i=>{if(i.st!=='ok'){if(d.etapa)i.etapa=d.etapa;if(d.producto)i.producto=d.producto;i.orig=d.orig}});a.render();return}
  if(k==='upload'){uploadAll();return}
  if(k==='gen'){generate();return}
  if(k==='gen-empty'){createFrom([]);return}
  if(k==='note'){
   if(b.dataset.et&&a.S().etapas[b.dataset.et])X.note.etapa=b.dataset.et;
-  const n=X.note;a.modal('Escribir una nota','<p class="sm mut">Sirve para entrevistas o datos que alguien te dicta. Si usas títulos como «Objetivo:», «Procedimiento:» o «Parámetros:» y pasos numerados (1. 2. 3.), el borrador se arma mejor.</p><label for="nt">Texto</label><textarea id="nt" style="min-height:180px"></textarea><label for="ne">Etapa *</label><select id="ne">'+etSel(n.etapa,'Elegir etapa…')+'</select><label for="nq">Producto</label><select id="nq">'+opt(qOpts(),n.queso,'No sé / ninguno')+'</select><label for="no">Origen</label><select id="no">'+opt(ORIGS.map(o=>[o,o]),n.orig)+'</select><label for="nd">Título corto</label><input id="nd" placeholder="Ej.: Entrevista a operador de tina"><p class="row"><button class="p" data-xa="note-ok">Guardar nota</button></p>');
+  const n=X.note;a.modal('Escribir una nota','<p class="sm mut">Sirve para entrevistas o datos que alguien te dicta. Si usas títulos como «Objetivo:», «Procedimiento:» o «Parámetros:» y pasos numerados (1. 2. 3.), el borrador se arma mejor.</p><label for="nt">Texto</label><textarea id="nt" style="min-height:180px"></textarea><label for="ne">Etapa *</label><select id="ne">'+etSel(n.etapa,'Elegir etapa…')+'</select><label for="nq">Producto</label><select id="nq">'+opt(qOpts(),n.producto,'No sé / ninguno')+'</select><label for="no">Origen</label><select id="no">'+opt(ORIGS.map(o=>[o,Origen.etiqueta(o)]),Origen.clave(n.orig))+'</select><label for="nd">Título corto</label><input id="nd" placeholder="Ej.: Entrevista a operador de tina"><p class="row"><button class="p" data-xa="note-ok">Guardar nota</button></p>');
   return;
  }
  if(k==='note-ok'){
   const t=a.val('nt'),et=a.val('ne');if(!t){a.toast('Escribe el texto');return}if(!et){a.toast('Elige la etapa');return}
-  const code=nextCode(),orig=a.val('no');
-  X.note={t:'',etapa:et,queso:a.val('nq'),orig};
-  if(await a.write('fuentes/'+code,{titulo:a.val('nd')||'Nota '+code,tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:et,quesos:a.val('nq'),poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:'',rol:'nota',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000)})&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){X.texts=null;a.closeModal();a.toast('Nota guardada como '+code)}
+  const orig=a.val('no');let code='';
+  X.note={t:'',etapa:et,producto:a.val('nq'),orig};
+  if((code=await a.crearFuente({titulo:a.val('nd')||'Nota de '+a.today(),tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:et,productos:a.val('nq'),poev:'',estado:Origen.esAut(orig)?'vigente':'por revisar',vacios:'',archivo:'',rol:'nota',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000)}))&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){X.texts=null;a.closeModal();a.toast('Nota guardada como '+code)}
   return;
  }
  if(k==='vtxt'){const T=await loadTexts();a.modal('Texto leído de '+id,`<p class="sm mut">Así lo leyó la app. Si faltan partes (tablas, imágenes), cópialas a mano en el documento.</p><pre class="txt">${esc((T[id]||{}).texto||'(vacío)')}</pre>`);return}
- if(k==='etq'){const f=a.S().fuentes[id];if(!f)return;a.modal('Etiquetas de '+id,`<label for="te">Etapa</label><select id="te">${etSel(f.etapas,'Elegir etapa…')}</select><label for="tq">Producto</label><select id="tq">${opt(qOpts(),f.quesos,'No sé / ninguno')}</select><label for="tr">Qué es</label><select id="tr">${opt(ROLES,f.rol)}</select><label for="to">Origen</label><select id="to">${opt(ORIGS.map(o=>[o,o]),f.orig)}</select><label for="td">Descripción</label><input id="td" value="${esc(f.desc||'')}"><label for="tp">N.º de paso</label><input id="tp" inputmode="numeric" value="${esc(f.paso||'')}"><p class="row"><button class="p" data-xa="etq-ok" data-id="${esc(id)}">Guardar</button></p>`);return}
- if(k==='etq-ok'){const o=a.val('to');if(await a.write('fuentes/'+id,{etapas:a.val('te'),quesos:a.val('tq'),rol:a.val('tr'),orig:o,estado:o==='Autorizado'?'vigente':'por revisar',desc:a.val('td'),paso:a.val('tp'),tipo:rolName(a.val('tr'))},true)){a.closeModal();a.toast('Etiquetas guardadas')}return}
+ if(k==='etq'){const f=a.S().fuentes[id];if(!f)return;a.modal('Etiquetas de '+id,`<label for="te">Etapa</label><select id="te">${etSel(f.etapas,'Elegir etapa…')}</select><label for="tq">Producto</label><select id="tq">${opt(qOpts(),f.productos,'No sé / ninguno')}</select><label for="tr">Qué es</label><select id="tr">${opt(ROLES,f.rol)}</select><label for="to">Origen</label><select id="to">${opt(ORIGS.map(o=>[o,Origen.etiqueta(o)]),Origen.clave(f.orig))}</select><label for="td">Descripción</label><input id="td" value="${esc(f.desc||'')}"><label for="tp">N.º de paso</label><input id="tp" inputmode="numeric" value="${esc(f.paso||'')}"><p class="row"><button class="p" data-xa="etq-ok" data-id="${esc(id)}">Guardar</button></p>`);return}
+ if(k==='etq-ok'){const o=a.val('to');if(await a.write('fuentes/'+id,{etapas:a.val('te'),productos:a.val('tq'),rol:a.val('tr'),orig:o,estado:Origen.esAut(o)?'vigente':'por revisar',desc:a.val('td'),paso:a.val('tp'),tipo:rolName(a.val('tr'))},true)){a.closeModal();a.toast('Etiquetas guardadas')}return}
  if(k==='fdel'){a.modal('¿Quitar '+id+'?','<p>La fuente deja de usarse en los borradores nuevos. Los manuales que ya la citan no cambian.</p><p class="row"><button class="d" data-xa="fdel-ok" data-id="'+esc(id)+'">Sí, quitar</button><button data-act="cerrar" data-m="#modal">No</button></p>');return}
  if(k==='fdel-ok'){if(await a.del('fuentes/'+id)){await a.del('textos/'+id);X.texts=null;a.closeModal();a.toast('Fuente quitada')}return}
 });
@@ -418,7 +420,7 @@ document.addEventListener('change',e=>{
   // si la etapa ya tiene su documento vacío de la carga inicial, se propone su título (se llena ese mismo)
   const g=X.gen;if((t.dataset.xg==='etapa'||t.dataset.xg==='tipo')&&g.etapa&&!g.titulo.trim()&&a.codeFor){const c=a.codeFor(g.etapa,g.tipo||'POEV'),p=a.S().poev[c];if(p&&p.titulo)g.titulo=p.titulo}
   if(t.dataset.xg!=='titulo')a.render();return}
- if(t.dataset.xq){const s=new Set(X.gen.quesos);t.checked?s.add(t.dataset.xq):s.delete(t.dataset.xq);X.gen.quesos=[...s];a.render();return}
+ if(t.dataset.xq){const s=new Set(X.gen.productos);t.checked?s.add(t.dataset.xq):s.delete(t.dataset.xq);X.gen.productos=[...s];a.render();return}
 });
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset.xf==='desc'||t.dataset.xf==='paso'){const it=X.q.find(i=>i.id==t.dataset.id);if(it)it[t.dataset.xf]=t.value}if(t.dataset.xg==='titulo'){X.gen.titulo=t.value;const b=document.querySelector('[data-xa=gen]');if(b)b.disabled=!(X.gen.etapa&&t.value.trim())}});
 ['dragenter','dragover'].forEach(n=>document.addEventListener(n,e=>{const z=e.target.closest&&e.target.closest('#dz');if(z){e.preventDefault();z.classList.add('over')}else if(e.dataTransfer&&[...(e.dataTransfer.types||[])].includes('Files'))e.preventDefault()}));
@@ -457,5 +459,5 @@ document.addEventListener('keydown',e=>{
  const f=[...box.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled])')].filter(x=>x.offsetParent);if(!f.length)return;
  const a=f[0],z=f[f.length-1];if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus()}else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus()}
 });
-window.XTRA={readText,shrink,rolName,etapaPorDefecto:et=>{X.def={...(X.def||{etapa:'',queso:'',orig:'Observado en planta'}),etapa:et};X.gen.etapa=et}};
+window.XTRA={readText,shrink,rolName,etapaPorDefecto:et=>{X.def={...(X.def||{etapa:'',producto:'',orig:Origen.OBS}),etapa:et};X.gen.etapa=et}};
 })();

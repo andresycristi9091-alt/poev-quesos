@@ -19,13 +19,26 @@
       "codigo": "CQA",
       "nombre": "Control de calidad",
       "orden": 30,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "claves": [
+        "inspeccion",
+        "control de calidad",
+        "tolerancia",
+        "muestreo"
+      ]
     },
     {
       "codigo": "MAN",
       "nombre": "Mantención",
       "orden": 40,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "tipo": "apoyo",
+      "claves": [
+        "mantencion",
+        "mantenimiento",
+        "lubricacion",
+        "repuesto"
+      ]
     }
   ],
   "productos": [],
@@ -159,5 +172,40 @@
     "ensamblaje",
     "manufactura",
     "orden de produccion"
-  ]
+  ],
+  "vocabulario": {
+    "origen.observado": "Observado en planta",
+    "ej.operacion": "Verificar el torque de apriete de la tapa",
+    "ej.primero": "Identificar la orden de producción",
+    "ej.etapa": "inspeccionar la primera pieza forma parte de la producción",
+    "ej.funcion": "Inyecta piezas plásticas de 200 g"
+  },
+  "politica": {
+    "pcc": false,
+    "epp": true,
+    "segbad": true
+  },
+  "menu": {
+    "ocultar": []
+  },
+  "terminos": {
+    "magnitudes": [
+      {
+        "clave": "torque",
+        "patron": "torque"
+      },
+      {
+        "clave": "tolerancia",
+        "patron": "toleranci"
+      },
+      {
+        "clave": "espesor",
+        "patron": "espesor"
+      }
+    ],
+    "unidades": [
+      "nm",
+      "µm"
+    ]
+  }
 }

@@ -2,7 +2,7 @@
 window.supervision=function(me){
   const solo=me.role==='supervisor',h=window.escapeHTML;
   const base='/api/supervision',url=t=>location.origin+'/operacion.html#'+t;
-  const fecha=s=>s?new Date(s).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'}):'';
+  const fecha=s=>s?new Date(s).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'}):'';
   const btn=(a,t,v='',c='sm')=>`<button type="button" class="${c}" data-sv="${a}" data-v="${h(v)}">${h(t)}</button>`;
   const opt=(v,t,s)=>`<option value="${h(v)}" ${s?'selected':''}>${h(t)}</option>`;
   const root=document.createElement(solo?'section':'dialog');
@@ -75,7 +75,7 @@ window.supervision=function(me){
     return detalle.revisa?`<button class="sv-field" data-sv="ubicar" data-v="${h(texto.slice(0,450))}"><b>${h(ruta)}</b> · ${h(obj)}</button>`:`<div class="sv-row"><b>${h(ruta)}</b> · ${h(obj)}</div>`;
   }
   function ficha(publica=false){
-    const {vista,d}=detalle;
+    const {vista}=detalle;
     const params={clave};if(numero)params.ronda=numero;
     return vista.pasos.map((s,i)=>{
       const lugar='Paso '+(i+1)+' · '+s.accion.slice(0,150);
@@ -122,10 +122,13 @@ window.supervision=function(me){
     if(token){
       const q=qrcode(0,'M');q.addData(url(token));q.make();
       const svg=q.createSvgTag({cellSize:5,margin:20});
-      s=`<h3>QR público · v${h(detalle.publicado.version)}</h3><div class="sv-qr">${svg}</div><div class="sv-line"><a href="${url(token)}" target="_blank" rel="noopener">Abrir ficha pública</a><a download="QR.svg" href="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">Descargar QR</a>${btn('revocar','Retirar publicación')}</div>`;
+      const pub=detalle.publicado||{},fecha=x=>new Date(x).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'});
+      const uso=(pub.vence?`Vence el ${h(pub.vence.split('-').reverse().join('-'))}`:'Sin vencimiento: rige mientras esta versión siga vigente')+
+        ` · ${detalle.lecturas?`abierta ${h(detalle.lecturas)} ${detalle.lecturas===1?'vez':'veces'}${detalle.leida?', la última el '+h(fecha(detalle.leida)):''}`:'aún no se ha abierto'}`;
+      s=`<h3>QR público · v${h(pub.version)}</h3><p class="sv-uso">${uso}</p><div class="sv-qr">${svg}</div><div class="sv-line"><a href="${url(token)}" target="_blank" rel="noopener">Abrir ficha pública</a><a download="QR.svg" href="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}">Descargar QR</a>${btn('revocar','Retirar publicación')}</div>`;
     }
     if(d.estado==='Aprobado' && detalle.rev==null)return '<p>Asigna el autor antes de publicar.</p>';
-    if(d.estado==='Aprobado')s+=`<details><summary>Revisar y publicar por QR</summary><p>Cualquier persona con el enlace verá el título, código, versión y estos pasos. Comprueba que contienen las medidas de seguridad necesarias.</p>${ficha(true)}<label><input type="checkbox" id="sv-fotos"> Incluir fotografías</label>${btn('publicar','Publicar ficha','','p')}</details>`;
+    if(d.estado==='Aprobado')s+=`<details><summary>Revisar y publicar por QR</summary><p>Cualquier persona con el enlace verá el título, código, versión y estos pasos. Comprueba que contienen las medidas de seguridad necesarias.</p>${ficha(true)}<label><input type="checkbox" id="sv-fotos"> Incluir fotografías</label><label>Vencimiento <select id="sv-dias"><option value="">Sin vencimiento (rige mientras la versión esté vigente)</option><option value="30">30 días</option><option value="90">90 días</option><option value="180">180 días</option><option value="365">1 año</option></select></label>${btn('publicar','Publicar ficha','','p')}</details>`;
     return s;
   }
   function documentos(){
@@ -232,7 +235,7 @@ window.supervision=function(me){
       if(!b.autor){aviso('Selecciona un autor.');return}
     }
     if(a==='editar')Object.assign(b,{etapa:$('#sv-etapa').value,pasos:[...root.querySelectorAll('.sv-paso')].map(x=>({accion:x.children[0].value,punto:x.children[1].value}))});
-    if(a==='publicar')b.fotos=$('#sv-fotos').checked;
+    if(a==='publicar')Object.assign(b,{fotos:$('#sv-fotos').checked,dias:+$('#sv-dias').value||undefined});
     if(['publicar','revocar','aprobar','rechazar'].includes(a)&&!confirm('¿Confirmar «'+el.textContent+'» para '+detalle.d.codigo+'?'))return;
     busy=true;el.disabled=true;
     try{

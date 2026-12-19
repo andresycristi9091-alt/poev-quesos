@@ -27,7 +27,7 @@ function vProcesos(){
  <nav class="vistas-doc" aria-label="Vistas de procesos" data-vista="procesos">
    <a href="#procesos" aria-current="page">${NAVEG.icono('procesos')}Etapas</a>
    ${puesta?enlace('puesta','pendientes','Hojas de ruta'+(n?' ('+n+')':'')):''}
-   ${enlace('diagramas','tablero','Diagramas de flujo')}${enlace('sipoc','maestra','SIPOC')}${enlace('quesos','maquinas','Productos')}
+   ${enlace('diagramas','tablero','Diagramas de flujo')}${enlace('sipoc','maestra','SIPOC')}${enlace('productos','maquinas','Productos')}
    ${enlace('analizar','analizar','Procedimientos importados')}
  </nav>
  ${E.length?`
@@ -56,7 +56,7 @@ function sinEtapa(id){const a=A(),r=a.ready||{};
  <div class="row"><a class="btn" href="#procesos">Volver a Procesos</a>${ds.length?`<a class="btn" href="${a.rutaDocsEtapa(id)}">Ver documentos de la etapa</a>`:''}${a.canW&&ds.length?`<button class="p" data-act="etverif" data-et="${esc(id)}">Revisar y reasignar</button>`:''}</div></div>`}
 function vProceso(id){
  const a=A(),e=(a.S().etapas||{})[id];if(!e)return sinEtapa(id);
- const E={id,...e},ds=a.activos().filter(p=>p.etapa===id),acts=(e.actividades||[]).filter(x=>x.desc),Q=a.quesos().filter(q=>(q.etapas||[]).includes(id));
+ const E={id,...e},ds=a.activos().filter(p=>p.etapa===id),acts=(e.actividades||[]).filter(x=>x.desc),Q=a.productos().filter(q=>(q.etapas||[]).includes(id));
  const box=(t,v)=>`<div class="card sp"><b>${t}</b>${lines(v).length?'<ul>'+lines(v).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':`<p class="mut sm">Sin datos. <span class="pc">${esc(a.PC)}</span></p>`}</div>`;
  const all=a.etapas(),sig=Array.isArray(e.sig)?e.sig.map(x=>x+' · '+a.etName(x)).join(', ')||'Fin del flujo':(()=>{const P=all.filter(x=>!isApoyo(x)),i=P.findIndex(x=>x.id===id);return isApoyo(E)?'No aplica (proceso de apoyo)':P[i+1]?P[i+1].id+' · '+P[i+1].nombre+' (automático, por orden)':'Fin del flujo (automático)'})();
  const TT=window.FLOW?FLOW.TACT:[];
@@ -138,7 +138,7 @@ async function renameRefs(old,nid){
  const a=A(),S=a.S();
  for(const [c,p] of Object.entries(S.poev))if(p.etapa===old)await a.write('poev/'+c,{etapa:nid},true);
  for(const [c,f] of Object.entries(S.fuentes))if(f.etapas===old)await a.write('fuentes/'+c,{etapas:nid},true);
- for(const [c,q] of Object.entries(S.quesos))if((q.etapas||[]).includes(old))await a.write('quesos/'+c,{etapas:q.etapas.map(x=>x===old?nid:x)},true);
+ for(const [c,q] of Object.entries(S.productos))if((q.etapas||[]).includes(old))await a.write('productos/'+c,{etapas:q.etapas.map(x=>x===old?nid:x)},true);
  for(const [c,e] of Object.entries(S.etapas))if(c!==old&&Array.isArray(e.sig)&&e.sig.includes(old))await a.write('etapas/'+c,{sig:e.sig.map(x=>x===old?nid:x)},true);
  a.EVT('etapa_renombrada',{old,neu:nid});
  await a.del('etapas/'+old);
@@ -185,7 +185,7 @@ function home(){const a=A(),E=a.etapas();if(!E.length)return'';const st=window.F
 
 /* ---------- eventos ---------- */
 document.addEventListener('click',async ev=>{
- const b=ev.target.closest('[data-pa]');if(!b)return;const k=b.dataset.pa,a=A(),id=b.dataset.id;
+ const b=ev.target.closest('[data-pa]');if(!b)return;const k=b.dataset.pa,id=b.dataset.id;
  if(k==='nueva')return openForm(null);
  if(k==='editar')return openForm(id);
  if(k==='guardar')return save();

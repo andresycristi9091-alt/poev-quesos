@@ -25,7 +25,13 @@
       "codigo": "CALI",
       "nombre": "Gestión de calidad",
       "orden": 40,
-      "color": "#3d6885"
+      "color": "#3d6885",
+      "tipo": "apoyo",
+      "claves": [
+        "control de calidad",
+        "calibracion",
+        "acreditacion"
+      ]
     }
   ],
   "productos": [],
@@ -160,5 +166,80 @@
     "postanalitica",
     "15189",
     "laboratorio clinico"
+  ],
+  "vocabulario": {
+    "lugar": "el servicio",
+    "lugar.titulo": "Servicio clínico",
+    "area": "Servicio o unidad",
+    "area.def": "Atención clínica",
+    "equipo": "equipo médico",
+    "equipos": "equipos médicos",
+    "Equipo": "Equipo médico",
+    "Equipos": "Equipos médicos",
+    "equipo.nuevo": "Agregar un equipo médico",
+    "operador": "profesional",
+    "producto": "prestación",
+    "productos": "prestaciones",
+    "Productos": "Prestaciones",
+    "origen.observado": "Observado en el servicio",
+    "vocabulario": "Vocabulario clínico",
+    "ej.operacion": "Verificar la identificación del paciente antes de la toma de muestra",
+    "ej.primero": "Confirmar el nombre y la fecha de nacimiento del paciente",
+    "ej.etapa": "rotular el tubo forma parte de la preanalítica",
+    "ej.funcion": "Centrifuga tubos de muestra a 3.000 rpm"
+  },
+  "politica": {
+    "pcc": false,
+    "epp": true,
+    "segbad": true
+  },
+  "menu": {
+    "ocultar": []
+  },
+  "terminos": {
+    "magnitudes": [
+      {
+        "clave": "saturacion",
+        "patron": "saturaci"
+      },
+      {
+        "clave": "glicemia",
+        "patron": "glicemia|glucosa"
+      },
+      {
+        "clave": "centrifugado",
+        "patron": "centrifug"
+      }
+    ],
+    "unidades": [
+      "mg/dl",
+      "mmhg",
+      "ui"
+    ]
+  },
+  "perfiles": [
+    {
+      "clave": "jefatura-enfermeria",
+      "nombre": "Jefatura de enfermería",
+      "base": "aprobador",
+      "permisos": [
+        "doc.editar",
+        "doc.validar",
+        "doc.aprobar",
+        "archivos.subir",
+        "equipo.ver",
+        "auditoria.ver"
+      ]
+    },
+    {
+      "clave": "comite-calidad",
+      "nombre": "Comité de calidad (revisa y aprueba)",
+      "base": "aprobador",
+      "permisos": [
+        "doc.validar",
+        "doc.aprobar",
+        "auditoria.ver"
+      ]
+    }
   ]
 }

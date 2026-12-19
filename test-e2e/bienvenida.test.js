@@ -17,7 +17,7 @@ const sinAtajos = async page => {
 };
 /* documento ficticio completo: todas las secciones que se llenan a mano con texto autorizado y fuente */
 const crearCompleto = page => page.evaluate(async cod => {
-  const a = APP, d = { tipo: 'POEV', titulo: 'Prensado de quesos', etapa: 'MAD', quesos: [], version: 0, estado: 'Borrador', sec: {}, pasos: [{ accion: 'Cargar los moldes en la prensa', punto: 'Moldes parejos', origen: 'Autorizado', fuente: 'F-001' }], actualizado: a.today() };
+  const a = APP, d = { tipo: 'POEV', titulo: 'Prensado de quesos', etapa: 'MAD', productos: [], version: 0, estado: 'Borrador', sec: {}, pasos: [{ accion: 'Cargar los moldes en la prensa', punto: 'Moldes parejos', origen: 'Autorizado', fuente: 'F-001' }], actualizado: a.today() };
   for (const s of a.secciones('POEV')) if (!['pasos', 'cambios', 'firmas', 'aprobacion', 'portada', 'codigo', 'version', 'anexos', 'diagrama'].includes(s.tabla)) d.sec[String(s.id).replace(/^\d+$/, 's$&')] = { t: 'Texto ficticio de prueba.', origen: 'Autorizado', fuente: 'F-001' };
   const e = a.EVAL({ ...d, codigo: cod });
   if (!e.listo.aprobar) throw new Error('el documento de prueba no quedó completo: ' + e.aprobar.map(o => o.regla).join(','));

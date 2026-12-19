@@ -26,17 +26,17 @@
     return comun / new Set([...A, ...B]).size;
   }
   const lista = v => Array.isArray(v) ? v.filter(Boolean) : String(v || '').split(/[,;]\s*/).filter(Boolean);
-  /* n = lo que se va a crear {titulo, etapa, tipo, quesos}; docs = [{codigo, ...documento}] de la misma empresa.
+  /* n = lo que se va a crear {titulo, etapa, tipo, productos}; docs = [{codigo, ...documento}] de la misma empresa.
      o.vacio(p) dice si un documento no tiene contenido (los de la carga inicial «por levantar»).
      Devuelve los candidatos, del más parecido al menos, con las razones en palabras. */
   function parecidos(n, docs, o) {
     o = o || {};
     const vacio = o.vacio || (() => false), nombreEtapa = o.etName || (id => id);
-    const tipo = n.tipo || 'POEV', q = lista(n.quesos), R = [];
+    const tipo = n.tipo || 'POEV', q = lista(n.productos), R = [];
     for (const p of docs || []) {
       if (!p || !p.codigo || p.estado === 'Obsoleto') continue;
       const mismaEt = !!n.etapa && p.etapa === n.etapa, mismoTipo = (p.tipo || 'POEV') === tipo;
-      const s = n.titulo ? similitud(n.titulo, p.titulo) : 0, pq = lista(p.quesos);
+      const s = n.titulo ? similitud(n.titulo, p.titulo) : 0, pq = lista(p.productos);
       const otrosProd = q.length && pq.length && !q.some(x => pq.includes(x));
       const razones = []; let pts = 0;
       if (mismaEt && mismoTipo && vacio(p)) { pts = 0.7; razones.push('Está en la misma etapa y todavía no tiene contenido: conviene llenarlo en vez de crear otro'); }
@@ -64,7 +64,7 @@
       fila('Operación (título)', n.titulo || '', p.titulo || ''),
       fila('Etapa', n.etapa ? n.etapa + ' ' + nombreEtapa(n.etapa) : '', p.etapa ? p.etapa + ' ' + nombreEtapa(p.etapa) : ''),
       fila('Tipo', n.tipo || 'POEV', p.tipo || 'POEV'),
-      fila('Productos', lista(n.quesos).map(prod).join(', ') || 'Todos', lista(p.quesos).map(prod).join(', ') || 'Todos'),
+      fila('Productos', lista(n.productos).map(prod).join(', ') || 'Todos', lista(p.productos).map(prod).join(', ') || 'Todos'),
       fila('Estado', 'Borrador v0 (nuevo)', (p.estado || 'Borrador') + ' v' + (+p.version || 0)),
       fila('Pasos', pasos(n).length ? pasos(n).length + ': ' + pasos(n).slice(0, 3).join(' · ') : 'Sin pasos todavía', pasos(p).length ? pasos(p).length + ': ' + pasos(p).slice(0, 3).join(' · ') + (pasos(p).length > 3 ? ' …' : '') : 'Sin pasos todavía')
     ];

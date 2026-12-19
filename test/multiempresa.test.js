@@ -56,19 +56,26 @@ test('migra la base de una sola planta sin perder nada', async () => {
   try { await A.L.ensure() } finally { delete process.env.VERCEL_ENV }
 
   const [e] = await sql`select id, nombre, estado, max_usuarios from empresas`;
-  assert.deepEqual({ ...e }, { id: 'principal', nombre: 'ALSUR SPA', estado: 'activa', max_usuarios: 3 });
+  assert.deepEqual({ ...e }, { id: 'principal', nombre: 'Empresa principal', estado: 'activa', max_usuarios: 3 }, 'el código ya no trae el nombre de ninguna empresa');
   for (const t of ['docs', 'blobs', 'users', 'audit']) {
     const [x] = await base.db.query(`select count(*)::int n, count(*) filter (where emp = 'principal')::int p from ${t}`).then(r => r.rows);
     assert.equal(x.n, x.p, `${t}: todo queda en la empresa principal`);
   }
-  // valores que antes estaban escritos en el código: quedan en SU configuración, sin pisar lo propio
+  // la migración ya no escribe valores de la quesería: config/empresa queda tal como estaba
+  const propia = (await sql`select data from docs where col = 'config' and id = 'empresa'`)[0].data;
+  assert.deepEqual(propia, { planta: 'Planta Osorno', aprobN: '' });
+  assert.equal((await sql`select count(*)::int n from docs where col = 'config' and id in ('campos', 'guia')`)[0].n, 0);
+  // los valores que antes estaban escritos en el código se aplican a mano (scripts/legado-principal.js), sin pisar lo propio
+  await require('../scripts/legado-principal').aplicar(base.sql, 'principal');
+  assert.equal((await sql`select nombre from empresas where id = 'principal'`)[0].nombre, 'ALSUR SPA');
   const cfg = Object.fromEntries((await sql`select id, data from docs where col = 'config'`).map(r => [r.id, r.data]));
   assert.equal(cfg.empresa.planta, 'Planta Osorno');
   assert.equal(cfg.empresa.nombre, 'ALSUR SPA');
   assert.equal(cfg.empresa.aprobN, '', 'un vacío propio de config/empresa se respeta (antes también ganaba)');
   assert.equal(cfg.general.lema, 'Nuestro lema propio');
   assert.equal(cfg.general.sub, 'Planta de producción · procesos levantados, documentados y estandarizados.', 'un vacío en general usaba el valor por defecto');
-  assert.equal(cfg.campos.queso.length, 20);
+  assert.equal(cfg.campos.producto.length, 20);
+  assert.equal(cfg.campos.queso, undefined);
   assert.equal(cfg.guia.vocab[0].t, 'Cuajada');
   // llaves primarias por empresa
   const pk = await sql`select conrelid::regclass::text t, pg_get_constraintdef(oid) d from pg_constraint where contype = 'p' and conrelid::regclass::text in ('docs', 'blobs')`;

@@ -9,12 +9,12 @@ const vm = require('node:vm');
 function cargar(datos = {}) {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const APP = {
-    S: () => ({ quesos: {} }), etapas: () => datos.etapas || [], activos: () => datos.docs || [], quesos: () => [], qf: () => [],
+    S: () => ({ productos: {} }), etapas: () => datos.etapas || [], activos: () => datos.docs || [], productos: () => [], qf: () => [],
     dl: datos.dl, toast: datos.toast || (() => {}),
     G: () => ({ inicioFlujo: 'Recepción', finFlujo: 'Producto listo', empresa: 'Planta', area: 'Producción' }),
     fieldShow: (f, v) => v, PC: '[POR COMPLETAR]', CT: '[CONTRADICCIÓN]', fmtD: d => d, today: () => '2026-12-15'
   };
-  const ctx = { window: { APP, escapeHTML: esc, JSZip: datos.JSZip }, document: { addEventListener() {} } };
+  const ctx = { window: { APP, escapeHTML: esc, JSZip: datos.JSZip, Bpmn: require('../public/bpmn') }, document: { addEventListener() {} } };
   vm.createContext(ctx);
   vm.runInContext('var window=this.window,document=this.document;' + fs.readFileSync(path.join(__dirname, '../public/flujos.js'), 'utf8'), ctx);
   return ctx.window.FLOW;

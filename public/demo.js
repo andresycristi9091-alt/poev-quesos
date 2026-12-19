@@ -12,9 +12,9 @@ window.KDEMO_FOTOS={
  'demo-foto-queso':svg('#f6efdc','<ellipse cx="160" cy="150" rx="110" ry="40" fill="#e3b448" stroke="#1d2a33" stroke-width="4"/><rect x="50" y="90" width="220" height="60" fill="#f1c85a"/><ellipse cx="160" cy="90" rx="110" ry="40" fill="#f6d77a" stroke="#1d2a33" stroke-width="4"/><path d="M50 90v60M270 90v60" stroke="#1d2a33" stroke-width="4"/><circle cx="120" cy="85" r="8" fill="#e3b448"/><circle cx="190" cy="95" r="10" fill="#e3b448"/>')
 };
 
-const AUT={origen:'Autorizado',fuente:'F-001'};
+const AUT={origen:'autorizado',fuente:'F-001'};
 function doc(etapa,titulo,extra){
- return Object.assign({tipo:'POEV',titulo,etapa,quesos:[],version:0,estado:'Borrador',nuevaLinea:false,sec:{},
+ return Object.assign({tipo:'POEV',titulo,etapa,productos:[],version:0,estado:'Borrador',nuevaLinea:false,sec:{},
   responsables:[],epp:[],pq:[],pasos:[],anexos:[],parametros:[],
   cambios:[{v:0,fecha:HOY,desc:'Creación del documento',resp:'Ejemplo'}],firmas:{},pendientes:'',actualizado:HOY,demo:true},extra||{});
 }
@@ -29,7 +29,7 @@ function completo(){
 
 window.KDEMO_DATOS=function(){
  const pas=doc('PAS','Pasteurización de la leche',{
-  quesos:['GAU','FRE'],estado:'Aprobado',version:1,fechaAprob:HOY,
+  productos:['GAU','FRE'],estado:'Aprobado',version:1,fechaAprob:HOY,
   sec:completo(),
   responsables:[{rol:'Operador de pasteurización',resp:'Ejecuta y registra'},{rol:'Jefatura de producción',resp:'Revisa el registro diario'}],
   epp:[{epp:'Guantes térmicos',uso:'Siempre'},{epp:'Lentes de seguridad',uso:'Al abrir válvulas'}],
@@ -44,17 +44,17 @@ window.KDEMO_DATOS=function(){
   cambios:[{v:0,fecha:HOY,desc:'Creación del documento',resp:'Ejemplo'},{v:1,fecha:HOY,desc:'Aprobación',resp:'Jefatura de ejemplo'}]
  });
  const rec=doc('REC','Recepción de leche',{
-  quesos:['GAU','FRE'],
-  sec:{objetivo:{t:'Recibir la leche y registrar su estado antes de usarla.',origen:'Observado en planta'}},
+  productos:['GAU','FRE'],
+  sec:{objetivo:{t:'Recibir la leche y registrar su estado antes de usarla.',origen:'observado'}},
   pasos:[
-   {accion:'Registrar el número de guía y el proveedor',punto:'Anotar en la planilla de recepción',origen:'Observado en planta'},
+   {accion:'Registrar el número de guía y el proveedor',punto:'Anotar en la planilla de recepción',origen:'observado'},
    {accion:'',punto:''},
-   {accion:'Tomar muestra para medir acidez',punto:'Rango aceptado [PENDIENTE DE VALIDACIÓN]',origen:'Observado en planta'}
+   {accion:'Tomar muestra para medir acidez',punto:'Rango aceptado [PENDIENTE DE VALIDACIÓN]',origen:'observado'}
   ],
   pendientes:'Confirmar con calidad el rango de acidez.'
  });
- const sal=doc('SAL','Salado en salmuera',{quesos:['GAU'],
-  pasos:[{accion:'Sumergir los quesos en la salmuera',punto:'Anotar la hora de entrada',foto:'demo-foto-queso',origen:'Observado en planta'}]});
+ const sal=doc('SAL','Salado en salmuera',{productos:['GAU'],
+  pasos:[{accion:'Sumergir los quesos en la salmuera',punto:'Anotar la hora de entrada',foto:'demo-foto-queso',origen:'observado'}]});
  return {
   config:{empresa:{nombre:'Quesería de Ejemplo',planta:'Planta de demostración'}},
   etapas:{
@@ -65,9 +65,9 @@ window.KDEMO_DATOS=function(){
    MAD:{nombre:'Maduración',tipo:'principal',orden:5,lev:'Por levantar',actividades:[]},
    LIM:{nombre:'Limpieza y sanitización',tipo:'apoyo',orden:6,lev:'Por levantar',actividades:[]}
   },
-  quesos:{GAU:{nombre:'Queso gauda (ejemplo)',orden:1,etapas:['REC','PAS','CUA','SAL','MAD']},FRE:{nombre:'Queso fresco (ejemplo)',orden:2,etapas:['REC','PAS','CUA']}},
+  productos:{GAU:{nombre:'Queso gauda (ejemplo)',orden:1,etapas:['REC','PAS','CUA','SAL','MAD']},FRE:{nombre:'Queso fresco (ejemplo)',orden:2,etapas:['REC','PAS','CUA']}},
   poev:{'POEV-PAS-001':pas,'POEV-REC-001':rec,'POEV-SAL-001':sal,'POEV-CUA-001':doc('CUA','Cuajado y corte',{cambios:[{v:0,fecha:HOY,desc:'Documento por levantar (carga inicial)',resp:'Carga inicial'}]})},
-  fuentes:{'F-001':{titulo:'Manual del pasteurizador (ejemplo)',tipo:'Manual o instructivo existente',estado:'vigente',etapas:'PAS',orig:'Autorizado',fecha:HOY}},
+  fuentes:{'F-001':{titulo:'Manual del pasteurizador (ejemplo)',tipo:'Manual o instructivo existente',estado:'vigente',etapas:'PAS',orig:'autorizado',fecha:HOY}},
   maquinas:{'PASTEURIZADOR':{nombre:'Pasteurizador de placas (ejemplo)',marca:'Marca de ejemplo',modelo:'PX-200',etapa:'PAS',obs:[],fuentes:['F-001'],poev:'POEV-PAS-001'}}
  };
 };

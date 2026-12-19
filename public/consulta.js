@@ -39,7 +39,7 @@ function vConsulta(code,q){const a=A();if(typeof code!=='string')return buscar()
   if(R.estado==='cargando')return volver+cab+`<p role="status" class="card">Verificando qué versión está vigente (v${h(R.v)})…</p>`;
   if(R.estado==='sin-verificar')return volver+cab+`<div class="card trw bad" role="alert"><b>No se pudo verificar la versión vigente.</b> ${h(R.err)}. Lo que hay en preparación es un borrador y no se muestra aquí: no lo uses para operar. ${h(canal())} <button class="sm" data-cq="reintentar" data-c="${h(code)}">Reintentar</button></div>`;
   if(R.estado==='sin-vigente')return volver+cab+`<div class="card trw bad" role="alert"><h2 style="margin-top:0">No hay un procedimiento vigente disponible</h2><p>${h(R.motivo)}</p><p><b>Qué hacer:</b> ${h(canal())}</p></div>`;
-  const d=R.d,prods=(d.quesos||[]).filter(Boolean),prod=q.get('producto')||'';
+  const d=R.d,prods=(d.productos||[]).filter(Boolean),prod=q.get('producto')||'';
   const maqs=Object.entries(a.S().maquinas||{}).filter(([id,m])=>id[0]!=='_'&&m&&(m.etapa===d.etapa||(m.poev||[]).includes?.(code))).map(([,m])=>m.nombre).filter(Boolean);
   const meta=`<dl class="cqm"><div><dt>Equipo</dt><dd>${maqs.length?h(maqs.join(', ')):'Sin equipo asociado'}</dd></div><div><dt>Etapa</dt><dd>${h(d.etapa||'')}${d.etapa?' · '+h(a.etName(d.etapa)):''}</dd></div>
    <div><dt>Versión</dt><dd><b>v${h(R.v)}</b></dd></div><div><dt>Vigencia</dt><dd><span class="chip ok">✔ Vigente</span></dd></div><div><dt>Aprobada</dt><dd>${R.fecha?h(a.fmtD(R.fecha)):'Sin fecha registrada'}${R.usr?' · firma electrónica de '+h(R.usr):''}</dd></div>

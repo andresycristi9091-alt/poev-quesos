@@ -2,6 +2,7 @@
    Lógica pura: la usa la pantalla Máquinas (public/maquinas.js) y la prueban test/cruce.test.js.
    Nada se inventa: lo que sale de un manual cita su fuente (F-001…) y lo observado queda «Observado en planta». */
 (function(){
+const VC=typeof module==='object'&&module.exports?require('./vocab'):window.Vocab,Origen=VC.Origen; // origen del dato como clave interna
 /* Lo que un manual de máquina debe responder para que el operador nunca llegue a un caso que no esté escrito. */
 const TEMAS=[
  {id:'descripcion',t:'Qué es y para qué sirve',sec:'descripcion',q:'¿Qué hace la máquina, qué entra y qué sale?',re:/descripci[oó]n|para qu[eé] sirve|principio de funcionamiento|funcionamiento general|generalidades|introducci[oó]n|caracter[ií]sticas t[eé]cnicas|datos t[eé]cnicos/i},
@@ -58,15 +59,15 @@ function parrafos(texto){
 }
 
 /* Códigos de error o alarma escritos en un texto: E01, ER-12, AL 3, F04, «Error 23», «Alarma n.º 5», «código A12». */
-const COD1=/\b(ERR|ER|E|ALM|AL|FLT|F)[\s\-]?(\d{1,4})\b/g;
-const COD2=/\b(error|alarma|falla|fallo|c[oó]digo)\s*(?:n\.?\s*[°ºo]\.?\s*|nro\.?\s*|#\s*)?:?\s*([A-Z]{0,3})[\s\-]?(\d{1,4})\b/gi;
+const COD1=/\b(ERR|ER|E|ALM|AL|FLT|F)[\s-]?(\d{1,4})\b/g;
+const COD2=/\b(error|alarma|falla|fallo|c[oó]digo)\s*(?:n\.?\s*[°ºo]\.?\s*|nro\.?\s*|#\s*)?:?\s*([A-Z]{0,3})[\s-]?(\d{1,4})\b/gi;
 function normCod(letras,num){
  const L=String(letras||'').toUpperCase(),n=parseInt(num,10);
  if(isNaN(n))return '';
  const P={ERR:'E',ER:'E',ERROR:'E',ALM:'AL',ALARMA:'AL',ALARM:'AL',FLT:'F',FALLA:'F',FALLO:'F',FAULT:'F',CODIGO:'',CÓDIGO:''};
  return (L in P?P[L]:L)+n;
 }
-const codigo=s=>{const t=String(s||'').trim();if(!t)return'';const m=/^(alarma|alarm|error|falla|fallo|fault|c[oó]digo|[A-Za-z]{0,3})\s*(?:n\.?\s*[°ºo]\.?\s*|nro\.?\s*|#\s*)?[\s\-]?0*(\d{1,4})$/i.exec(t);return m?normCod(m[1],m[2]):''};
+const codigo=s=>{const t=String(s||'').trim();if(!t)return'';const m=/^(alarma|alarm|error|falla|fallo|fault|c[oó]digo|[A-Za-z]{0,3})\s*(?:n\.?\s*[°ºo]\.?\s*|nro\.?\s*|#\s*)?[\s-]?0*(\d{1,4})$/i.exec(t);return m?normCod(m[1],m[2]):''};
 function codigos(texto){
  const out=new Map();
  for(const linea of String(texto||'').split(/\r?\n/)){
@@ -159,7 +160,7 @@ function vacios(maq,an){
  const v=[],obs=(maq&&maq.obs)||[];
  for(const c of cobertura(maq,an)){
   if(c.estado==='vacio')v.push({n:'falta',t:`${c.t}: nadie lo ha documentado. ${c.q}`,tema:c.id});
-  else if(c.estado==='soloPlanta')v.push({n:'falta',t:`${c.t}: lo viste en planta (${c.obs}) pero ningún manual subido lo trae. Quedará como «Observado en planta» hasta que jefatura lo valide.`,tema:c.id});
+  else if(c.estado==='soloPlanta')v.push({n:'falta',t:`${c.t}: lo viste en planta (${c.obs}) pero ningún manual subido lo trae. Quedará como «${VC.T('origen.observado')}» hasta que jefatura lo valide.`,tema:c.id});
   else if(c.estado==='soloManual')v.push({n:'aviso',t:`${c.t}: el manual lo describe, pero todavía no lo has visto en terreno. Verifícalo con el operador.`,tema:c.id});
  }
  for(const e of errores(maq,an)){
@@ -181,7 +182,7 @@ function vacios(maq,an){
 function armar(maq,an,base,opt){
  opt=opt||{};const PC=opt.PC||'[PENDIENTE DE VALIDACIÓN]',CT=opt.CT||'[CONTRADICCIÓN]',hoy=opt.hoy||'';
  const d=base;const obs=[...((maq&&maq.obs)||[])].sort((a,b)=>(a.orden||1e9)-(b.orden||1e9)||String(a.ts).localeCompare(String(b.ts)));
- const OBS='Observado en planta',AUT='Autorizado';
+ const OBS=Origen.OBS,AUT=Origen.AUT;
  const fuenteObs=o=>'Observación '+(o.n||'')+(o.ts?' · '+String(o.ts).slice(0,10):'');
  d.titulo=d.titulo||('Operación de '+(maq.nombre||'la máquina'));
  d.maquina=maq.id||'';
@@ -212,7 +213,7 @@ function armar(maq,an,base,opt){
   return s;
  });
  /* fallas: cada código del manual y cada error visto */
- d.fallas=errores(maq,an).map(e=>({falla:e.codigo.startsWith('sin código')?recorta((e.obs[0]||{}).texto,80):(e.manual&&e.manual.toUpperCase().replace(/[\s\-]/g,'').includes(e.codigo)?recorta(e.manual,110):e.codigo+(e.manual?' · '+recorta(e.manual,90):'')),
+ d.fallas=errores(maq,an).map(e=>({falla:e.codigo.startsWith('sin código')?recorta((e.obs[0]||{}).texto,80):(e.manual&&e.manual.toUpperCase().replace(/[\s-]/g,'').includes(e.codigo)?recorta(e.manual,110):e.codigo+(e.manual?' · '+recorta(e.manual,90):'')),
   causa:(e.obs.find(o=>o.causa)||{}).causa||(e.manual?recorta(e.manual,120):PC),
   accion:e.accion||PC,aviso:(e.obs.find(o=>o.aviso)||{}).aviso||PC,
   origen:e.obs.length?OBS:AUT,fuente:[e.f,...e.obs.map(fuenteObs)].filter(Boolean).join(', ')}));

@@ -9,9 +9,12 @@
     "orden": "node scripts/orden.js",
     "dev": "node scripts/dev.js",
     "migrate:multirubro": "node scripts/migrar-multirubro.js",
+    "mover:archivos": "node scripts/mover-archivos.js",
     "build": "node scripts/preparar-visual.js",
     "preview:multirubro": "npm run build && node scripts/dev.js --multirubro",
-    "verificar": "node scripts/verificar.js"
+    "verificar": "node scripts/verificar.js",
+    "lint": "eslint .",
+    "tipos": "tsc -p ."
   },
   "dependencies": {
     "@neondatabase/serverless": "^0.10.4",
@@ -27,7 +30,12 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@electric-sql/pglite": "^0.6.3"
+    "@electric-sql/pglite": "^0.6.3",
+    "@eslint/js": "^9.39.5",
+    "@types/node": "^22.20.8",
+    "eslint": "^9.39.5",
+    "globals": "^17.15.0",
+    "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=22.16.0"

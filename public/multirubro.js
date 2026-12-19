@@ -37,7 +37,9 @@
     const instalados=S.datos.config.rubros;
     const disponibles=(S.datos.paquetes || []).filter(p=>!instalados.includes(p.id));
     return `<section class="card"><h2>Rubros de la organización</h2>
-      <p>${(S.datos.paquetes || []).filter(p=>instalados.includes(p.id)).map(p=>h(p.nombre)).join(' · ') || 'Selecciona un paquete según la actividad de la organización.'}</p>
+      <p>${(S.datos.paquetes || []).filter(p=>instalados.includes(p.id)).map(p=>{const v=(S.datos.instalados||[]).find(x=>x.rubro===p.id);return h(p.nombre)+(v?` <span class="sm mut">v${h(v.version)}</span>`:'')}).join(' · ') || 'Selecciona un paquete según la actividad de la organización.'}</p>
+      ${(S.datos.historial||[]).length?`<details class="sm"><summary>Actualizaciones de paquetes</summary><ul>${S.datos.historial.map(x=>{const p=(S.datos.paquetes||[]).find(y=>y.id===x.rubro);
+        return `<li>${h(Region.fecha(x.fecha))} · ${h(p?p.nombre:x.rubro)}: v${h(x.de)} → v${h(x.a)}${(x.cambios.tipos||[]).length?' · tipos nuevos: '+h(x.cambios.tipos.join(', ')):''}${x.cambios.rubroPrincipal?' · vocabulario del rubro actualizado (tus palabras se conservan)':''}</li>`}).join('')}</ul></details>`:''}
       ${A().isAdmin && disponibles.length?`<form data-mr-rubro class="row">
         ${campo('Paquete de rubro',`<select name="rubro" required>${select(Object.fromEntries(disponibles.map(p=>[p.id,p.nombre])))}</select>`)}
         <button class="p">Activar paquete</button></form>`:''}</section>`;
@@ -143,7 +145,7 @@
       const datos = new FormData(form);
       const { fila } = await api({ ...Object.fromEntries(datos), accion: 'catalogo', archivado: datos.has('archivado') });
       S.datos.catalogos = S.datos.catalogos.filter(x => x.clase !== fila.clase || x.codigo !== fila.codigo).concat(fila)
-        .sort((a,b) => a.orden - b.orden || a.codigo.localeCompare(b.codigo, 'es-CL'));
+        .sort((a,b) => a.orden - b.orden || Region.comparar(a.codigo, b.codigo));
       A().toast('Catálogo guardado');
       A().render();
     } catch (error) {

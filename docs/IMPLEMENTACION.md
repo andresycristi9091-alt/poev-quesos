@@ -47,6 +47,7 @@ Navegador / tablet (PWA)  ──HTTPS──▶  Vercel (sitio + funciones /api) 
    - `AUTH_SECRET` = un texto aleatorio largo y único por instalación.
    - `SUPERSUITE_WEBHOOK_SECRET` = otro texto aleatorio largo; el mismo valor se registra en la Supersuite.
    - Opcionales: `SUPERSUITE_URL` y `SUPERSUITE_KEY` (telemetría hacia la Supersuite) y `KAIROTH_URL` (dirección pública para los enlaces de activación).
+   - Opcionales, para sacar los archivos de Postgres: `KAIROTH_S3_ENDPOINT`, `KAIROTH_S3_BUCKET` (privado), `KAIROTH_S3_KEY` y `KAIROTH_S3_SECRET` de un almacenamiento S3-compatible (por ejemplo Cloudflare R2), y si hace falta `KAIROTH_S3_REGION` (en AWS, la del bucket) y `KAIROTH_S3_PREFIX`. Desde ese momento los archivos nuevos van al bucket; los que ya estaban se pasan con `KAIROTH_MIGRATION_URL=… npm run mover:archivos` (se puede cortar y repetir). Sin estas variables todo sigue en la base, como antes.
 
    Cada secreto se puede generar con:
 

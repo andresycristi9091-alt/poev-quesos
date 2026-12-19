@@ -104,7 +104,7 @@ test('el mismo enlace abre la versión vigente: v1 con v2 en borrador, v2 al apr
   assert.doesNotMatch(t, /Cargar el autoclave/);
   // varios productos: se elige antes de ver la instrucción
   const env = await leer(ap.page, 'POEV-ENV-001');
-  assert.equal((await escribir(ap.page, 'poev/POEV-ENV-001', { ...env, quesos: ['ATUN', 'JUREL'], estado: 'Aprobado' })).status, 200);
+  assert.equal((await escribir(ap.page, 'poev/POEV-ENV-001', { ...env, productos: ['ATUN', 'JUREL'], estado: 'Aprobado' })).status, 200);
   t = await consulta(ap.page, 'POEV-ENV-001');
   assert.match(t, /¿Para qué producto vas a operar\?/); assert.doesNotMatch(t, /Llenar el envase/);
   await ap.page.click('a.btn:has-text("JUREL")'); await ap.page.waitForTimeout(300);

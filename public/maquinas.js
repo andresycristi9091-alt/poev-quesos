@@ -7,11 +7,29 @@ const M={tab:{},texts:null,loading:false,busy:'',lastF:0,form:null,ver:{}};
 const SV=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
 const ICF=SV('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),ICN=SV('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
 const TABS=[['docs','1. Manuales'],['planta','2. En planta'],['cruce','3. Comparar'],['final','4. Manual final']];
+const tabT=(k,t)=>k==='planta'?'2. En '+T('lugar'):t; // la palabra del lugar sale del vocabulario del rubro
 const S=()=>A().S();
 const lista=()=>Object.entries(S().maquinas||{}).filter(([id])=>id[0]!=='_').map(([id,m])=>({...m,id})).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
 const getM=id=>{const m=id&&id[0]!=='_'&&(S().maquinas||{})[id];return m?{...m,id,obs:Array.isArray(m.obs)?m.obs:[],fuentes:Array.isArray(m.fuentes)?m.fuentes:[]}:null};
+/* Guardar en una ficha sin pisar lo que otra persona guardó mientras tanto. Se envía la versión que se tenía abierta;
+   si alguien guardó después, se trae la ficha actual y el cambio se vuelve a calcular sobre ella (hasta 3 intentos).
+   «cambio» recibe la ficha vigente y devuelve lo que se guarda, o null si ya no corresponde. */
+async function guardarM(id,cambio){
+ const a=A(),ruta='maquinas/'+id;
+ for(let i=0;i<3;i++){
+  const m=id===BANDEJA?{items:bandeja()}:getM(id);if(!m)return false;
+  const patch=cambio(m);if(!patch)return false;
+  const v=a.db&&a.db.ver?a.db.ver(ruta):0;
+  const r=await a.write(ruta,patch,true,v?{base:v,onConflict:()=>'otra'}:undefined);
+  if(r!=='otra')return r;
+  if(!a.db.comprobar||!await a.db.comprobar())break;
+ }
+ a.toast('Otra persona está guardando en esta ficha. Espera un momento y vuelve a intentar: lo escrito no se perdió.');return false;
+}
+const agregar=(d,x)=>{let n=d.obs.reduce((p,o)=>Math.max(p,+o.n||0),0);const patch={actualizado:A().today()};
+ if(x.obs.length)patch.obs=[...d.obs,...x.obs.map(o=>({...o,n:++n}))];if(x.fuentes.length)patch.fuentes=[...new Set([...d.fuentes,...x.fuentes])];return patch};
 const fuentesDe=m=>m.fuentes.filter(f=>S().fuentes[f]).map(f=>({id:f,...S().fuentes[f]}));
-const hora=ts=>{try{return new Date(ts).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'})}catch(e){return ''}};
+const hora=ts=>{try{return new Date(ts).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'})}catch(e){return ''}};
 const opt=(list,sel,first)=>(first!=null?`<option value="">${esc(first)}</option>`:'')+list.map(([v,t])=>`<option value="${esc(v)}" ${sel===v?'selected':''}>${esc(t)}</option>`).join('');
 const etOpts=()=>A().etapas().map(e=>[e.id,e.id+' · '+e.nombre]);
 const slug=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,24)||'MAQ';
@@ -24,10 +42,10 @@ async function cargarTextos(){
  M.loading=false;A().render();
 }
 function analisis(m){
- const fs=fuentesDe(m),T=M.texts||{};
- const key=fs.map(f=>f.id+':'+((T[f.id]||{}).texto||'').length).join('|');
+ const fs=fuentesDe(m),TX=M.texts||{};
+ const key=fs.map(f=>f.id+':'+((TX[f.id]||{}).texto||'').length).join('|');
  if(M.ver[m.id]&&M.ver[m.id].key===key)return M.ver[m.id].an;
- const an=K().analizar(fs.map(f=>({id:f.id,titulo:f.titulo,texto:(T[f.id]||{}).texto||'',orig:f.orig})));
+ const an=K().analizar(fs.map(f=>({id:f.id,titulo:f.titulo,texto:(TX[f.id]||{}).texto||'',orig:f.orig})));
  M.ver[m.id]={key,an};return an;
 }
 const pct=cov=>{const v=cov.filter(c=>c.estado!=='na');return v.length?Math.round(v.filter(c=>c.estado==='cubierto').length/v.length*100):0};
@@ -40,11 +58,11 @@ function vMaquinas(){
   <p class="sm mut" style="margin:6px 0">${esc([m.marca,m.modelo].filter(Boolean).join(' · ')||'Sin marca ni modelo')}${m.etapa?' · '+esc(m.etapa+' '+a.etName(m.etapa)):''}</p>
   <div class="bar lt"><span style="width:${p}%;background:var(--ok)"></span></div>
   <p class="sm" style="margin:8px 0 0">${x.fuentes.length} ${x.fuentes.length===1?'archivo':'archivos'} · ${x.obs.length} ${x.obs.length===1?'observación':'observaciones'}${fal?` · <b class="pc">${fal} ${fal===1?'tema':'temas'} sin cubrir</b>`:''}</p></a>`};
- return`<div class="pgh k-maquinas"><h1>Máquinas</h1>${a.canW&&L.length?`<div class="row">${L.some(m=>(getM(m.id).obs||[]).length)?'<button data-mq="xall">Planilla de todas</button>':''}${L.length?'<button data-mq="nueva">+ Agregar una máquina</button><button class="p" data-mq="anotar" data-id="">Anotar (texto o fotos)</button>':''}</div>`:''}</div>
+ return`<div class="pgh k-maquinas"><h1>${esc(T('Equipos'))}</h1>${a.canW&&L.length?`<div class="row">${L.some(m=>(getM(m.id).obs||[]).length)?'<button data-mq="xall">Planilla de todas</button>':''}${L.length?'<button data-mq="nueva">+ Agregar una máquina</button><button class="p" data-mq="anotar" data-id="">Anotar (texto o fotos)</button>':''}</div>`:''}</div>
  ${tBandeja()}
  ${L.length?`${a.buscadorLista('Máquina, marca o modelo')}<div class="grid">${L.map(card).join('')}</div>`:a.canW?NAVEG.inicioModulo('maquinas','Crea la primera ficha de equipo',
  'Empieza con el nombre de la máquina. Después podrás conectar sus manuales con lo que observes en planta.',
- '<button class="p" data-mq="nueva">+ Agregar una máquina</button><button data-mq="anotar" data-id="">Anotar texto o fotos</button>',
+ '<button class="p" data-mq="nueva">+ '+esc(T('equipo.nuevo'))+'</button><button data-mq="anotar" data-id="">Anotar texto o fotos</button>',
  [['Identifica el equipo','Nombre y, si los conoces, marca, modelo y ubicación.'],['Registra lo observado','Adjunta el manual, fotos y notas del operador.'],['Revisa el borrador','Compara las fuentes y resuelve lo que falta antes de aprobar.']]):
  '<div class="empty">Todavía no hay máquinas. El equipo de edición puede agregar la primera ficha.</div>'}`;
 }
@@ -54,7 +72,7 @@ function formMaquina(m){
  return`<div class="k-form">${edita?'':'<p class="k-aviso">Solo el nombre es obligatorio. Podrás completar la ficha en cualquier momento.</p>'}<label for="mqn">Nombre de la máquina *</label><input id="mqn" required value="${esc(m.nombre||'')}" placeholder="Ej.: Envasadora de bolsas 1" autocomplete="off">
  <label for="mqe">Etapa del proceso (opcional)</label><select id="mqe" aria-describedby="mqeh">${opt(etOpts(),m.etapa||'','Elegir después…')}</select>
  <p class="sm mut" id="mqeh">El manual aparecerá junto a los documentos de la etapa que elijas.</p>
- <label for="mqf">Para qué sirve (opcional)</label><textarea id="mqf" placeholder="Ej.: Llena y sella bolsas de 1 L de leche">${esc(m.funcion||'')}</textarea>
+ <label for="mqf">Para qué sirve (opcional)</label><textarea id="mqf" placeholder="Ej.: ${esc(T('ej.funcion'))}">${esc(m.funcion||'')}</textarea>
  <details class="more mq-tecnica" ${edita?'open':''}><summary>Datos técnicos opcionales</summary>
  <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))">
  <label>Marca<input id="mqm" value="${esc(m.marca||'')}" placeholder="Ej.: Tetra Pak"></label>
@@ -68,12 +86,12 @@ const leerForm=()=>{const a=A();return{nombre:a.val('mqn'),marca:a.val('mqm'),mo
 /* ---------- ficha de una máquina ---------- */
 function vMaquina(id){
  const a=A(),m=getM(id);
- if(!m)return`<p><a href="${esc(a.volverLista('maquinas'))}">← Máquinas</a></p><div class="empty">Esta máquina no existe o fue borrada.</div>`;
+ if(!m)return`<p><a href="${esc(a.volverLista('maquinas'))}">← ${esc(T('Equipos'))}</a></p><div class="empty">Esta máquina no existe o fue borrada.</div>`;
  if(!M.texts)cargarTextos();
  const an=analisis(m),cov=K().cobertura(m,an),p=pct(cov);
  const tab=M.tab[id]||(m.fuentes.length||m.obs.length?'planta':'docs');
  const body={docs:tDocs,planta:tPlanta,cruce:tCruce,final:tFinal}[tab](m,an,cov);
- return`<p class="sm"><a href="${esc(a.volverLista('maquinas'))}">← Máquinas</a></p>
+ return`<p class="sm"><a href="${esc(a.volverLista('maquinas'))}">← ${esc(T('Equipos'))}</a></p>
  <div class="pgh"><div><h1 style="margin:0">${esc(m.nombre||id)}</h1>
  <p class="mut" style="margin:4px 0">${esc([m.marca,m.modelo,m.serie&&'serie '+m.serie,m.ubicacion].filter(Boolean).join(' · ')||'Sin datos de marca y modelo')}${m.etapa?' · Etapa '+esc(m.etapa+' '+a.etName(m.etapa)):''}</p></div>
  <div class="row k-editar"><button class="sm" data-mq="sacar" data-id="${esc(id)}">Exportar</button>${a.canW?`<button class="sm" data-mq="editar" data-id="${esc(id)}">Editar datos</button>`:''}</div></div>
@@ -82,22 +100,22 @@ function vMaquina(id){
  ${siguiente(m,an,tab)}</section>
  <input id="mqfile" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,.md,.csv" hidden><input id="mqcam" type="file" accept="image/*" capture="environment" hidden>
  ${M.busy?`<p class="banner" role="status">${esc(M.busy)}</p>`:''}
- <nav class="mqtabs" role="tablist" aria-label="Partes de la ficha">${TABS.map(([k,t])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" data-mq="tab" data-id="${esc(id)}" data-v="${k}">${t}</button>`).join('')}</nav>
+ <nav class="mqtabs" role="tablist" aria-label="Partes de la ficha">${TABS.map(([k,t])=>`<button role="tab" aria-selected="${k===tab}" class="${k===tab?'on':''}" data-mq="tab" data-id="${esc(id)}" data-v="${k}">${esc(tabT(k,t))}</button>`).join('')}</nav>
  <div class="mqbody">${body}</div>
  ${a.canW?`<details class="k-admin"><summary>Administrar máquina</summary><button class="sm x" data-mq="borrar" data-id="${esc(id)}">Borrar máquina</button></details>`:''}`;
 }
 
 /* 1. manuales y diagramas */
 function tDocs(m,an){
- const a=A(),fs=fuentesDe(m),T=M.texts||{};
+ const a=A(),fs=fuentesDe(m),TX=M.texts||{};
  const q=encodeURIComponent(['manual',m.marca,m.modelo||m.nombre,'pdf'].filter(Boolean).join(' '));
  const libres=Object.entries(S().fuentes).filter(([fid,f])=>!m.fuentes.includes(fid)&&(f.blob||f.rol)).sort((x,y)=>y[0].localeCompare(x[0]));
  const fila=f=>{const img=f.mime&&f.mime.startsWith('image/')&&f.blob;
   return`<div class="src"><div class="th">${img?`<img src="${esc(a.img(f.blob))}" alt="${esc(f.titulo||f.id)}" loading="lazy">`:(f.rol==='nota'?ICN:ICF)}</div><div><b>${esc(f.id)}</b> · ${esc(f.titulo||f.archivo||'')}<br>
   ${a.canW?`<select class="sm" data-mqf="rol" data-id="${esc(m.id)}" data-f="${esc(f.id)}" aria-label="Qué es ${esc(f.id)}">${opt([['manual','Manual o instructivo'],['diagrama','Diagrama de flujo antiguo'],['equipo','Foto de la máquina o placa'],['nota','Nota o entrevista']],f.rol)}</select>
-  <select class="sm" data-mqf="orig" data-id="${esc(m.id)}" data-f="${esc(f.id)}" aria-label="Origen de ${esc(f.id)}">${opt([['Autorizado','Oficial (fabricante o empresa)'],['Observado en planta','Hecho en planta, por validar']],f.orig||'Observado en planta')}</select>`:`<span class="chip">${esc(f.tipo||f.rol||'')}</span>`}
-  ${(T[f.id]||{}).texto?`<span class="chip">Texto leído: ${((T[f.id]||{}).texto||'').length} caracteres</span>`:f.sinTexto?'<span class="chip pc">No se pudo leer el texto (¿escaneado?)</span>':''}</div>
-  <div class="ac2 row">${f.blob?`<a class="sm" href="${esc(a.img(f.blob))}" target="_blank" rel="noopener">Abrir</a>`:''}${(T[f.id]||{}).texto?`<button class="sm" data-mq="vtxt" data-f="${esc(f.id)}">Ver texto</button>`:''}${a.canW?`<button class="sm x" data-mq="desv" data-id="${esc(m.id)}" data-f="${esc(f.id)}" aria-label="Quitar ${esc(f.id)} de esta máquina">Quitar</button>`:''}</div></div>`};
+  <select class="sm" data-mqf="orig" data-id="${esc(m.id)}" data-f="${esc(f.id)}" aria-label="Origen de ${esc(f.id)}">${opt([[Origen.AUT,'Oficial (fabricante o empresa)'],[Origen.OBS,'Hecho en '+T('lugar')+', por validar']],Origen.clave(f.orig)||Origen.OBS)}</select>`:`<span class="chip">${esc(f.tipo||f.rol||'')}</span>`}
+  ${(TX[f.id]||{}).texto?`<span class="chip">Texto leído: ${((TX[f.id]||{}).texto||'').length} caracteres</span>`:f.sinTexto?'<span class="chip pc">No se pudo leer el texto (¿escaneado?)</span>':''}</div>
+  <div class="ac2 row">${f.blob?`<a class="sm" href="${esc(a.img(f.blob))}" target="_blank" rel="noopener">Abrir</a>`:''}${(TX[f.id]||{}).texto?`<button class="sm" data-mq="vtxt" data-f="${esc(f.id)}">Ver texto</button>`:''}${a.canW?`<button class="sm x" data-mq="desv" data-id="${esc(m.id)}" data-f="${esc(f.id)}" aria-label="Quitar ${esc(f.id)} de esta máquina">Quitar</button>`:''}</div></div>`};
  return`${a.canW?`<div class="dz" data-mqdz="${esc(m.id)}"><div style="font-size:2rem" aria-hidden="true">⇪</div><div class="big2">Suelta aquí el manual, el diagrama o la foto de la placa</div>
  <p class="mut">PDF, Word, fotos o texto; varios a la vez (hasta 4 MB cada uno). Se guardan al seleccionar los archivos. El texto se usa para comparar las fuentes.</p>
  <div class="row" style="justify-content:center"><button class="p" data-mq="pick" data-id="${esc(m.id)}">Elegir archivos</button><button data-mq="cam" data-id="${esc(m.id)}">Foto de un diagrama o de la placa</button><button data-mq="pegar" data-id="${esc(m.id)}">Pegar texto de un manual</button></div></div>`:''}
@@ -162,15 +180,16 @@ async function obsSave(otra){
  o.tema=a.val('mo_tema');
  if(!o.texto&&!o.codigo){a.toast('Escribe qué viste');return}
  if(!o.texto)o.texto=o.codigo;
- let obs=m.obs.slice();const dest=F.oid?(a.val('mo_maq')||F.id):F.id;
- if(F.oid&&dest!==F.id&&getM(dest)){const x=obs.find(y=>y.id===F.oid);if(!x)return;const dm=getM(dest),n=dm.obs.reduce((p,y)=>Math.max(p,+y.n||0),0)+1;
-  const nv=limpiar({...x,...o,foto:F.foto,n,cruce:'',orden:''},F.tipo);
-  if(!await a.write('maquinas/'+dest,{obs:[...dm.obs,nv],actualizado:a.today()},true))return;
-  await a.write('maquinas/'+F.id,{obs:obs.filter(y=>y.id!==F.oid)},true);
+ const dest=F.oid?(a.val('mo_maq')||F.id):F.id;
+ if(F.oid&&dest!==F.id&&getM(dest)){const x=m.obs.find(y=>y.id===F.oid);if(!x)return;const dm=getM(dest);
+  const nv=limpiar({...x,...o,foto:F.foto,cruce:'',orden:''},F.tipo);
+  if(!await guardarM(dest,d=>({obs:[...d.obs,{...nv,n:d.obs.reduce((p,y)=>Math.max(p,+y.n||0),0)+1}],actualizado:a.today()})))return;
+  await guardarM(F.id,d=>({obs:d.obs.filter(y=>y.id!==F.oid)}));
   a.toast('Movida a '+(dm.nombre||dest)+' ✓');M.form=null;a.closeModal();a.render();return}
- if(F.oid){obs=obs.map(x=>x.id===F.oid?limpiar({...x,...o,foto:F.foto},F.tipo):x)}
- else{const n=obs.reduce((x,y)=>Math.max(x,+y.n||0),0)+1;obs.push({id:a.rid(),n,tipo:F.tipo,ts:new Date().toISOString(),usr:a.me().name||'',foto:F.foto,...o})}
- if(!await a.write('maquinas/'+F.id,{obs,actualizado:a.today()},true))return;
+ const nueva=F.oid?null:{id:a.rid(),tipo:F.tipo,ts:new Date().toISOString(),usr:a.me().name||'',foto:F.foto,...o};
+ if(!await guardarM(F.id,d=>{
+   if(F.oid)return d.obs.some(x=>x.id===F.oid)?{obs:d.obs.map(x=>x.id===F.oid?limpiar({...x,...o,foto:F.foto},F.tipo):x),actualizado:a.today()}:null;
+   return{obs:[...d.obs,{...nueva,n:d.obs.reduce((x,y)=>Math.max(x,+y.n||0),0)+1}],actualizado:a.today()}}))return;
  a.toast(F.oid?'Observación actualizada':'Anotado ✓');
  if(otra==='2')obsForm(F.id,null,F.tipo);else{M.form=null;a.closeModal();a.render()}
 }
@@ -186,12 +205,12 @@ function tCruce(m,an,cov){
  const efila=e=>`<tr><td><b>${esc(e.codigo)}</b></td><td class="sm">${e.manual?esc(e.manual)+` <span class="chip">${esc(e.f)}</span>`:'<span class="pc">No está en el manual</span>'}</td><td style="text-align:center">${e.obs.length||'—'}</td><td class="sm">${e.accion?esc(e.accion):'<span class="pc">Falta</span>'}</td></tr>`;
  const ofila=o=>{const cz=K().cruzar(an,o),t=K().tipoObs(o.tipo);
   return`<li class="mqx"><div><span aria-hidden="true">${t.ic}</span> <b>N.º ${esc(o.n||'')}</b> · ${esc(o.texto)}${o.codigo?' <span class="chip">'+esc(o.codigo)+'</span>':''}</div>
-  <div class="sm mqcmp"><div><b>En planta</b><br>${esc([o.texto,o.accion].filter(Boolean).join(' → '))}</div><div><b>Lo más parecido en el manual</b><br>${cz.match?esc(cz.match.t)+` <span class="chip">${esc(cz.match.f)}</span> <span class="sm mut">${Math.round(cz.match.s*100)}% de palabras en común</span>`:'<span class="mut">Nada parecido en los manuales subidos.</span>'}</div></div>
+  <div class="sm mqcmp"><div><b>En ${esc(T('lugar'))}</b><br>${esc([o.texto,o.accion].filter(Boolean).join(' → '))}</div><div><b>Lo más parecido en el manual</b><br>${cz.match?esc(cz.match.t)+` <span class="chip">${esc(cz.match.f)}</span> <span class="sm mut">${Math.round(cz.match.s*100)}% de palabras en común</span>`:'<span class="mut">Nada parecido en los manuales subidos.</span>'}</div></div>
   <div class="row">${chipCruce(cz)}${a.canW?Object.entries(K().CRUCE).map(([k,l])=>`<button class="sm${o.cruce===k?' on':''}" aria-pressed="${o.cruce===k}" data-mq="cz" data-id="${esc(m.id)}" data-o="${esc(o.id)}" data-v="${k}">${esc(l)}</button>`).join(''):''}</div></li>`};
  const obs=[...m.obs].sort((x,y)=>(+x.n||0)-(+y.n||0));
  return`${!M.texts?'<p class="mut">Leyendo los manuales…</p>':''}${sinTexto.length?`<p class="warn sm">No se pudo leer el texto de ${sinTexto.map(f=>esc(f.id)).join(', ')} (¿PDF escaneado?). Para cruzarlo, copia sus partes importantes con «Pegar texto de un manual» en «1. Manuales y diagramas».</p>`:''}
  <h2>¿Está todo cubierto?</h2><p class="sm mut">Cada fila es una pregunta que el manual final debe responder. «Falta en el manual» y «Sin información» son los huecos donde un operador quedaría sin respuesta.</p>
- <div class="tw"><table class="mqt"><thead><tr><th>Tema</th><th>Manual</th><th>En planta</th><th>Estado</th><th></th></tr></thead><tbody>${cov.map(fila).join('')}</tbody></table></div>
+ <div class="tw"><table class="mqt"><thead><tr><th>Tema</th><th>Manual</th><th>En ${esc(T('lugar'))}</th><th>Estado</th><th></th></tr></thead><tbody>${cov.map(fila).join('')}</tbody></table></div>
  <h2>Errores y alarmas (${errs.length})</h2>
  ${errs.length?`<p class="sm mut">Los códigos que trae el manual y los que viste en planta. Un código que aparece en planta y no está en el manual, o un error sin «qué hacer», es un hueco.</p><div class="tw"><table class="mqt"><thead><tr><th>Código</th><th>Qué dice el manual</th><th>Visto en planta</th><th>Qué hace el operador</th></tr></thead><tbody>${errs.map(efila).join('')}</tbody></table></div>`:'<div class="empty">Ningún código de error todavía: ni en los manuales subidos ni en lo anotado.</div>'}
  <h2>Lo observado contra el manual (${obs.length})</h2>
@@ -263,7 +282,6 @@ function informe(id){
 }
 
 /* ---------- subir archivos a la máquina ---------- */
-function nextF(){let n=M.lastF;for(const c of Object.keys(S().fuentes)){const r=/^F-(\d+)$/.exec(c);if(r)n=Math.max(n,+r[1])}M.lastF=n+1;return'F-'+String(n+1).padStart(3,'0')}
 async function subir(id,files,camara){
  const a=A(),X=window.XTRA,m=getM(id);if(!m||!files.length||!X)return;
  const nuevos=[],errs=[];let i=0;
@@ -276,13 +294,13 @@ async function subir(id,files,camara){
    const r=await fetch('/api/blob',{method:'POST',credentials:'same-origin',headers:{'Content-Type':mime},body:blob}),j=await r.json().catch(()=>({}));
    if(!r.ok)throw new Error(j.error||'error '+r.status);
    const rol=img?(camara&&!/diagrama|flujo/i.test(f.name)?'equipo':'diagrama'):(/diagrama|flujo/i.test(f.name)?'diagrama':'manual');
-   const orig=camara?'Observado en planta':'Autorizado',code=nextF();
-   if(!await a.write('fuentes/'+code,{titulo:(f.name||'Foto').replace(/\.[^.]+$/,''),tipo:X.rolName(rol),por:'',fecha:a.today(),etapas:m.etapa||'',quesos:'',poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:f.name||'',rol,orig,blob:j.id,mime,desc:'',paso:'',nchars:texto.length,sinTexto:!texto&&!img,maquina:id}))throw new Error('no se pudo guardar');
+   const orig=camara?Origen.OBS:Origen.AUT;
+   const code=await a.crearFuente({titulo:(f.name||'Foto').replace(/\.[^.]+$/,''),tipo:X.rolName(rol),por:'',fecha:a.today(),etapas:m.etapa||'',productos:'',poev:'',estado:Origen.esAut(orig)?'vigente':'por revisar',vacios:'',archivo:f.name||'',rol,orig,blob:j.id,mime,desc:'',paso:'',nchars:texto.length,sinTexto:!texto&&!img,maquina:id});if(!code)throw new Error('no se pudo guardar');
    if(texto){await a.write('textos/'+code,{texto});if(M.texts)M.texts[code]={texto}}
    nuevos.push(code);
   }catch(e){errs.push((f.name||'archivo')+': '+(e.message||e))}
  }
- if(nuevos.length)await a.write('maquinas/'+id,{fuentes:[...new Set([...getM(id).fuentes,...nuevos])]},true);
+ if(nuevos.length)await guardarM(id,d=>({fuentes:[...new Set([...d.fuentes,...nuevos])]}));
  M.busy='';M.tab[id]=M.tab[id]||'docs';a.render();
  a.toast(errs.length?'No se subió: '+errs.join(' · '):`${nuevos.length} archivo(s) guardado(s) ✓`);
 }
@@ -365,7 +383,7 @@ async function capFotos(files){
   capPrev();
  }
 }
-function fuenteBase(m,extra){const a=A();return{titulo:'',tipo:'',por:'',fecha:a.today(),etapas:(m&&m.etapa)||'',quesos:'',poev:'',estado:'por revisar',vacios:'',archivo:'',rol:'manual',orig:'Observado en planta',blob:'',mime:'',desc:'',paso:'',nchars:0,maquina:(m&&m.id)||'',...extra}}
+function fuenteBase(m,extra){const a=A();return{titulo:'',tipo:'',por:'',fecha:a.today(),etapas:(m&&m.etapa)||'',productos:'',poev:'',estado:'por revisar',vacios:'',archivo:'',rol:'manual',orig:Origen.OBS,blob:'',mime:'',desc:'',paso:'',nchars:0,maquina:(m&&m.id)||'',...extra}}
 async function capGuardar(){
  const a=A(),X=window.XTRA;if(!CAP)return;
  if(CAP.fotos.some(f=>f.estado==='subiendo')){a.toast('Espera un momento: todavía se están subiendo fotos');return}
@@ -376,8 +394,8 @@ async function capGuardar(){
  const usr=a.me().name||'',ts=new Date().toISOString(),add={},band=[];
  const slot=id=>add[id]=add[id]||{obs:[],fuentes:[]};
  const push=(maq,o)=>{const x={...o,id:a.rid(),ts,usr,via:'rapida'};if(maq&&getM(maq))slot(maq).obs.push(x);else band.push(x)};
- const fuente=async(maq,data,texto)=>{const m=maq&&getM(maq),code=nextF(),rol=data.rol||'manual';
-  if(!await a.write('fuentes/'+code,fuenteBase(m,{...data,tipo:X?X.rolName(rol):rol})))return'';
+ const fuente=async(maq,data,texto)=>{const m=maq&&getM(maq),rol=data.rol||'manual';
+  const code=await a.crearFuente(fuenteBase(m,{...data,tipo:X?X.rolName(rol):rol}));if(!code)return'';
   if(texto){await a.write('textos/'+code,{texto});if(M.texts)M.texts[code]={texto}}
   if(m)slot(maq).fuentes.push(code);else band.push({id:a.rid(),ts,usr,tipo:'fuente',fuente:code,texto:data.titulo});return code};
  const fotoDe={};for(const f of fotos)if(f.tipo==='obs'&&f.va>=0&&f.va<items.length)(fotoDe[f.va]=fotoDe[f.va]||[]).push(f.blob);
@@ -392,13 +410,14 @@ async function capGuardar(){
    await fuente(f.maq,{titulo:(FOTO_T.find(x=>x[0]===f.tipo)||['',''])[1]+' · '+hora(ts),rol:f.tipo,blob:f.blob,mime:'image/jpeg'});
   }
   const hecho=[];
-  for(const [id,x] of Object.entries(add)){const m=getM(id);let n=m.obs.reduce((p,o)=>Math.max(p,+o.n||0),0);
-   const patch={actualizado:a.today()};if(x.obs.length)patch.obs=[...m.obs,...x.obs.map(o=>({...o,n:++n}))];if(x.fuentes.length)patch.fuentes=[...new Set([...m.fuentes,...x.fuentes])];
-   if(await a.write('maquinas/'+id,patch,true))hecho.push(`${x.obs.length+x.fuentes.length} en ${m.nombre||id}`)}
-  if(band.length&&await a.write('maquinas/'+BANDEJA,{items:[...bandeja(),...band]},true))hecho.push(`${band.length} por ordenar`);
+  const fallo=[];
+  for(const [id,x] of Object.entries(add)){const m=getM(id);
+   if(await guardarM(id,d=>agregar(d,x)))hecho.push(`${x.obs.length+x.fuentes.length} en ${m.nombre||id}`);else fallo.push(m.nombre||id)}
+  if(band.length){if(await guardarM(BANDEJA,d=>({items:[...d.items,...band]})))hecho.push(`${band.length} por ordenar`);else fallo.push('Por ordenar')}
+
   CAP=null;a.closeModal();
   for(const d of docs)await subir(d.maq,[d.file],false);
-  a.render();a.toast(hecho.length||docs.length?'Guardado ✓ '+[...hecho,docs.length?docs.length+' manual(es)':''].filter(Boolean).join(' · '):'No se guardó nada');
+  a.render();a.toast((hecho.length||docs.length?'Guardado ✓ '+[...hecho,docs.length?docs.length+' manual(es)':''].filter(Boolean).join(' · '):'No se guardó nada')+(fallo.length?'. Quedó sin guardar en: '+fallo.join(', ')+'; vuelve a anotarlo allí.':''));
  }catch(e){a.toast('No se pudo guardar todo: '+(e.message||e));if(b){b.disabled=false;capPrev()}}
 }
 
@@ -418,10 +437,9 @@ async function bandejaMover(){
   if(x.tipo==='fuente'){if(x.fuente){s.fuentes.push(x.fuente);await a.write('fuentes/'+x.fuente,{maquina:maq},true)}continue}
   const st=document.querySelector(`[data-bdt="${CSS.escape(x.id)}"]`);s.obs.push(limpiar(x,st?st.value:x.tipo))}
  if(!Object.keys(add).length){a.toast('Elige la máquina de al menos una');return}
- for(const [id,x] of Object.entries(add)){const m=getM(id);let n=m.obs.reduce((p,o)=>Math.max(p,+o.n||0),0);
-  const patch={actualizado:a.today()};if(x.obs.length)patch.obs=[...m.obs,...x.obs.map(o=>({...o,n:++n}))];if(x.fuentes.length)patch.fuentes=[...new Set([...m.fuentes,...x.fuentes])];
-  if(!await a.write('maquinas/'+id,patch,true))return}
- if(await a.write('maquinas/'+BANDEJA,{items:queda},true)){a.toast(`Ordenado ✓ ${it.length-queda.length} cosa(s)`);a.render()}
+ for(const [id,x] of Object.entries(add))if(!await guardarM(id,d=>agregar(d,x)))return;
+ const movidos=new Set(it.filter(x=>!queda.includes(x)).map(x=>x.id));
+ if(await guardarM(BANDEJA,d=>({items:d.items.filter(y=>!movidos.has(y.id))}))){a.toast(`Ordenado ✓ ${it.length-queda.length} cosa(s)`);a.render()}
 }
 
 /* qué hacer ahora con esta máquina */
@@ -491,7 +509,7 @@ document.addEventListener('click',async e=>{
  const b=e.target.closest('[data-mq]');if(!b)return;
  const a=A(),k=b.dataset.mq,id=b.dataset.id,m=id?getM(id):null;
  if(k==='tab'){M.tab[id]=b.dataset.v;a.render();return}
- if(k==='nueva'){a.modal('Agregar una máquina',formMaquina(),'<button class="p" data-mq="crear">Crear ficha</button>');setTimeout(()=>{const x=$('#mqn');if(x)x.focus()},50);return}
+ if(k==='nueva'){a.modal(T('equipo.nuevo'),formMaquina(),'<button class="p" data-mq="crear">Crear ficha</button>');setTimeout(()=>{const x=$('#mqn');if(x)x.focus()},50);return}
  if(k==='crear'){const d=leerForm();if(!d.nombre.trim()){a.toast('Escribe el nombre de la máquina');$('#mqn').focus();return}if(M.creando)return;
   // misma máquina registrada dos veces: se avisa y la persona decide (nada se fusiona solo)
   const ig=lista().find(x=>slug(x.nombre)===slug(d.nombre));
@@ -506,27 +524,27 @@ document.addEventListener('click',async e=>{
  if(k==='pick'){camObs=false;M.up=id;$('#mqfile')&&$('#mqfile').click();return}
  if(k==='cam'){camObs=false;M.up=id;$('#mqcam')&&$('#mqcam').click();return}
  if(k==='ofoto'){camObs=true;$('#mqcam')&&$('#mqcam').click();return}
- if(k==='pegar'&&m){a.modal('Pegar texto de un manual',`<p class="sm mut">Para manuales escaneados o páginas web: copia aquí la parte que importa (alarmas, operación, seguridad). Se cruza igual que un PDF.</p><label for="mpt">Título</label><input id="mpt" placeholder="Ej.: Tabla de alarmas del manual, pág. 40"><label for="mpx">Texto</label><textarea id="mpx" style="min-height:200px"></textarea><label for="mpo">Origen</label><select id="mpo">${opt([['Autorizado','Oficial (fabricante o empresa)'],['Observado en planta','Hecho en planta, por validar']],'Autorizado')}</select>`,`<button class="p" data-mq="pegar2" data-id="${esc(id)}">Guardar</button>`);return}
- if(k==='pegar2'&&m){const t=a.val('mpx');if(!t){a.toast('Pega el texto');return}const code=nextF(),orig=a.val('mpo');
-  if(await a.write('fuentes/'+code,{titulo:a.val('mpt')||'Texto de manual '+code,tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:m.etapa||'',quesos:'',poev:'',estado:orig==='Autorizado'?'vigente':'por revisar',vacios:'',archivo:'',rol:'manual',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000),maquina:id})&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){
-   if(M.texts)M.texts[code]={texto:t.slice(0,60000)};await a.write('maquinas/'+id,{fuentes:[...new Set([...m.fuentes,code])]},true);a.closeModal();a.toast('Guardado como '+code);a.render()}return}
+ if(k==='pegar'&&m){a.modal('Pegar texto de un manual',`<p class="sm mut">Para manuales escaneados o páginas web: copia aquí la parte que importa (alarmas, operación, seguridad). Se cruza igual que un PDF.</p><label for="mpt">Título</label><input id="mpt" placeholder="Ej.: Tabla de alarmas del manual, pág. 40"><label for="mpx">Texto</label><textarea id="mpx" style="min-height:200px"></textarea><label for="mpo">Origen</label><select id="mpo">${opt([[Origen.AUT,'Oficial (fabricante o empresa)'],[Origen.OBS,'Hecho en '+T('lugar')+', por validar']],Origen.AUT)}</select>`,`<button class="p" data-mq="pegar2" data-id="${esc(id)}">Guardar</button>`);return}
+ if(k==='pegar2'&&m){const t=a.val('mpx');if(!t){a.toast('Pega el texto');return}const orig=a.val('mpo');let code='';
+  if((code=await a.crearFuente({titulo:a.val('mpt')||'Texto de manual pegado',tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:m.etapa||'',productos:'',poev:'',estado:Origen.esAut(orig)?'vigente':'por revisar',vacios:'',archivo:'',rol:'manual',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000),maquina:id}))&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){
+   if(M.texts)M.texts[code]={texto:t.slice(0,60000)};await guardarM(id,d=>({fuentes:[...new Set([...d.fuentes,code])]}));a.closeModal();a.toast('Guardado como '+code);a.render()}return}
  if(k==='vtxt'){a.modal('Texto leído de '+b.dataset.f,`<pre class="txt">${esc(((M.texts||{})[b.dataset.f]||{}).texto||'(vacío)')}</pre>`);return}
- if(k==='desv'&&m){if(await a.write('maquinas/'+id,{fuentes:m.fuentes.filter(f=>f!==b.dataset.f)},true)){a.toast(b.dataset.f+' ya no se usa en esta máquina (sigue en Fuentes)');a.render()}return}
- if(k==='vincular'&&m){const ids=[...document.querySelectorAll('[data-mqlink]:checked')].map(x=>x.dataset.mqlink);if(!ids.length){a.toast('Marca al menos uno');return}if(await a.write('maquinas/'+id,{fuentes:[...new Set([...m.fuentes,...ids])]},true)){a.toast('Agregado(s) ✓');a.render()}return}
+ if(k==='desv'&&m){if(await guardarM(id,d=>({fuentes:d.fuentes.filter(f=>f!==b.dataset.f)}))){a.toast(b.dataset.f+' ya no se usa en esta máquina (sigue en Fuentes)');a.render()}return}
+ if(k==='vincular'&&m){const ids=[...document.querySelectorAll('[data-mqlink]:checked')].map(x=>x.dataset.mqlink);if(!ids.length){a.toast('Marca al menos uno');return}if(await guardarM(id,d=>({fuentes:[...new Set([...d.fuentes,...ids])]}))){a.toast('Agregado(s) ✓');a.render()}return}
  if(k==='obs'&&m){let t=b.dataset.tipo;if(!t){a.modal('¿Qué estás viendo?',`<div class="mqtipos">${K().TIPOS_OBS.map(x=>`<button data-mq="obs" data-id="${esc(id)}" data-tipo="${x.id}"><span aria-hidden="true">${x.icon||x.ic}</span>${esc(x.t)}</button>`).join('')}</div>`);return}
   obsForm(id,null,t);if(b.dataset.tema){const s=document.getElementById('mo_tema');if(s)s.value=b.dataset.tema}return}
  if(k==='obsed'&&m){const o=m.obs.find(x=>x.id===b.dataset.o);if(o)obsForm(id,o,o.tipo);return}
  if(k==='osave'){obsSave(b.dataset.v);return}
- if(k==='obsdel'&&m){const o=m.obs.find(x=>x.id===b.dataset.o);if(!o||!confirm('¿Borrar la observación N.º '+(o.n||'')+'?'))return;if(await a.write('maquinas/'+id,{obs:m.obs.filter(x=>x.id!==o.id)},true))a.render();return}
+ if(k==='obsdel'&&m){const o=m.obs.find(x=>x.id===b.dataset.o);if(!o||!confirm('¿Borrar la observación N.º '+(o.n||'')+'?'))return;if(await guardarM(id,d=>({obs:d.obs.filter(x=>x.id!==o.id)})))a.render();return}
  if((k==='sube'||k==='baja')&&m){
   const ps=m.obs.filter(o=>o.tipo==='paso').sort((x,y)=>(x.orden||1e9)-(y.orden||1e9)||String(x.ts).localeCompare(String(y.ts)));
   const i=ps.findIndex(o=>o.id===b.dataset.o),j=k==='sube'?i-1:i+1;if(i<0||j<0||j>=ps.length)return;
   [ps[i],ps[j]]=[ps[j],ps[i]];const ord={};ps.forEach((o,n)=>ord[o.id]=n+1);
-  if(await a.write('maquinas/'+id,{obs:m.obs.map(o=>ord[o.id]?{...o,orden:ord[o.id]}:o)},true))a.render();return}
+  if(await guardarM(id,d=>({obs:d.obs.map(o=>ord[o.id]?{...o,orden:ord[o.id]}:o)})))a.render();return}
  if(k==='cz'&&m){const an=analisis(m),v=b.dataset.v;
-  const obs=m.obs.map(o=>{if(o.id!==b.dataset.o)return o;const n={...o,cruce:o.cruce===v?'':v};if(v==='distinto'&&!n.manualDice){const cz=K().cruzar(an,o);if(cz.match)n.manualDice=cz.match.t}return n});
-  if(await a.write('maquinas/'+id,{obs},true))a.render();return}
- if(k==='na'&&m){const t=b.dataset.t,tm={...(m.temas||{})};tm[t]={...(tm[t]||{}),na:!(tm[t]||{}).na};if(await a.write('maquinas/'+id,{temas:tm},true))a.render();return}
+  const marcar=o=>{if(o.id!==b.dataset.o)return o;const n={...o,cruce:o.cruce===v?'':v};if(v==='distinto'&&!n.manualDice){const cz=K().cruzar(an,o);if(cz.match)n.manualDice=cz.match.t}return n};
+  if(await guardarM(id,d=>({obs:d.obs.map(marcar)})))a.render();return}
+ if(k==='na'&&m){const t=b.dataset.t,na=!((m.temas||{})[t]||{}).na;if(await guardarM(id,d=>{const tm={...(d.temas||{})};tm[t]={...(tm[t]||{}),na};return{temas:tm}}))a.render();return}
  if(k==='generar'){generar(id);return}
  if(k==='gen2'){M.reemplazar=b.dataset.v;if(b.dataset.v==='n'){const mm=getM(id);await a.write('maquinas/'+id,{poev:''},true);M.reemplazar=null;a.closeModal();if(mm)generar(id)}else{a.closeModal();generar(id)}return}
  if(k==='informe'){informe(id);return}
@@ -536,7 +554,7 @@ document.addEventListener('click',async e=>{
  if(k==='capdx'&&CAP){CAP.docs.splice(+b.dataset.k,1);capPrev();return}
  if(k==='capsave'){capGuardar();return}
  if(k==='bdmove'){bandejaMover();return}
- if(k==='bdx'){const x=bandeja().find(y=>y.id===b.dataset.o);if(!x||!confirm('¿Borrar «'+String(x.texto||'').slice(0,60)+'»?'))return;if(await a.write('maquinas/'+BANDEJA,{items:bandeja().filter(y=>y.id!==x.id)},true))a.render();return}
+ if(k==='bdx'){const x=bandeja().find(y=>y.id===b.dataset.o);if(!x||!confirm('¿Borrar «'+String(x.texto||'').slice(0,60)+'»?'))return;if(await guardarM(BANDEJA,d=>({items:d.items.filter(y=>y.id!==x.id)})))a.render();return}
  if(k==='sacar'){sacar(id);return}
  if(k==='x'){exportar(id,b.dataset.v);return}
  if(k==='xall'){await bajar('Anotaciones_todas_las_maquinas.csv',csv(lista().map(m=>getM(m.id))));return}
@@ -556,7 +574,7 @@ document.addEventListener('change',async e=>{
  if(t.dataset.capd&&CAP){const d=CAP.docs[+t.dataset.k];if(d)d.maq=t.value;return}
  if(t.id==='mo_tipo'&&M.form){const F=M.form,f=CAMPOS[F.tipo]||CAMPOS.nota,cur={...F.o};for(const [k,,,ty] of f){const x=document.getElementById('mo_'+k);if(x)cur[k]=ty==='chk'?x.checked:x.value.trim()}
   const mq=a.val('mo_maq');obsForm(F.id,{...cur,foto:F.foto},t.value);const s2=document.getElementById('mo_maq');if(s2&&mq)s2.value=mq;return}
- if(t.dataset.mqf){const f=t.dataset.f,k=t.dataset.mqf,X=window.XTRA,patch=k==='rol'?{rol:t.value,tipo:X?X.rolName(t.value):t.value}:{orig:t.value,estado:t.value==='Autorizado'?'vigente':'por revisar'};
+ if(t.dataset.mqf){const f=t.dataset.f,k=t.dataset.mqf,X=window.XTRA,patch=k==='rol'?{rol:t.value,tipo:X?X.rolName(t.value):t.value}:{orig:t.value,estado:Origen.esAut(t.value)?'vigente':'por revisar'};
   if(await a.write('fuentes/'+f,patch,true))a.toast('Guardado')}
 });
 ['dragenter','dragover'].forEach(n=>document.addEventListener(n,e=>{const z=e.target.closest&&e.target.closest('[data-mqdz]');if(z){e.preventDefault();e.stopPropagation();z.classList.add('over')}},true));

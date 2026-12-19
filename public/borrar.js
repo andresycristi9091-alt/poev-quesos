@@ -56,9 +56,9 @@ async function procOk(id){
  else if(b)b.disabled=false}
 
 /* ---------- producto y fuente ---------- */
-function prodForm(id){const a=A(),q=a.S().quesos[id];if(!q)return;const n=a.poevs().filter(p=>(p.quesos||[]).includes(id)).length;
+function prodForm(id){const a=A(),q=a.S().productos[id];if(!q)return;const n=a.poevs().filter(p=>(p.productos||[]).includes(id)).length;
  a.modal('¿Borrar el producto '+(q.nombre||id)+'?',`<p>Se borra el tipo de producto <b>${esc(id)}</b> y sus parámetros.${n?` Aparece en <b>${n}</b> documento(s): esos documentos no se borran, pero dejarán de mostrar su nombre.`:''}</p>${respaldo()}<p class="row"><button class="del" data-bx="prod-ok" data-id="${esc(id)}">Sí, borrar</button><button data-act="cerrar" data-m="#modal">Cancelar</button></p>`)}
-async function prodOk(id){const a=A();if(await a.del('quesos/'+id)){a.closeModal();a.toast('Producto borrado');a.render()}}
+async function prodOk(id){const a=A();if(await a.del('productos/'+id)){a.closeModal();a.toast('Producto borrado');a.render()}}
 function fuenteForm(id){const a=A(),f=a.S().fuentes[id];if(!f)return;
  a.modal('¿Borrar la fuente '+id+'?',`<p>Se borra el registro <b>${esc(id)}</b>${f.titulo?' · '+esc(f.titulo):''} y su texto extraído. Los documentos que la citan no cambian, pero la cita quedará sin destino.</p><p class="row"><button class="del" data-bx="fuente-ok" data-id="${esc(id)}">Sí, borrar</button><button data-act="cerrar" data-m="#modal">Cancelar</button></p>`)}
 async function fuenteOk(id){const a=A();if(await a.del('fuentes/'+id)){await a.del('textos/'+id);a.closeModal();a.toast('Fuente borrada');a.render()}}
@@ -74,7 +74,7 @@ function vBorrar(){
  const docs=rows(D.map(p=>[p.codigo+' '+(p.titulo||'')+' '+(p.estado||''),[`<a href="#poev-${esc(p.codigo.toLowerCase())}"><b>${esc(p.codigo)}</b></a> · ${esc(p.titulo||'')}`,`<span class="${a.stCls(p.estado)}">${esc(p.estado||'Borrador')}</span>${+p.version>0?' v'+esc(p.version):''}`],puedeDoc(p)?bt('doc',p.codigo):'<span class="sm mut">Solo admin.</span>']));
  const pr=rows(Object.entries(P).map(([id,x])=>[x.nombre+' '+x.etapa,[`<a href="#puesta-${encodeURIComponent(id)}"><b>${esc(x.nombre)}</b></a>`,`${esc(x.etapa)} · ${a.poevs().filter(p=>p.proceso===id).length} doc.`],bt('proc',id)]));
  const et=rows(a.etapas().map(e=>[e.id+' '+e.nombre,[`<a href="#proceso-${encodeURIComponent(e.id)}"><b>${esc(e.id)}</b></a> · ${esc(e.nombre)}`,`${a.poevs().filter(p=>p.etapa===e.id).length} doc.`],`<button class="x sm" data-pa="borrar" data-id="${esc(e.id)}">Borrar</button>`]));
- const qs=rows(Object.entries(S.quesos).map(([id,q])=>[id+' '+(q.nombre||''),[`<b>${esc(id)}</b> · ${esc(q.nombre||'')}`,''],bt('prod',id)]));
+ const qs=rows(Object.entries(S.productos).map(([id,q])=>[id+' '+(q.nombre||''),[`<b>${esc(id)}</b> · ${esc(q.nombre||'')}`,''],bt('prod',id)]));
  const fs=rows(Object.entries(S.fuentes).sort((x,y)=>x[0].localeCompare(y[0])).map(([id,f])=>[id+' '+(f.titulo||''),[`<b>${esc(id)}</b> · ${esc(f.titulo||'')}`,esc(f.estado||'')],bt('fuente',id)]));
  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Borrar datos</h1>
  <p class="mut">Aquí borras lo que ya no sirve: procesos, documentos, etapas, productos y fuentes. Cada borrado pide confirmación y queda en la auditoría con tu usuario.${ad?'':' Como creador de documentos puedes borrar documentos en borrador que nunca se aprobaron; lo demás lo borra el supervisor.'}</p>
@@ -83,7 +83,7 @@ function vBorrar(){
  ${sec('Procesos nuevos','Los ingresados con el asistente de puesta en marcha. Puedes borrar solo el proceso o también sus documentos.',pr,Object.keys(P).length)}
  ${sec('Documentos','Borrar es para siempre (incluye sus versiones archivadas). Si un documento aprobado ya no se usa, mejor déjalo obsoleto.',docs,D.length)}
  ${sec('Etapas','Al borrar una etapa eliges a qué etapa mover sus documentos.',et,a.etapas().length)}
- ${sec('Productos','',qs,Object.keys(S.quesos).length)}
+ ${sec('Productos','',qs,Object.keys(S.productos).length)}
  ${sec('Fuentes','',fs,Object.keys(S.fuentes).length)}`}
 
 document.addEventListener('input',e=>{
@@ -101,7 +101,7 @@ document.addEventListener('click',async e=>{
 /* ---------- estado del sistema (administrador): espacio usado y archivos sin uso ---------- */
 const ST={d:null,cargando:false,err:''};
 const tam=b=>b>=1e9?(b/1e9).toFixed(2)+' GB':b>=1e6?(b/1e6).toFixed(1)+' MB':Math.max(b?1:0,Math.round(b/1e3))+' KB';
-const fch=t=>t?new Date(t).toLocaleDateString('es-CL',{day:'2-digit',month:'short',year:'numeric'}):'—';
+const fch=t=>t?new Date(t).toLocaleDateString(Region.idioma(),{timeZone:Region.zona(),day:'2-digit',month:'short',year:'numeric'}):'—';
 async function cargarEstado(){ST.cargando=true;ST.err='';
  try{const r=await fetch('/api/blob?estado=1',{credentials:'same-origin',cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw new Error(d.error||'Error '+r.status);ST.d=d}
  catch(e){ST.err=e.message||String(e)}

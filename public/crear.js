@@ -84,9 +84,9 @@ async function guardarFoto(){const a=A(),code=C.code,p=a.S().poev[code];if(C.bus
   const base=numerado&&C.ver!=null?C.ver:(a.db.ver?a.db.ver('poev/'+code):undefined),cur=a.S().poev[code];
   const pasos=structuredClone(cur.pasos||[]),anexos=structuredClone(cur.anexos||[]);let pend=cur.pendientes||'',donde;
   const notaPend=n=>{pend=(pend?pend.trim()+'\n':'')+`Nota de terreno (${a.today()}, ${a.yo()||'sin nombre'}${donde?', '+donde:''}): ${n}`};
-  if(w==='nuevo'){pasos.push({accion:nota||'[PENDIENTE DE VALIDACIÓN] Describir la acción de esta foto',punto:'',foto:id,origen:'Observado en planta'});donde='paso '+pasos.length}
+  if(w==='nuevo'){pasos.push({accion:nota||'[PENDIENTE DE VALIDACIÓN] Describir la acción de esta foto',punto:'',foto:id,origen:Origen.OBS});donde='paso '+pasos.length}
   else if(w==='anexo'){anexos.push({titulo:nota||'Foto de terreno',desc:nota?'':'Describir qué muestra',foto:id});donde='anexo '+anexos.length;if(!id&&nota)notaPend(nota)}
-  else{const i=+w,s=pasos[i];if(!s)throw new Error('ese paso ya no existe');donde='paso '+(i+1);if(id)s.foto=id;if(nota){if(!(s.accion||'').trim()){s.accion=nota;s.origen=s.origen||'Observado en planta'}else notaPend(nota)}}
+  else{const i=+w,s=pasos[i];if(!s)throw new Error('ese paso ya no existe');donde='paso '+(i+1);if(id)s.foto=id;if(nota){if(!(s.accion||'').trim()){s.accion=nota;s.origen=s.origen||Origen.OBS}else notaPend(nota)}}
   const r=await a.write('poev/'+code,{pasos,anexos,pendientes:pend,actualizado:a.today()},true,{base,onConflict:()=>'otro'});
   if(r==='otro'){a.toast('Otra persona guardó este documento recién. Revisa el paso y vuelve a intentarlo: la foto sigue elegida.');adjuntarDeNuevo();return}
   if(r!==true)return;
@@ -108,11 +108,11 @@ function aprender(){const a=A(),demo=window.KDEMO;
 /* registro rápido de la primera operación: solo lo necesario para guardar el primer avance */
 function rapido(){const a=A(),E=a.etapas();C.idc=C.idc||a.rid()+a.rid();
  a.modal('Registrar mi primera operación',`<p class="sm mut" style="margin-top:0">Solo necesitas la operación y la etapa. Guardar crea un borrador que puedes completar después.</p>
- <label for="rqt">¿Qué operación quieres documentar? *</label><input id="rqt" required autocomplete="off" placeholder="Ej.: Verificar la temperatura de la leche">
+ <label for="rqt">¿Qué operación quieres documentar? *</label><input id="rqt" required autocomplete="off" placeholder="Ej.: ${esc(T('ej.operacion'))}">
  ${E.length?`<label for="rqe">¿En qué etapa del proceso ocurre? *</label><select id="rqe" required aria-describedby="rq-ayuda"><option value="">Elegir etapa…</option>${E.map(e=>`<option value="${esc(e.id)}">${esc(e.id+' · '+e.nombre)}</option>`).join('')}<option value="+">Es una etapa nueva…</option></select>`:''}
  <div id="rqnw" ${E.length?'hidden':''}><label for="rqn">${E.length?'Nombre de la etapa nueva *':'¿En qué etapa del proceso ocurre? *'}</label><input id="rqn" ${E.length?'':'required'} aria-describedby="rq-ayuda" autocomplete="off" placeholder="Ej.: Recepción"></div>
- <p class="sm mut" id="rq-ayuda">La etapa agrupa operaciones relacionadas. Por ejemplo, verificar la temperatura forma parte de la recepción de leche.</p>
- <label for="rqp">¿Qué se hace primero? (opcional)</label><input id="rqp" autocomplete="off" placeholder="Ej.: Identificar el lote de leche">
+ <p class="sm mut" id="rq-ayuda">La etapa agrupa operaciones relacionadas. Por ejemplo, ${esc(T('ej.etapa'))}.</p>
+ <label for="rqp">¿Qué se hace primero? (opcional)</label><input id="rqp" autocomplete="off" placeholder="Ej.: ${esc(T('ej.primero'))}">
  <p class="sm mut">Empieza con un verbo y usa menos de 15 palabras. Si no lo sabes todavía, déjalo en blanco.</p>`,
  '<button class="p" data-cr="rapido-ok">Guardar borrador</button>');
  foco('#rqt')}
@@ -131,7 +131,7 @@ async function rapidoOk(){const a=A();if(C.busy)return;
    else{et=codigoEtapa(nn);const ord=Math.max(0,...Object.values(a.S().etapas||{}).map(e=>+e.orden||0))+1;
     if(!await a.write('etapas/'+et,{nombre:nn,tipo:'principal',orden:ord,lev:'En levantamiento',actividades:[]},false,{base:0}))return;a.EVT('etapa_nueva',{id:et,nombre:nn})}}
   const d={...a.blankDoc(et,'POEV'),titulo:tit,idc:C.idc,actualizado:a.today()};
-  if(p1)d.pasos=[{accion:p1,punto:'',origen:'Observado en planta'}];
+  if(p1)d.pasos=[{accion:p1,punto:'',origen:Origen.OBS}];
   const P=a.parecidosA(d);
   if(P.length){const r=await a.avisoParecidos(d,P);if(r!=='otro'){if(r==='existente')a.closeModal();return}}
   const code=await a.crearDoc(a.codigoNuevo(et,'POEV',P),d);if(!code)return;

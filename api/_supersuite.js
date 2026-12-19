@@ -31,7 +31,7 @@ function moduloDe(col) {
   const c = String(col || '');
   if (c === 'poev' || /^poev\//.test(c)) return 'documentos';
   if (c === 'etapas') return 'procesos';
-  if (c === 'quesos') return 'productos';
+  if (c === 'productos' || c === 'quesos') return 'productos'; // quesos: nombre anterior a la Fase 3
   if (c === 'fuentes') return 'fuentes';
   if (c === 'blobs') return 'archivos';
   return 'plataforma';
@@ -62,7 +62,7 @@ function datosFicha(x, max) {
     activo: x.estado === 'activa', suspendida: x.estado === 'suspendida',
     clienteDesde: x.creada ? new Date(x.creada).toISOString() : undefined,
     modulos: MODULOS,
-    metadata: { producto: 'kairoth', version: VERSION, usuarios: Number(x.usuarios) || 0, usuariosMax: Number(x.max_usuarios) || max }
+    metadata: { producto: 'kairoth', version: VERSION, usuarios: Number(x.usuarios) || 0, usuariosMax: Number(x.max_usuarios) || max, ...(x.plan ? { planKairoth: x.plan } : {}) }
   };
 }
 function ficha(x, max) { if (!activa() || !x) return Promise.resolve(false); return enviar('clientes', [datosFicha(x, max)]) }

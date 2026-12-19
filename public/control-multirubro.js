@@ -1,22 +1,15 @@
 (function(){
   const A=()=>window.APP, R=window.MRRevision, {api,h}=window.MRUI;
-  const ED=['admin','aprobador','editor'],VA=['admin','aprobador','validador'],AP=['admin','aprobador'];
-  const flujos={
-    'Borrador':[['En validación','Enviar a validación',ED]],
-    'En validación':[['En revisión','Validar y enviar a revisión',VA],['Borrador','Devolver al borrador',VA]],
-    'En revisión':[['Aprobado','Aprobar y firmar',AP],['Borrador','Devolver al borrador',AP]],
-    'Aprobado':[['Borrador','Crear versión nueva',ED],['Obsoleto','Dejar obsoleto',AP]],
-    'Obsoleto':[['Borrador','Crear versión nueva',AP]]
-  };
-  const fecha=x=>new Date(x).toLocaleString('es-CL',{dateStyle:'short',timeStyle:'short'});
+  const fecha=x=>new Date(x).toLocaleString(Region.idioma(),{timeZone:Region.zona(),dateStyle:'short',timeStyle:'short'});
   function controles(r) {
     const licencia=R.estado.datos?.config.licencia;
     if (licencia && !licencia.modulos.includes('control')) return '';
-    const rol=A().me().role;
-    const botones=flujos[r.estado].filter(([, ,p])=>p.includes(rol));
+    // public/estados.js (flujo «proceso»): los mismos botones que el servidor deja usar, según los permisos de la persona
+    const botones=Estados.opciones('proceso',r.estado,A().me().permisos||Permisos.BASE[A().me().role]||[]);
     return `<div class="row mr-control">
-      ${botones.map(([id,t])=>`<button data-mr-transicion="${id}">${t}</button>`).join('')}
-      <button data-mr-historial>Historial y versiones</button></div>`;
+      ${botones.map(o=>`<button data-mr-transicion="${h(o.a)}">${h(o.accion)}</button>`).join('')}
+      <button data-mr-historial>Historial y versiones</button>
+      ${A().canW&&(A().me().permisos||[]).includes('doc.editar')?'<button data-mr-documento title="Crea un borrador en Documentos con lo que el proceso ya tiene">Pasar a documento editable</button>':''}</div>`;
   }
   async function confirmar(b) {
     const r=R.estado.fila, destino=b.dataset.mrTransicion;
@@ -65,11 +58,28 @@
         <tbody>${diferencias.map(d=>`<tr><th>${h(d.ruta)}</th><td>${h(d.a||'—')}</td><td>${h(d.b||'—')}</td></tr>`).join('')}</tbody></table></div>`:
         '<p>El contenido coincide con la versión archivada.</p>'}`);
   }
+  /* El proceso importado pasa a documento (public/conversion.js): un borrador nuevo en Documentos, en la misma etapa.
+     Convertir dos veces la misma versión abre el documento ya creado. */
+  async function aDocumento(b) {
+    const a=A(),r=R.estado.fila,c=Conversion.modeloADocumento(r.modelo);
+    if (!a.etapas().some(e=>e.id===c.etapa)) throw new Error('La etapa del proceso no está entre las etapas de Documentos. Créala o corrige la etapa del proceso.');
+    const tipos=a.tiposL().map(([k])=>k),tipo=tipos.includes(r.tipo)?r.tipo:tipos.includes('POEV')?'POEV':tipos[0];
+    const base=a.blankDoc(c.etapa,tipo);
+    const doc={...base,...c,sec:{...base.sec,...c.sec},deProceso:{id:r.id,codigo:r.codigo,version:r.version},idc:'mr-'+r.id+'-v'+r.version};
+    b.disabled=true;
+    try {
+      const codigo=await a.crearDoc(a.codigoNuevo(c.etapa,tipo),doc);
+      if (!codigo) return;
+      a.toast('Documento '+codigo+' creado como borrador desde el proceso '+r.codigo);
+      location.hash='#poev-'+codigo.toLowerCase();
+    } finally { b.disabled=false; }
+  }
   document.addEventListener('click',async e=>{
-    const b=e.target.closest('[data-mr-transicion],[data-mr-historial],[data-mr-comparar]');
+    const b=e.target.closest('[data-mr-transicion],[data-mr-historial],[data-mr-comparar],[data-mr-documento]');
     if (!b || !R.estado.fila) return;
     try {
-      if (b.dataset.mrTransicion) confirmar(b);
+      if (b.hasAttribute('data-mr-documento')) await aDocumento(b);
+      else if (b.dataset.mrTransicion) confirmar(b);
       else if (b.dataset.mrComparar) await comparar(b.dataset.mrComparar);
       else await historial();
     } catch (error) { A().toast(error.message); }
