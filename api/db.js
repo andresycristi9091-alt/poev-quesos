@@ -1,4 +1,5 @@
 const L = require('./_lib');
+const { alDia } = require('./_paquetes');
 const SS = require('./_supersuite');
 const { estructura } = require('../public/secciones');
 const EV = require('../public/evaluacion');
@@ -38,6 +39,7 @@ function changed(a, b) {
 async function get(req, res, u) {
   const cols = String(req.query.cols || '').split(',').filter(Boolean);
   if (!cols.length || cols.length > 20 || !cols.every(okCol)) return res.status(400).json({ error: 'Colección no válida' });
+  if (!Number(req.query.since) && cols.includes('config')) await alDia(u.e); // versiones nuevas de los paquetes de rubro
   // Formato incremental: solo lo que cambió desde "since" (ms del servidor), más los borrados
   const since = Math.max(0, Number(req.query.since) || 0);
   const d = {}, v = {}, del = {}; for (const c of cols) { d[c] = {}; v[c] = {}; }
