@@ -13,7 +13,7 @@ const TEMAS=[['Empresa',[['empresa','Empresa y formato','Nombre, logo, firmantes
  ['Datos',[['tablas','Tablas y columnas','Columnas de parámetros, controles, fallas y otras tablas'],['campos','Campos de fichas','Campos extra de productos, etapas y fuentes']]]];
 const FT=[['','Texto corto'],['ta','Texto largo'],['num','Número'],['date','Fecha'],['chk','Sí / No'],['opt','Lista de opciones'],['sel','Origen (Autorizado / Observado)'],['src','Fuente (F-001…)']];
 const GEN=[['canalConsulta','Canal de consulta cuando no hay procedimiento vigente (ej.: «Llamar a jefatura de turno, anexo 214»)'],['inicioFlujo','Entrada del mapa de procesos'],['finFlujo','Salida del mapa de procesos'],['maxPasos','Máximo de pasos por documento','num'],['maxPalabras','Máximo de palabras por acción','num'],['fichaPasos','Pasos en la ficha rápida','num'],['revisionMeses','Revisión periódica de documentos aprobados (cada cuántos meses)','num'],['avisoRevision','Avisar la revisión con cuántos días de anticipación','num'],['separarFunciones','Separar funciones: quien elabora o valida un documento no puede aprobarlo (lo exige el servidor)','chk']];
-const CAMPOS_K=[['queso','Ficha de producto'],['etapa','Ficha de etapa (proceso)'],['fuente','Ficha de fuente']];
+const CAMPOS_K=[['producto','Ficha de producto'],['etapa','Ficha de etapa (proceso)'],['fuente','Ficha de fuente']];
 const NEW={tipos:()=>({id:'',nombre:''}),secs:()=>({id:'',t:'Nueva sección',tabla:'',ayuda:''}),cols:()=>({k:'',l:'',t:'',w:2,o:'',e:''}),responsables:()=>({rol:'',resp:''}),epp:()=>({item:'',obl:false}),secciones:()=>({t:'',items:''}),ejemplos:()=>({no:'',si:''}),conflictos:()=>({s:'',q:''}),vocab:()=>({t:'',no:'',d:''})};
 const C={tab:'general',key:'',d:null,dirty:false,abiertas:new WeakSet()};
 
@@ -25,7 +25,7 @@ function load(){
   case'tipos':return{tipos:a.tiposL().map(([id,nombre])=>({id,nombre})),old:a.tiposL().map(x=>x[0])};
   case'estructura':{const k=C.key||'default';C.key=k;return{secs:structuredClone(a.secciones(k==='default'?'\u0000':k)).map(s=>({...s,_old:1}))}}
   case'tablas':{const T=a.tablas(),k=T[C.key]?C.key:Object.keys(T)[0];C.key=k;const t=T[k];return{n:t.n,cols:structuredClone(t.cols).map(x=>({...x,_old:1}))}}
-  case'campos':{const k=C.key&&CAMPOS_K.some(x=>x[0]===C.key)?C.key:'queso';C.key=k;const cols=k==='queso'?a.qf():k==='fuente'?a.ffields():(Array.isArray((c.campos||{})[k])?c.campos[k]:[]);return{cols:structuredClone(cols).map(x=>({...x,_old:1}))}}
+  case'campos':{const k=C.key&&CAMPOS_K.some(x=>x[0]===C.key)?C.key:'producto';C.key=k;const cols=k==='producto'?a.qf():k==='fuente'?a.ffields():(Array.isArray((c.campos||{})[k])?c.campos[k]:[]);return{cols:structuredClone(cols).map(x=>({...x,_old:1}))}}
   case'plantillas':return structuredClone(a.plant());
   case'rubro':{const r=c.rubro||{},pol={...POL_DEF,...(r.politica||{})},oc=r.menuOcultar||[];
    return{rubro:r.rubro||'',pol,menu:Object.fromEntries(MENU_OPC.map(([k])=>[k,!oc.includes(k)])),voc:Object.fromEntries(window.Vocab.CLAVES.map(k=>[k.replace(/\./g,'~'),(r.propio||{})[k]||'']))}}
@@ -55,7 +55,7 @@ const resCol=r=>[(r.l||'(sin nombre)'),TIPO_L[r.t||'']||'Texto corto',...(r.o?['
 /* barra de guardado fija al pie: dice si hay «Cambios sin guardar» o si todo está «Guardado» */
 const estadoG=()=>C.dirty?'<span class="cfst sin" id="cfst" role="status">● Cambios sin guardar</span>':'<span class="cfst ok" id="cfst" role="status">✔ Guardado</span>';
 const save=(l='Guardar cambios')=>A().isAdmin?`<div class="row savebar">${estadoG()}<button class="p" data-cs="save">${esc(l)}</button><button data-cs="undo" ${C.dirty?'':'disabled'}>Descartar cambios</button></div>`:'<p class="mut">Solo lectura.</p>';
-function colFields(kind){const a=A();return(r)=>[{k:'l',l:'Nombre visible'},r._old?{k:'k',l:'Clave interna',t:'ro'}:{k:'k',l:'Clave interna (opcional)',ph:'se genera sola'},{k:'t',l:'Tipo de dato',t:'sel',o:FT},{k:'o',l:'Opciones (si es lista): A|B|C',ph:'Sí|No'},...(kind==='tabla'?[{k:'w',l:'Ancho relativo (1–10)',t:'num'}]:[]),...(kind==='queso'?[{k:'e',l:'Etapa donde se usa (para el diagrama)',t:'sel',o:[['','(ninguna)'],...a.etapas().map(e=>[e.id,e.id+' · '+e.nombre])]}]:[])]}
+function colFields(kind){const a=A();return(r)=>[{k:'l',l:'Nombre visible'},r._old?{k:'k',l:'Clave interna',t:'ro'}:{k:'k',l:'Clave interna (opcional)',ph:'se genera sola'},{k:'t',l:'Tipo de dato',t:'sel',o:FT},{k:'o',l:'Opciones (si es lista): A|B|C',ph:'Sí|No'},...(kind==='tabla'?[{k:'w',l:'Ancho relativo (1–10)',t:'num'}]:[]),...(kind==='producto'?[{k:'e',l:'Etapa donde se usa (para el diagrama)',t:'sel',o:[['','(ninguna)'],...a.etapas().map(e=>[e.id,e.id+' · '+e.nombre])]}]:[])]}
 
 /* ---------- vistas por tab ---------- */
 function tGeneral(){return`<p class="mut">Mapa de procesos, límites de los documentos y revisión periódica. Si dejas un campo vacío se usa el valor de fábrica.</p>
@@ -76,7 +76,7 @@ function tTablas(){const a=A(),T=a.tablas(),c=(S().config.campos||{}).tablas||{}
  ${cell('n',D().n,{k:'n',l:'Nombre de la tabla'})}<h3 style="margin-top:14px">Columnas</h3>${rows('cols',colFields('tabla'),'Agregar columna',resCol)}${save()}
  ${a.isAdmin&&c[k]?`<p><button class="x" data-cs="reset">${isDef?'Volver a las columnas de fábrica':'Borrar esta tabla'}</button></p>`:''}`}
 function tCampos(){const a=A(),k=C.key;
- return`<p class="mut">Campos de las fichas. Los campos que agregues aparecen en el formulario y en la vista de cada ficha${k==='queso'?'; si les asignas una etapa, salen como parámetros en el diagrama de flujo de cada producto':''}.</p>
+ return`<p class="mut">Campos de las fichas. Los campos que agregues aparecen en el formulario y en la vista de cada ficha${k==='producto'?'; si les asignas una etapa, salen como parámetros en el diagrama de flujo de cada producto':''}.</p>
  <div class="subtabs" style="margin:10px 0">${CAMPOS_K.map(([id,l])=>`<button class="${k===id?'on':''}" data-ck2="${id}">${esc(l)}</button>`).join('')}</div>
  ${rows('cols',colFields(k),'Agregar campo',resCol)}${save()}${a.isAdmin&&(S().config.campos||{})[k]?`<p><button class="x" data-cs="reset">Volver a los campos de fábrica</button></p>`:''}`}
 function tPlant(){return`<p class="mut">Con estas filas parte cada documento nuevo. Después se pueden cambiar dentro de cada documento.</p><h3>Responsabilidades</h3>${rows('responsables',[{k:'rol',l:'Rol'},{k:'resp',l:'Responsabilidad',t:'ta'}],'Agregar rol')}<h3 style="margin-top:16px">Elementos de protección personal</h3>${rows('epp',[{k:'item',l:'EPP / medida'},{k:'obl',l:'Obligatorio',t:'chk'}],'Agregar EPP')}${save()}`}

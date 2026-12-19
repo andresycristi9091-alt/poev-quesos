@@ -31,7 +31,7 @@ function moduloDe(col) {
   const c = String(col || '');
   if (c === 'poev' || /^poev\//.test(c)) return 'documentos';
   if (c === 'etapas') return 'procesos';
-  if (c === 'quesos') return 'productos';
+  if (c === 'productos' || c === 'quesos') return 'productos'; // quesos: nombre anterior a la Fase 3
   if (c === 'fuentes') return 'fuentes';
   if (c === 'blobs') return 'archivos';
   return 'plataforma';

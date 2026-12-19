@@ -312,17 +312,17 @@ function mapaSVG(){
 }
 
 /* flujo por tipo de producto */
-function quesoModel(qid){
- const a=A(),g=a.G(),q=S().quesos[qid]||{},all=etapasAll(),sel=(q.etapas||[]).filter(id=>all.some(e=>e.id===id));
+function productoModel(qid){
+ const a=A(),g=a.G(),q=S().productos[qid]||{},all=etapasAll(),sel=(q.etapas||[]).filter(id=>all.some(e=>e.id===id));
  const es=sel.length?sel.map(id=>all.find(e=>e.id===id)):principales();
  const N=[{id:'ini',shape:'io',label:g.inicioFlujo}],E=[];let prev='ini';
  es.forEach(e=>{const vals=a.qf().filter(f=>f.e===e.id&&q[f.k]!==''&&q[f.k]!=null).map(f=>`${f.l}: ${a.fieldShow(f,q[f.k])}`);
-  const docs=a.activos().filter(p=>p.etapa===e.id&&((p.quesos||[]).includes(qid)||(p.quesos||[]).includes('TOD'))).map(p=>p.codigo);
+  const docs=a.activos().filter(p=>p.etapa===e.id&&((p.productos||[]).includes(qid)||(p.productos||[]).includes('TOD'))).map(p=>p.codigo);
   const id='e_'+e.id;N.push({id,shape:'stage',band:LEV[levE(e)],label:`${e.id} · ${e.nombre||''}`,sub:[...vals,docs.length?'Doc.: '+docs.join(', '):''].filter(Boolean).join(' · ')||'Parámetros '+a.PC,link:'#proceso-'+encodeURIComponent(e.id),bold:1,w:280});E.push({from:prev,to:id});prev=id});
  N.push({id:'fin',shape:'term',label:(q.nombre||qid)+' terminado'});E.push({from:prev,to:'fin'});
  return{nodes:N,edges:E,opt:{title:`Flujo de elaboración · ${q.nombre||qid}`,subtitle:`${sel.length?'Etapas definidas para este producto':'Usa todas las etapas principales (define las suyas en Productos)'} · parámetros desde la matriz de productos`}};
 }
-const quesoSVG=qid=>draw(quesoModel(qid));
+const productoSVG=qid=>draw(productoModel(qid));
 
 /* flujos de gestión (cómo funciona la plataforma) */
 function gestion(){
@@ -548,7 +548,7 @@ async function save(name,data){const a=A();if(!a.dl){a.toast('Las descargas no e
 function stats(){const es=etapasAll(),done=es.filter(e=>['Levantado','Validado'].includes(levE(e)));return{total:es.length,done:done.length,falta:es.filter(e=>!['Levantado','Validado'].includes(levE(e))),final:es.length>0&&done.length===es.length}}
 function allDiagrams(){
  const a=A(),out=[{grupo:'Mapa general',items:[{t:'Mapa general del proceso productivo',svg:mapaSVG(),m:mapaModel,f:'Mapa_general'}]}];
- out.push({grupo:'Flujo por tipo de producto',items:a.quesos().filter(q=>q.seProduce!=='No').map(q=>({t:q.nombre||q.id,svg:quesoSVG(q.id),m:()=>quesoModel(q.id),f:'Flujo_'+q.id}))});
+ out.push({grupo:'Flujo por tipo de producto',items:a.productos().filter(q=>q.seProduce!=='No').map(q=>({t:q.nombre||q.id,svg:productoSVG(q.id),m:()=>productoModel(q.id),f:'Flujo_'+q.id}))});
  out.push({grupo:'Diagrama de cada etapa (levantamiento)',items:etapasAll().filter(e=>(e.actividades||[]).some(x=>x.desc)).map(e=>({t:e.id+' · '+(e.nombre||''),svg:etapaSVG(e),m:()=>etapaModel(e),f:'Etapa_'+e.id}))});
  out.push({grupo:'Diagrama de cada documento',items:a.activos().filter(p=>(p.pasos||[]).length).map(p=>({t:p.codigo+' · '+p.titulo,svg:docSVG(p),m:()=>docModel(p),f:p.codigo+'_flujo'}))});
  out.push({grupo:'Flujos de gestión (cómo funciona la plataforma)',items:gestion().map(f=>({t:f.t,svg:f.svg,m:f.m,f:'Gestion_'+f.id}))});
@@ -611,7 +611,7 @@ function card(t,svg,name,extra,mf,o){
  if(mf)return`<div class="card" style="margin:14px 0"><h3 style="margin:0 0 8px">${esc(t)}</h3>${extra||''}${viewer(mf,name,o)}</div>`;
  const k='fx'+(++SEQ);return`<div class="card" style="margin:14px 0"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(t)}</h3>${exportar(k,name,'')}</div>${extra||''}<div class="flowbox" id="${k}">${svg}</div></div>`}
 function vDiagramas(){
- const a=A(),st=stats(),tabs=[['general','Mapa general'],['queso','Por producto'],['etapa','Por etapa'],['doc','Por documento'],['gestion','Gestión'],['sipoc','SIPOC']];
+ const a=A(),st=stats(),tabs=[['general','Mapa general'],['producto','Por producto'],['etapa','Por etapa'],['doc','Por documento'],['gestion','Gestión'],['sipoc','SIPOC']];
  const pct=st.total?Math.round(st.done/st.total*100):0;
  if(!st.total)return`<p class="sm"><a href="#procesos">← Procesos</a></p><div class="pgh"><h1>Diagramas de flujo</h1></div>
  <div class="card lib0 dg0"><h2>Aún no hay etapas</h2><p>Los diagramas se dibujan solos a partir de las etapas del proceso y sus actividades. Crea la primera etapa y aquí aparecerá el mapa general.</p>${a.canW?'<button class="p" data-etapa-nueva>+ Crear etapa</button>':'<p class="sm mut">Pide a quien edita en tu empresa que cree las etapas del proceso.</p>'}</div>`;
@@ -620,7 +620,7 @@ function vDiagramas(){
  <div class="subtabs">${tabs.map(([k,l])=>`<button class="${V.tab===k?'on':''}" data-fx="tab" data-t="${k}">${l}</button>`).join('')}</div>`;
  let b='';
  if(V.tab==='general')b=card('Mapa general del proceso productivo','','Mapa_general','',mapaModel,{vsvg:mapaSVG});
- else if(V.tab==='queso'){const Q=a.quesos();if(!Q.length)b='<div class="empty">No hay tipos de producto.</div>';else{const q=V.q&&S().quesos[V.q]?V.q:Q[0].id;b=`<label for="fxq">Producto</label><select id="fxq" data-fxs="q" style="max-width:360px">${Q.map(x=>`<option value="${esc(x.id)}" ${x.id===q?'selected':''}>${esc(x.nombre)}</option>`).join('')}</select>`+card('Flujo de elaboración · '+(S().quesos[q].nombre||q),quesoSVG(q),'Flujo_'+q,`<p class="sm mut">Define las etapas de este producto y sus parámetros en <a href="#quesos">Productos</a>.</p>`,()=>quesoModel(q))}}
+ else if(V.tab==='producto'){const Q=a.productos();if(!Q.length)b='<div class="empty">No hay tipos de producto.</div>';else{const q=V.q&&S().productos[V.q]?V.q:Q[0].id;b=`<label for="fxq">Producto</label><select id="fxq" data-fxs="q" style="max-width:360px">${Q.map(x=>`<option value="${esc(x.id)}" ${x.id===q?'selected':''}>${esc(x.nombre)}</option>`).join('')}</select>`+card('Flujo de elaboración · '+(S().productos[q].nombre||q),productoSVG(q),'Flujo_'+q,`<p class="sm mut">Define las etapas de este producto y sus parámetros en <a href="#productos">Productos</a>.</p>`,()=>productoModel(q))}}
  else if(V.tab==='etapa'){const E=etapasAll();if(!E.length)b='<div class="empty">No hay etapas.</div>';else{const e=E.find(x=>x.id===V.e)||E.find(x=>(x.actividades||[]).length)||E[0];b=`<label for="fxe">Etapa</label><select id="fxe" data-fxs="e" style="max-width:420px">${E.map(x=>`<option value="${esc(x.id)}" ${x.id===e.id?'selected':''}>${esc(x.id+' · '+x.nombre)} ${(x.actividades||[]).length?'':'(sin actividades)'}</option>`).join('')}</select>`+((e.actividades||[]).some(x=>x.desc)?card(e.id+' · '+e.nombre,etapaSVG(e),'Etapa_'+e.id,`<p class="sm mut"><a href="#proceso-${encodeURIComponent(e.id)}">Editar actividades de esta etapa</a></p>`,()=>etapaModel(e)):`<div class="empty" style="margin-top:12px">Esta etapa aún no tiene actividades. <a href="#proceso-${encodeURIComponent(e.id)}">Agrégalas en su ficha</a> y el diagrama se dibuja solo.</div>`)}}
  else if(V.tab==='doc'){const L=a.activos();if(!L.length)b='<div class="empty">No hay documentos.</div>';else{const p=L.find(x=>x.codigo===V.d)||L.find(x=>(x.pasos||[]).length)||L[0];b=`<label for="fxd">Documento</label><select id="fxd" data-fxs="d" style="max-width:560px">${L.map(x=>`<option value="${esc(x.codigo)}" ${x.codigo===p.codigo?'selected':''}>${esc(x.codigo+' · '+x.titulo)} ${(x.pasos||[]).length?'':'(sin pasos)'}</option>`).join('')}</select>`+((p.pasos||[]).length?card(p.codigo+' · '+(p.titulo||''),'',p.codigo+'_flujo',`<p class="sm mut"><a href="#poev-${esc(p.codigo.toLowerCase())}">Abrir el documento</a></p>`,()=>docModel(p),{doc:p.codigo,edit:A().canEdit&&A().canEdit(p)}):`<div class="empty" style="margin-top:12px">Este documento aún no tiene pasos. <a href="#poev-${esc(p.codigo.toLowerCase())}">Ábrelo</a> y agrégalos.</div>`)}}
  else if(V.tab==='gestion')b=gestion().map(f=>card(f.t,f.svg,'Gestion_'+f.id,'',f.m)).join('');
@@ -643,6 +643,6 @@ document.addEventListener('click',async e=>{
  if(k==='png'){try{await save(b.dataset.name+'.png',await png(svg))}catch(x){a.toast(x.message)}}
 });
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset.fxs){V[t.dataset.fxs]=t.value;A().render()}});
-window.FLOW={sipocQue,render,destino,partes,revisar,bpmnSVG,viewer,viewSVG,docSVG,etapaSVG,mapaSVG,quesoSVG,docModel,etapaModel,mapaModel,quesoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
+window.FLOW={sipocQue,render,destino,partes,revisar,bpmnSVG,viewer,viewSVG,docSVG,etapaSVG,mapaSVG,productoSVG,docModel,etapaModel,mapaModel,productoModel,bpmn,bpmnBtn,gestion,sipocHTML,png,paquete,stats,TACT,LEV,esApoyo,lines,allDiagrams};
 window.XV=Object.assign(window.XV||{},{diagramas:vDiagramas});
 })();

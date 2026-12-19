@@ -47,7 +47,7 @@ const ETAPAS = [
 /* documento vacío de la carga inicial («contenido por levantar») */
 function vacio(etapa, titulo) {
   return {
-    tipo: 'POEV', titulo, etapa, quesos: [], version: 0, estado: 'Borrador', nuevaLinea: false, sec: {},
+    tipo: 'POEV', titulo, etapa, productos: [], version: 0, estado: 'Borrador', nuevaLinea: false, sec: {},
     responsables: [], epp: [], pq: [], pasos: [], anexos: [],
     cambios: [{ v: 0, fecha: HOY, desc: 'Documento por levantar (carga inicial)', resp: 'Carga inicial' }],
     firmas: {}, pendientes: '', actualizado: HOY
@@ -91,7 +91,7 @@ function completo(etapa, titulo, pasos) {
     sec[id] = { t: 'Texto de prueba para ' + id + ' (dato ficticio).', origen: 'autorizado', fuente: 'F-001' };
   for (const id of ['componentes', 'parametros', 'controles', 'fallas', 'registros']) sec[id] = { na: true };
   return {
-    tipo: 'POEV', titulo, etapa, quesos: [], estado: 'Borrador', sec,
+    tipo: 'POEV', titulo, etapa, productos: [], estado: 'Borrador', sec,
     responsables: [{ rol: 'Operador', resp: 'Ejecuta y registra' }], epp: [{ epp: 'Guantes', uso: 'Siempre' }],
     pasos: pasos.map(a => ({ accion: a, punto: 'Punto clave de prueba', origen: 'autorizado', fuente: 'F-001' })),
     pq: [], anexos: [], cambios: [{ v: 0, fecha: HOY, desc: 'Creación del documento', resp: 'ver.editor' }], firmas: {}, pendientes: ''
@@ -201,7 +201,7 @@ async function sembrarEquipo(A, llamar, login, w, sql) {
   await rv(sup, { action: 'asignar', codigo: 'POEV-PAS-002', asignado: 'eq.bruno', plazo: diaCL(5) });
   await estado(bruno, 'POEV-PAS-002', 'En revisión', { firmas: { reviso: { n: 'Supervisora de prueba' } } });
   // Bruno: borrador incompleto con el plazo vencido
-  await w(bruno, 'poev/POEV-MDE-001', conCambios({ tipo: 'POEV', titulo: 'Moldeo y prensado', etapa: 'MDE', quesos: [], estado: 'Borrador', sec: { objetivo: { t: 'Dar forma al queso y eliminar el suero.', origen: 'observado' } }, pasos: [{ accion: 'Llenar los moldes', punto: '' }], pq: [], anexos: [], firmas: {}, pendientes: '' }, 'eq.bruno'));
+  await w(bruno, 'poev/POEV-MDE-001', conCambios({ tipo: 'POEV', titulo: 'Moldeo y prensado', etapa: 'MDE', productos: [], estado: 'Borrador', sec: { objetivo: { t: 'Dar forma al queso y eliminar el suero.', origen: 'observado' } }, pasos: [{ accion: 'Llenar los moldes', punto: '' }], pq: [], anexos: [], firmas: {}, pendientes: '' }, 'eq.bruno'));
   await rv(sup, { action: 'asignar', codigo: 'POEV-MDE-001', asignado: 'eq.bruno', plazo: diaCL(-2) });
   // Bruno: devuelto una vez, corregido y aprobado; con una nota de aprobación
   await w(bruno, 'poev/POEV-ENV-001', conCambios(completo('ENV', 'Envasado al vacío', ['Ubicar el queso en la bolsa', 'Sellar al vacío', 'Rotular con el lote']), 'eq.bruno'));
@@ -214,7 +214,7 @@ async function sembrarEquipo(A, llamar, login, w, sql) {
   await estado(sup, 'POEV-ENV-001', 'Aprobado', { firmas: { reviso: { n: 'Supervisora de prueba' }, aprobo: { n: 'Supervisora de prueba' } } });
   await rv(sup, { action: 'comentar', codigo: 'POEV-ENV-001', decision: 'aprobado', comentario: '', obs: [{ texto: 'En la próxima versión, agregar la temperatura de la cámara de almacenamiento.' }] });
   // sin responsable y sin contenido
-  await w(sup, 'poev/POEV-MAD-001', { tipo: 'POEV', titulo: 'Volteo de quesos en maduración', etapa: 'MAD', quesos: [], estado: 'Borrador', sec: {}, pasos: [], pq: [], anexos: [], firmas: {}, pendientes: '', cambios: [{ v: 0, fecha: diaCL(-12), desc: 'Creación del documento', resp: 'eq.supervisora' }] });
+  await w(sup, 'poev/POEV-MAD-001', { tipo: 'POEV', titulo: 'Volteo de quesos en maduración', etapa: 'MAD', productos: [], estado: 'Borrador', sec: {}, pasos: [], pq: [], anexos: [], firmas: {}, pendientes: '', cambios: [{ v: 0, fecha: diaCL(-12), desc: 'Creación del documento', resp: 'eq.supervisora' }] });
   await rv(sup, { action: 'asignar', codigo: 'POEV-MAD-001', asignado: '' });
   // actividad de las dos últimas semanas (lo que dejaría el trabajo diario) y presencia de hace un rato
   const ops = [['eq.ana', [3, 5, 0, 4, 6, 2, 0, 0, 5, 7, 3, 4, 2, 0]], ['eq.bruno', [1, 0, 2, 0, 0, 3, 0, 0, 1, 0, 0, 2, 0, 0]], ['eq.supervisora', [1, 2, 1, 0, 2, 1, 0, 0, 2, 3, 1, 1, 2, 0]]];

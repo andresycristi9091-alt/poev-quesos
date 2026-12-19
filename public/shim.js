@@ -372,7 +372,10 @@ function usuariosAdmin(m,msg){
 }
 
 /* ---------- base de datos con sincronización incremental ---------- */
-const TOP=window.coleccionesActivas=Object.freeze(['etapas','quesos','poev','fuentes','config','maquinas']);
+const TOP=window.coleccionesActivas=Object.freeze(['etapas','productos','poev','fuentes','config','maquinas']);
+/* copia guardada en este equipo antes de la Fase 3: la colección se llamaba quesos y los documentos traían el campo quesos */
+const deCopia=(c,k)=>{const A=Compat.ANTIGUAS[k],d=(c.d||{})[k]||(A&&(c.d||{})[A])||{},v=(c.v||{})[k]||(A&&(c.v||{})[A])||{},o={};
+  for(const id in d)o[id]=Compat.doc(k,id,d[id]);return[o,v]};
 const subs=new Map(),CACHE={},VER={},DVERS={};let timer=null,kick=null,T=0,lastFull=0,busy=null,saveT=null,sig={};
 TOP.forEach(c=>{CACHE[c]={};VER[c]={}});
 const emit=(c,force)=>{const j=JSON.stringify(CACHE[c]);if(force||sig[c]!==j){sig[c]=j;(subs.get(c)||[]).forEach(f=>f.ok(CACHE[c]))}};
@@ -532,7 +535,7 @@ async function arranque(){
     let me=null;try{me=JSON.parse(sessionStorage.getItem('poev.me')||localStorage.getItem('poev.me')||'null')}catch(x){}
     const c=await IDB.get('cache');
     if(!Continuidad.mismaCopia(c,me))throw new Error('Sin conexión y sin copia guardada en este equipo. Conéctate a internet para entrar.');
-    ME=me;OFF=true;T=c.t;estadoRed.copia='lista';estado('consulta',c.at);for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}
+    ME=me;OFF=true;T=c.t;estadoRed.copia='lista';estado('consulta',c.at);for(const k of TOP)[CACHE[k],VER[k]]=deCopia(c,k)
     net('Sin conexión: estás viendo la copia guardada el '+new Date(c.at).toLocaleString(Region.idioma(),{timeZone:Region.zona()})+'. Solo consulta.','off');
     addEventListener('online',()=>location.reload());userMenu();return;
   }
@@ -553,7 +556,7 @@ async function arranque(){
   if(cuentas.has(ME.name))cuentas.save(ME.name,ME.role); // actualiza permiso y fecha del usuario recordado
   if(ME.role==='supervisor'){await IDB.clear();userMenu();return}
   const c=await IDB.get('cache');
-  if(Continuidad.mismaCopia(c,ME)){T=c.t;estadoRed.copia='lista';estado('copia',c.at);lastFull=Date.now()-25*60e3;for(const k of TOP){CACHE[k]=(c.d||{})[k]||{};VER[k]=(c.v||{})[k]||{}}}else if(c)await IDB.clear();
+  if(Continuidad.mismaCopia(c,ME)){T=c.t;estadoRed.copia='lista';estado('copia',c.at);lastFull=Date.now()-25*60e3;for(const k of TOP)[CACHE[k],VER[k]]=deCopia(c,k)}else if(c)await IDB.clear();
   userMenu();
 }
 /* aviso permanente mientras se practica, con el camino de vuelta */

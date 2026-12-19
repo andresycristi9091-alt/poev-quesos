@@ -54,7 +54,7 @@ function clave(r){
  if(r==='mi-avance'||r==='tablero')return r;
  if(r==='notas')return'bandeja';
  if(r.startsWith('poev-')||r.startsWith('consulta-')||r.startsWith('entrenar-')||r==='manuales')return'manuales';
- if(r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['procesos','quesos','diagramas','sipoc','nuevo-proceso'].includes(r))return'procesos';
+ if(r.startsWith('proceso-')||r.startsWith('analizar')||r.startsWith('puesta')||['procesos','productos','diagramas','sipoc','nuevo-proceso'].includes(r))return'procesos';
  if(r.startsWith('maquina-')||r==='maquinas')return'maquinas';
  if(r==='capturar'||r==='subir')return'capturar';
  if(r==='editar-guia')return'guia';
@@ -81,7 +81,7 @@ function secciones(){
  return [
    ...Object.values(destinos()).flat().map(([k,href])=>[href,NOMBRE[k]]),
    ['#consulta',NOMBRE.consulta],['#diagramas','Diagramas de flujo'],['#sipoc','SIPOC'],
-   ['#quesos',T('Productos')],['#puesta','Hojas de ruta'],['#analizar','Procedimientos importados'],
+   ['#productos',T('Productos')],['#puesta','Hojas de ruta'],['#analizar','Procedimientos importados'],
    ...(a.canW?[[hrefCapturar(r),'Capturar'],['#subir','Subir material'],['#notas','Notas de terreno'],['#nuevo-proceso','Ingresar nuevo proceso']]:[])
  ];
 }
@@ -131,7 +131,7 @@ function miga(r){const a=A(),k=clave(r),S=a.S();let det='';
  else if(r.startsWith('persona-'))det=decodeURIComponent(r.slice(8));
  else if(r.startsWith('analizar'))det='Procedimientos importados';
  else if(r.startsWith('puesta')||r==='nuevo-proceso')det='Puesta en marcha';
- else det={notas:'Por clasificar',quesos:'Productos',diagramas:'Diagramas',sipoc:'SIPOC',subir:'Subir material',buscar:'',empresa:'Empresa y formato',multirubro:'Rubros','editar-guia':'Editar'}[r]||'';
+ else det={notas:'Por clasificar',productos:'Productos',diagramas:'Diagramas',sipoc:'SIPOC',subir:'Subir material',buscar:'',empresa:'Empresa y formato',multirubro:'Rubros','editar-guia':'Editar'}[r]||'';
  const gr=GRUPO[k],pre=gr==='admin'?'Administración':gr==='manuales'?'Documentos':gr==='ayuda'?'Ayuda':'';
  const partes=[[pre,gr==='manuales'?'manuales':''],[NOMBRE[k],k],[det,'']].filter(([t])=>t);
  return partes.map(([t,destino],i)=>i===partes.length-1?`<span aria-current="location">${esc(t)}</span>`:destino?`<a href="${esc(a.volverLista(destino))}">${esc(t)}</a>`:`<span>${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}

@@ -158,7 +158,7 @@ Crear, suspender o reactivar empresas, ajustar su tope de accesos y recuperar el
 ## Marca
 Estética Aether: marino `#0E1A3A`, dorado `#E0B050`, crema `#F5F3EC` y tipografía Inter. Los logos de Kairoth se usan solo en la interfaz; los documentos, fichas, diagramas y respaldos llevan el logo y los datos de la empresa.
 
-Por compatibilidad se mantienen los nombres internos `poev` (cookie de sesión y datos guardados en cada equipo) y `quesos` (colección de productos), para que nadie pierda su sesión ni sus ajustes al actualizar.
+Por compatibilidad se mantiene el nombre interno `poev` (cookie de sesión y colección de documentos). La colección de productos se llamaba `quesos` hasta la Fase 3: la base se migra sola a `productos` una vez, y `public/compat.js` traduce lo que todavía llegue con el nombre antiguo (una pestaña abierta antes de actualizar, un respaldo descargado antes o una versión archivada), para que nadie pierda sus datos ni sus ajustes.
 
 ## Procedimientos multirubro
 

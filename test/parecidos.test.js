@@ -6,7 +6,7 @@ const { parecidos, diferencias, similitud } = require('../public/parecidos');
 
 const vacio = p => !(p.pasos || []).length && !Object.keys(p.sec || {}).length;
 const DOCS = [
-  { codigo: 'POEV-REC-001', titulo: 'Recepción de leche e insumos', etapa: 'REC', tipo: 'POEV', estado: 'Borrador', version: 0, quesos: ['GAU'], pasos: [{ accion: 'Registrar el lote' }] },
+  { codigo: 'POEV-REC-001', titulo: 'Recepción de leche e insumos', etapa: 'REC', tipo: 'POEV', estado: 'Borrador', version: 0, productos: ['GAU'], pasos: [{ accion: 'Registrar el lote' }] },
   { codigo: 'POEV-CUA-001', titulo: 'Cuajado', etapa: 'CUA', tipo: 'POEV', estado: 'Borrador', version: 0, pasos: [] },
   { codigo: 'POEV-PAS-001', titulo: 'Pasteurización de la leche', etapa: 'PAS', tipo: 'POEV', estado: 'Aprobado', version: 1, pasos: [{ accion: 'Encender' }] },
   { codigo: 'POEV-ENV-002', titulo: 'Etiquetado manual', etapa: 'ENV', tipo: 'POEV', estado: 'Obsoleto', version: 1, pasos: [{ accion: 'Pegar' }] }
@@ -20,7 +20,7 @@ test('la similitud de títulos ignora tildes, mayúsculas y palabras de relleno'
 });
 
 test('mismo nombre en la misma etapa: candidato fuerte con sus razones', () => {
-  const [c] = buscar({ titulo: 'Recepción de leche e insumos', etapa: 'REC', tipo: 'POEV', quesos: ['GAU'] });
+  const [c] = buscar({ titulo: 'Recepción de leche e insumos', etapa: 'REC', tipo: 'POEV', productos: ['GAU'] });
   assert.equal(c.codigo, 'POEV-REC-001');
   assert.equal(c.fuerte, true);
   assert.ok(c.razones.includes('Mismo nombre de operación'));
@@ -47,14 +47,14 @@ test('el mismo nombre en otra etapa se avisa, con menos peso y diciendo cuál es
 });
 
 test('para otros productos baja el puntaje y se explica; los obsoletos no se sugieren', () => {
-  const [c] = buscar({ titulo: 'Recepción de leche e insumos', etapa: 'REC', tipo: 'POEV', quesos: ['FRE'] });
+  const [c] = buscar({ titulo: 'Recepción de leche e insumos', etapa: 'REC', tipo: 'POEV', productos: ['FRE'] });
   assert.equal(c.puntaje, 0.7);
   assert.ok(c.razones.includes('Pero es para otros productos'));
   assert.deepEqual(buscar({ titulo: 'Etiquetado manual', etapa: 'ENV', tipo: 'POEV' }), []);
 });
 
 test('«Ver diferencias» compara operación, etapa, tipo, productos, estado y pasos', () => {
-  const n = { titulo: 'Recepción de leche', etapa: 'REC', tipo: 'POEV', quesos: [], pasos: [{ accion: 'Medir la temperatura' }] };
+  const n = { titulo: 'Recepción de leche', etapa: 'REC', tipo: 'POEV', productos: [], pasos: [{ accion: 'Medir la temperatura' }] };
   const R = diferencias(n, DOCS[0], { etName: () => 'Recepción', qName: q => ({ GAU: 'Gauda' })[q] || q });
   assert.deepEqual(R.map(r => r.campo), ['Operación (título)', 'Etapa', 'Tipo', 'Productos', 'Estado', 'Pasos']);
   assert.equal(R[1].igual, true);

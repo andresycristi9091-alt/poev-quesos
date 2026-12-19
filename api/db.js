@@ -5,6 +5,7 @@ const { estructura } = require('../public/secciones');
 const EV = require('../public/evaluacion');
 const RV = require('../public/revisiones');
 const Estados = require('../public/estados'); // motor de estados único: el documento sigue el flujo «documento»
+const Compat = require('../public/compat'); // nombres antiguos (quesos → productos) de apps y respaldos anteriores
 /* Documentos tipo Firestore: ruta "col/id" o "poev/CODIGO/versiones/vN".
    Reglas de control documental (se aplican aquí, en el servidor; la app solo las refleja):
    - lector: solo lee.
@@ -16,7 +17,7 @@ const Estados = require('../public/estados'); // motor de estados único: el doc
    Cada escritura queda en la tabla audit (quién, cuándo, qué cambió).
    Multiempresa: TODA consulta lleva `emp = u.e` (la empresa del usuario de la sesión); nunca se lee ni escribe otra empresa. */
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
-const COLS = ['etapas', 'quesos', 'poev', 'fuentes', 'config', 'textos', 'maquinas', ...HISTORICAS];
+const COLS = ['etapas', 'productos', 'poev', 'fuentes', 'config', 'textos', 'maquinas', ...HISTORICAS];
 const CONFIG_ADMIN = ['general', 'empresa', 'rubro', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia'];
 /* Alcance por unidad: quien tiene una unidad asignada ve y escribe los documentos de su unidad y de las que cuelgan de ella,
    más los que no tienen unidad (de toda la organización). Lo que crea queda en su unidad. Catálogos y configuración son
@@ -31,11 +32,12 @@ const OVERLAP = 15000; // ms de solape entre consultas incrementales (escrituras
 function parse(path) {
   const s = String(path || '').split('/');
   if (!s.every(x => SEG.test(x))) return null;
+  s[0] = Compat.coleccion(s[0]); // una app antigua todavía escribe en quesos/…
   if (s.length === 2 && COLS.includes(s[0])) return { col: s[0], id: s[1], top: s[0] };
   if (s.length === 4 && s[0] === 'poev' && s[2] === 'versiones') return { col: s.slice(0, 3).join('/'), id: s[3], top: 'versiones', code: s[1] };
   return null;
 }
-const okCol = c => COLS.includes(c) || /^poev\/[^\u0000-\u001f/]{1,120}\/versiones$/.test(c);
+const okCol = c => COLS.includes(Compat.coleccion(c)) || /^poev\/[^\u0000-\u001f/]{1,120}\/versiones$/.test(c);
 const label = d => d && (d.titulo || d.nombre) ? String(d.titulo || d.nombre).slice(0, 120) : undefined;
 function changed(a, b) {
   a = a || {}; b = b || {}; const out = [];
@@ -44,8 +46,13 @@ function changed(a, b) {
 }
 
 async function get(req, res, u) {
-  const cols = String(req.query.cols || '').split(',').filter(Boolean);
-  if (!cols.length || cols.length > 20 || !cols.every(okCol)) return res.status(400).json({ error: 'Colección no válida' });
+  const pedidas = String(req.query.cols || '').split(',').filter(Boolean);
+  if (!pedidas.length || pedidas.length > 20 || !pedidas.every(okCol)) return res.status(400).json({ error: 'Colección no válida' });
+  /* Una app abierta antes de la actualización pide `quesos`: recibe los productos con ese nombre y, en sus documentos,
+     los campos antiguos junto a los nuevos (Compat.antiguo), hasta que se recargue. */
+  const antigua = pedidas.some(c => Object.hasOwn(Compat.COLECCIONES, c));
+  const cols = [...new Set(pedidas.map(Compat.coleccion))];
+  const nombre = c => antigua && Compat.ANTIGUAS[c] && pedidas.includes(Compat.ANTIGUAS[c]) ? Compat.ANTIGUAS[c] : c;
   if (!Number(req.query.since) && cols.includes('config')) await alDia(u.e); // versiones nuevas de los paquetes de rubro
   // Formato incremental: solo lo que cambió desde "since" (ms del servidor), más los borrados (tabla tombstones)
   const since = Math.max(0, Number(req.query.since) || 0);
@@ -57,7 +64,7 @@ async function get(req, res, u) {
   const n = req.query.n == null ? 1e9 : Math.min(5000, Math.max(1, Number(req.query.n) || 2000));
   const pag = !since && typeof req.query.pag === 'string' && req.query.pag.includes('/') ? req.query.pag : null;
   const [pc, pi] = pag ? [pag.slice(0, pag.indexOf('/')), pag.slice(pag.indexOf('/') + 1)] : ['', ''];
-  const d = {}, v = {}, del = {}; for (const c of cols) { d[c] = {}; v[c] = {}; }
+  const d = {}, v = {}, del = {}; for (const c of cols) { d[nombre(c)] = {}; v[nombre(c)] = {}; }
   /* La app consulta cada 6 s: la hora, los cambios y los borrados viajan juntos en UN pedido a la base,
      de solo lectura y sobre la misma fotografía de los datos. */
   const desde = (since - OVERLAP) / 1000;
@@ -76,10 +83,14 @@ async function get(req, res, u) {
   const mas = !since && rows.length > n;
   // en incremental, lo que salió del alcance de la persona (cambió de unidad) le llega como borrado
   for (const x of mas ? rows.slice(0, n) : rows) {
-    if (!visible(u, x.col, x.data)) { (del[x.col] = del[x.col] || []).push(x.id); continue; }
-    d[x.col][x.id] = x.data; v[x.col][x.id] = Number(x.v) || 0;
+    const c = nombre(x.col);
+    if (!visible(u, x.col, x.data)) { (del[c] = del[c] || []).push(x.id); continue; }
+    // las versiones archivadas no se reescriben al migrar: se traducen al leer
+    const data = Compat.doc(x.col, x.id, x.data);
+    d[c][x.id] = antigua ? Compat.antiguo(x.col, x.id, data) : data; v[c][x.id] = Number(x.v) || 0;
   }
-  for (const x of dr) if (!(x.did in d[x.col])) (del[x.col] = del[x.col] || []).push(x.did);
+  for (const x of dr) { const c = nombre(x.col); if (!(x.did in d[c])) (del[c] = del[c] || []).push(x.did); }
+  // «sig» va con el nombre real de la colección: es la posición en la tabla, no el nombre que pidió la app
   res.json({ t: Number(t), full: !since, d, v, del, ...(mas ? { sig: rows[n - 1].col + '/' + rows[n - 1].id } : {}) });
 }
 
@@ -154,6 +165,7 @@ module.exports = async (req, res) => {
     if (!['set', 'update', 'delete'].includes(op)) return res.status(400).json({ error: 'Operación desconocida' });
     let data = op === 'delete' ? null : b.data;
     if (op !== 'delete' && (!data || typeof data !== 'object' || Array.isArray(data))) return res.status(400).json({ error: 'Datos inválidos' });
+    if (data) data = Compat.doc(col, id, data); // respaldo o app anterior: quesos → productos
     if (data && JSON.stringify(data).length > MAX) return res.status(413).json({ error: 'El documento es demasiado grande (máx. 1,5 MB). Usa fotos en vez de texto pegado muy largo.' });
 
     const cur = (await E(L.sql`select data, updated_at::text marca, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = ${col} and id = ${id}`))[0];
@@ -236,7 +248,7 @@ module.exports = async (req, res) => {
       if (neu && !restore) {
         // Un documento aprobado u obsoleto no se cambia en el lugar: se abre una versión nueva (la anterior queda archivada)
         if ((was === 'Aprobado' || was === 'Obsoleto') && est === was && !L.puede(u, 'doc.borrar')) {
-          const libres = ['etapa', 'quesos', 'pq', 'proceso', 'actualizado', ...(L.canApprove(u) ? ['revisionMeses', 'fechaAprob'] : [])];
+          const libres = ['etapa', 'productos', 'pq', 'proceso', 'actualizado', ...(L.canApprove(u) ? ['revisionMeses', 'fechaAprob'] : [])];
           const otros = changed(old, neu).filter(k => !libres.includes(k));
           if (otros.length) return res.status(403).json({ error: 'Este documento está ' + (was === 'Aprobado' ? 'aprobado' : 'obsoleto') + ': para cambiarlo crea una nueva versión', aprobado: true, campos: otros });
         }

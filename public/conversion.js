@@ -43,7 +43,7 @@
         dueno: o(((p.firmas || {}).aprobo || {}).n), unidad_responsable: o(p.unidad), tipo_inicio: null,
         normativa: [], entradas: [], salidas: [], plazo_total: { valor: null, unidad: null },
         nivel_acceso: null, datos_sensibles: null, disposicion_final: null,
-        productos_aplica: sinRepetir(p.quesos || p.productos || []),
+        productos_aplica: sinRepetir(p.productos || p.quesos || []),
         metadatos_rubro: { origen: { modelo: 'documento', codigo: real(p.codigo) || null, version: +p.version || 0 } }
       },
       pasos,
@@ -70,7 +70,7 @@
     const regs = sinRepetir([...(m.documentos || []).map(d => d.nombre), ...ps.map(x => x.documento_registro)]);
     const d = { titulo: real(pr.nombre), etapa: real(pr.area_etapa), sec: s, pasos };
     const productos = sinRepetir(pr.productos_aplica || []);
-    if (productos.length) d.quesos = productos;
+    if (productos.length) d.productos = productos;
     if (resp.length) d.responsables = resp.map(rol => ({ rol, resp: 'Realiza: ' + ps.filter(x => simple(x.responsable) === rol).map(x => real(x.actividad)).filter(Boolean).join('; ').slice(0, 400) }));
     if (regs.length) d.registros = regs.map(reg => ({ reg }));
     return d;

@@ -1,7 +1,6 @@
 const { neon } = require('@neondatabase/serverless');
 const crypto = require('crypto');
 const SS = require('./_supersuite');
-const LEG = require('./_legado');
 function sinBasePreview() {
   const error=new Error('Configura la base de datos aislada para esta vista previa.');
   error.code='KAIROTH_PREVIEW_DB';
@@ -88,7 +87,7 @@ async function migrar() {
     end $$`,
     // la planta que ya existía pasa a ser la empresa `principal` (solo si había datos)
     sql`insert into empresas(id, nombre)
-      select ${P}, coalesce(nullif(btrim((select data->>'nombre' from docs where col = 'config' and id = 'empresa' and emp is null limit 1)), ''), ${LEG.nombre})
+      select ${P}, coalesce(nullif(btrim((select data->>'nombre' from docs where col = 'config' and id = 'empresa' and emp is null limit 1)), ''), 'Empresa principal')
       where not exists (select 1 from kairoth_meta where k = 'multiempresa')
         and (exists (select 1 from users where emp is null) or exists (select 1 from docs where emp is null) or exists (select 1 from blobs where emp is null))
       on conflict (id) do nothing`,
@@ -116,24 +115,9 @@ async function migrar() {
         alter table blobs add constraint blobs_pkey primary key (emp, id);
       end if;
     end $$`,
-    // la empresa principal conserva lo que antes eran valores escritos en el código (solo donde no tenía uno propio)
-    sql`insert into docs(emp, col, id, data, updated_at) select ${P}, 'config', 'empresa', ${J(LEG.empresa)}::jsonb, now()
-      where exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')
-      on conflict (emp, col, id) do update set data = ${J(LEG.empresa)}::jsonb || coalesce(docs.data, '{}'::jsonb), updated_at = now()`,
-    sql`insert into docs(emp, col, id, data, updated_at) select ${P}, 'config', 'general', ${J(LEG.general)}::jsonb, now()
-      where exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')
-      on conflict (emp, col, id) do update set data = ${J(LEG.general)}::jsonb
-        || coalesce((select jsonb_object_agg(x.k, x.v) from jsonb_each(docs.data) as x(k, v) where x.v not in ('""'::jsonb, 'null'::jsonb)), '{}'::jsonb), updated_at = now()`,
-    sql`insert into docs(emp, col, id, data, updated_at) select ${P}, 'config', 'campos', ${J({ queso: LEG.queso })}::jsonb, now()
-      where exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')
-      on conflict (emp, col, id) do update set data = case when jsonb_typeof(docs.data->'queso') = 'array' and jsonb_array_length(docs.data->'queso') > 0
-        then docs.data else coalesce(docs.data, '{}'::jsonb) || ${J({ queso: LEG.queso })}::jsonb end, updated_at = now()`,
-    sql`insert into docs(emp, col, id, data, updated_at) select ${P}, 'config', 'guia', ${J(LEG.guia)}::jsonb, now()
-      where exists (select 1 from empresas where id = ${P}) and not exists (select 1 from kairoth_meta where k = 'multiempresa')
-      on conflict (emp, col, id) do update set data = coalesce(docs.data, '{}'::jsonb)
-        || case when jsonb_typeof(docs.data->'ejemplos') = 'array' and jsonb_array_length(docs.data->'ejemplos') > 0 then '{}'::jsonb else jsonb_build_object('ejemplos', ${J(LEG.guia.ejemplos)}::jsonb) end
-        || case when jsonb_typeof(docs.data->'vocab') = 'array' and jsonb_array_length(docs.data->'vocab') > 0 then '{}'::jsonb else jsonb_build_object('vocab', ${J(LEG.guia.vocab)}::jsonb) end,
-        updated_at = now()`,
+    /* Hasta la Fase 3 aquí se guardaban en la principal los valores de la quesería que venían escritos en el código
+       (api/_legado.js). Ya no hay datos de ninguna empresa en el código: si alguna vez se restaura una base de una sola
+       planta, esos valores se aplican a mano con scripts/legado-principal.js. */
     sql`insert into kairoth_meta(k, v) values ('multiempresa', jsonb_build_object('principal', exists (select 1 from empresas where id = ${P}))) on conflict (k) do nothing`
   ]);
 }
@@ -200,10 +184,44 @@ async function opcionales() {
     end loop; end $$`);
 }
 
+/* Fase 3: la colección `quesos` pasa a llamarse `productos`, y el campo `quesos` de documentos y fuentes, `productos`
+   (también la ficha `queso` de config/campos y los procesos de config/procesos). Una vez (marca `productos` en
+   kairoth_meta), en una transacción. Las versiones archivadas no se reescriben: api/db.js las traduce al leer
+   (public/compat.js). Si un mismo producto quedó en las dos colecciones (una app antigua escribió después), gana el
+   más reciente. El registro de auditoría conserva el nombre con que se escribió; api/audit.js lee los dos. */
+async function migrarProductos() {
+  if ((await sql`select 1 from kairoth_meta where k = 'productos'`).length) return;
+  await sql.transaction([
+    sql`select pg_advisory_xact_lock(hashtext('kairoth-productos'))`,
+    sql`delete from docs p using docs q where p.col = 'productos' and q.col = 'quesos' and q.emp = p.emp and q.id = p.id and q.updated_at > p.updated_at
+      and not exists (select 1 from kairoth_meta where k = 'productos')`,
+    sql`update docs d set col = 'productos', updated_at = now() where col = 'quesos'
+      and not exists (select 1 from docs p where p.emp = d.emp and p.col = 'productos' and p.id = d.id)
+      and not exists (select 1 from kairoth_meta where k = 'productos')`,
+    sql`delete from docs where col = 'quesos' and not exists (select 1 from kairoth_meta where k = 'productos')`,
+    sql`update docs set data = (data - 'quesos') || jsonb_build_object('productos', data->'quesos'), updated_at = now()
+      where col in ('poev', 'fuentes') and data ? 'quesos' and not exists (select 1 from kairoth_meta where k = 'productos')`,
+    sql`update docs set data = (data - 'queso') || jsonb_build_object('producto', data->'queso'), updated_at = now()
+      where col = 'config' and id = 'campos' and data ? 'queso' and not exists (select 1 from kairoth_meta where k = 'productos')`,
+    sql`update docs set data = jsonb_set(data, '{fuente}', (select jsonb_agg(case when f->>'k' = 'quesos' then f || '{"k":"productos"}'::jsonb else f end order by n)
+        from jsonb_array_elements(data->'fuente') with ordinality as x(f, n))), updated_at = now()
+      where col = 'config' and id = 'campos' and jsonb_typeof(data->'fuente') = 'array'
+        and exists (select 1 from jsonb_array_elements(data->'fuente') f where f->>'k' = 'quesos')
+        and not exists (select 1 from kairoth_meta where k = 'productos')`,
+    sql`update docs set data = jsonb_set(data, '{items}', (select jsonb_object_agg(k, case when jsonb_typeof(v) = 'object' and v ? 'quesos'
+          then (v - 'quesos') || jsonb_build_object('productos', v->'quesos') else v end) from jsonb_each(data->'items') as x(k, v))), updated_at = now()
+      where col = 'config' and id = 'procesos' and jsonb_typeof(data->'items') = 'object'
+        and exists (select 1 from jsonb_each(data->'items') as x(k, v) where jsonb_typeof(v) = 'object' and v ? 'quesos')
+        and not exists (select 1 from kairoth_meta where k = 'productos')`,
+    sql`insert into kairoth_meta(k, v) values ('productos', to_jsonb(now())) on conflict (k) do nothing`
+  ]);
+}
+
 let ensured = null;
 function ensure() {
   if (!ensured) ensured = (async () => {
     await migrar();
+    await migrarProductos();
     await require('./_supervision').instalar(sql);
     // órdenes de la Supersuite ya aplicadas (una reentrega no las repite); nunca guarda enlaces, solo su SHA-256
     await sql`create table if not exists ordenes(id text primary key, tipo text not null, emp text, at timestamptz not null default now(), resultado jsonb not null default '{}'::jsonb)`;

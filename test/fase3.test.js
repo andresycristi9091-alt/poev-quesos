@@ -86,7 +86,7 @@ test('conversión entre modelos: un documento se lee como proceso válido y un p
   assert.equal(d.sec.objetivo.t, doc.sec.objetivo.t); assert.equal(d.sec.descripcion, undefined);
   assert.deepEqual(d.pasos.map(p => p.accion), ['Detener la envasadora', 'Montar la bobina nueva']);
   assert.equal(d.pasos[1].sim, '★'); assert.equal(d.pasos[0].sim, '⚠'); assert.equal(d.pasos[0].riesgo, 'Bloquear antes de abrir');
-  assert.deepEqual(d.quesos, ['Q1']); assert.deepEqual(d.registros, [{ reg: 'Registro de cambios de bobina' }]);
+  assert.deepEqual(d.productos, ['Q1']); assert.deepEqual(d.registros, [{ reg: 'Registro de cambios de bobina' }]);
   assert.deepEqual(d.responsables.map(r => r.rol), ['Operador de envasado']);
 });
 
@@ -165,4 +165,91 @@ test('historial y lista maestra únicos: el proceso importado queda en la audito
   const fila = lm.body.procesos.find(x => x.id === row.id);
   assert.equal(fila.estado, 'Aprobado'); assert.equal(fila.vigente, 1); assert.equal(fila.aprobo, 'u.ap'); assert.ok(fila.aprobada);
   assert.equal(fila.nombre, 'Compra Ágil'); assert.equal(fila.etapa, 'ADQ');
+});
+
+test('productos en lugar de quesos: traducción de nombres antiguos en un solo módulo', () => {
+  const C = require('../public/compat');
+  assert.equal(C.coleccion('quesos'), 'productos'); assert.equal(C.coleccion('poev'), 'poev');
+  const p = { titulo: 'X', quesos: ['A'] };
+  assert.deepEqual(C.doc('poev', 'P1', p), { titulo: 'X', productos: ['A'] });
+  assert.deepEqual(p, { titulo: 'X', quesos: ['A'] }, 'no modifica el original');
+  assert.deepEqual(C.doc('poev/P1/versiones', 'v1', { quesos: [] }), { productos: [] });
+  const nuevo = { titulo: 'X', productos: ['A'] };
+  assert.equal(C.doc('poev', 'P1', nuevo), nuevo, 'sin nada antiguo devuelve el mismo objeto');
+  assert.deepEqual(C.doc('poev', 'P1', { quesos: ['B'], productos: ['A'] }), { productos: ['B'] }, 'una app antigua manda los dos: gana el que editó');
+  assert.deepEqual(C.doc('config', 'campos', { queso: [{ k: 'a' }], fuente: [{ k: 'quesos', l: 'P' }, { k: 'por' }] }),
+    { producto: [{ k: 'a' }], fuente: [{ k: 'productos', l: 'P' }, { k: 'por' }] });
+  assert.deepEqual(C.doc('config', 'procesos', { items: { a: { quesos: ['A'] }, b: { nombre: 'b' } } }), { items: { a: { productos: ['A'] }, b: { nombre: 'b' } } });
+  assert.deepEqual(C.antiguo('fuentes', 'F1', { productos: 'A' }), { productos: 'A', quesos: 'A' });
+  assert.deepEqual(C.antiguo('config', 'campos', { producto: [] }), { producto: [], queso: [] });
+  // el código ya no trae los valores de la quesería
+  assert.equal(fs.existsSync(path.join(__dirname, '../api/_legado.js')), false);
+  for (const f of ['api/_lib.js', 'api/db.js'])
+    assert.doesNotMatch(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), /ALSUR|require\('\.\/_legado'\)/);
+});
+
+test('productos en lugar de quesos: la base se migra una vez y las apps y respaldos anteriores siguen funcionando', async t => {
+  const { montar, cargarApi, llamar, cookieDe } = require('./_db');
+  const { db, sql } = await montar(); t.after(() => db.close());
+  let A = cargarApi(); await A.L.ensure();
+  const CL = 'Clave-de-prueba-77';
+  await sql`insert into empresas(id,nombre) values('pq','Productos ficticios')`;
+  await sql`insert into users(emp,name,pw,role) values('pq','p.admin',${A.L.hashPw(CL)},'admin')`;
+  // datos tal como los dejaba la versión anterior
+  const J = o => JSON.stringify(o);
+  await sql`insert into docs(emp,col,id,data) values
+    ('pq','quesos','GAU',${J({ nombre: 'Gauda', orden: 1 })}::jsonb),
+    ('pq','poev','POEV-REC-001',${J({ titulo: 'Recepción', estado: 'Borrador', version: 0, quesos: ['GAU'] })}::jsonb),
+    ('pq','poev/POEV-REC-001/versiones','v1',${J({ titulo: 'Recepción', estado: 'Obsoleto', version: 1, quesos: ['GAU'] })}::jsonb),
+    ('pq','fuentes','F001',${J({ titulo: 'Manual', quesos: 'GAU' })}::jsonb),
+    ('pq','config','campos',${J({ queso: [{ k: 'formato', l: 'Formato' }], fuente: [{ k: 'quesos', l: 'Producto(s)' }] })}::jsonb),
+    ('pq','config','procesos',${J({ items: { P1: { nombre: 'Línea', quesos: ['GAU'] } } })}::jsonb)`;
+  await sql`insert into audit(emp,usr,rol,op,col,did) values('pq','p.admin','admin','create','quesos','GAU')`;
+  await sql`delete from kairoth_meta where k = 'productos'`;
+  A = cargarApi(); await A.L.ensure();
+  const fila = async (col, id) => (await sql`select data from docs where emp='pq' and col=${col} and id=${id}`)[0]?.data;
+  assert.deepEqual(await fila('productos', 'GAU'), { nombre: 'Gauda', orden: 1 });
+  assert.equal(await fila('quesos', 'GAU'), undefined);
+  assert.deepEqual((await fila('poev', 'POEV-REC-001')).productos, ['GAU']);
+  assert.equal((await fila('poev', 'POEV-REC-001')).quesos, undefined);
+  assert.deepEqual((await fila('poev/POEV-REC-001/versiones', 'v1')).quesos, ['GAU'], 'las versiones archivadas no se reescriben');
+  assert.equal((await fila('fuentes', 'F001')).productos, 'GAU');
+  assert.deepEqual(await fila('config', 'campos'), { producto: [{ k: 'formato', l: 'Formato' }], fuente: [{ k: 'productos', l: 'Producto(s)' }] });
+  assert.deepEqual(await fila('config', 'procesos'), { items: { P1: { nombre: 'Línea', productos: ['GAU'] } } });
+  // una segunda instancia no repite nada
+  const antes = (await sql`select count(*)::int n from docs where emp='pq'`)[0].n;
+  A = cargarApi(); await A.L.ensure();
+  assert.equal((await sql`select count(*)::int n from docs where emp='pq'`)[0].n, antes);
+
+  const c = cookieDe(await llamar(A.auth, { method: 'POST', body: { action: 'login', name: 'p.admin', password: CL } }));
+  // la app actual
+  const g = await llamar(A.db, { query: { cols: 'productos,poev,poev/POEV-REC-001/versiones' }, cookie: c });
+  assert.equal(g.statusCode, 200, JSON.stringify(g.body));
+  assert.deepEqual(Object.keys(g.body.d.productos), ['GAU']);
+  assert.deepEqual(g.body.d['poev/POEV-REC-001/versiones'].v1.productos, ['GAU'], 'la versión archivada se traduce al leer');
+  assert.equal(g.body.d.poev['POEV-REC-001'].quesos, undefined);
+  // una pestaña abierta antes de la actualización: pide quesos y recibe los dos nombres
+  const v = await llamar(A.db, { query: { cols: 'quesos,poev,fuentes' }, cookie: c });
+  assert.equal(v.statusCode, 200, JSON.stringify(v.body));
+  assert.deepEqual(Object.keys(v.body.d), ['quesos', 'poev', 'fuentes']);
+  assert.deepEqual(Object.keys(v.body.d.quesos), ['GAU']);
+  assert.deepEqual(v.body.d.poev['POEV-REC-001'].quesos, ['GAU']);
+  assert.equal(v.body.d.fuentes.F001.quesos, 'GAU');
+  // y escribe con los nombres antiguos (o restaura un respaldo descargado antes)
+  const w = (path, data, extra = {}) => llamar(A.db, { method: 'POST', cookie: c, body: { op: 'set', path, data, ...extra } });
+  assert.equal((await w('quesos/FRE', { nombre: 'Fresco' })).statusCode, 200);
+  assert.deepEqual(await fila('productos', 'FRE'), { nombre: 'Fresco' });
+  const doc = { ...v.body.d.poev['POEV-REC-001'], quesos: ['GAU', 'FRE'] };
+  assert.equal((await w('poev/POEV-REC-001', doc)).statusCode, 200);
+  const guardado = await fila('poev', 'POEV-REC-001');
+  assert.deepEqual(guardado.productos, ['GAU', 'FRE'], 'la app antigua editó quesos: ese valor queda');
+  assert.equal(guardado.quesos, undefined);
+  assert.equal((await w('fuentes/F002', { titulo: 'Respaldo', quesos: 'FRE' }, { restore: true })).statusCode, 200);
+  assert.deepEqual(await fila('fuentes', 'F002'), { titulo: 'Respaldo', productos: 'FRE' });
+  // el registro: lo escrito antes como quesos aparece al filtrar por productos
+  const au = await llamar(A.audit, { query: { col: 'productos' }, cookie: c });
+  assert.equal(au.statusCode, 200);
+  assert.deepEqual(au.body.rows.map(r => r.col + '/' + r.did).sort(), ['productos/FRE', 'quesos/GAU']);
+  const hi = await llamar(A.audit, { query: { doc: 'productos/GAU' }, cookie: c });
+  assert.equal(hi.body.rows.length, 1);
 });

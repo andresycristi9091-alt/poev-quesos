@@ -18,17 +18,17 @@ function vigencia(p){const st=p.estado||'Borrador',v=+p.version||0,vv=p.vigente&
   return{txt:st+' · '+(v?'versión '+v:'sin versión aprobada')+' · todavía no rige',cls:st==='En revisión'?'st-En':'st-Borrador',vig:false}}
 let IDX=null,IREF=[];
 function index(){
-  const a=A(),S=a.S(),ref=['poev','etapas','quesos','fuentes','maquinas'].map(c=>S[c]);   // cada sincronización reemplaza la colección: se reindexa solo si cambió
+  const a=A(),S=a.S(),ref=['poev','etapas','productos','fuentes','maquinas'].map(c=>S[c]);   // cada sincronización reemplaza la colección: se reindexa solo si cambió
   if(IDX&&ref.every((r,i)=>r===IREF[i]))return IDX;
   const L=[],tipoCorto=t=>String(a.tipoNom(t)||t).split(' · ')[0];
-  for(const p of a.poevs()){const vg=vigencia(p),tp=a.tipoDe(p),et=p.etapa?a.etName(p.etapa):'',prods=(p.quesos||[]).map(q=>q==='TOD'?'Todos los productos':a.qName(q));
+  for(const p of a.poevs()){const vg=vigencia(p),tp=a.tipoDe(p),et=p.etapa?a.etName(p.etapa):'',prods=(p.productos||[]).map(q=>q==='TOD'?'Todos los productos':a.qName(q));
     L.push({t:'doc',href:'#poev-'+p.codigo.toLowerCase(),tit:p.codigo+' · '+(p.titulo||'(sin título)'),chips:[tipoCorto(tp),vg],ctx:[p.etapa?p.etapa+' '+et:'Sin etapa',prods.length?prods.join(', '):''].filter(Boolean).join(' · '),
       key:nz([p.codigo,p.titulo,p.etapa,et,tp,a.tipoNom(tp),p.estado||'Borrador',vg.vig?'vigente':'',...prods].join(' ')),body:textos(p),obs:p.estado==='Obsoleto',vig:vg.vig,enEdicion:!!a.vigenteDe(p)})}
   for(const e of a.etapas())L.push({t:'etapa',href:'#proceso-'+enc(e.id),tit:e.id+' · '+(e.nombre||''),chips:['Etapa'],ctx:'Levantamiento: '+(e.lev||'Por levantar'),key:nz(e.id+' '+e.nombre),body:textos(e)});
   for(const [id,m] of Object.entries(S.maquinas||{})){if(id[0]==='_'||!m)continue;const et=m.etapa?m.etapa+' '+a.etName(m.etapa):'';
     L.push({t:'maq',href:'#maquina-'+enc(id),tit:m.nombre||id,chips:['Máquina'],ctx:[[m.marca,m.modelo].filter(Boolean).join(' '),et?'Etapa '+et:'Sin etapa',m.poev?'Manual '+m.poev:''].filter(Boolean).join(' · '),
       key:nz([id,m.nombre,m.marca,m.modelo,m.serie,m.ubicacion,et].join(' ')),body:textos({funcion:m.funcion,ubicacion:m.ubicacion})})}
-  for(const q of a.quesos())L.push({t:'prod',href:'#quesos',tit:q.nombre||q.id,chips:['Producto'],ctx:'Código '+q.id,key:nz(q.id+' '+q.nombre),body:textos(q)});
+  for(const q of a.productos())L.push({t:'prod',href:'#productos',tit:q.nombre||q.id,chips:['Producto'],ctx:'Código '+q.id,key:nz(q.id+' '+q.nombre),body:textos(q)});
   for(const [id,f] of Object.entries(S.fuentes||{}))L.push({t:'fuente',href:'#fuentes',tit:id+' · '+(f.titulo||f.archivo||''),chips:['Fuente'],ctx:[f.tipo,f.estado,f.etapas?'Etapa '+f.etapas+' '+a.etName(f.etapas):''].filter(Boolean).join(' · '),key:nz(id+' '+f.titulo+' '+(f.archivo||'')+' '+(f.etapas||'')),body:textos({desc:f.desc,etapas:f.etapas,por:f.por,tipo:f.tipo})});
   L.forEach(x=>{x.nb=x.body.map(nz)});
   IDX=L;IREF=ref;return L;

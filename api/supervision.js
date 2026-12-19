@@ -192,7 +192,7 @@ async function solicitud(req,res){
     await sql.transaction([
       sql`select 1/count(*) from (select supervisor from sv_vinculos where emp=${e} and supervisor=${u.id} and crear for share) activo`,
       sql`insert into sv_productos(emp,clave,autor) values(${e},${'poev/'+id},${u.id})`,
-      sql`insert into docs(emp,col,id,data) values(${e},'poev',${id},${J({tipo:'POEV',titulo,estado:'Borrador',version:0,sec:{},pasos:[],firmas:{},quesos:[]})}::jsonb)`
+      sql`insert into docs(emp,col,id,data) values(${e},'poev',${id},${J({tipo:'POEV',titulo,estado:'Borrador',version:0,sec:{},pasos:[],firmas:{},productos:[]})}::jsonb)`
     ]);
     return ok({clave:'poev/'+id});
   }

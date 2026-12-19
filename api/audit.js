@@ -1,4 +1,7 @@
 const L = require('./_lib');
+const Compat = require('../public/compat');
+/* el registro conserva el nombre con que se escribió: la colección `quesos` de antes de la Fase 3 es hoy `productos` */
+const nombres = c => { c = Compat.coleccion(c); return Compat.ANTIGUAS[c] ? [c, Compat.ANTIGUAS[c]] : [c]; };
 /* Registro de auditoría.
    - ?doc=col/id : historial de un registro (cualquier usuario con sesión; sin IP).
    - ?estados=poev/<código> | multirubro/<id> : estados y versiones, igual para documentos y procesos.
@@ -39,7 +42,7 @@ module.exports = async (req, res) => {
     }
     if (q.doc) {
       const s = String(q.doc), i = s.lastIndexOf('/'); if (i < 1) return res.status(400).json({ error: 'Ruta inválida' });
-      const rows = await L.sql`select id, at, usr, rol, op, col, did, info from audit where emp = ${u.e} and col = ${s.slice(0, i)} and did = ${s.slice(i + 1)} order by id desc limit ${lim}`;
+      const rows = await L.sql`select id, at, usr, rol, op, col, did, info from audit where emp = ${u.e} and col = any(${nombres(s.slice(0, i))}) and did = ${s.slice(i + 1)} order by id desc limit ${lim}`;
       return res.json({ rows });
     }
     if (!L.puede(u, 'auditoria.ver')) return res.status(403).json({ error: 'Solo el supervisor o un aprobador puede ver el registro completo' });
@@ -50,7 +53,7 @@ module.exports = async (req, res) => {
     const rows = await L.sql`select id, at, usr, rol, op, col, did, info, ip from audit
       where emp = ${u.e}
         and (${before}::bigint is null or id < ${before}::bigint)
-        and (${col}::text is null or col = ${col}::text or col like ${(col || '') + '/%'})
+        and (${col}::text is null or col = any(${nombres(col || '')}) or col like ${(col || '') + '/%'})
         and (${usr}::text is null or usr = ${usr}::text)
         and (${op}::text is null or op = ${op}::text)
         and (${desde}::date is null or at >= ${desde}::date)

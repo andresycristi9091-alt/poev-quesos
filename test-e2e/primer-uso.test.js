@@ -20,7 +20,7 @@ test.after(async () => { if (E) await E.cerrar() });
 /* foto ficticia de 1 × 1 píxel */
 const PNG = { name: 'paso.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64') };
 /* lo que el servidor tiene guardado para la empresa de la sesión (no lo que muestra la pantalla) */
-const servidor = page => page.evaluate(async () => (await (await fetch('/api/db?cols=etapas,poev,maquinas,fuentes,quesos', { credentials: 'same-origin' })).json()).d);
+const servidor = page => page.evaluate(async () => (await (await fetch('/api/db?cols=etapas,poev,maquinas,fuentes,productos', { credentials: 'same-origin' })).json()).d);
 const abrirMenu = async page => { await page.locator('#main [data-cr="abrir"]').first().click(); await page.waitForSelector('#modal .crl') };
 
 test('«Crear o registrar» explica cada opción y separa máquina de línea nueva', opc, async () => {

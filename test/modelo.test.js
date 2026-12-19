@@ -9,7 +9,7 @@ const vm = require('node:vm');
 function cargar(datos = {}) {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const APP = {
-    S: () => ({ quesos: {} }), etapas: () => datos.etapas || [], activos: () => [], quesos: () => [], qf: () => [],
+    S: () => ({ productos: {} }), etapas: () => datos.etapas || [], activos: () => [], productos: () => [], qf: () => [],
     G: () => ({ inicioFlujo: 'Recepción', finFlujo: 'Producto listo', empresa: 'Planta', area: 'Producción' }),
     fieldShow: (f, v) => v, PC: '[POR COMPLETAR]', CT: '[CONTRADICCIÓN]', fmtD: d => d, today: () => '2026-12-15', toast: () => {}
   };

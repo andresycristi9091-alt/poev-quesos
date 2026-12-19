@@ -19,7 +19,7 @@ const FUENTES = {
 };
 async function sembrar(page, etapa) {
   for (const [id, [titulo, orig, txt]] of Object.entries(FUENTES)) {
-    assert.equal(await escribir(page, 'fuentes/' + id, { titulo, tipo: 'Manual', por: 'prueba', fecha: '2026-12-17', etapas: etapa, quesos: '', poev: '', estado: 'vigente', rol: 'manual', orig, blob: '', mime: 'text/plain', desc: '', nchars: txt.length }), 200);
+    assert.equal(await escribir(page, 'fuentes/' + id, { titulo, tipo: 'Manual', por: 'prueba', fecha: '2026-12-17', etapas: etapa, productos: '', poev: '', estado: 'vigente', rol: 'manual', orig, blob: '', mime: 'text/plain', desc: '', nchars: txt.length }), 200);
     assert.equal(await escribir(page, 'textos/' + id, { texto: txt }), 200);
   }
 }

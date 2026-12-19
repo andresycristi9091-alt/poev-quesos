@@ -295,7 +295,7 @@ async function subir(id,files,camara){
    if(!r.ok)throw new Error(j.error||'error '+r.status);
    const rol=img?(camara&&!/diagrama|flujo/i.test(f.name)?'equipo':'diagrama'):(/diagrama|flujo/i.test(f.name)?'diagrama':'manual');
    const orig=camara?Origen.OBS:Origen.AUT;
-   const code=await a.crearFuente({titulo:(f.name||'Foto').replace(/\.[^.]+$/,''),tipo:X.rolName(rol),por:'',fecha:a.today(),etapas:m.etapa||'',quesos:'',poev:'',estado:Origen.esAut(orig)?'vigente':'por revisar',vacios:'',archivo:f.name||'',rol,orig,blob:j.id,mime,desc:'',paso:'',nchars:texto.length,sinTexto:!texto&&!img,maquina:id});if(!code)throw new Error('no se pudo guardar');
+   const code=await a.crearFuente({titulo:(f.name||'Foto').replace(/\.[^.]+$/,''),tipo:X.rolName(rol),por:'',fecha:a.today(),etapas:m.etapa||'',productos:'',poev:'',estado:Origen.esAut(orig)?'vigente':'por revisar',vacios:'',archivo:f.name||'',rol,orig,blob:j.id,mime,desc:'',paso:'',nchars:texto.length,sinTexto:!texto&&!img,maquina:id});if(!code)throw new Error('no se pudo guardar');
    if(texto){await a.write('textos/'+code,{texto});if(M.texts)M.texts[code]={texto}}
    nuevos.push(code);
   }catch(e){errs.push((f.name||'archivo')+': '+(e.message||e))}
@@ -383,7 +383,7 @@ async function capFotos(files){
   capPrev();
  }
 }
-function fuenteBase(m,extra){const a=A();return{titulo:'',tipo:'',por:'',fecha:a.today(),etapas:(m&&m.etapa)||'',quesos:'',poev:'',estado:'por revisar',vacios:'',archivo:'',rol:'manual',orig:Origen.OBS,blob:'',mime:'',desc:'',paso:'',nchars:0,maquina:(m&&m.id)||'',...extra}}
+function fuenteBase(m,extra){const a=A();return{titulo:'',tipo:'',por:'',fecha:a.today(),etapas:(m&&m.etapa)||'',productos:'',poev:'',estado:'por revisar',vacios:'',archivo:'',rol:'manual',orig:Origen.OBS,blob:'',mime:'',desc:'',paso:'',nchars:0,maquina:(m&&m.id)||'',...extra}}
 async function capGuardar(){
  const a=A(),X=window.XTRA;if(!CAP)return;
  if(CAP.fotos.some(f=>f.estado==='subiendo')){a.toast('Espera un momento: todavía se están subiendo fotos');return}
@@ -526,7 +526,7 @@ document.addEventListener('click',async e=>{
  if(k==='ofoto'){camObs=true;$('#mqcam')&&$('#mqcam').click();return}
  if(k==='pegar'&&m){a.modal('Pegar texto de un manual',`<p class="sm mut">Para manuales escaneados o páginas web: copia aquí la parte que importa (alarmas, operación, seguridad). Se cruza igual que un PDF.</p><label for="mpt">Título</label><input id="mpt" placeholder="Ej.: Tabla de alarmas del manual, pág. 40"><label for="mpx">Texto</label><textarea id="mpx" style="min-height:200px"></textarea><label for="mpo">Origen</label><select id="mpo">${opt([[Origen.AUT,'Oficial (fabricante o empresa)'],[Origen.OBS,'Hecho en '+T('lugar')+', por validar']],Origen.AUT)}</select>`,`<button class="p" data-mq="pegar2" data-id="${esc(id)}">Guardar</button>`);return}
  if(k==='pegar2'&&m){const t=a.val('mpx');if(!t){a.toast('Pega el texto');return}const orig=a.val('mpo');let code='';
-  if((code=await a.crearFuente({titulo:a.val('mpt')||'Texto de manual pegado',tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:m.etapa||'',quesos:'',poev:'',estado:Origen.esAut(orig)?'vigente':'por revisar',vacios:'',archivo:'',rol:'manual',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000),maquina:id}))&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){
+  if((code=await a.crearFuente({titulo:a.val('mpt')||'Texto de manual pegado',tipo:'Nota o entrevista',por:'',fecha:a.today(),etapas:m.etapa||'',productos:'',poev:'',estado:Origen.esAut(orig)?'vigente':'por revisar',vacios:'',archivo:'',rol:'manual',orig,blob:'',mime:'text/plain',desc:'',paso:'',nchars:Math.min(t.length,60000),maquina:id}))&&await a.write('textos/'+code,{texto:t.slice(0,60000)})){
    if(M.texts)M.texts[code]={texto:t.slice(0,60000)};await guardarM(id,d=>({fuentes:[...new Set([...d.fuentes,code])]}));a.closeModal();a.toast('Guardado como '+code);a.render()}return}
  if(k==='vtxt'){a.modal('Texto leído de '+b.dataset.f,`<pre class="txt">${esc(((M.texts||{})[b.dataset.f]||{}).texto||'(vacío)')}</pre>`);return}
  if(k==='desv'&&m){if(await guardarM(id,d=>({fuentes:d.fuentes.filter(f=>f!==b.dataset.f)}))){a.toast(b.dataset.f+' ya no se usa en esta máquina (sigue en Fuentes)');a.render()}return}
