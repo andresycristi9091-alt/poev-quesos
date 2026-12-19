@@ -60,7 +60,8 @@ async function get(req, res, u) {
   /* La app consulta cada 6 s: la hora, los cambios y los borrados viajan juntos en UN pedido a la base,
      de solo lectura y sobre la misma fotografía de los datos. */
   const desde = (since - OVERLAP) / 1000;
-  const [[{ t }], rows, dr] = await L.sql.transaction([
+  const [, [{ t }], rows, dr] = await L.sql.transaction([
+    L.sql`select set_config('kairoth.emp', ${u.e}, true)`, // RLS: Postgres solo deja ver filas de esta empresa
     L.sql`select floor(extract(epoch from clock_timestamp())*1000)::bigint t`,
     since
       ? L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols}) and updated_at > to_timestamp(${desde})`
@@ -142,6 +143,7 @@ module.exports = async (req, res) => {
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
     if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
     const b = await L.body(req);
+    const E = q => L.conEmpresa(u.e, [q]).then(r => r[0]); // escrituras con RLS: Postgres rechaza cualquier fila de otra empresa
     const P = parse(b.path); if (!P) return res.status(400).json({ error: 'Ruta inválida' });
     const { col, id } = P, renombrar = b.op === 'rename', op = renombrar?'set':b.op;
     const destino = renombrar ? b.nuevoCodigo : id;
@@ -153,7 +155,7 @@ module.exports = async (req, res) => {
     if (op !== 'delete' && (!data || typeof data !== 'object' || Array.isArray(data))) return res.status(400).json({ error: 'Datos inválidos' });
     if (data && JSON.stringify(data).length > MAX) return res.status(413).json({ error: 'El documento es demasiado grande (máx. 1,5 MB). Usa fotos en vez de texto pegado muy largo.' });
 
-    const cur = (await L.sql`select data, updated_at::text marca, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = ${col} and id = ${id}`)[0];
+    const cur = (await E(L.sql`select data, updated_at::text marca, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = ${col} and id = ${id}`))[0];
     const old = cur ? cur.data || {} : null;
     if (col === 'etapas' && op === 'delete') {
       const [instalado]=await L.sql`select to_regclass('mr_procesos') is not null listo`;
@@ -295,7 +297,7 @@ module.exports = async (req, res) => {
           where emp=${u.e} and col=${'poev/'+id+'/versiones'}`);
         ops.push(L.sql`update sv_productos set clave=${'poev/'+destino} where emp=${u.e} and clave=${'poev/'+id}`);
       }
-      const [row]=(await L.sql.transaction(ops))[posicion];
+      const [row]=(await L.conEmpresa(u.e, ops))[posicion];
       if(!row && cur) return res.status(409).json({error:'El producto cambió. Vuelve a abrirlo.'});
       v=neu?row.v:null;
     }
@@ -307,22 +309,22 @@ module.exports = async (req, res) => {
         !keys.every(k=>Object.hasOwn(a,k)))return res.status(400).json({error:'Falta el estado previo de los registros.'});
       const limpio=keys.every(k=>a[k]===null);
       const [fila]=limpio
-        ? await L.sql`insert into docs(emp,col,id,data,updated_at) values(${u.e},${col},${id},${JSON.stringify(data)}::jsonb,clock_timestamp())
+        ? await E(L.sql`insert into docs(emp,col,id,data,updated_at) values(${u.e},${col},${id},${JSON.stringify(data)}::jsonb,clock_timestamp())
           on conflict(emp,col,id) do update set data=docs.data || excluded.data, updated_at=clock_timestamp()
           where not exists(select 1 from jsonb_object_keys(excluded.data) as x(k) where docs.data ? x.k)
-          returning floor(extract(epoch from updated_at)*1000)::bigint v`
-        : await L.sql`update docs set data=data || ${JSON.stringify(data)}::jsonb, updated_at=clock_timestamp()
+          returning floor(extract(epoch from updated_at)*1000)::bigint v`)
+        : await E(L.sql`update docs set data=data || ${JSON.stringify(data)}::jsonb, updated_at=clock_timestamp()
           where emp=${u.e} and col=${col} and id=${id} and not exists(
             select 1 from jsonb_each(${JSON.stringify(a)}::jsonb) as x(k,valor)
             where (docs.data->x.k) is distinct from nullif(x.valor,'null'::jsonb)
-          ) returning floor(extract(epoch from updated_at)*1000)::bigint v`;
+          ) returning floor(extract(epoch from updated_at)*1000)::bigint v`);
       if(!fila)return res.status(409).json({error:'El registro cambió en otra sesión. Actualiza la bandeja y revisa el cambio.'});
       v=fila.v;
     }
     // Al cargar por primera vez una evidencia o máquina, base 0 significa crear, nunca reemplazar.
     else if(op==='set'&&b.base!=null&&base===0&&!b.force&&!restore) {
-      const [fila]=await L.sql`insert into docs(emp,col,id,data,updated_at) values(${u.e},${col},${id},${JSON.stringify(data)}::jsonb,now())
-        on conflict(emp,col,id) do nothing returning floor(extract(epoch from updated_at)*1000)::bigint v`;
+      const [fila]=await E(L.sql`insert into docs(emp,col,id,data,updated_at) values(${u.e},${col},${id},${JSON.stringify(data)}::jsonb,now())
+        on conflict(emp,col,id) do nothing returning floor(extract(epoch from updated_at)*1000)::bigint v`);
       if(!fila)return res.status(409).json({error:'Código ocupado. Actualiza la página y vuelve a intentar.'});
       v=fila.v;
     }
@@ -330,16 +332,16 @@ module.exports = async (req, res) => {
     // sola sentencia: dos guardados simultáneos sobre la misma versión no pueden pasar los dos.
     else if ((op==='set'||op==='update') && b.base!=null && base>0 && cur && !b.force && !restore) {
       const [fila]=op==='update'
-        ? await L.sql`update docs set data=data || ${JSON.stringify(data)}::jsonb, updated_at=clock_timestamp()
-            where emp=${u.e} and col=${col} and id=${id} and updated_at=${cur.marca} returning floor(extract(epoch from updated_at)*1000)::bigint v`
-        : await L.sql`update docs set data=${JSON.stringify(data)}::jsonb, updated_at=clock_timestamp()
-            where emp=${u.e} and col=${col} and id=${id} and updated_at=${cur.marca} returning floor(extract(epoch from updated_at)*1000)::bigint v`;
+        ? await E(L.sql`update docs set data=data || ${JSON.stringify(data)}::jsonb, updated_at=clock_timestamp()
+            where emp=${u.e} and col=${col} and id=${id} and updated_at=${cur.marca} returning floor(extract(epoch from updated_at)*1000)::bigint v`)
+        : await E(L.sql`update docs set data=${JSON.stringify(data)}::jsonb, updated_at=clock_timestamp()
+            where emp=${u.e} and col=${col} and id=${id} and updated_at=${cur.marca} returning floor(extract(epoch from updated_at)*1000)::bigint v`);
       if(!fila)return res.status(409).json({error:'Otra persona guardó cambios en este documento mientras lo editabas',conflict:{usr:'',at:null}});
       v=fila.v;
     }
-    else if (op === 'set') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
-    else if (op === 'update') v = (await L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = docs.data || excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`)[0].v;
-    else await L.sql`delete from docs where emp = ${u.e} and col = ${col} and id = ${id}`;
+    else if (op === 'set') v = (await E(L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`))[0].v;
+    else if (op === 'update') v = (await E(L.sql`insert into docs(emp, col, id, data, updated_at) values(${u.e}, ${col}, ${id}, ${JSON.stringify(data)}::jsonb, now()) on conflict(emp, col, id) do update set data = docs.data || excluded.data, updated_at = now() returning floor(extract(epoch from updated_at)*1000)::bigint v`))[0].v;
+    else await E(L.sql`delete from docs where emp = ${u.e} and col = ${col} and id = ${id}`);
 
     const info = { restore: restore || undefined, campos: op === 'delete' ? undefined : changed(old, neu), nuevo: !old || undefined, estado: (neu || old || {}).estado, version: (neu || old || {}).version, titulo: label(neu || old) };
     if (old && neu && (old.estado || '') !== (neu.estado || '')) info.de = old.estado || 'Borrador';

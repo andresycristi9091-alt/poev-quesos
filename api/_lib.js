@@ -69,6 +69,8 @@ async function migrar() {
       alter table docs add column if not exists emp text;
       alter table blobs add column if not exists emp text;
       alter table blobs add column if not exists creado timestamptz default now();
+      alter table blobs add column if not exists bytes int;
+      alter table blobs add column if not exists ubicacion text;
       alter table users add column if not exists emp text;
       alter table empresas add column if not exists plan text;
       alter table users add column if not exists sv int not null default 0;
@@ -182,6 +184,20 @@ async function opcionales() {
       await sql`update evaluaciones e set usr_id = u.id from users u where e.usr_id is null and u.emp = e.emp and lower(u.name) = lower(e.usr)`;
     })
   ]);
+  /* RLS por empresa (defensa adicional al «emp = …» de cada consulta). Sin kairoth.emp declarado la política deja pasar
+     (instalación, Supersuite, mantenimiento); con él (L.conEmpresa, api/db.js), solo las filas de esa empresa, también para el
+     dueño de las tablas (force). Idempotente: solo toca lo que falta, así no bloquea tablas en cada arranque. */
+  await run('rls', () => sql`do $$ declare t text; begin
+    foreach t in array array['docs','blobs','tombstones','unidades','perfiles'] loop
+      if to_regclass(t) is null then continue; end if;
+      if not exists (select 1 from pg_class where oid = to_regclass(t) and relrowsecurity and relforcerowsecurity) then
+        execute format('alter table %I enable row level security', t);
+        execute format('alter table %I force row level security', t);
+      end if;
+      if not exists (select 1 from pg_policies where schemaname = current_schema() and tablename = t and policyname = 'kairoth_emp') then
+        execute format('create policy kairoth_emp on %I using (coalesce(current_setting(''kairoth.emp'', true), '''') in ('''', emp)) with check (coalesce(current_setting(''kairoth.emp'', true), '''') in ('''', emp))', t);
+      end if;
+    end loop; end $$`);
 }
 
 let ensured = null;
@@ -276,6 +292,9 @@ async function meCookie(req) {
     cid: Number(a.id), cn: a.name, ce: x === a ? null : x.emp, svl: x === a ? 0 : (x.sv || 0),
     perfil, p: new Set(Permisos.de(r, perfil)), unidad, alcance };
 }
+/* Consultas con RLS: la transacción declara la empresa (kairoth.emp) y las políticas de las tablas de datos dejan ver y
+   escribir solo sus filas. Devuelve la lista de resultados (uno por consulta). */
+const conEmpresa = (emp, qs) => sql.transaction([sql`select set_config('kairoth.emp', ${String(emp)}, true)`, ...qs]).then(r => r.slice(1));
 /* Unidades que alcanza quien está asignado a `unidad`: ella y todas las que cuelgan de ella */
 async function alcanceDe(emp, unidad) {
   const r = await sql`with recursive a(id, n) as (select id, 0 from unidades where emp = ${emp} and id = ${unidad}
@@ -463,4 +482,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, puede, Permisos, alcanceDe, setSession, renovar, clearSession, okCorreo, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, puede, Permisos, alcanceDe, conEmpresa, setSession, renovar, clearSession, okCorreo, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

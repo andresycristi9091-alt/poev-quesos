@@ -107,6 +107,7 @@ En Vercel, de tipo «sensible»; nunca en el código.
 | `SUPERSUITE_WEBHOOK_SECRET` | Secreto compartido para firmar las órdenes. Sin él no se pueden crear empresas |
 | `SUPERSUITE_URL`, `SUPERSUITE_KEY` | Opcionales: telemetría hacia la Supersuite (solo ids) |
 | `KAIROTH_URL` | Opcional: dirección pública para los enlaces de activación |
+| `KAIROTH_S3_ENDPOINT`, `KAIROTH_S3_BUCKET`, `KAIROTH_S3_KEY`, `KAIROTH_S3_SECRET` | Opcionales: guardan los archivos (fotos, PDF) en un almacenamiento S3-compatible (S3, R2, MinIO) en vez de en Postgres; `KAIROTH_S3_REGION` y `KAIROTH_S3_PREFIX` también opcionales. Los archivos antiguos se mueven con `npm run mover:archivos` (ver `lib/archivos.js`) |
 
 ## Desplegar
 1. En Vercel: *Add New Project* con este repositorio. Framework: Other. Build command: vacío. Output directory: `public`.

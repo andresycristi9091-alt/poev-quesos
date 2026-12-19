@@ -31,12 +31,11 @@ function adjuntos(d){
 }
 async function imagen(res,emp,id,f,extras=[]){
   exigir(extras.includes(id)||f.pasos.some(x=>x.foto===id),404);
-  const [b]=await sql`select mime,encode(data,'base64') bytes from blobs where emp=${emp} and id=${id}
-    and mime in ('image/jpeg','image/png','image/webp')`;
-  exigir(b,404);
+  const b=await require('../lib/archivos').leer(sql,emp,id);
+  exigir(b&&['image/jpeg','image/png','image/webp'].includes(b.mime),404);
   res.setHeader('Content-Type',b.mime);
   res.setHeader('X-Content-Type-Options','nosniff');
-  return res.send(Buffer.from(b.bytes,'base64'));
+  return res.send(b.buf);
 }
 /* ¿La versión publicada sigue rigiendo? Al aprobar una versión nueva, dejar obsoleto el procedimiento o retirarlo, la
    ficha antigua deja de mostrarse aunque nadie haya retirado la publicación. */

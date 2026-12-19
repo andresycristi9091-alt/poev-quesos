@@ -1,5 +1,6 @@
 const L = require('./_lib');
 const crypto = require('crypto');
+const Archivos = require('../lib/archivos'); // bytes en la base o en un almacenamiento S3-compatible (lib/archivos.js)
 const OK = { 'image/jpeg': 1, 'image/png': 1, 'image/webp': 1, 'application/pdf': 1, 'text/plain': 1, 'text/markdown': 1, 'text/csv': 1, 'application/msword': 1, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 1, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 1, 'application/octet-stream': 1 };
 const ID = /^[A-Za-z0-9_.~-]{1,100}$/;
 /* Archivos sin uso: los que no aparecen en ningún registro de la base (documentos, versiones archivadas, fuentes,
@@ -26,12 +27,12 @@ async function estado(res, u) {
   const [dt] = await L.sql`select coalesce(sum(pg_column_size(d.*)), 0)::bigint b from docs d where d.emp = ${e}`;
   const [at] = await L.sql`select count(*)::int n, min(at) desde, coalesce(sum(pg_column_size(a.*)), 0)::bigint b from audit a where a.emp = ${e}`;
   const dk = await L.sql`select case when col = 'poev' then 'poev' when col like 'poev/%/versiones' then 'versiones' else 'otros' end k, count(*)::int n from docs where emp = ${e} group by 1`;
-  const [bl] = await L.sql`select count(*)::int n, coalesce(sum(octet_length(data)), 0)::bigint b from blobs where emp = ${e}`;
+  const [bl] = await L.sql`select count(*)::int n, coalesce(sum(coalesce(bytes, octet_length(data))), 0)::bigint b, count(*) filter (where data is null)::int fuera from blobs where emp = ${e}`;
   const multirubro=await referenciasMultirubro(e)+JSON.stringify(await L.sql`select distinct b.id from blobs b where b.emp=${e} and
     (exists(select 1 from sv_envios s where s.emp=b.emp and strpos(s.contenido::text,b.id)>0)
     or exists(select 1 from sv_productos p where p.emp=b.emp and strpos(p.publicado::text,b.id)>0))`);
   const su = await L.sql`with t as (select coalesce(string_agg(data::text, ' '), '') s from docs where emp = ${e})
-    select b.id, b.mime, octet_length(b.data)::bigint bytes, b.creado, (b.creado < now() - make_interval(days => ${GRACIA})) borrable
+    select b.id, b.mime, coalesce(b.bytes, octet_length(b.data))::bigint bytes, b.creado, (b.creado < now() - make_interval(days => ${GRACIA})) borrable
     from blobs b cross join t where b.emp = ${e} and strpos(t.s, b.id) = 0 and strpos(${multirubro},b.id)=0 order by b.creado nulls first, b.id`;
   const docs = { poev: 0, versiones: 0, otros: 0 }; for (const x of dk) docs[x.k] = x.n;
   const L2 = su.map(x => ({ id: x.id, mime: x.mime, bytes: num(x.bytes), creado: x.creado, borrable: !!x.borrable }));
@@ -39,7 +40,7 @@ async function estado(res, u) {
   const tablas = { docs: num(dt.b), blobs: num(bl.b), audit: num(at.b) };
   L.nocache(res);
   res.json({ gracia: GRACIA, empresa: true, db: tablas.docs + tablas.blobs + tablas.audit, tablas, docs, accesos: await L.accesos(e),
-    archivos: { n: bl.n, bytes: num(bl.b) }, audit: { n: at.n, desde: at.desde },
+    archivos: { n: bl.n, bytes: num(bl.b), externos: bl.fuera, almacenamiento: Archivos.externo() ? 'externo' : 'base' }, audit: { n: at.n, desde: at.desde },
     sinUso: { n: L2.length, bytes: L2.reduce((a, x) => a + x.bytes, 0), borrables: B.length, bytesBorrables: B.reduce((a, x) => a + x.bytes, 0), lista: L2.slice(0, 300) } });
 }
 async function liberar(req, res, u) {
@@ -54,7 +55,8 @@ async function liberar(req, res, u) {
     delete from blobs b using t where b.emp = ${u.e} and b.id = any(${ids}) and strpos(t.s, b.id) = 0 and strpos(${multirubro},b.id)=0 and not exists(select 1 from sv_envios s where s.emp=b.emp and strpos(s.contenido::text,b.id)>0)
       and not exists(select 1 from sv_productos p where p.emp=b.emp and strpos(p.publicado::text,b.id)>0)
       and b.creado < now() - make_interval(days => ${GRACIA})
-    returning b.id, octet_length(b.data)::bigint bytes`;
+    returning b.id, coalesce(b.bytes, octet_length(b.data))::bigint bytes, b.ubicacion`;
+  await Archivos.quitar(r);
   const bytes = r.reduce((a, x) => a + num(x.bytes), 0);
   if (r.length) await L.audit(req, u, 'purge', 'blobs', null, { n: r.length, bytes, ids: r.slice(0, 200).map(x => x.id) });
   res.json({ ok: true, n: r.length, bytes, omitidos: ids.length - r.length });
@@ -77,13 +79,13 @@ module.exports = async (req, res) => {
       // /_blob/<empresa>/<id>: la URL lleva la empresa, así la caché del navegador (un año) nunca mezcla archivos de dos
       // empresas, y una pestaña que quedó abierta con otra empresa no recibe los de la sesión actual
       if (req.query.e != null && String(req.query.e) !== u.e) return res.status(404).end();
-      const r = await L.sql`select mime, encode(data, 'base64') d from blobs where emp = ${u.e} and id = ${id}`;
-      if (!r.length) return res.status(404).end();
-      const m = r[0].mime, img = /^image\//.test(m);
+      const f = await Archivos.leer(L.sql, u.e, id);
+      if (!f) return res.status(404).end();
+      const m = f.mime, img = /^image\//.test(m);
       res.setHeader('Content-Type', m); res.setHeader('Cache-Control', 'private, no-store');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if (!img) { res.setHeader('Content-Security-Policy', 'sandbox'); res.setHeader('Content-Disposition', m === 'application/pdf' ? 'inline' : 'attachment'); }
-      return res.send(Buffer.from(r[0].d, 'base64'));
+      return res.send(f.buf);
     }
     if (req.method !== 'POST') return res.status(405).end();
     if (!L.canWrite(u) || !L.puede(u, 'archivos.subir')) return res.status(403).json({ error: L.canWrite(u) ? 'Tu perfil no permite subir archivos' : 'Solo lectura' });
@@ -99,12 +101,12 @@ module.exports = async (req, res) => {
     if (rid) {
       if (!L.puede(u, 'config.editar')) return res.status(403).json({ error: 'Solo el supervisor puede restaurar archivos' });
       if (!ID.test(rid)) return res.status(400).json({ error: 'Id inválido' });
-      const r = await L.sql`insert into blobs(emp, id, mime, data) values(${u.e}, ${rid}, ${mime}, decode(${buf.toString('base64')}, 'base64')) on conflict (emp, id) do nothing returning id`;
-      if (r.length) await L.audit(req, u, 'upload', 'blobs', rid, { mime, bytes: buf.length, restore: true });
-      return res.json({ id: rid, existia: !r.length });
+      const nuevo = await Archivos.guardar(L.sql, u.e, rid, mime, buf, { soloSiNuevo: true });
+      if (nuevo) await L.audit(req, u, 'upload', 'blobs', rid, { mime, bytes: buf.length, restore: true });
+      return res.json({ id: rid, existia: !nuevo });
     }
     const id = crypto.randomBytes(9).toString('base64url');
-    await L.sql`insert into blobs(emp, id, mime, data) values(${u.e}, ${id}, ${mime}, decode(${buf.toString('base64')}, 'base64'))`;
+    await Archivos.guardar(L.sql, u.e, id, mime, buf);
     await L.audit(req, u, 'upload', 'blobs', id, { mime, bytes: buf.length });
     res.json({ id });
   } catch (e) { L.fail(res, e); }

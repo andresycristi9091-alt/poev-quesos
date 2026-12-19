@@ -298,3 +298,100 @@ test('perfiles y unidades: un perfil solo recorta su rol base, y quien tiene uni
   assert.deepEqual(await P.instalarPerfiles(sql, 'eo'), []);
   assert.deepEqual((await adm({ action: 'organizacion' })).body.perfiles.map(x => x.clave).sort(), ['comite', 'jefatura-enfermeria']);
 });
+
+test('RLS: con la empresa declarada, Postgres no deja ver ni escribir filas de otra (aunque la consulta no filtre)', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const { llamar, cookieDe } = require('./_db');
+  const A = cargarApi();
+  await A.L.ensure();
+  const pol = await sql`select tablename from pg_policies where policyname = 'kairoth_emp' order by 1`;
+  assert.deepEqual(pol.map(x => x.tablename), ['blobs', 'docs', 'perfiles', 'tombstones', 'unidades']);
+  const CL = 'Clave-de-prueba-77';
+  await sql`insert into empresas(id,nombre) values('r1','Uno ficticia'),('r2','Dos ficticia')`;
+  await sql`insert into users(emp,name,pw,role) values('r1','uno.ed',${A.L.hashPw(CL)},'editor'),('r2','dos.ed',${A.L.hashPw(CL)},'editor')`;
+  await sql`insert into docs(emp,col,id,data) values('r1','poev','A1','{"t":1}'),('r2','poev','B1','{"t":2}')`;
+  // la app en Neon se conecta como dueña de las tablas, no como superusuario: así se prueba aquí
+  await sql`create role kairoth_app nosuperuser`;
+  await sql`grant all on all tables in schema public to kairoth_app`;
+  await sql`grant all on all sequences in schema public to kairoth_app`;
+  await sql`set role kairoth_app`;
+  t.after(() => sql`reset role`.catch(() => {}));
+
+  const ver = await A.L.conEmpresa('r1', [sql`select emp, id from docs`, sql`select count(*)::int n from docs`]);
+  assert.deepEqual(ver[0].map(x => x.id), ['A1'], 'una consulta sin «emp =» solo ve lo de su empresa');
+  await assert.rejects(A.L.conEmpresa('r1', [sql`insert into docs(emp,col,id,data) values('r2','poev','INTRUSO','{}')`]), /row-level security/);
+  assert.equal((await A.L.conEmpresa('r1', [sql`update docs set data = '{"x":1}' where id = 'B1' returning id`]))[0].length, 0, 'no modifica la fila de otra empresa');
+  assert.equal((await sql`select count(*)::int n from docs`)[0].n, 2, 'sin empresa declarada (mantenimiento) se ve todo');
+
+  // la API completa sigue funcionando bajo RLS: leer, escribir, borrar (tombstone por disparador) e incremental
+  const c1 = cookieDe(await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '10.3.0.1' }, body: { action: 'login', name: 'uno.ed', password: CL } }));
+  const full = await llamar(A.db, { method: 'GET', cookie: c1, query: { cols: 'poev' } });
+  assert.deepEqual(Object.keys(full.body.d.poev), ['A1']);
+  assert.equal((await llamar(A.db, { method: 'POST', cookie: c1, body: { path: 'poev/A2', op: 'set', base: 0, data: { titulo: 'nuevo' } } })).statusCode, 200);
+  assert.equal((await llamar(A.db, { method: 'POST', cookie: c1, body: { path: 'poev/A2', op: 'delete' } })).statusCode, 200);
+  const inc = await llamar(A.db, { method: 'GET', cookie: c1, query: { cols: 'poev', since: String(full.body.t) } });
+  assert.deepEqual(inc.body.del.poev, ['A2']);
+});
+
+test('archivos fuera de Postgres: con S3 configurado los bytes van al bucket (pedidos firmados) y la base guarda solo la ficha', async t => {
+  const http = require('node:http');
+  const Arch = require('../lib/archivos');
+  const objetos = new Map(), pedidos = [];
+  const srv = http.createServer(async (rq, rs) => {
+    const ch = []; for await (const c of rq) ch.push(c);
+    const cuerpo = Buffer.concat(ch), h = rq.headers;
+    // el servidor falso recalcula la firma con lo que llegó por la red: una ruta mal codificada o un cuerpo distinto no pasa
+    const f = new Date(h['x-amz-date'].replace(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/, '$1-$2-$3T$4:$5:$6Z'));
+    const firmadas = /SignedHeaders=([^,]+)/.exec(h.authorization)[1].split(';').filter(k => !['host', 'x-amz-content-sha256', 'x-amz-date'].includes(k));
+    const esperado = Arch.firmar({ metodo: rq.method, url: 'http://' + h.host + rq.url, region: 'auto', key: 'clave-falsa', secret: 'secreto-falso',
+      cabeceras: Object.fromEntries(firmadas.map(k => [k, h[k]])), cuerpoHash: require('crypto').createHash('sha256').update(cuerpo).digest('hex'), fecha: f }).authorization;
+    pedidos.push(rq.method + ' ' + decodeURIComponent(rq.url));
+    if (h.authorization !== esperado) { rs.statusCode = 403; return rs.end('firma') }
+    if (rq.method === 'PUT') { objetos.set(rq.url, cuerpo); return rs.end() }
+    if (rq.method === 'GET') { if (!objetos.has(rq.url)) { rs.statusCode = 404; return rs.end() } return rs.end(objetos.get(rq.url)) }
+    if (rq.method === 'DELETE') { objetos.delete(rq.url); rs.statusCode = 204; return rs.end() }
+    rs.statusCode = 405; rs.end();
+  });
+  await new Promise(r => srv.listen(0, '127.0.0.1', r));
+  t.after(() => srv.close());
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const { llamar, cookieDe } = require('./_db');
+  const A = cargarApi();
+  await A.L.ensure();
+  const CL = 'Clave-de-prueba-77';
+  await sql`insert into empresas(id,nombre) values('fa','Archivos ficticia')`;
+  await sql`insert into users(emp,name,pw,role) values('fa','fa.jefe',${A.L.hashPw(CL)},'admin')`;
+  // un archivo antiguo, todavía dentro de la base
+  await sql`insert into blobs(emp,id,mime,data) values('fa','viejo1','text/plain',decode('aG9sYQ==','base64'))`;
+  const ENV = { KAIROTH_S3_ENDPOINT: `http://127.0.0.1:${srv.address().port}`, KAIROTH_S3_BUCKET: 'kairoth-prueba', KAIROTH_S3_KEY: 'clave-falsa', KAIROTH_S3_SECRET: 'secreto-falso', KAIROTH_S3_PREFIX: 'datos/' };
+  Object.assign(process.env, ENV);
+  t.after(() => { for (const k of Object.keys(ENV)) delete process.env[k] });
+
+  const c = cookieDe(await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '10.4.0.1' }, body: { action: 'login', name: 'fa.jefe', password: CL } }));
+  const png = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+  const sub = await llamar(A.blob, { method: 'POST', cookie: c, headers: { 'content-type': 'image/png' }, raw: png });
+  assert.equal(sub.statusCode, 200);
+  const [fila] = await sql`select data, bytes, ubicacion from blobs where emp='fa' and id=${sub.body.id}`;
+  assert.equal(fila.data, null, 'los bytes no quedan en la base');
+  assert.equal(fila.bytes, png.length);
+  assert.equal(fila.ubicacion, 's3:datos/fa/' + sub.body.id);
+  assert.ok(objetos.has('/kairoth-prueba/datos/fa/' + sub.body.id));
+  const baja = await llamar(A.blob, { method: 'GET', cookie: c, query: { id: sub.body.id } });
+  assert.equal(baja.statusCode, 200); assert.deepEqual(baja.raw, png);
+  // el archivo antiguo se sigue leyendo de la base, y el script de migración lo pasa al bucket
+  assert.equal((await llamar(A.blob, { method: 'GET', cookie: c, query: { id: 'viejo1' } })).raw.toString(), 'hola');
+  assert.equal(await Arch.mover(sql), 1);
+  assert.equal((await sql`select data is null fuera from blobs where id='viejo1'`)[0].fuera, true);
+  assert.equal((await llamar(A.blob, { method: 'GET', cookie: c, query: { id: 'viejo1' } })).raw.toString(), 'hola');
+  // restaurar con un id que ya existe no lo pisa; liberar un archivo sin uso borra la ficha y el objeto
+  assert.equal((await llamar(A.blob, { method: 'POST', cookie: c, query: { id: 'viejo1' }, headers: { 'content-type': 'text/plain' }, raw: 'otro' })).body.existia, true);
+  await sql`update blobs set creado = now() - interval '40 days' where id = 'viejo1'`;
+  const lib = await llamar(A.blob, { method: 'DELETE', cookie: c, raw: JSON.stringify({ ids: ['viejo1'] }) });
+  assert.equal(lib.body.n, 1);
+  assert.ok(!objetos.has('/kairoth-prueba/datos/fa/viejo1'));
+  const est = await llamar(A.blob, { method: 'GET', cookie: c, query: { estado: '1' } });
+  assert.deepEqual([est.body.archivos.n, est.body.archivos.externos, est.body.archivos.almacenamiento], [1, 1, 'externo']);
+  assert.ok(pedidos.every(x => /^(PUT|GET|DELETE) \/kairoth-prueba\/datos\/fa\//.test(x)));
+});
