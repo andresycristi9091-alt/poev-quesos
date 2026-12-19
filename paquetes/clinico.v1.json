@@ -216,5 +216,28 @@
       "mmhg",
       "ui"
     ]
-  }
+  },
+  "perfiles": [
+    {
+      "clave": "jefatura-enfermeria",
+      "nombre": "Jefatura de enfermería",
+      "base": "aprobador",
+      "permisos": [
+        "doc.editar",
+        "doc.aprobar",
+        "archivos.subir",
+        "equipo.ver",
+        "auditoria.ver"
+      ]
+    },
+    {
+      "clave": "comite-calidad",
+      "nombre": "Comité de calidad (revisa y aprueba)",
+      "base": "aprobador",
+      "permisos": [
+        "doc.aprobar",
+        "auditoria.ver"
+      ]
+    }
+  ]
 }

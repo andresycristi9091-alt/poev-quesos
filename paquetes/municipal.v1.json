@@ -270,5 +270,25 @@
   "terminos": {
     "magnitudes": [],
     "unidades": []
-  }
+  },
+  "perfiles": [
+    {
+      "clave": "revisor-juridico",
+      "nombre": "Revisión jurídica",
+      "base": "aprobador",
+      "permisos": [
+        "doc.aprobar",
+        "auditoria.ver"
+      ]
+    },
+    {
+      "clave": "encargado-unidad",
+      "nombre": "Encargado de unidad",
+      "base": "editor",
+      "permisos": [
+        "doc.editar",
+        "archivos.subir"
+      ]
+    }
+  ]
 }

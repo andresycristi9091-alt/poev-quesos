@@ -9,8 +9,10 @@ async function alDia(emp, forzar) {
   if (!forzar && t && Date.now() - t < 10 * 60 * 1000) return [];
   AL_DIA.set(emp, Date.now());
   try {
-    const [t2] = await L.sql`select to_regclass('mr_paquetes_historial') is not null lista`;
-    return t2.lista ? await P.actualizarPaquetes(L.sql, emp) : [];
+    const [t2] = await L.sql`select to_regclass('mr_paquetes_historial') is not null lista, to_regclass('perfiles') is not null perfiles`;
+    const hechas = t2.lista ? await P.actualizarPaquetes(L.sql, emp) : [];
+    if (t2.perfiles) await P.instalarPerfiles(L.sql, emp); // perfiles que sugiere el rubro (una sola vez cada uno)
+    return hechas;
   } catch (e) { AL_DIA.delete(emp); console.error('actualizar paquetes', e && e.message); return []; }
 }
 module.exports = { alDia };

@@ -975,9 +975,13 @@ function secEd(s){
   else if(auto)b+='<p class="sm mut">Se completa automáticamente con los datos del documento.</p>';
   return`<fieldset id="es-${h(sk(s.id))}"><legend>${h(s.t)}${s.opcional?' · Opcional':''}</legend>${b}</fieldset>`;
 }
+/* unidad del documento (sedes y unidades: Configuración); quien tiene unidad asignada elige solo dentro de su rama */
+function unidadEd(){const U=ME.unidades||[];if(!U.length)return'';const al=ME.alcance,L=al?U.filter(x=>al.includes(x.id)):U,v=D.unidad||(Dnew&&ME.unidad)||'';
+  return`<label>Unidad</label><select data-k="unidad">${al?'':'<option value="">Toda la organización</option>'}${L.map(x=>`<option value="${h(x.id)}" ${v===x.id?'selected':''}>${h(x.nombre)}</option>`).join('')}${v&&!L.some(x=>x.id===v)?`<option value="${h(v)}" selected>${h(v)}</option>`:''}</select>`}
 function identEd(leg='Identificación'){const tipo=D.tipo||'POEV';return`<fieldset id="es-ident"><legend>${h(leg)}</legend>
   <label>Tipo de documento</label><select data-k="tipo">${tiposL().map(([c,n])=>`<option value="${h(c)}" ${tipo===c?'selected':''}>${h(n)}</option>`).join('')}${tiposL().some(x=>x[0]===tipo)?'':`<option selected value="${h(tipo)}">${h(tipo)}</option>`}</select>
   <label>Etapa</label><select data-k="etapa"><option value="">Elegir etapa…</option>${etapas().map(x=>`<option value="${h(x.id)}" ${D.etapa===x.id?'selected':''}>${h(x.id+' · '+x.nombre)}</option>`).join('')}${Dnew&&window.ETAPA?ETAPA.opcion():''}</select>
+  ${unidadEd()}
   ${Dnew?'<p class="sm mut">El código se asigna solo: TIPO-ETAPA-NNN. Todo documento nace como borrador.</p>':`<label>Código del documento</label><input data-k="codigoNuevo" value="${h(D.codigoNuevo||D.codigo)}" style="text-transform:uppercase"><p class="sm mut">v${h(D.version)} · ${h(D.estado)}. Si cambias el tipo, la etapa o el código, el documento se renombra y se trasladan las versiones archivadas. Los registros históricos conservan el código original.</p>`}
   <label>Título (una operación, un equipo o un tema)</label>${inp('titulo',D.titulo,'Ej.: Carga de materia prima en la mezcladora')}
   <label>Tipos de producto</label><div class="row">${[...quesos(),{id:'TOD',nombre:'Todos'}].map(q=>`<label class="ck"><input type="checkbox" data-q="${h(q.id)}" ${(D.quesos||[]).includes(q.id)?'checked':''}> ${h(q.nombre)}</label>`).join('')}</div>

@@ -65,11 +65,11 @@ module.exports = async (req, res) => {
     if (u?.r==='supervisor') return res.status(403).json({error:'Usa el panel de supervisión.'});
     if (!u) return res.status(401).end();
     if (req.method === 'GET' && req.query.estado != null) {
-      if (!L.isAdmin(u)) return res.status(403).json({ error: 'Solo el supervisor ve el estado del sistema' });
+      if (!L.puede(u, 'config.editar')) return res.status(403).json({ error: 'Solo el supervisor ve el estado del sistema' });
       return await estado(res, u);
     }
     if (req.method === 'DELETE') {
-      if (!L.isAdmin(u) || u.cambiar) return res.status(403).json({ error: 'Solo el supervisor puede liberar espacio' });
+      if (!L.puede(u, 'config.editar') || u.cambiar) return res.status(403).json({ error: 'Solo el supervisor puede liberar espacio' });
       return await liberar(req, res, u);
     }
     if (req.method === 'GET') {
@@ -86,7 +86,7 @@ module.exports = async (req, res) => {
       return res.send(Buffer.from(r[0].d, 'base64'));
     }
     if (req.method !== 'POST') return res.status(405).end();
-    if (!L.canWrite(u)) return res.status(403).json({ error: 'Solo lectura' });
+    if (!L.canWrite(u) || !L.puede(u, 'archivos.subir')) return res.status(403).json({ error: L.canWrite(u) ? 'Tu perfil no permite subir archivos' : 'Solo lectura' });
     // tope de subidas por persona (la restauración de un respaldo, que sube miles con su id, no cuenta)
     if (!req.query.id && await L.frenar('subir:' + u.id, 300, 10)) return res.status(429).json({ error: 'Subiste muchos archivos seguidos. Espera unos minutos y vuelve a intentar.' });
     const chunks = []; let n = 0;
@@ -97,7 +97,7 @@ module.exports = async (req, res) => {
     // restaurar un respaldo completo: el administrador vuelve a subir cada archivo con su id original
     const rid = String(req.query.id || '');
     if (rid) {
-      if (!L.isAdmin(u)) return res.status(403).json({ error: 'Solo el supervisor puede restaurar archivos' });
+      if (!L.puede(u, 'config.editar')) return res.status(403).json({ error: 'Solo el supervisor puede restaurar archivos' });
       if (!ID.test(rid)) return res.status(400).json({ error: 'Id inválido' });
       const r = await L.sql`insert into blobs(emp, id, mime, data) values(${u.e}, ${rid}, ${mime}, decode(${buf.toString('base64')}, 'base64')) on conflict (emp, id) do nothing returning id`;
       if (r.length) await L.audit(req, u, 'upload', 'blobs', rid, { mime, bytes: buf.length, restore: true });

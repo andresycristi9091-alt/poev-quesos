@@ -334,7 +334,7 @@ async function solicitud(req,res){
   }
   evento.fase=fase;
   const permisos=[sql`select 1/count(*) from (select id from users where id=${u.id} and emp=${e}
-    and role=${u.r} and sv=${u.sv} and not cambiar for share) autorizado`];
+    and role=${u.r} and sv=${u.ce?u.svl:u.sv} and not cambiar for share) autorizado`]; // miembro de otra empresa: su fila vinculada lleva su propia versión
   if(chat) permisos.push(sql`select 1/count(*) from (select supervisor from sv_vinculos where emp=${e}
     and supervisor=${Number(k.split('/')[2])} and autor=${p.autor} for share) v`);
   if(link) permisos.push(sql`select 1/count(*) from (select supervisor from sv_vinculos where emp=${e} and supervisor=${u.id}

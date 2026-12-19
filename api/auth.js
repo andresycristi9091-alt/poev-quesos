@@ -50,6 +50,14 @@ async function misEmpresas(u) {
     where (u.id = ${u.cid} or u.cuenta = ${u.cid}) and e.estado = 'activa' order by u.cuenta nulls first, e.nombre`;
   return r.map(x => ({ id: x.id, nombre: x.nombre, rol: x.role, propia: x.propia, actual: x.id === u.e }));
 }
+/* Sedes, unidades y perfiles de la empresa, con el catálogo de permisos (para la pantalla de administración) */
+async function estructuraDe(emp) {
+  const [unidades, perfiles] = await Promise.all([
+    quiet(() => L.sql`select id, nombre, tipo, padre from unidades where emp = ${emp} order by nombre`),
+    quiet(() => L.sql`select clave, nombre, base, permisos, origen from perfiles where emp = ${emp} and not borrado order by nombre`)
+  ]);
+  return { unidades: unidades || [], perfiles: perfiles || [], permisos: L.Permisos.PERMISOS, base: L.Permisos.BASE };
+}
 const invitacionesDe = async emp => (await quiet(() => L.sql`select left(hash, 12) id, role, por, nota, exp from invitaciones where emp = ${emp} and exp > now() order by creada`)) || [];
 /* Abre la sesión de la cuenta `acc`, en la empresa de la fila vinculada `v` (o en la suya si v es null) */
 async function entrar(req, res, acc, v, rm, kU) {
@@ -77,10 +85,12 @@ module.exports = async (req, res) => {
         empresas = (await quiet(() => misEmpresas(u))) || [];
         const e = await L.sql`select data->>'nombre' nombre, data->>'planta' planta from docs where emp = ${u.e} and col = 'config' and id = 'empresa'`;
         brand = { nombre: (e[0] && e[0].nombre) || u.en || '', planta: (e[0] && e[0].planta) || '' };
-        if (L.isAdmin(u)) acc = await L.accesos(u.e);
+        if (L.puede(u, 'usuarios.admin')) acc = await L.accesos(u.e);
       }
       // Ya no hay «crear el primer administrador»: las empresas y su primer acceso los habilita la Supersuite
-      return res.json({ user: u ? { name: u.n, role: u.r, rm: u.rm, prev, cambiar: !!u.cambiar, correo, empresa: { id: u.e, nombre: u.en, accesos: acc }, empresas } : null, setup: false, brand });
+      const unidades = u ? ((await quiet(() => L.sql`select id, nombre, tipo, padre from unidades where emp = ${u.e} order by nombre`)) || []) : [];
+      return res.json({ user: u ? { name: u.n, role: u.r, rm: u.rm, prev, cambiar: !!u.cambiar, correo, empresa: { id: u.e, nombre: u.en, accesos: acc }, empresas,
+        permisos: [...u.p], perfil: u.perfil ? { clave: u.perfil.clave, nombre: u.perfil.nombre } : null, unidad: u.unidad, alcance: u.alcance, unidades } : null, setup: false, brand });
     }
     if (L.origenAjeno(req)) return res.status(403).json({ error: 'Pedido de otro sitio rechazado' });
     const b = await L.body(req);
@@ -224,11 +234,11 @@ module.exports = async (req, res) => {
       return res.json({ ok: true });
     }
     /* ---- administración de usuarios: solo el administrador y SOLO dentro de su empresa ---- */
-    if (u.r !== 'admin') return res.status(403).json({ error: 'Solo el supervisor administra los usuarios' });
+    if (!L.puede(u, 'usuarios.admin')) return res.status(403).json({ error: 'Solo el supervisor administra los usuarios' });
     if (u.cambiar) return res.status(403).json({ error: 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' });
     if (a === 'list') {
-      return res.json({ users: await L.sql`select u.name, u.role, coalesce(u.last_login, c.last_login) last_login, coalesce(c.cambiar, u.cambiar) cambiar, coalesce(c.correo, u.correo) correo, u.cuenta is not null externo
-        from users u left join users c on c.id = u.cuenta where u.emp = ${u.e} order by u.id`, accesos: await L.accesos(u.e), invitaciones: await invitacionesDe(u.e) });
+      return res.json({ users: await L.sql`select u.name, u.role, coalesce(u.last_login, c.last_login) last_login, coalesce(c.cambiar, u.cambiar) cambiar, coalesce(c.correo, u.correo) correo, u.cuenta is not null externo, u.perfil, u.unidad
+        from users u left join users c on c.id = u.cuenta where u.emp = ${u.e} order by u.id`, accesos: await L.accesos(u.e), invitaciones: await invitacionesDe(u.e), ...(await estructuraDe(u.e)) });
     }
     const role = L.ROLES.includes(b.role) ? b.role : null, target = String(b.name || '').trim();
     if (a === 'create') {
@@ -262,8 +272,9 @@ module.exports = async (req, res) => {
     }
     if (a === 'role') {
       if (!role) return res.status(400).json({ error: 'Rol no válido' });
+      // un perfil propio solo vale con su rol base: al cambiar el rol, el perfil se quita
       if (target === u.n) return res.status(400).json({ error: 'No puedes cambiar tu propio rol' });
-      if (!(await L.sql`with cambio as (update users set role = ${role} where name = ${target} and emp = ${u.e} returning name,id),
+      if (!(await L.sql`with cambio as (update users set role = ${role}, perfil = case when role = ${role} then perfil end where name = ${target} and emp = ${u.e} returning name,id),
         limpiar as (delete from sv_vinculos where supervisor in(select id from cambio) or autor in(select id from cambio))
         select name from cambio`).length) return res.status(404).json({ error: 'No existe ese usuario' });
       L.forget();
@@ -274,6 +285,7 @@ module.exports = async (req, res) => {
       if (target === u.n) return res.status(400).json({ error: 'No puedes borrarte a ti mismo' });
       /* si es miembro que viene de otra empresa, se le quita solo la membresía; su cuenta sigue en su empresa */
       const [bo] = await L.sql`delete from users where name = ${target} and emp = ${u.e} returning name, cuenta`;
+      // (sus documentos conservan la unidad; su perfil y unidad se van con la fila)
       if (!bo) return res.status(404).json({ error: 'No existe ese usuario' });
       await quiet(() => L.sql`delete from evaluaciones where emp = ${u.e} and usr = ${target}`); // sus evaluaciones se van con su acceso; la auditoría queda
       L.forget();
@@ -310,6 +322,73 @@ module.exports = async (req, res) => {
       await L.sql`insert into invitaciones(hash, emp, role, por, nota, exp) values(${enl.hash}, ${u.e}, ${role || 'editor'}, ${u.n}, ${nota}, ${enl.exp.toISOString()})`;
       await L.audit(req, u, 'invitacion_creada', 'invitaciones', enl.hash.slice(0, 12), { rol: role || 'editor' });
       return res.json({ ok: true, enlace: L.urlBase(req) + '/#unirse=' + enl.token, vence: enl.exp, invitaciones: await invitacionesDe(u.e) });
+    }
+    /* ---- estructura: sedes y unidades, perfiles propios y asignación de cada persona ---- */
+    if (a === 'organizacion') return res.json(await estructuraDe(u.e));
+    if (a === 'unidad_guardar') {
+      const id = String(b.id || '').trim().toUpperCase().slice(0, 40), nombre = String(b.nombre || '').trim().slice(0, 80);
+      const tipo = b.tipo === 'sede' ? 'sede' : 'unidad', padre = b.padre ? String(b.padre) : null;
+      if (!/^[A-Z0-9][A-Z0-9_-]{0,39}$/.test(id)) return res.status(400).json({ error: 'El código de la unidad usa letras, números, guion o guion bajo (por ejemplo SANTIAGO o BODEGA-1)' });
+      if (nombre.length < 2) return res.status(400).json({ error: 'Escribe el nombre de la unidad' });
+      if (padre) {
+        if (padre === id) return res.status(400).json({ error: 'Una unidad no puede colgar de sí misma' });
+        if (!(await L.sql`select 1 from unidades where emp = ${u.e} and id = ${padre}`).length) return res.status(400).json({ error: 'La unidad superior no existe' });
+        // que no quede un ciclo: el padre no puede colgar (directa o indirectamente) de esta unidad
+        if ((await L.alcanceDe(u.e, id)).includes(padre)) return res.status(400).json({ error: 'Así la unidad quedaría colgando de una de las suyas' });
+      }
+      const [n] = await L.sql`select count(*)::int n from unidades where emp = ${u.e}`;
+      const ya = (await L.sql`select 1 from unidades where emp = ${u.e} and id = ${id}`).length;
+      if (!ya && n.n >= 500) return res.status(400).json({ error: 'Se alcanzó el máximo de 500 unidades' });
+      await L.sql`insert into unidades(emp, id, nombre, tipo, padre) values(${u.e}, ${id}, ${nombre}, ${tipo}, ${padre})
+        on conflict(emp, id) do update set nombre = excluded.nombre, tipo = excluded.tipo, padre = excluded.padre`;
+      await L.audit(req, u, ya ? 'unidad_cambiada' : 'unidad_creada', 'unidades', id, { nombre, tipo, padre });
+      return res.json({ ok: true, ...(await estructuraDe(u.e)) });
+    }
+    if (a === 'unidad_borrar') {
+      const id = String(b.id || '');
+      const [uso] = await L.sql`select (select count(*)::int from unidades where emp = ${u.e} and padre = ${id}) hijas, (select count(*)::int from users where emp = ${u.e} and unidad = ${id}) personas,
+        (select count(*)::int from docs where emp = ${u.e} and data->>'unidad' = ${id}) documentos`;
+      if (uso.hijas || uso.personas || uso.documentos) return res.status(409).json({ error: `No se puede borrar: tiene ${[uso.hijas && uso.hijas + ' unidad(es) debajo', uso.personas && uso.personas + ' persona(s)', uso.documentos && uso.documentos + ' documento(s)'].filter(Boolean).join(', ')}. Muévelos primero.` });
+      if (!(await L.sql`delete from unidades where emp = ${u.e} and id = ${id} returning id`).length) return res.status(404).json({ error: 'Esa unidad no existe' });
+      await L.audit(req, u, 'unidad_borrada', 'unidades', id);
+      return res.json({ ok: true, ...(await estructuraDe(u.e)) });
+    }
+    if (a === 'perfil_guardar') {
+      const clave = String(b.clave || '').trim().toLowerCase().slice(0, 40), nombre = String(b.nombre || '').trim().slice(0, 60);
+      if (!/^[a-z0-9][a-z0-9_-]{1,39}$/.test(clave) || L.ROLES.includes(clave)) return res.status(400).json({ error: 'El código del perfil usa minúsculas, números o guiones (por ejemplo jefe-turno) y no puede ser el de un rol' });
+      if (nombre.length < 2) return res.status(400).json({ error: 'Escribe el nombre del perfil' });
+      const [prev] = await L.sql`select base from perfiles where emp = ${u.e} and clave = ${clave} and not borrado`;
+      const base = prev ? prev.base : (L.ROLES.includes(b.base) && b.base !== 'supervisor' ? b.base : null);
+      if (!base) return res.status(400).json({ error: 'Elige el rol base del perfil' });
+      const permisos = L.Permisos.limpiar(base, b.permisos);
+      await L.sql`insert into perfiles(emp, clave, nombre, base, permisos) values(${u.e}, ${clave}, ${nombre}, ${base}, ${permisos})
+        on conflict(emp, clave) do update set nombre = excluded.nombre, permisos = excluded.permisos, base = case when perfiles.borrado then excluded.base else perfiles.base end, borrado = false`;
+      await L.audit(req, u, prev ? 'perfil_cambiado' : 'perfil_creado', 'perfiles', clave, { nombre, base, permisos });
+      return res.json({ ok: true, ...(await estructuraDe(u.e)) });
+    }
+    if (a === 'perfil_borrar') {
+      const clave = String(b.clave || '');
+      // los que traen los paquetes se marcan como borrados (así una versión nueva del paquete no los repone)
+      const r = await L.sql`update perfiles set borrado = true where emp = ${u.e} and clave = ${clave} and not borrado returning clave`;
+      if (!r.length) return res.status(404).json({ error: 'Ese perfil no existe' });
+      await L.sql`update users set perfil = null where emp = ${u.e} and perfil = ${clave}`;
+      await L.audit(req, u, 'perfil_borrado', 'perfiles', clave);
+      return res.json({ ok: true, ...(await estructuraDe(u.e)) });
+    }
+    if (a === 'asignar') { // unidad y perfil de una persona en esta empresa (vacío: toda la organización / solo su rol)
+      const [x] = await L.sql`select id, role from users where name = ${target} and emp = ${u.e}`;
+      if (!x) return res.status(404).json({ error: 'No existe ese usuario' });
+      const unidad = b.unidad ? String(b.unidad) : null, perfil = b.perfil ? String(b.perfil) : null;
+      if (unidad && !(await L.sql`select 1 from unidades where emp = ${u.e} and id = ${unidad}`).length) return res.status(400).json({ error: 'Esa unidad no existe' });
+      if (perfil) {
+        const [pf] = await L.sql`select base from perfiles where emp = ${u.e} and clave = ${perfil} and not borrado`;
+        if (!pf) return res.status(400).json({ error: 'Ese perfil no existe' });
+        if (pf.base !== x.role) return res.status(400).json({ error: `Ese perfil es para el rol ${pf.base}: cambia primero el rol de la persona` });
+      }
+      if (target === u.n && (unidad || perfil)) return res.status(400).json({ error: 'No puedes acotar tu propio acceso: pídelo a otro supervisor' });
+      await L.sql`update users set unidad = ${unidad}, perfil = ${perfil} where id = ${x.id}`;
+      await L.audit(req, u, 'acceso_asignado', 'users', target, { unidad, perfil });
+      return res.json({ ok: true });
     }
     if (a === 'cancelar_invitacion') {
       const id = String(b.id || '');

@@ -74,13 +74,13 @@ module.exports = async (req,res) => {
     if (req.method !== 'POST') throw new ErrorMultirubro(405, 'Método no permitido.');
     const body = await L.body(req);
     if (body.accion === 'restaurar') {
-      if (!L.isAdmin(usuario) || usuario.cambiar) throw new ErrorMultirubro(403,'Solo la administración puede restaurar respaldos.');
+      if (!L.puede(usuario, 'config.editar') || usuario.cambiar) throw new ErrorMultirubro(403,'Solo la administración puede restaurar respaldos.');
       const resultado=await R.restaurar(L.sql,usuario.e,body.coleccion,body.datos);
       await L.audit(req,usuario,'restaurar','multirubro',body.coleccion,resultado);
       return res.json(resultado);
     }
     if (['catalogo','ajustes','rubro','plantilla'].includes(body.accion)) {
-      if (!L.isAdmin(usuario) || usuario.cambiar) throw new ErrorMultirubro(403,'Solo la administración puede cambiar estos ajustes.');
+      if (!L.puede(usuario, 'config.editar') || usuario.cambiar) throw new ErrorMultirubro(403,'Solo la administración puede cambiar estos ajustes.');
       if (body.accion === 'rubro') {
         const p=P.paquete(body.rubro);
         if (!P.permitido(config,p.id)) throw new ErrorMultirubro(403,'Este paquete no está habilitado en la licencia.');

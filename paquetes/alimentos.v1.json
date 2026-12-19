@@ -285,5 +285,26 @@
     "unidades": [
       "°\\s?B[eé]"
     ]
-  }
+  },
+  "perfiles": [
+    {
+      "clave": "jefe-turno",
+      "nombre": "Jefatura de turno",
+      "base": "aprobador",
+      "permisos": [
+        "doc.editar",
+        "doc.aprobar",
+        "archivos.subir",
+        "equipo.ver"
+      ]
+    },
+    {
+      "clave": "operario-registro",
+      "nombre": "Operario que registra",
+      "base": "editor",
+      "permisos": [
+        "archivos.subir"
+      ]
+    }
+  ]
 }

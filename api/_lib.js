@@ -80,6 +80,8 @@ async function migrar() {
       alter table users add column if not exists cuenta int references users(id) on delete cascade;
       alter table users add column if not exists correo text;
       alter table users add column if not exists ultima text;
+      alter table users add column if not exists perfil text;
+      alter table users add column if not exists unidad text;
       alter table audit add column if not exists emp text;
     end $$`,
     // la planta que ya existía pasa a ser la empresa `principal` (solo si había datos)
@@ -145,6 +147,11 @@ async function opcionales() {
     run('audit_emp_doc', () => sql`create index if not exists audit_emp_doc on audit(emp, col, did, id)`),
     run('docs_emp_updated', () => sql`create index if not exists docs_emp_updated on docs(emp, updated_at)`),
     run('tombstones', ensureTombstones),
+    /* Estructura de la organización: sedes y unidades en árbol (padre), y perfiles propios (rol base + permisos recortados) */
+    run('organizacion', async () => {
+      await sql`create table if not exists unidades(emp text not null, id text not null, nombre text not null, tipo text not null default 'unidad', padre text, creada timestamptz not null default now(), primary key(emp, id))`;
+      await sql`create table if not exists perfiles(emp text not null, clave text not null, nombre text not null, base text not null, permisos text[] not null default '{}', origen text, borrado boolean not null default false, creado timestamptz not null default now(), primary key(emp, clave))`;
+    }),
     run('users_emp', () => sql`create index if not exists users_emp on users(emp)`),
     /* Cuentas y membresías: una persona tiene UNA cuenta (fila principal, cuenta is null: contraseña y correo) y, por cada
        otra empresa a la que se une, una fila vinculada (cuenta = id de la principal) con su propio rol en esa empresa.
@@ -257,8 +264,24 @@ async function meCookie(req) {
     if (!x || (x.sv || 0) !== (p.w || 0)) return null;
   }
   if (x.estado !== 'activa') return null;
-  return { id: Number(x.id), n: x.name, r: ROLES.includes(x.role) ? x.role : 'lector', e: x.emp, en: x.en, exp: p.exp, sv: a.sv || 0, rm: p.rm !== 0, cambiar: !!a.cambiar,
-    cid: Number(a.id), cn: a.name, ce: x === a ? null : x.emp, svl: x === a ? 0 : (x.sv || 0) };
+  const r = ROLES.includes(x.role) ? x.role : 'lector';
+  /* perfil propio y unidad de la persona en ESTA empresa (si las tablas aún no existen, rige el rol base sin alcance) */
+  let perfil = null, unidad = null, alcance = null;
+  try {
+    const [o] = await sql`select u.unidad, p.clave, p.nombre, p.base, p.permisos from users u left join perfiles p on p.emp = u.emp and p.clave = u.perfil and not p.borrado and p.base = u.role where u.id = ${x.id}`;
+    if (o && o.clave) perfil = { clave: o.clave, nombre: o.nombre, permisos: o.permisos || [] };
+    if (o && o.unidad) { unidad = o.unidad; alcance = await alcanceDe(x.emp, o.unidad); }
+  } catch (e) { /* tablas por crear */ }
+  return { id: Number(x.id), n: x.name, r, e: x.emp, en: x.en, exp: p.exp, sv: a.sv || 0, rm: p.rm !== 0, cambiar: !!a.cambiar,
+    cid: Number(a.id), cn: a.name, ce: x === a ? null : x.emp, svl: x === a ? 0 : (x.sv || 0),
+    perfil, p: new Set(Permisos.de(r, perfil)), unidad, alcance };
+}
+/* Unidades que alcanza quien está asignado a `unidad`: ella y todas las que cuelgan de ella */
+async function alcanceDe(emp, unidad) {
+  const r = await sql`with recursive a(id, n) as (select id, 0 from unidades where emp = ${emp} and id = ${unidad}
+      union all select u.id, a.n + 1 from unidades u join a on u.padre = a.id where u.emp = ${emp} and a.n < 20)
+    select distinct id from a`;
+  return r.length ? r.map(x => x.id) : [unidad];
 }
 /* rm (recordar) = true: cookie persistente de 30 días. rm = false: cookie de sesión (sin Max-Age), vale 12 h como máximo */
 function setSession(res, u, rm = true) {
@@ -276,8 +299,11 @@ function forget() {} // El rol se consulta en cada petición.
 
 /* ---------- permisos ---------- */
 // quien debe cambiar su contraseña (cuenta nueva o clave restablecida) solo puede leer hasta cambiarla
-const canWrite = u => !!u && !u.cambiar && ['admin', 'aprobador', 'editor'].includes(u.r);
-const canApprove = u => !!u && (u.r === 'admin' || u.r === 'aprobador');
+/* ¿Tiene el permiso atómico k? (rol base recortado por su perfil; ver public/permisos.js) */
+const Permisos = require('../public/permisos');
+const puede = (u, k) => !!u && (u.p instanceof Set ? u.p.has(k) : (Permisos.BASE[u.r] || []).includes(k));
+const canWrite = u => !!u && !u.cambiar && puede(u, 'doc.editar');
+const canApprove = u => puede(u, 'doc.aprobar');
 const isAdmin = u => !!u && u.r === 'admin';
 /* El rol interno `admin` es el que la app llama «Supervisor»: aprueba, supervisa al equipo y administra la empresa. */
 const isSupervisor = isAdmin;
@@ -437,4 +463,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, setSession, renovar, clearSession, okCorreo, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, puede, Permisos, alcanceDe, setSession, renovar, clearSession, okCorreo, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };

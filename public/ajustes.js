@@ -8,7 +8,7 @@ const getP=(o,p)=>String(p).split('.').reduce((x,k)=>x==null?x:x[k],o);
 const setP=(o,p,v)=>{const k=String(p).split('.');let x=o;for(let i=0;i<k.length-1;i++)x=x[k[i]];x[k.at(-1)]=v};
 const TABS=[['general','General'],['empresa','Empresa y formato'],['tipos','Tipos de documento'],['estructura','Secciones'],['tablas','Tablas y columnas'],['campos','Campos de fichas'],['plantillas','Plantillas']];
 /* índice por tema (auditoría, tercera entrega): reemplaza las siete pestañas, que a 1024 px dejaban Plantillas fuera de la vista */
-const TEMAS=[['Empresa',[['empresa','Empresa y formato','Nombre, logo, firmantes y formato de impresión'],['general','Mapa y límites','Entrada y salida del mapa, máximos por documento y revisión periódica'],['rubro','Rubro y vocabulario','Palabras que ve la gente, requisitos que aplican y entradas del menú']]],
+const TEMAS=[['Empresa',[['empresa','Empresa y formato','Nombre, logo, firmantes y formato de impresión'],['general','Mapa y límites','Entrada y salida del mapa, máximos por documento y revisión periódica'],['rubro','Rubro y vocabulario','Palabras que ve la gente, requisitos que aplican y entradas del menú'],['organizacion','Sedes, unidades y perfiles','Estructura de la organización y permisos a medida']]],
  ['Documentos',[['tipos','Tipos de documento','Siglas y nombres que forman el código'],['estructura','Secciones','Qué secciones tiene cada tipo y en qué orden'],['plantillas','Plantillas','Responsables y EPP con que parte cada documento']]],
  ['Datos',[['tablas','Tablas y columnas','Columnas de parámetros, controles, fallas y otras tablas'],['campos','Campos de fichas','Campos extra de productos, etapas y fuentes']]]];
 const FT=[['','Texto corto'],['ta','Texto largo'],['num','Número'],['date','Fecha'],['chk','Sí / No'],['opt','Lista de opciones'],['sel','Origen (Autorizado / Observado)'],['src','Fuente (F-001…)']];
@@ -97,7 +97,7 @@ function editarGuia(){
 function vAjustes(){
  if(C.tab==='guia'){C.tab='general';C.dirty=false}
  if(!C.dirty)C.d=null;
- const b={rubro:tRubro,general:tGeneral,empresa:()=>window.XV.empresa(true),tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant}[C.tab]||tGeneral;
+ const b={organizacion:tOrg,rubro:tRubro,general:tGeneral,empresa:()=>window.XV.empresa(true),tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant}[C.tab]||tGeneral;
  const act=TEMAS.flatMap(([,L])=>L).find(x=>x[0]===C.tab)||TEMAS[0][1][1];
  return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1>${A().isAdmin?'':'<p class="rec" role="note">Solo el <b>supervisor</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
  <div class="cfgl"><nav class="cfgx" aria-label="Temas de configuración">${TEMAS.map(([t,L])=>`<div class="cfgg"><b class="cfgh">${esc(t)}</b>${L.map(([k,l,d])=>`<button type="button" data-ct="${k}" class="${C.tab===k?'on':''}" ${C.tab===k?'aria-current="page"':''}><span>${esc(l)}</span><small>${esc(d)}</small></button>`).join('')}</div>`).join('')}
@@ -194,6 +194,50 @@ function sync(t){if(!C.d)return;const p=t.dataset.cv;setP(C.d,p,t.type==='checkb
 document.addEventListener('input',ev=>{if(ev.target.dataset&&ev.target.dataset.cv)sync(ev.target)});
 document.addEventListener('toggle',ev=>{const d=ev.target;if(!d.matches||!d.matches('details.cfr')||!C.d)return;const r=(getP(C.d,d.dataset.p)||[])[+d.dataset.i];if(r){if(d.open)C.abiertas.add(r);else C.abiertas.delete(r)}},true);
 document.addEventListener('change',ev=>{const t=ev.target;if(t.id!=='cfgsel')return;if(C.dirty&&!confirm('Tienes cambios sin guardar en este ajuste. ¿Salir sin guardar?')){t.value=C.tab;return}C.tab=t.value;C.key='';C.d=null;A().render();const s=document.getElementById('cfgsel');if(s)s.focus()});
+/* ---------- sedes, unidades y perfiles (api/auth.js: organizacion, unidad_*, perfil_*) ----------
+   Una persona con unidad asignada ve y edita solo los documentos de su unidad y de las que cuelgan de ella (más los de toda la
+   organización). Un perfil parte de un rol y solo le quita permisos. Se asignan en Mi cuenta → Usuarios. */
+let ORG=null,ORGE=null;const OF={u:null,p:null};
+async function orgPost(body){const r=await fetch('/api/auth',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});let d={};try{d=await r.json()}catch(e){}if(!r.ok)throw new Error(d.error||'No se pudo guardar');return d}
+async function cargarOrg(){try{ORG=await orgPost({action:'organizacion'});ORGE=null}catch(e){ORG={unidades:[],perfiles:[],permisos:[],base:{}};ORGE=e.message}if(C.tab==='organizacion')A().render()}
+const ROLN={admin:'Supervisor',aprobador:'Aprobador',editor:'Creador de documentos',validador:'Validador / Operador',lector:'Solo lectura'};
+function arbol(L){const hijos=p=>L.filter(x=>(x.padre||null)===p),out=[],vistos=new Set();const ir=(p,n)=>{for(const x of hijos(p)){if(vistos.has(x.id))continue;vistos.add(x.id);out.push([x,n]);ir(x.id,n+1)}};ir(null,0);L.forEach(x=>{if(!vistos.has(x.id))out.push([x,0])});return out}
+function tOrg(){
+ const me=A().me()||{},adm=(me.permisos||[]).includes('usuarios.admin');
+ if(!adm){const L=me.unidades||[];return`<p class="mut">La estructura la administra quien gestiona los usuarios.${me.unidad?` Tu acceso está acotado a <b>${esc((L.find(x=>x.id===me.unidad)||{}).nombre||me.unidad)}</b> y lo que cuelga de ella.`:''}${me.perfil?` Tu perfil: <b>${esc(me.perfil.nombre)}</b>.`:''}</p>`+(L.length?`<ul>${arbol(L).map(([x,n])=>`<li style="margin-left:${n*18}px">${esc(x.nombre)} <span class="mut sm">${esc(x.id)}</span></li>`).join('')}</ul>`:'')}
+ if(!ORG){cargarOrg();return'<p class="mut">Cargando…</p>'}
+ const U=ORG.unidades,Pf=ORG.perfiles,fu=OF.u||{id:'',nombre:'',tipo:'unidad',padre:''},fp=OF.p||{clave:'',nombre:'',base:'editor',permisos:(ORG.base||{}).editor||[]},baseP=(ORG.base||{})[fp.base]||[],edP=!!OF.p&&!OF.p._nuevo;
+ return`${ORGE?`<p class="rec" role="alert">${esc(ORGE)}</p>`:''}<p class="mut">Ordena la organización en sedes y unidades. A quien asignes una unidad (en <b>Mi cuenta → Usuarios</b>) verá y editará solo los documentos de esa unidad y de las que cuelgan de ella, además de los que son de toda la organización; lo que cree quedará en su unidad. Catálogos y configuración son comunes.</p>
+ <h3>Sedes y unidades</h3>${U.length?`<div class="orgl">${arbol(U).map(([x,n])=>`<div class="r" style="padding-left:${n*20}px"><span class="who">${esc(x.nombre)}<small>${x.tipo==='sede'?'Sede':'Unidad'} · ${esc(x.id)}</small></span><div class="ctl"><button type="button" class="sm" data-org="ued" data-id="${esc(x.id)}">Editar</button><button type="button" class="sm x" data-org="ubo" data-id="${esc(x.id)}">Borrar</button></div></div>`).join('')}</div>`:'<p class="sm mut">Aún no hay unidades: toda la organización ve todos los documentos.</p>'}
+ <fieldset class="orgf"><legend>${OF.u?'Editar unidad':'Nueva sede o unidad'}</legend>
+  <label for="ou-id">Código</label><input id="ou-id" value="${esc(fu.id)}" ${OF.u?'readonly':''} placeholder="Ej.: SANTIAGO o BODEGA-1" autocapitalize="characters" spellcheck="false">
+  <label for="ou-n">Nombre</label><input id="ou-n" value="${esc(fu.nombre)}" maxlength="80">
+  <label for="ou-t">Tipo</label><select id="ou-t"><option value="sede"${fu.tipo==='sede'?' selected':''}>Sede</option><option value="unidad"${fu.tipo!=='sede'?' selected':''}>Unidad</option></select>
+  <label for="ou-p">Depende de</label><select id="ou-p"><option value="">— (nivel superior)</option>${arbol(U).filter(([x])=>x.id!==fu.id).map(([x,n])=>`<option value="${esc(x.id)}"${x.id===fu.padre?' selected':''}>${'· '.repeat(n)}${esc(x.nombre)}</option>`).join('')}</select>
+  <div class="acts"><button type="button" class="p sm" data-org="ugu">Guardar unidad</button>${OF.u?'<button type="button" class="sm" data-org="uno">Cancelar</button>':''}</div></fieldset>
+ <h3 style="margin-top:18px">Perfiles propios</h3><p class="sm mut">Un perfil parte de un rol y le quita permisos (por ejemplo, un aprobador que no edita). Nunca da más que su rol.</p>
+ ${Pf.length?Pf.map(x=>`<div class="r"><span class="who">${esc(x.nombre)}<small>${esc(ROLN[x.base]||x.base)}${x.origen?' · sugerido por el rubro':''} · ${(x.permisos||[]).map(k=>esc(((ORG.permisos||[]).find(p=>p.k===k)||{}).t||k)).join(', ')||'solo lectura'}</small></span><div class="ctl"><button type="button" class="sm" data-org="ped" data-id="${esc(x.clave)}">Editar</button><button type="button" class="sm x" data-org="pbo" data-id="${esc(x.clave)}">Borrar</button></div></div>`).join(''):'<p class="sm mut">Aún no hay perfiles propios.</p>'}
+ <fieldset class="orgf"><legend>${edP?'Editar perfil':'Nuevo perfil'}</legend>
+  <label for="op-c">Código</label><input id="op-c" value="${esc(fp.clave)}" ${edP?'readonly':''} placeholder="Ej.: jefe-turno" autocapitalize="none" spellcheck="false">
+  <label for="op-n">Nombre</label><input id="op-n" value="${esc(fp.nombre)}" maxlength="60">
+  <label for="op-b">Rol base</label><select id="op-b" ${edP?'disabled':''}>${Object.keys(ROLN).map(r=>`<option value="${r}"${r===fp.base?' selected':''}>${ROLN[r]}</option>`).join('')}</select>
+  <div class="orgp">${(ORG.permisos||[]).map(p=>`<label class="ckl"><input type="checkbox" data-perm="${esc(p.k)}"${(fp.permisos||[]).includes(p.k)?' checked':''}${baseP.includes(p.k)?'':' disabled'}><span>${esc(p.t)}${baseP.includes(p.k)?'':' <small>(su rol no lo tiene)</small>'}</span></label>`).join('')}</div>
+  <div class="acts"><button type="button" class="p sm" data-org="pgu">Guardar perfil</button>${OF.p?'<button type="button" class="sm" data-org="pno">Cancelar</button>':''}</div></fieldset>`;
+}
+document.addEventListener('change',ev=>{if(ev.target.id!=='op-b'||C.tab!=='organizacion')return;const b=ev.target.value;OF.p={clave:document.getElementById('op-c').value,nombre:document.getElementById('op-n').value,base:b,permisos:(ORG.base||{})[b]||[],_nuevo:true};A().render()});
+document.addEventListener('click',async ev=>{const b=ev.target.closest&&ev.target.closest('[data-org]');if(!b||C.tab!=='organizacion')return;const a=A(),k=b.dataset.org,v=id=>document.getElementById(id);
+ const fin=d=>{if(d&&d.unidades){ORG={...ORG,unidades:d.unidades,perfiles:d.perfiles}}a.render()};
+ try{
+  if(k==='ued'){OF.u={...ORG.unidades.find(x=>x.id===b.dataset.id)};a.render();return}
+  if(k==='uno'){OF.u=null;a.render();return}
+  if(k==='ugu'){const d=await orgPost({action:'unidad_guardar',id:v('ou-id').value,nombre:v('ou-n').value,tipo:v('ou-t').value,padre:v('ou-p').value});OF.u=null;a.toast('Unidad guardada');return fin(d)}
+  if(k==='ubo'){if(!confirm('¿Borrar la unidad '+b.dataset.id+'?'))return;const d=await orgPost({action:'unidad_borrar',id:b.dataset.id});a.toast('Unidad borrada');return fin(d)}
+  if(k==='ped'){const x=ORG.perfiles.find(p=>p.clave===b.dataset.id);OF.p={...x,permisos:[...(x.permisos||[])]};a.render();return}
+  if(k==='pno'){OF.p=null;a.render();return}
+  if(k==='pgu'){const permisos=[...document.querySelectorAll('[data-perm]:checked')].map(x=>x.dataset.perm);const d=await orgPost({action:'perfil_guardar',clave:v('op-c').value,nombre:v('op-n').value,base:v('op-b').value,permisos});OF.p=null;a.toast('Perfil guardado');return fin(d)}
+  if(k==='pbo'){if(!confirm('¿Borrar el perfil? Quienes lo tengan quedan solo con su rol.'))return;const d=await orgPost({action:'perfil_borrar',clave:b.dataset.id});a.toast('Perfil borrado');return fin(d)}
+ }catch(e){a.toast(e.message)}
+});
 window.XV=Object.assign(window.XV||{},{ajustes:vAjustes,'editar-guia':editarGuia});
 window.CFG={respaldo:()=>`<details class="card" id="cfgb"><summary>Configuración de la planta</summary>${tResp()}</details>`};
 })();

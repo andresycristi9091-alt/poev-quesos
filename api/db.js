@@ -17,6 +17,12 @@ const RV = require('../public/revisiones');
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
 const COLS = ['etapas', 'quesos', 'poev', 'fuentes', 'config', 'textos', 'maquinas', ...HISTORICAS];
 const CONFIG_ADMIN = ['general', 'empresa', 'rubro', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia'];
+/* Alcance por unidad: quien tiene una unidad asignada ve y escribe los documentos de su unidad y de las que cuelgan de ella,
+   más los que no tienen unidad (de toda la organización). Lo que crea queda en su unidad. Catálogos y configuración son
+   de toda la organización. */
+const POR_UNIDAD = ['poev', 'maquinas', 'fuentes'];
+const porUnidad = c => POR_UNIDAD.includes(c) || /^poev\/.+\/versiones$/.test(c);
+const visible = (u, c, data) => !u.alcance || !porUnidad(c) || !data || !data.unidad || u.alcance.includes(data.unidad);
 const MAX = 1.5e6; // tamaño máximo de un documento (bytes de JSON)
 const SEG = /^[^\u0000-\u001f/]{1,120}$/;
 const OVERLAP = 15000; // ms de solape entre consultas incrementales (escrituras que terminan tarde)
@@ -58,13 +64,19 @@ async function get(req, res, u) {
     L.sql`select floor(extract(epoch from clock_timestamp())*1000)::bigint t`,
     since
       ? L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols}) and updated_at > to_timestamp(${desde})`
-      : L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols}) and (col, id) > (${pc}, ${pi}) order by col, id limit ${n + 1}`,
+      : L.sql`select col, id, data, floor(extract(epoch from updated_at)*1000)::bigint v from docs where emp = ${u.e} and col = any(${cols}) and (col, id) > (${pc}, ${pi})
+          and (${!u.alcance} or not (col = any(${POR_UNIDAD}) or col like 'poev/%/versiones') or data->>'unidad' is null or data->>'unidad' = any(${u.alcance || []}))
+          order by col, id limit ${n + 1}`,
     since
       ? L.sql`select col, id did from tombstones where emp = ${u.e} and col = any(${cols}) and at > to_timestamp(${desde})`
       : L.sql`select null col, null did where false`
   ], { readOnly: true, isolationLevel: 'RepeatableRead' });
   const mas = !since && rows.length > n;
-  for (const x of mas ? rows.slice(0, n) : rows) { d[x.col][x.id] = x.data; v[x.col][x.id] = Number(x.v) || 0; }
+  // en incremental, lo que salió del alcance de la persona (cambió de unidad) le llega como borrado
+  for (const x of mas ? rows.slice(0, n) : rows) {
+    if (!visible(u, x.col, x.data)) { (del[x.col] = del[x.col] || []).push(x.id); continue; }
+    d[x.col][x.id] = x.data; v[x.col][x.id] = Number(x.v) || 0;
+  }
   for (const x of dr) if (!(x.did in d[x.col])) (del[x.col] = del[x.col] || []).push(x.did);
   res.json({ t: Number(t), full: !since, d, v, del, ...(mas ? { sig: rows[n - 1].col + '/' + rows[n - 1].id } : {}) });
 }
@@ -155,13 +167,25 @@ module.exports = async (req, res) => {
     }
 
     /* --- permisos --- */
-    if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.isAdmin(u)) return res.status(403).json({ error: 'Solo el supervisor puede cambiar ' + (id === 'empresa' ? 'los datos de la empresa' : 'la configuración del sistema') });
-    const restore = !!b.restore && L.isAdmin(u); // restaurar respaldo o mover un documento: conserva todo tal como viene
+    if (col === 'config' && CONFIG_ADMIN.includes(id) && !L.puede(u, 'config.editar')) return res.status(403).json({ error: 'Solo el supervisor puede cambiar ' + (id === 'empresa' ? 'los datos de la empresa' : 'la configuración del sistema') });
+    const restore = !!b.restore && L.puede(u, 'config.editar'); // restaurar respaldo o mover un documento: conserva todo tal como viene
     if (HISTORICAS.includes(col) && !(restore && op === 'set'))
       return res.status(403).json({ error: 'Solo se pueden recuperar registros históricos desde un respaldo' });
     // El archivo de versiones lo escribe solo el servidor (al aprobar y al abrir una versión nueva): nadie más puede alterarlo
-    if (P.top === 'versiones' && !L.isAdmin(u)) return res.status(403).json({ error: 'Las versiones archivadas no se pueden modificar: el servidor las guarda al aprobar' });
+    if (P.top === 'versiones' && !L.puede(u, 'doc.borrar')) return res.status(403).json({ error: 'Las versiones archivadas no se pueden modificar: el servidor las guarda al aprobar' });
     let neu = op === 'delete' ? null : op === 'update' ? { ...(old || {}), ...data } : data;
+    if (porUnidad(col)) {
+      if (old && !visible(u, col, old)) return res.status(403).json({ error: 'Ese documento pertenece a otra unidad.' });
+      if (neu && !restore) {
+        // un guardado completo que no trae la unidad la conserva (para quitarla hay que mandarla vacía)
+        if (old && old.unidad && !Object.hasOwn(neu, 'unidad')) { neu = { ...neu, unidad: old.unidad }; data = { ...data, unidad: old.unidad }; }
+        if (!old && !neu.unidad && u.unidad) { neu = { ...neu, unidad: u.unidad }; data = { ...data, unidad: u.unidad }; } // lo nuevo queda en su unidad
+        if (u.alcance && old && old.unidad && !neu.unidad) return res.status(403).json({ error: 'Solo quien ve toda la organización puede dejar un documento de una unidad como común.' });
+        if (!visible(u, col, neu)) return res.status(403).json({ error: 'No puedes dejar un documento en una unidad fuera de la tuya.' });
+        if (neu.unidad && neu.unidad !== (old || {}).unidad && !(await L.sql`select 1 from unidades where emp = ${u.e} and id = ${String(neu.unidad)}`).length)
+          return res.status(400).json({ error: 'Esa unidad no existe.' });
+      }
+    }
     if(col==='poev' && (!neu||neu.estado==='Obsoleto') &&
       (await L.sql`select 1 from sv_productos where emp=${u.e} and clave=${'poev/'+id} and token is not null`).length)
       return res.status(409).json({error:'Retira primero la publicación en Supervisión.'});
@@ -178,7 +202,7 @@ module.exports = async (req, res) => {
       if(!old)return res.status(409).json({error:'El documento ya no existe con este código.'});
       if(!['Borrador','En revisión'].includes(old.estado||'Borrador')||(data.estado||'Borrador')!=='Borrador')
         return res.status(409).json({error:'Solo se puede cambiar el código al guardar un borrador.'});
-      if(asignado||(!L.isAdmin(u)&&(old.version>0||old.vigente||old.revisiones?.length)))
+      if(asignado||(!L.puede(u,'doc.borrar')&&(old.version>0||old.vigente||old.revisiones?.length)))
         return res.status(403).json({error:'El documento tiene historial de revisión o está bajo supervisión.'});
       if((await L.sql`select 1 from docs where emp=${u.e} and ((col='poev' and id=${destino}) or col=${'poev/'+destino+'/versiones'}) limit 1`).length)
         return res.status(409).json({error:'El código de destino ya tiene documentos o versiones. Elige otro código.'});
@@ -203,11 +227,11 @@ module.exports = async (req, res) => {
       const was = old ? old.estado || 'Borrador' : null, est = neu ? neu.estado || 'Borrador' : null;
       if (neu && est !== was && (est === 'Aprobado' || est === 'Obsoleto') && !L.canApprove(u))
         return res.status(403).json({ error: 'Solo un aprobador o el supervisor puede ' + (est === 'Aprobado' ? 'aprobar' : 'dejar obsoleto') + ' un documento' });
-      if (op === 'delete' && old && ((was && was !== 'Borrador') || (+old.version || 0) > 0) && !L.isAdmin(u))
+      if (op === 'delete' && old && ((was && was !== 'Borrador') || (+old.version || 0) > 0) && !L.puede(u, 'doc.borrar'))
         return res.status(403).json({ error: 'Solo el supervisor puede borrar un documento que ya fue revisado o aprobado' });
       if (neu && !restore) {
         // Un documento aprobado u obsoleto no se cambia en el lugar: se abre una versión nueva (la anterior queda archivada)
-        if ((was === 'Aprobado' || was === 'Obsoleto') && est === was && !L.isAdmin(u)) {
+        if ((was === 'Aprobado' || was === 'Obsoleto') && est === was && !L.puede(u, 'doc.borrar')) {
           const libres = ['etapa', 'quesos', 'pq', 'proceso', 'actualizado', ...(L.canApprove(u) ? ['revisionMeses', 'fechaAprob'] : [])];
           const otros = changed(old, neu).filter(k => !libres.includes(k));
           if (otros.length) return res.status(403).json({ error: 'Este documento está ' + (was === 'Aprobado' ? 'aprobado' : 'obsoleto') + ': para cambiarlo crea una nueva versión', aprobado: true, campos: otros });

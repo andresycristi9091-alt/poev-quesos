@@ -222,3 +222,79 @@ test('membresías: una cuenta entra con su correo, se une a otra empresa con un 
   const l3 = await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '10.1.0.6' }, body: { action: 'login', name: 'ana@ejemplo.test', password: 'Nueva-clave-segura-5' } });
   assert.equal((await yo(cookieDe(l3))).empresa.id, 'ea', 'sin la membresía vuelve a su empresa');
 });
+
+test('perfiles y unidades: un perfil solo recorta su rol base, y quien tiene unidad ve y escribe solo su rama', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const { llamar, cookieDe } = require('./_db');
+  const Perm = require('../public/permisos');
+  const A = cargarApi();
+  await A.L.ensure();
+  const CL = 'Clave-de-prueba-77';
+  await sql`insert into empresas(id,nombre,max_usuarios) values('eo','Organización ficticia',10)`;
+  for (const [name, role] of [['jefa', 'admin'], ['pedro', 'aprobador'], ['rosa', 'editor']])
+    await sql`insert into users(emp,name,pw,role) values('eo',${name},${A.L.hashPw(CL)},${role})`;
+  let ip = 0;
+  const entra = async name => cookieDe(await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '10.2.0.' + (++ip) }, body: { action: 'login', name, password: CL } }));
+  const cJ = await entra('jefa');
+  const adm = body => llamar(A.auth, { method: 'POST', cookie: cJ, body });
+
+  // catálogo: cada rol da lo mismo que antes
+  assert.deepEqual(Perm.de('editor'), ['doc.editar', 'archivos.subir']);
+  assert.deepEqual(Perm.de('aprobador', { permisos: ['doc.aprobar', 'usuarios.admin'] }), ['doc.aprobar'], 'lo que el rol base no tiene, el perfil no lo da');
+
+  // perfil «comité» sobre aprobador: aprueba y ve auditoría, pero no edita; el permiso de más se descarta al guardar
+  const pf = await adm({ action: 'perfil_guardar', clave: 'comite', nombre: 'Comité', base: 'aprobador', permisos: ['doc.aprobar', 'auditoria.ver', 'config.editar'] });
+  assert.equal(pf.statusCode, 200);
+  assert.deepEqual(pf.body.perfiles[0].permisos, ['doc.aprobar', 'auditoria.ver']);
+  assert.match((await adm({ action: 'asignar', name: 'rosa', perfil: 'comite' })).body.error, /rol aprobador/, 'el perfil exige su rol base');
+  assert.equal((await adm({ action: 'asignar', name: 'pedro', perfil: 'comite' })).statusCode, 200);
+  const cP = await entra('pedro');
+  const yoP = (await llamar(A.auth, { method: 'GET', cookie: cP })).body.user;
+  assert.deepEqual(yoP.permisos, ['doc.aprobar', 'auditoria.ver']);
+  assert.equal(yoP.perfil.nombre, 'Comité');
+  const w = await llamar(A.db, { method: 'POST', cookie: cP, body: { path: 'poev/X-1', op: 'set', data: { titulo: 'x' } } });
+  assert.equal(w.statusCode, 403, 'sin doc.editar no escribe');
+  assert.equal((await llamar(A.audit, { method: 'GET', cookie: cP, query: {} })).statusCode, 200, 'con auditoria.ver ve la auditoría');
+  // cambiar su rol le quita el perfil (que era para aprobador)
+  await adm({ action: 'role', name: 'pedro', role: 'editor' });
+  assert.equal((await sql`select perfil from users where name='pedro'`)[0].perfil, null);
+
+  // unidades: sede → unidad; sin ciclos
+  assert.equal((await adm({ action: 'unidad_guardar', id: 'norte', nombre: 'Sede Norte', tipo: 'sede' })).statusCode, 200);
+  await adm({ action: 'unidad_guardar', id: 'BODEGA', nombre: 'Bodega norte', padre: 'NORTE' });
+  await adm({ action: 'unidad_guardar', id: 'SUR', nombre: 'Sede Sur', tipo: 'sede' });
+  assert.match((await adm({ action: 'unidad_guardar', id: 'NORTE', nombre: 'Sede Norte', padre: 'BODEGA' })).body.error, /colgando/);
+  assert.equal((await adm({ action: 'asignar', name: 'rosa', unidad: 'NORTE' })).statusCode, 200);
+  assert.match((await adm({ action: 'asignar', name: 'jefa', unidad: 'SUR' })).body.error, /tu propio acceso/);
+
+  await sql`insert into docs(emp,col,id,data) values('eo','poev','D-NORTE','{"titulo":"n","unidad":"NORTE"}'),('eo','poev','D-BOD','{"titulo":"b","unidad":"BODEGA"}'),
+    ('eo','poev','D-SUR','{"titulo":"s","unidad":"SUR"}'),('eo','poev','D-TODOS','{"titulo":"t"}')`;
+  const cR = await entra('rosa');
+  const leer = async (since, c = cR) => (await llamar(A.db, { method: 'GET', cookie: c, query: { cols: 'poev', ...(since ? { since: String(since) } : {}) } })).body;
+  const full = await leer();
+  assert.deepEqual(Object.keys(full.d.poev).sort(), ['D-BOD', 'D-NORTE', 'D-TODOS'], 'su sede, lo que cuelga de ella y lo de toda la organización');
+  assert.equal(Object.keys((await leer(0, cJ)).d.poev).length, 4, 'sin unidad ve todo');
+
+  // lo que crea queda en su unidad; no puede escribir en otra ni sacar un documento de su rama
+  const nuevo = await llamar(A.db, { method: 'POST', cookie: cR, body: { path: 'poev/D-NUEVO', op: 'set', base: 0, data: { titulo: 'nuevo' } } });
+  assert.equal(nuevo.statusCode, 200);
+  assert.equal((await sql`select data->>'unidad' u from docs where id='D-NUEVO'`)[0].u, 'NORTE');
+  assert.equal((await llamar(A.db, { method: 'POST', cookie: cR, body: { path: 'poev/D-SUR', op: 'update', data: { titulo: 'mío' } } })).statusCode, 403);
+  assert.equal((await llamar(A.db, { method: 'POST', cookie: cR, body: { path: 'poev/D-BOD', op: 'update', data: { unidad: 'SUR' } } })).statusCode, 403);
+
+  // si la jefa mueve un documento fuera de su rama, a Rosa le llega como borrado
+  await llamar(A.db, { method: 'POST', cookie: cJ, body: { path: 'poev/D-BOD', op: 'update', data: { unidad: 'SUR' } } });
+  const inc = await leer(full.t);
+  assert.ok((inc.del.poev || []).includes('D-BOD'));
+  assert.ok(!('D-BOD' in inc.d.poev));
+  assert.match((await adm({ action: 'unidad_borrar', id: 'NORTE' })).body.error, /No se puede borrar/);
+
+  // plantillas del paquete: se instalan una vez; si la organización borra una, no vuelve
+  await migrar(sql, 'up');
+  await sql`insert into mr_paquetes(emp,rubro,version) values('eo','clinico',1)`;
+  assert.deepEqual((await P.instalarPerfiles(sql, 'eo')).sort(), ['comite-calidad', 'jefatura-enfermeria']);
+  await adm({ action: 'perfil_borrar', clave: 'comite-calidad' });
+  assert.deepEqual(await P.instalarPerfiles(sql, 'eo'), []);
+  assert.deepEqual((await adm({ action: 'organizacion' })).body.perfiles.map(x => x.clave).sort(), ['comite', 'jefatura-enfermeria']);
+});
