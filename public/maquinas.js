@@ -6,7 +6,7 @@ const A=()=>window.APP,K=()=>window.CRUCE,esc=window.escapeHTML,$=s=>document.qu
 const M={tab:{},texts:null,loading:false,busy:'',lastF:0,form:null,ver:{}};
 const SV=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
 const ICF=SV('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),ICN=SV('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
-const TABS=[['docs','1. Manuales'],['planta','2. En planta'],['cruce','3. Comparar'],['final','4. Manual final']];
+const TABS=[['docs','1. Manuales'],['planta','2. En planta'],['cruce','3. Comparar'],['final','4. Manual final'],['mant','Mantención']];
 const tabT=(k,t)=>k==='planta'?'2. En '+T('lugar'):t; // la palabra del lugar sale del vocabulario del rubro
 const S=()=>A().S();
 const lista=()=>Object.entries(S().maquinas||{}).filter(([id])=>id[0]!=='_').map(([id,m])=>({...m,id})).sort((a,b)=>String(a.nombre||'').localeCompare(String(b.nombre||''),'es'));
@@ -90,7 +90,7 @@ function vMaquina(id){
  if(!M.texts)cargarTextos();
  const an=analisis(m),cov=K().cobertura(m,an),p=pct(cov);
  const tab=M.tab[id]||(m.fuentes.length||m.obs.length?'planta':'docs');
- const body={docs:tDocs,planta:tPlanta,cruce:tCruce,final:tFinal}[tab](m,an,cov);
+ const body={docs:tDocs,planta:tPlanta,cruce:tCruce,final:tFinal,mant:x=>window.MANT?window.MANT.tab(x):''}[tab](m,an,cov);
  return`<p class="sm"><a href="${esc(a.volverLista('maquinas'))}">← ${esc(T('Equipos'))}</a></p>
  <div class="pgh"><div><h1 style="margin:0">${esc(m.nombre||id)}</h1>
  <p class="mut" style="margin:4px 0">${esc([m.marca,m.modelo,m.serie&&'serie '+m.serie,m.ubicacion].filter(Boolean).join(' · ')||'Sin datos de marca y modelo')}${m.etapa?' · Etapa '+esc(m.etapa+' '+a.etName(m.etapa)):''}</p></div>

@@ -103,3 +103,37 @@ test('indicador de capacitación: con reglas, mide las exigencias al día', () =
   assert.match(R.capacitacion.def, /qué se exige a quién/);
   assert.equal(M.calcular({ docs: [], etapas: [], abiertos: [], cap: null, exig: { exigibles: 4, alDia: 3 } }).capacitacion.acceso, false, 'sin acceso sigue sin mostrarse');
 });
+
+test('mantención: próxima fecha desde la última ejecución, vencidas, no conformes y agenda', () => {
+  const MT = require('../public/mantencion');
+  assert.equal(MT.sumar('2026-01-31', 1, 'meses'), '2026-02-28');
+  assert.equal(MT.sumar('2026-12-28', 1, 'semanas'), '2027-01-04');
+  assert.equal(MT.sumar('2026-12-20', 10, 'dias'), '2026-12-30');
+  const plan = { id: 'p1', tipo: 'calibracion', tarea: 'Calibrar termómetro', cada: 3, unidad: 'meses', desde: '2026-12-25' };
+  const reg = (fecha, resultado = 'conforme') => ({ plan: 'p1', fecha, resultado, ts: fecha + 'T10:00:00Z' });
+  const hoy = '2026-12-20';
+  const e = (R, p = plan) => MT.estadoPlan(p, R, hoy);
+  assert.equal(e([]).k, 'porVencer', 'sin ejecuciones: la primera vez es la fecha de inicio');
+  assert.equal(e([]).proxima, '2026-12-25');
+  assert.equal(e([], { ...plan, desde: '' }).k, 'sinFecha');
+  assert.equal(e([reg('2026-08-01')]).k, 'vencida'); // 01-nov
+  assert.equal(e([reg('2026-08-01')]).dias, -49);
+  assert.equal(e([reg('2026-10-01')]).k, 'ok'); // 01-ene
+  assert.equal(e([reg('2026-09-25')]).k, 'porVencer'); // 25-dic, en 5 días
+  assert.equal(e([reg('2026-10-01'), reg('2026-12-01', 'no-conforme')]).k, 'noConforme', 'un no conforme queda a la vista');
+  const tras = e([reg('2026-10-01'), reg('2026-12-01', 'no-conforme'), reg('2026-12-05', 'observaciones')]);
+  assert.equal(tras.k, 'ok'); assert.equal(tras.proxima, '2027-03-05', 'cuenta desde la última ejecución que no fue no conforme');
+  assert.equal(e([{ ...reg('2020-01-01'), plan: 'otro' }]).k, 'porVencer', 'los registros de otro plan no cuentan');
+  const L = MT.agenda({
+    _bandeja: { planes: [plan] },
+    'MAQ-1': { nombre: 'Autoclave', planes: [plan], mant: [reg('2026-10-01')] },
+    'MAQ-2': { nombre: 'Báscula', planes: [{ ...plan, id: 'b' }], mant: [] , estadoEquipo: 'fuera' }
+  }, hoy);
+  assert.deepEqual(L.map(x => [x.equipo, x.k]), [['MAQ-2', 'porVencer'], ['MAQ-1', 'ok']], 'lo urgente primero; lo interno (_) no cuenta');
+  assert.equal(L[0].estadoEquipo, 'fuera');
+  assert.equal(MT.limpiarPlan({ cada: 0, unidad: 'años', tipo: 'x' }, 2).cada, 1);
+  assert.equal(MT.limpiarPlan({ unidad: 'años' }, 2).unidad, 'meses');
+  assert.equal(MT.limpiarPlan({}, 2).id, 'p3');
+  assert.equal(MT.cadaTxt({ cada: 1, unidad: 'meses' }), 'cada mes');
+  assert.equal(MT.cadaTxt({ cada: 2, unidad: 'semanas' }), 'cada 2 semanas');
+});
