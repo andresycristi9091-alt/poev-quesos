@@ -37,7 +37,8 @@ test('competencias: el supervisor define qué se exige, la persona confirma la l
   await ed.page.waitForFunction(() => /Confirmaste que leíste la v1/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
   await ed.page.goto(E.url + '/#mi-avance');
   await ed.page.waitForFunction(() => /Al día[\s·]*POEV-REC-001/.test(document.querySelector("#main").innerText), null, { timeout: 15000 });
-  assert.match(await texto(ed.page, '#main'), /POEV-REC-001 v1 · .* · lectura confirmada/);
+  // la línea de «Lo que se me exige» dice qué se confirmó y de qué versión (la lista de evaluaciones se carga aparte y no se espera)
+  assert.match(await texto(ed.page, '#main'), /Al día · POEV-REC-001 [^\n]*· lectura confirmada · Leído · v1 · vence el \d{4}-\d\d-\d\d/);
   assert.deepEqual(ed.errores, []);
   await ed.ctx.close();
 
