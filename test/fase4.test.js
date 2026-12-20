@@ -327,3 +327,44 @@ test('aprobación por niveles en la API: vistos buenos y aprobar solo con todo c
   const [au] = await sql`select count(*)::int n from audit where emp = 'ea' and op = 'visto_bueno'`;
   assert.equal(au.n, 2);
 });
+
+test('API pública: claves por organización, solo lectura, solo lo vigente y revocación', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const A = cargarApi();
+  await A.L.ensure();
+  const CL = 'Clave-de-prueba-77';
+  for (const e of ['ek', 'ex']) await sql`insert into empresas(id,nombre,max_usuarios) values(${e},'Organización ficticia',10)`;
+  for (const [emp, name, role] of [['ek', 'jefa', 'admin'], ['ek', 'rosa', 'editor'], ['ex', 'otra', 'admin']])
+    await sql`insert into users(emp,name,pw,role) values(${emp},${name},${A.L.hashPw(CL)},${role})`;
+  await sql`insert into docs(emp,col,id,data) values
+    ('ek','poev','DOC-A',${JSON.stringify({ titulo: 'Aprobado', estado: 'Aprobado', version: 2, pasos: [{ accion: 'Uno' }], revisiones: [{ x: 1 }] })}::jsonb),
+    ('ek','poev','DOC-B',${JSON.stringify({ titulo: 'Borrador nuevo', estado: 'Borrador', version: 3, vigente: { v: 2 }, pasos: [{ accion: 'Cambio sin aprobar' }] })}::jsonb),
+    ('ek','poev/DOC-B/versiones','v2',${JSON.stringify({ titulo: 'Vigente archivada', estado: 'Aprobado', version: 2, pasos: [{ accion: 'Lo que rige' }] })}::jsonb),
+    ('ek','poev','DOC-C',${JSON.stringify({ titulo: 'Sin aprobar', estado: 'Borrador', version: 0 })}::jsonb),
+    ('ex','poev','DOC-X',${JSON.stringify({ titulo: 'De otra empresa', estado: 'Aprobado', version: 1 })}::jsonb)`;
+  let ip = 0;
+  const entra = async name => cookieDe(await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '10.7.0.' + (++ip) }, body: { action: 'login', name, password: CL } }));
+  const cJ = await entra('jefa'), cR = await entra('rosa');
+  assert.equal((await llamar(A.v1, { method: 'POST', cookie: cR, body: { action: 'crear', nombre: 'ERP' } })).statusCode, 403);
+  const c = await llamar(A.v1, { method: 'POST', cookie: cJ, body: { action: 'crear', nombre: 'ERP' } });
+  assert.equal(c.statusCode, 200); assert.match(c.body.token, /^kai_/);
+  const [fila] = await sql`select hash from api_claves where id = ${c.body.id}`;
+  assert.notEqual(fila.hash, c.body.token, 'solo se guarda la huella');
+  const lista = await llamar(A.v1, { cookie: cJ, query: { claves: '1' } });
+  assert.equal(lista.body.claves.length, 1); assert.equal(lista.body.claves[0].token, undefined);
+  const api = (query, extra = {}) => llamar(A.v1, { query, headers: { authorization: 'Bearer ' + c.body.token }, ...extra });
+  const d = await api({ r: 'documentos' });
+  assert.equal(d.statusCode, 200);
+  assert.deepEqual(d.body.documentos.map(x => [x.codigo, x.vigente]), [['DOC-A', 2], ['DOC-B', 2], ['DOC-C', null]], 'solo su organización');
+  const b = await api({ r: 'documento', codigo: 'DOC-B' });
+  assert.equal(b.body.documento.titulo, 'Vigente archivada', 'nunca el borrador');
+  assert.equal((await api({ r: 'documento', codigo: 'DOC-A' })).body.documento.revisiones, undefined, 'lo interno de la revisión no sale');
+  assert.equal((await api({ r: 'documento', codigo: 'DOC-C' })).statusCode, 404);
+  assert.equal((await api({ r: 'documento', codigo: 'DOC-X' })).statusCode, 404);
+  assert.equal((await api({ r: 'registros' })).body.registros.length, 0);
+  assert.equal((await api({ r: 'documentos' }, { method: 'POST' })).statusCode, 405, 'solo lectura');
+  assert.equal((await llamar(A.v1, { query: { r: 'documentos' }, headers: { authorization: 'Bearer kai_' + 'x'.repeat(30) } })).statusCode, 401);
+  assert.equal((await llamar(A.v1, { method: 'POST', cookie: cJ, body: { action: 'revocar', id: c.body.id } })).statusCode, 200);
+  assert.equal((await api({ r: 'documentos' })).statusCode, 401, 'revocada deja de servir');
+});
