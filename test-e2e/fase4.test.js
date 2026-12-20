@@ -234,3 +234,39 @@ test('aprobación por niveles: se configura el flujo y los vistos buenos avanzan
   await toast(ap.page, /ya se puede aprobar/);
   await ap.page.waitForFunction(() => /Todos los niveles listos/.test((document.querySelector('.apx') || {}).innerText || ''), null, { timeout: 15000 });
 });
+
+test('avisos, idioma del menú y claves de la API pública', opc, async () => {
+  // quien aprueba ve que el documento con todos sus vistos buenos espera su aprobación (lo deja el flujo anterior)
+  const ap = await entrar(E, 'ver.aprobador', '#avisos');
+  await ap.page.waitForFunction(() => /POEV-COC-001 espera aprobación/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
+  assert.ok(await ap.page.$('a[href="#avisos"] .li-n'), 'el menú cuenta los avisos nuevos');
+  await ap.page.click('[data-av=vistos]');
+  await ap.page.waitForFunction(() => !document.querySelector('a[href="#avisos"] .li-n'), null, { timeout: 10000 });
+  assert.doesNotMatch(await texto(ap.page, '#main'), /Nuevo/);
+  // idioma del menú: se elige en este equipo y vuelve al español
+  await ap.page.goto(E.url + '/#preferencias');
+  await ap.page.waitForSelector('#pf-idioma');
+  await ap.page.selectOption('#pf-idioma', 'en');
+  await ap.page.waitForFunction(() => /Notices/.test(document.querySelector('a[href="#avisos"]').innerText) && document.documentElement.lang === 'en', null, { timeout: 10000 });
+  await ap.page.selectOption('#pf-idioma', 'es');
+  await ap.page.waitForFunction(() => /Avisos/.test(document.querySelector('a[href="#avisos"]').innerText), null, { timeout: 10000 });
+
+  // claves de la API: se crea, se usa con Bearer, se revoca
+  const ad = await entrar(E, 'ver.admin', '#api-claves');
+  ad.page.on('dialog', d => d.accept());
+  await ad.page.waitForSelector('[data-av=clave-nueva]', { timeout: 15000 });
+  await ad.page.click('[data-av=clave-nueva]');
+  await ad.page.fill('#modal2 #ak-n', 'ERP de prueba');
+  await ad.page.click('#modal2 [data-av=clave-crear]');
+  await ad.page.waitForSelector('#modal2 #ak-t');
+  const token = await ad.page.inputValue('#modal2 #ak-t');
+  assert.match(token, /^kai_/);
+  const usar = () => ad.page.evaluate(async t => { const r = await fetch('/api/v1?r=documentos', { headers: { Authorization: 'Bearer ' + t } }); return { s: r.status, b: await r.text() } }, token);
+  const r1 = await usar();
+  assert.equal(r1.s, 200); assert.match(r1.b, /POEV-REC-001/);
+  await ad.page.evaluate(() => window.APP.closeModal('#modal2'));
+  await ad.page.waitForFunction(() => /ERP de prueba/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
+  await ad.page.click('[data-av=revocar]');
+  await ad.page.waitForFunction(() => [...document.querySelectorAll('.toast')].some(t => /Clave revocada/.test(t.textContent)), null, { timeout: 15000 });
+  assert.equal((await usar()).s, 401);
+});

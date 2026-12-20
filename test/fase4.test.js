@@ -368,3 +368,28 @@ test('API pública: claves por organización, solo lectura, solo lo vigente y re
   assert.equal((await llamar(A.v1, { method: 'POST', cookie: cJ, body: { action: 'revocar', id: c.body.id } })).statusCode, 200);
   assert.equal((await api({ r: 'documentos' })).statusCode, 401, 'revocada deja de servir');
 });
+
+test('avisos: juntan lo que toca a la persona y distinguen los nuevos', () => {
+  const AV = require('../public/avisos');
+  const L = AV.calcular({ yo: 'rosa', hoy: '2026-12-20', puedeAprobar: true, puedeEditar: true,
+    exigencias: [{ codigo: 'D-1', k: 'vencida', modo: 'capacitacion' }, { codigo: 'D-2', k: 'falta', modo: 'lectura', version: 2 }, { codigo: 'D-3', k: 'ok' }],
+    revision: [{ codigo: 'D-4', visto: true, ronda: 't1' }, { codigo: 'D-5', aprobar: true }],
+    mantencion: [{ equipo: 'M1', nombre: 'Autoclave', k: 'vencida', plan: { id: 'p1', tarea: 'Calibrar' } }, { equipo: 'M2', k: 'ok' }],
+    riesgos: [{ id: 'r1', titulo: 'Vapor', responsable: 'rosa', vencido: true, clase: 'alto' }, { id: 'r2', titulo: 'Ajeno', responsable: 'otro', vencido: true }],
+    kpis: [{ id: 'k1', nombre: 'Reclamos', responsable: 'Rosa', semaforo: 'bad' }, { id: 'k2', nombre: 'Otro', responsable: 'rosa', semaforo: 'ok' }],
+    registros: [{ id: 'g1', plantilla: 'D-1', resultado: 'no-conforme', ts: '2026-12-19T10:00:00Z' }, { id: 'g2', plantilla: 'D-1', resultado: 'no-conforme', ts: '2026-11-01T10:00:00Z' }] });
+  assert.deepEqual(L.map(a => a.id).sort(), ['ap:D-4:t1', 'apr:D-5:', 'cap:D-1:v', 'cap:D-2:l:2', 'kp:k1:', 'mt:M1:p1:vencida:', 'rg:g1', 'rk:r1:'].sort());
+  assert.equal(L[0].k, 'bad', 'lo grave primero');
+  assert.deepEqual(AV.nuevos(L, ['rg:g1', 'cap:D-1:v']).length, L.length - 2);
+  assert.equal(AV.calcular({ yo: 'x', mantencion: [{ equipo: 'M1', k: 'vencida' }] }).length, 0, 'mantención solo a quien edita');
+});
+
+test('idioma: traduce las frases del menú y deja en español lo que no conoce', () => {
+  const I = require('../public/idioma');
+  assert.equal(I.t('Mantención', 'en'), 'Maintenance');
+  assert.equal(I.t('Avisos', 'pt'), 'Avisos');
+  assert.equal(I.t('Matriz de riesgos', 'pt'), 'Matriz de riscos');
+  assert.equal(I.t('Algo sin traducir', 'en'), 'Algo sin traducir');
+  assert.equal(I.t('Inicio', 'es'), 'Inicio');
+  for (const l of ['en', 'pt']) assert.deepEqual(Object.keys(I.D[l]).sort(), Object.keys(I.D.en).sort(), 'mismas frases en ' + l);
+});

@@ -117,4 +117,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-rk],
   else if(p==='quitar'&&FK.id){if(!confirm('¿Quitar este indicador y sus valores?'))return;if(await guardar('kpi',FK.id,null)){a.closeModal('#modal2');a.toast('Indicador quitado');a.render()}}
 });
 window.XV=Object.assign(window.XV||{},{riesgos:vRiesgos,kpi:vKpi});
+/* para los avisos: riesgos y KPI con su estado de hoy */
+window.GESTION={riesgos:()=>{const hoy=A().today();return riesgos().map(r=>{const e=RK().evaluar(r,hoy);return{...r,vencido:e.vencido,clase:(e.claseActual||{}).k||''}})},
+  kpis:()=>{const D=datosAuto();return kpis().map(k=>{const v=valorActual(k,D);return{...k,semaforo:RK().semaforo(k,v.valor).k,periodo:v.periodo||''}})}};
 })();
