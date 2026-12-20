@@ -196,3 +196,40 @@ test('mapa de procesos: macroproceso, subproceso y migas en la etapa', opc, asyn
   await ed.page.goto(E.url + '/#proceso-' + encodeURIComponent(s));
   await ed.page.waitForFunction(() => /Mapa/.test(document.querySelector('#main').innerText) && /Producción/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
 });
+
+test('aprobación por niveles: se configura el flujo y los vistos buenos avanzan nivel por nivel', opc, async () => {
+  const ad = await entrar(E, 'ver.admin', '#aprobaciones');
+  const toast = (pg, re) => pg.waitForFunction(r => [...document.querySelectorAll('.toast')].some(t => new RegExp(r).test(t.textContent)), re.source, { timeout: 15000 });
+  await ad.page.click('[data-ap=flujo-add]');
+  await ad.page.fill('[data-fi="0"] [data-af=nombre]', 'Dos niveles');
+  await ad.page.fill('[data-fi="0"] [data-ni="0"] [data-an=nombre]', 'Dirección');
+  await ad.page.uncheck('[data-fi="0"] [data-ni="0"] [data-an=rol][value=validador]');
+  await ad.page.fill('[data-fi="0"] [data-ni="0"] [data-an=personas]', 'ver.admin');
+  await ad.page.click('[data-ap=nivel-add]');
+  await ad.page.fill('[data-fi="0"] [data-ni="1"] [data-an=nombre]', 'Aprobadores');
+  await ad.page.check('[data-fi="0"] [data-ni="1"] [data-an=rol][value=aprobador]');
+  await ad.page.click('[data-ap=guardar]');
+  await toast(ad.page, /Flujos guardados/);
+
+  const ed = await entrar(E, 'ver.editor', '#inicio');
+  const st = await ed.page.evaluate(async () => (await fetch('/api/db', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ op: 'update', path: 'poev/POEV-COC-001', data: { estado: 'En revisión' } }) })).status);
+  assert.equal(st, 200);
+
+  const ap = await entrar(E, 'ver.aprobador', '#poev-poev-coc-001');
+  await ap.page.waitForSelector('.apx');
+  assert.match(await texto(ap.page, '.apx'), /El nivel «Dirección» lo firma ver\.admin/);
+  assert.equal(await ap.page.$('[data-ap=visto]'), null, 'no es su nivel');
+
+  await ad.page.goto(E.url + '/#poev-poev-coc-001');
+  await ad.page.waitForSelector('[data-ap=visto]');
+  await ad.page.fill('#apc', 'Conforme con la política');
+  await ad.page.click('[data-ap=visto]');
+  await toast(ad.page, /Visto bueno registrado/);
+
+  await ap.page.reload();
+  await ap.page.waitForSelector('[data-ap=visto]', { timeout: 20000 });
+  assert.match(await texto(ap.page, '.apx'), /ver\.admin · .*Conforme con la política/s);
+  await ap.page.click('[data-ap=visto]');
+  await toast(ap.page, /ya se puede aprobar/);
+  await ap.page.waitForFunction(() => /Todos los niveles listos/.test((document.querySelector('.apx') || {}).innerText || ''), null, { timeout: 15000 });
+});

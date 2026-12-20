@@ -5,7 +5,8 @@ const { estructura } = require('../public/secciones');
 const EV = require('../public/evaluacion');
 const RV = require('../public/revisiones');
 const Estados = require('../public/estados'); // motor de estados único: el documento sigue el flujo «documento»
-const Reg = require('../public/registros'); // listas de verificación en terreno (Fase 4.3)
+const Reg = require('../public/registros');
+const Aprob = require('../public/aprobaciones'); // flujos de aprobación de N niveles (Fase 4.6) // listas de verificación en terreno (Fase 4.3)
 const Compat = require('../public/compat'); // nombres antiguos (quesos → productos) de apps y respaldos anteriores
 /* Documentos tipo Firestore: ruta "col/id" o "poev/CODIGO/versiones/vN".
    Reglas de control documental (se aplican aquí, en el servidor; la app solo las refleja):
@@ -19,7 +20,7 @@ const Compat = require('../public/compat'); // nombres antiguos (quesos → prod
    Multiempresa: TODA consulta lleva `emp = u.e` (la empresa del usuario de la sesión); nunca se lee ni escribe otra empresa. */
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
 const COLS = ['etapas', 'productos', 'poev', 'fuentes', 'config', 'textos', 'maquinas', 'registros', ...HISTORICAS];
-const CONFIG_ADMIN = ['general', 'empresa', 'rubro', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia', 'competencias'];
+const CONFIG_ADMIN = ['general', 'empresa', 'rubro', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia', 'competencias', 'aprobacion'];
 /* Alcance por unidad: quien tiene una unidad asignada ve y escribe los documentos de su unidad y de las que cuelgan de ella,
    más los que no tienen unidad (de toda la organización). Lo que crea queda en su unidad. Catálogos y configuración son
    de toda la organización. */
@@ -253,8 +254,9 @@ module.exports = async (req, res) => {
       // Supervisión: observaciones, responsable y plazo los escribe api/revision.js. Al crear, el responsable es quien crea
       // (o la persona del equipo indicada) y no se traen observaciones de otro documento.
       const fijo = {};
-      if (old) for (const k of ['revisiones', 'asignado', 'plazo']) fijo[k] = old[k] == null ? null : old[k];
+      if (old) for (const k of ['revisiones', 'asignado', 'plazo', 'aprobaciones']) fijo[k] = old[k] == null ? null : old[k];
       else {
+        fijo.aprobaciones = null;
         const pedido = String(neu.asignado || '').trim();
         const real = pedido ? (await L.sql`select name from users where emp = ${u.e} and lower(name) = lower(${pedido})`)[0] : null;
         fijo.revisiones = null; fijo.asignado = real ? real.name : u.n;
@@ -281,7 +283,10 @@ module.exports = async (req, res) => {
         }
         if (est === 'Aprobado' && was !== est) {
           // la misma evaluación que muestra la app (public/evaluacion.js): lo que «impide aprobar» lo rechaza también el servidor
-          const cfg = Object.fromEntries((await L.sql`select id, data from docs where emp = ${u.e} and col = 'config' and id in ('estructura', 'campos', 'general', 'rubro')`).map(r => [r.id, r.data || {}]));
+          const cfg = Object.fromEntries((await L.sql`select id, data from docs where emp = ${u.e} and col = 'config' and id in ('estructura', 'campos', 'general', 'rubro', 'aprobacion')`).map(r => [r.id, r.data || {}]));
+          // Flujo de aprobación por niveles: todos los niveles con sus vistos buenos antes de aprobar
+          if (!restore) { const o = old || {}, lp = Aprob.listoParaAprobar(cfg.aprobacion || {}, { ...o, ...neu, aprobaciones: o.aprobaciones, envioRevision: o.envioRevision, version: o.version });
+            if (!lp.ok) return res.status(403).json({ error: lp.motivo, niveles: true }); }
           // Funciones separadas (Configuración → Mapa y límites): quien elaboró o envió a revisión no aprueba su propio documento.
           if (!restore && (cfg.general || {}).separarFunciones === true) {
             const sep = Estados.separacion('documento', was, est, u.n, { elaboro: [(old.envioRevision || {}).usr, old.asignado] });

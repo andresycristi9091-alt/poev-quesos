@@ -1506,3 +1506,5 @@ body.operacion{padding:0 0 32px}
 .mpm{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg,transparent)}.mpchev{position:relative;padding-right:22px;clip-path:polygon(0 0,calc(100% - 14px) 0,100% 50%,calc(100% - 14px) 100%,0 100%)}
 .mph{margin-bottom:6px}.mpl,.mpl ul{list-style:none;padding-left:0;margin:0}.mpl ul{padding-left:14px;border-left:2px solid var(--line);margin:4px 0 4px 4px}.mpn{margin:3px 0}.mpt input,.mpt select{min-width:0;width:100%}
 @media(max-width:700px){.mpcad{grid-auto-flow:row;grid-template-columns:1fr}.mpchev{clip-path:none;padding-right:10px}}
+/* Fase 4.6 · aprobación por niveles */
+.apn{padding-left:1.4rem;display:grid;gap:8px}.apn>li{padding:6px 8px;border-left:4px solid var(--line)}.apn>li.ok{border-left-color:var(--ok,#1a7f37)}.apn>li.cur{border-left-color:#d9a400;background:light-dark(#fffaeb,#2a2410)}.apn ul{margin:4px 0 0;padding-left:1rem}.apf .row label{flex:1;min-width:160px}

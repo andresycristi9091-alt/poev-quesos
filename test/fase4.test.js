@@ -264,3 +264,66 @@ test('mapa de procesos: jerarquía sin ciclos ni más de tres niveles, macroproc
   assert.equal(T.estrategico.macros[0].procesos.length, 0);
   assert.deepEqual(M.ruta({ prod: { nombre: 'Producción' } }, et, 'C').map(x => x.nombre), ['Producción', 'Recepción', 'B', 'C']);
 });
+
+test('aprobación por niveles: quórum, una firma por persona, delegación y ronda nueva al devolver', () => {
+  const AP = require('../public/aprobaciones');
+  const cfg = { flujos: [{ id: 'f', nombre: 'Dos niveles', tipos: ['POEV'], niveles: [{ nombre: 'Calidad', roles: ['validador'], quorum: 2 }, { nombre: 'Gerencia', personas: ['gina'] }] }],
+    delegaciones: [{ de: 'gina', a: 'pablo', desde: '2026-12-01', hasta: '2026-12-31', motivo: 'Vacaciones' }] };
+  const P = { vale: { n: 'vale', r: 'validador' }, vico: { n: 'vico', r: 'validador' }, gina: { n: 'gina', r: 'aprobador' }, pablo: { n: 'pablo', r: 'aprobador' }, edu: { n: 'edu', r: 'editor' } };
+  let doc = { tipo: 'POEV', estado: 'En revisión', version: 1, envioRevision: { usr: 'edu', ts: 't1' }, asignado: 'edu' };
+  assert.equal(AP.flujoDe(cfg, { tipo: 'PLAN' }), null);
+  assert.equal(AP.listoParaAprobar(cfg, doc).ok, false);
+  const go = (n, hoy = '2026-12-20', extra = {}) => AP.firmar({ cfg, doc, persona: P[n], personas: P, hoy, separar: true, ts: 'x', ...extra });
+  assert.match(go('gina').error, /Calidad/, 'primero el nivel en curso');
+  let r = go('vale'); assert.equal(r.completo, false); doc = { ...doc, aprobaciones: r.aprobaciones };
+  assert.match(go('vale').error, /Ya diste/);
+  r = go('vico'); doc = { ...doc, aprobaciones: r.aprobaciones };
+  assert.equal(AP.estado(AP.flujoDe(cfg, doc), AP.ronda(doc)).actual, 1, 'quórum 2 cumplido: pasa a Gerencia');
+  assert.match(go('pablo', '2027-01-05').error, /Gerencia/, 'delegación vencida');
+  r = go('pablo'); assert.equal(r.completo, true); assert.equal(r.aprobaciones.firmas[2].por, 'gina', 'firma en nombre de quien delegó');
+  doc = { ...doc, aprobaciones: r.aprobaciones };
+  assert.equal(AP.listoParaAprobar(cfg, doc).ok, true);
+  assert.equal(go('gina').completo, true, 'nada más que firmar');
+  assert.equal(AP.listoParaAprobar(cfg, { ...doc, envioRevision: { ts: 't2' } }).ok, false, 'un envío nuevo empieza de cero');
+  assert.equal(AP.listoParaAprobar(cfg, { ...doc, version: 2 }).ok, false);
+  const sep = AP.firmar({ cfg: { flujos: [{ niveles: [{ roles: ['editor'] }] }] }, doc: { ...doc, aprobaciones: null }, persona: P.edu, personas: P, hoy: '2026-12-20', separar: true, ts: 'x' });
+  assert.match(sep.error, /funciones separadas/);
+});
+
+test('aprobación por niveles en la API: vistos buenos y aprobar solo con todo completo', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const A = cargarApi();
+  await A.L.ensure();
+  const CL = 'Clave-de-prueba-77';
+  await sql`insert into empresas(id,nombre,max_usuarios) values('ea','Organización ficticia',10)`;
+  for (const [name, role] of [['jefa', 'admin'], ['vale', 'validador'], ['gina', 'aprobador'], ['edu', 'editor']])
+    await sql`insert into users(emp,name,pw,role) values('ea',${name},${A.L.hashPw(CL)},${role})`;
+  let ip = 0;
+  const entra = async name => cookieDe(await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '10.6.0.' + (++ip) }, body: { action: 'login', name, password: CL } }));
+  const cJ = await entra('jefa'), cV = await entra('vale'), cG = await entra('gina'), cE = await entra('edu');
+  const w = (c, body) => llamar(A.db, { method: 'POST', cookie: c, body });
+  const flujo = { flujos: [{ id: 'f', nombre: 'Dos niveles', niveles: [{ nombre: 'Calidad', roles: ['validador'] }, { nombre: 'Gerencia', personas: ['gina'] }] }] };
+  assert.equal((await w(cG, { path: 'config/aprobacion', op: 'set', data: flujo })).statusCode, 403, 'solo quien cambia la configuración');
+  assert.equal((await w(cJ, { path: 'config/aprobacion', op: 'set', data: flujo })).statusCode, 200);
+  const doc = estado => ({ titulo: 'Niveles', tipo: 'POEV', estado, pasos: [] });
+  const b = await w(cE, { path: 'poev/DOC-N', op: 'set', data: doc('Borrador') });
+  const env = await w(cE, { path: 'poev/DOC-N', op: 'set', data: doc('En revisión'), base: b.body.v });
+  assert.equal(env.statusCode, 200, JSON.stringify(env.body));
+  const visto = c => llamar(A.revision, { method: 'POST', cookie: c, body: { action: 'visto', codigo: 'DOC-N' } });
+  const ap0 = await w(cG, { path: 'poev/DOC-N', op: 'update', data: { estado: 'Aprobado' } });
+  assert.equal(ap0.statusCode, 403); assert.equal(ap0.body.niveles, true); assert.match(ap0.body.error, /Calidad/);
+  assert.equal((await visto(cE)).statusCode, 403, 'un editor no da vistos buenos');
+  assert.equal((await visto(cG)).statusCode, 403, 'Gerencia espera a Calidad');
+  assert.equal((await visto(cV)).statusCode, 200);
+  // el navegador no puede escribir las firmas
+  await w(cE, { path: 'poev/DOC-N', op: 'update', data: { aprobaciones: { flujo: 'f', v: 0, envio: 'x', firmas: [] } } });
+  const [d1] = await sql`select data from docs where emp = 'ea' and col = 'poev' and id = 'DOC-N'`;
+  assert.equal(d1.data.aprobaciones.firmas.length, 1);
+  assert.equal(d1.data.aprobaciones.firmas[0].usr, 'vale');
+  const g = await visto(cG); assert.equal(g.statusCode, 200); assert.equal(g.body.completo, true);
+  const ap1 = await w(cG, { path: 'poev/DOC-N', op: 'update', data: { estado: 'Aprobado' } });
+  assert.notEqual(ap1.body.niveles, true, 'los niveles ya no frenan'); assert.match(ap1.body.error || '', /pendientes? impide/, 'solo quedan las revisiones de contenido de siempre');
+  const [au] = await sql`select count(*)::int n from audit where emp = 'ea' and op = 'visto_bueno'`;
+  assert.equal(au.n, 2);
+});
