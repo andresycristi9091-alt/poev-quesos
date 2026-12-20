@@ -13,7 +13,7 @@ async function cargar(forzar){
   try{const r=await fetch('/api/db?cols=registros',{credentials:'same-origin'});const j=await r.json().catch(()=>({}));
     if(!r.ok)throw new Error(j.error||('Error '+r.status));LST={t:Date.now(),d:(j.d||{}).registros||{},err:'',cargando:false}}
   catch(e){LST={...LST,t:Date.now(),err:e.message||String(e),cargando:false}}
-  const c=A().cur();if(c==='registros'||c.startsWith('registro-'))A().render();
+  const c=A().cur();if(c==='registros'||c==='kpi'||c.startsWith('registro-'))A().render();
 }
 /* cola en este equipo para lo que se registró sin red */
 const KEY=()=>'kairoth-registros-cola:'+(((A().me&&A().me())||{}).e||'');

@@ -202,3 +202,45 @@ test('registros en terreno en la API: un lector registra, el servidor firma y na
   const g = await llamar(A.db, { cookie: cT, query: { cols: 'registros' } });
   assert.deepEqual(Object.keys(g.body.d.registros).sort(), ['R1', 'R5']);
 });
+
+test('riesgos: nivel, clase, residual, matriz, vencidos y sugerencias desde pasos ⚠', () => {
+  const R = require('../public/riesgos');
+  assert.deepEqual([4, 5, 9, 10, 16, 20, 25].map(n => R.clase(n).k), ['bajo', 'medio', 'medio', 'alto', 'alto', 'critico', 'critico']);
+  assert.equal(R.nivel(6, 2), 0, 'fuera de 1–5 no se evalúa');
+  const L = [
+    R.limpiarRiesgo({ titulo: 'Quemadura', prob: 4, imp: 5, resProb: 2, resImp: 3, revisar: '2026-01-01' }),
+    R.limpiarRiesgo({ titulo: 'Corte', prob: 3, imp: 3 }),
+    R.limpiarRiesgo({ titulo: 'Sin evaluar' }),
+    R.limpiarRiesgo({ titulo: 'Cerrado', prob: 5, imp: 5, estado: 'cerrado', revisar: '2026-01-01' })
+  ];
+  const e = R.evaluar(L[0], '2026-12-20');
+  assert.deepEqual([e.nivel, e.residual, e.actual, e.claseActual.k, e.vencido], [20, 6, 6, 'medio', true]);
+  assert.equal(R.evaluar(L[3], '2026-12-20').vencido, false, 'un cerrado no vence');
+  const M = R.matriz(L);
+  assert.equal(M[2][3], 1, 'la matriz usa el residual'); assert.equal(M[3][3], 1); assert.equal(M[5][5], 0, 'los cerrados no cuentan');
+  assert.deepEqual(R.resumen(L, '2026-12-20'), { total: 4, abiertos: 3, bajo: 0, medio: 2, alto: 0, critico: 0, sinEvaluar: 1, vencidos: 1 });
+  const docs = [{ codigo: 'D-1', etapa: 'REC', pasos: [{ accion: 'Abrir', sim: '⚠', control: 'Vapor a presión' }, { accion: 'Medir', sim: '★', control: 'pH' }, { accion: 'Cortar', sim: '★⚠', control: 'pH', riesgo: 'Filo' }] }];
+  const s = R.sugerencias(docs, []);
+  assert.deepEqual(s.map(x => [x.origen, x.titulo]), [['D-1 · paso 1', 'Vapor a presión'], ['D-1 · paso 3', 'Filo']]);
+  assert.equal(R.sugerencias(docs, [{ origen: 'D-1 · paso 1' }]).length, 1, 'lo ya registrado no se vuelve a sugerir');
+});
+
+test('KPI: periodos, semáforo con tolerancia, tendencia y fuentes automáticas', () => {
+  const R = require('../public/riesgos');
+  assert.equal(R.periodo('2026-12-20', 'mensual'), '2026-12');
+  assert.equal(R.periodo('2026-12-20', 'trimestral'), '2026-T4');
+  assert.equal(R.periodo('2026-01-01', 'semanal'), '2026-S01');
+  assert.equal(R.periodo('2024-12-30', 'semanal'), '2025-S01', 'semana ISO');
+  const k = R.limpiarKpi({ nombre: 'Conformes', meta: '95', sentido: 'mayor' });
+  assert.equal(k.tolerancia, 10);
+  assert.deepEqual([96, 90, 80, null].map(v => R.semaforo(k, v).k), ['ok', 'warn', 'bad', 'sin']);
+  const m = R.limpiarKpi({ meta: 5, sentido: 'menor', tolerancia: 20 });
+  assert.deepEqual([4, 6, 7].map(v => R.semaforo(m, v).k), ['ok', 'warn', 'bad']);
+  assert.equal(R.tendencia([{ periodo: '2026-11', valor: 7 }, { periodo: '2026-12', valor: 4 }], 'menor').k, 'mejora');
+  assert.equal(R.limpiarKpi({ mediciones: [{ periodo: '2026-12', valor: '3,5' }, { periodo: '', valor: 1 }] }).mediciones[0].valor, 3.5);
+  const hoy = '2026-12-20';
+  assert.deepEqual(R.automatico('registros', { hoy, registros: [{ resultado: 'conforme', firma: { ts: '2026-12-19T10:00:00Z' } }, { resultado: 'no-conforme', firma: { ts: '2026-12-01T10:00:00Z' } }, { resultado: 'conforme', firma: { ts: '2026-10-01T10:00:00Z' } }] }), { valor: 50, n: 2 });
+  assert.deepEqual(R.automatico('mantencion', { planes: [{ k: 'ok' }, { k: 'vencida' }, { k: 'porVencer' }, { k: 'sinFecha' }] }), { valor: 66.7, n: 3 });
+  assert.deepEqual(R.automatico('vigentes', { docs: [{ estado: 'Aprobado' }, { estado: 'Borrador', vigente: { v: 1 } }, { estado: 'Borrador' }, { estado: 'Obsoleto' }] }), { valor: 66.7, n: 3 });
+  assert.equal(R.automatico('riesgosAltos', { hoy, riesgos: [{ prob: 4, imp: 4 }, { prob: 5, imp: 5, estado: 'cerrado' }, { prob: 1, imp: 1 }] }).valor, 1);
+});

@@ -126,3 +126,46 @@ test('registros en terreno: lista de verificación firmada, hallazgos y cola sin
   assert.deepEqual(regs.map(r => r.resultado).sort(), ['conforme', regs.find(r => r.resultado !== 'conforme').resultado].sort());
   assert.ok(regs.every(r => r.firma && r.firma.usr === 'ver.editor'));
 });
+
+test('riesgos y KPI: matriz con residual, indicador manual con meta e indicador automático', opc, async () => {
+  const ed = await entrar(E, 'ver.editor', '#riesgos');
+  const toast = re => ed.page.waitForFunction(r => [...document.querySelectorAll('.toast')].some(t => new RegExp(r).test(t.textContent)), re.source, { timeout: 15000 });
+  await ed.page.click('[data-rk=nuevo]');
+  await ed.page.fill('#modal2 #rkt', 'Quemadura con vapor al abrir el autoclave');
+  await ed.page.selectOption('#modal2 #rkp', '4');
+  await ed.page.selectOption('#modal2 #rki', '5');
+  await ed.page.click('#modal2 [data-rk=ok]');
+  await toast(/Riesgo guardado/);
+  await ed.page.waitForFunction(() => /Crítico · 20/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
+  assert.equal((await texto(ed.page, '.rkm a')).trim(), '1');
+  // el residual no puede ser mayor que el inherente; con controles baja a medio
+  await ed.page.click('[data-rk=editar]');
+  await ed.page.fill('#modal2 #rkctl', 'Esperar despresurización y usar guantes térmicos');
+  await ed.page.selectOption('#modal2 #rkrp', '2');
+  await ed.page.selectOption('#modal2 #rkri', '3');
+  await ed.page.click('#modal2 [data-rk=ok]');
+  await toast(/Riesgo guardado/);
+  await ed.page.waitForFunction(() => /Medio · 6/.test(document.querySelector('#main').innerText) && /inherente 20/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
+
+  await ed.page.goto(E.url + '/#kpi');
+  await ed.page.click('[data-kp=nuevo]');
+  await ed.page.fill('#modal2 #kpn', 'Reclamos de clientes');
+  await ed.page.fill('#modal2 #kpm', '5');
+  await ed.page.selectOption('#modal2 #kps', 'menor');
+  await ed.page.click('#modal2 [data-kp=ok]');
+  await toast(/Indicador guardado/);
+  await ed.page.waitForSelector('[data-kp=medir]');
+  await ed.page.click('[data-kp=medir]');
+  await ed.page.fill('#modal2 #kpv', '8');
+  await ed.page.click('#modal2 [data-kp=medir-ok]');
+  await toast(/Valor registrado/);
+  await ed.page.waitForFunction(() => /No cumple la meta/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
+  await ed.page.click('[data-kp=nuevo]');
+  await ed.page.fill('#modal2 #kpn', 'Riesgos altos abiertos');
+  await ed.page.selectOption('#modal2 #kpf', 'riesgosAltos');
+  await ed.page.fill('#modal2 #kpm', '0');
+  await ed.page.selectOption('#modal2 #kps', 'menor');
+  await ed.page.click('#modal2 [data-kp=ok]');
+  await toast(/Indicador guardado/);
+  await ed.page.waitForFunction(() => /1 cumplen la meta/.test(document.querySelector('.kpis').innerText.replace(/\s+/g, ' ')), null, { timeout: 15000 });
+});

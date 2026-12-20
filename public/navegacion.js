@@ -27,6 +27,8 @@ const IC={
  inicio:SVG('<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>'),
  pendientes:SVG('<path d="M9 6h11M9 12h11M9 18h11"/><path d="m3 6 1.5 1.5L7 5M3 12l1.5 1.5L7 11M3 18l1.5 1.5L7 17"/>'),
  procesos:SVG('<rect x="3" y="3" width="7" height="6" rx="1.5"/><rect x="14" y="15" width="7" height="6" rx="1.5"/><path d="M6.5 9v4a2 2 0 0 0 2 2H14"/>'),
+ riesgos:SVG('<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>'),
+ kpi:SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
  registros:SVG('<path d="M9 5h10M9 12h10M9 19h10"/><path d="m3 5 1.5 1.5L7 4M3 12l1.5 1.5L7 11M3 19l1.5 1.5L7 18"/>'),
  mantencion:SVG('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'),
  maquinas:SVG('<path d="M2 20V9l6 4V9l6 4V4h6v16z"/><path d="M6 17h2M11 17h2M16 17h2"/>'),
@@ -62,9 +64,9 @@ function clave(r){
  if(r==='editar-guia')return'guia';
  if(['empresa','multirubro'].includes(r))return'ajustes';
  return r||'inicio'}
-const NOMBRE={registros:'Registros en terreno',mantencion:'Mantención',espacio:'Mi espacio',inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',procesos:'Procesos',get maquinas(){return T('Equipos')},manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'};
+const NOMBRE={riesgos:'Matriz de riesgos',kpi:'KPI y metas',registros:'Registros en terreno',mantencion:'Mantención',espacio:'Mi espacio',inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',procesos:'Procesos',get maquinas(){return T('Equipos')},manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'};
 /* grupo al que pertenece cada destino, para la ruta de la cabecera */
-const GRUPO={capacitacion:'manuales',consulta:'manuales',maestra:'manuales',fuentes:'manuales',tablero:'manuales',guia:'ayuda',ajustes:'admin',auditoria:'admin',respaldo:'admin',sistema:'admin',borrar:'admin'};
+const GRUPO={kpi:'manuales',riesgos:'manuales',capacitacion:'manuales',consulta:'manuales',maestra:'manuales',fuentes:'manuales',tablero:'manuales',guia:'ayuda',ajustes:'admin',auditoria:'admin',respaldo:'admin',sistema:'admin',borrar:'admin'};
 
 /* destinos según permiso: [clave, href] */
 /* entradas que el rubro no usa (config/rubro.menuOcultar; p. ej. «Máquinas» en servicios). La pantalla sigue existiendo por su enlace */
@@ -73,7 +75,7 @@ function destinos(){const a=A(),w=a.canW,ad=a.isAdmin,ap=a.canAprob,sv=equipo(),
  return{
   diario:[['inicio','#inicio'],['espacio','#espacio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],...(w||ap?[['bandeja','#bandeja']]:[])],
   lugar:ver([['procesos','#procesos'],['maquinas','#maquinas'],['mantencion','#mantencion'],['registros','#registros'],['manuales','#manuales']]),
-  docs:ver([...(w||ap?[['tablero','#tablero']]:[]),['maestra','#maestra'],['fuentes','#fuentes'],...(ad?[['capacitacion','#capacitacion']]:[]),...(w||ap?[['indicadores','#indicadores']]:[])]),
+  docs:ver([...(w||ap?[['tablero','#tablero']]:[]),['maestra','#maestra'],['fuentes','#fuentes'],...(ad?[['capacitacion','#capacitacion']]:[]),...(w||ap?[['indicadores','#indicadores'],['kpi','#kpi'],['riesgos','#riesgos']]:[])]),
   ayuda:[['guia','#guia']],
   admin:[['ajustes','#ajustes'],...(ap?[['auditoria','#auditoria']]:[]),['respaldo','#respaldo'],...(ad?[['sistema','#sistema']]:[]),...(w?[['borrar','#borrar']]:[])]}}
 
