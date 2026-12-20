@@ -49,7 +49,7 @@ function vConsulta(code,q){const a=A();if(typeof code!=='string')return buscar()
   const T=[['ficha','Ficha rápida'],['pasos','Paso a paso'],['flujo','Diagrama'],['completo','Documento completo']],ver=T.some(t=>t[0]===q.get('ver'))?q.get('ver'):'ficha';
   const qs=k=>{const x=new URLSearchParams(q);x.set('ver',k);return'#consulta-'+code.toLowerCase()+'?'+x.toString()};
   let body='';try{body=ver==='ficha'?a.fichaHTML(d):ver==='pasos'?a.pasosHTML(d):ver==='flujo'?a.flowTab(d):a.blocksHTML(a.model(d))}catch(e){body='<p class="pc">No se pudo mostrar: '+h(e.message)+'</p>'}
-  return volver+`<div class="cqh"><div>${cab}</div><div class="row">${a.canW?`<button data-tn="anotar" data-doc="${h(code)}">Reportar observación</button>`:''}<button data-cq="qr" data-c="${h(code)}">QR para imprimir</button></div></div>${meta}${aviso}
+  return volver+`<div class="cqh"><div>${cab}</div><div class="row">${a.canW?`<button data-tn="anotar" data-doc="${h(code)}">Reportar observación</button>`:''}<a class="btn" href="#registro-${h(code.toLowerCase())}">Ejecutar como lista de verificación</a><button data-cq="qr" data-c="${h(code)}">QR para imprimir</button></div></div>${meta}${aviso}
    ${lecturaHTML(code,R.v)}
    ${a.canW?'':`<p class="sm mut">¿Ves algo distinto en planta? ${h(canal())}</p>`}
    <div class="seg" role="tablist" aria-label="Formato">${T.map(([k,t])=>`<a class="btn sm${k===ver?' on':''}" role="tab" aria-selected="${k===ver}" href="${qs(k)}">${t}</a>`).join('')}</div>

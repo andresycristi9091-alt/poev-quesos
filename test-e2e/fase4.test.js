@@ -88,3 +88,41 @@ test('mantención: plan en la ficha del equipo, ejecución no conforme a la vist
   assert.deepEqual(ed.errores, []);
   await ed.ctx.close();
 });
+
+test('registros en terreno: lista de verificación firmada, hallazgos y cola sin conexión', opc, async () => {
+  const ed = await entrar(E, 'ver.editor', '#registros');
+  await ed.page.waitForSelector('a[href="#registro-poev-rec-001"]', { timeout: 15000 });
+  await ed.page.click('a[href="#registro-poev-rec-001"]');
+  await ed.page.waitForSelector('[data-rx=firmar]');
+  const n = await ed.page.locator('.rxi > li').count();
+  assert.ok(n >= 2, 'un punto por paso');
+  const toast = re => ed.page.waitForFunction(r => [...document.querySelectorAll('.toast')].some(t => new RegExp(r).test(t.textContent)), re.source, { timeout: 15000 });
+  await ed.page.click('[data-rx=firmar]');
+  await toast(/Falta|Faltan/);
+  await ed.page.click('#rx-0 [data-rx=r][data-v=no]');
+  for (let i = 1; i < n; i++) await ed.page.click(`#rx-${i} [data-rx=r][data-v=si]`);
+  await ed.page.click('[data-rx=firmar]');
+  await toast(/Explica qué pasó en el punto 1/);
+  await ed.page.fill('#rx-0 [data-rx-f=obs]', 'Termómetro descalibrado; se cambió');
+  await ed.page.click('[data-rx=firmar]');
+  await ed.page.waitForFunction(() => /Firmado por/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
+  const v = await texto(ed.page, '#main');
+  assert.match(v, /Con observaciones|No conforme/); assert.match(v, /ver\.editor/); assert.match(v, /Termómetro descalibrado/);
+  await ed.page.goto(E.url + '/#registros?ver=nc');
+  await ed.page.waitForFunction(() => /POEV-REC-001/.test((document.querySelector('.tl:not(.rxdocs)') || {}).innerText || ''), null, { timeout: 15000 });
+
+  // sin conexión: queda en este equipo y se envía sola al volver
+  await ed.page.goto(E.url + '/#registro-poev-rec-001');
+  await ed.page.waitForSelector('[data-rx=firmar]');
+  for (let i = 0; i < n; i++) await ed.page.click(`#rx-${i} [data-rx=r][data-v=si]`);
+  await ed.ctx.setOffline(true);
+  await ed.page.click('[data-rx=firmar]');
+  await toast(/quedó en este equipo/);
+  await ed.page.waitForFunction(() => /sin enviar/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
+  await ed.ctx.setOffline(false);
+  await toast(/Se envió el registro/);
+  const regs = await ed.page.evaluate(async () => Object.values((await (await fetch('/api/db?cols=registros')).json()).d.registros));
+  assert.equal(regs.length, 2);
+  assert.deepEqual(regs.map(r => r.resultado).sort(), ['conforme', regs.find(r => r.resultado !== 'conforme').resultado].sort());
+  assert.ok(regs.every(r => r.firma && r.firma.usr === 'ver.editor'));
+});

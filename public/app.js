@@ -2,7 +2,7 @@
 const $=s=>document.querySelector(s);
 const h=window.escapeHTML;
 const COLS=window.coleccionesActivas;
-const RESPALDO=[...COLS,'personas','capac','tareas','bitacora','textos'];
+const RESPALDO=[...COLS,'registros','personas','capac','tareas','bitacora','textos'];
 const S={};COLS.forEach(c=>S[c]={});
 let db=null,assets=null,user=null,dl=null,audit=null,canW=false,isAdmin=false,canAprob=false,loaded={},ME={name:'',role:''},Dbase=null;
 /* datos de la empresa (Más → Configuración → Empresa). Kairoth es multiempresa: por defecto, el nombre con que la Supersuite
@@ -218,6 +218,7 @@ function render(){
     else if(r.startsWith('analizar-')&&XV.analizar)html=XV.analizar(r.slice(9));
     else if(r.startsWith('proceso-')&&XV.proceso)html=XV.proceso(decodeURIComponent(r.slice(8)));
     else if(r.startsWith('puesta-')&&XV.puesta1)html=XV.puesta1(decodeURIComponent(r.slice(7)));
+    else if(r.startsWith('registro-')&&XV.registro)html=XV.registro(decodeURIComponent(r.slice(9)).toUpperCase(),q);
     else{const V={inicio:vInicio,manuales:vManuales,productos:vProductos,mas:vMas,fuentes:vFuentes,guia:vGuia,respaldo:vRespaldo,...XV}[r];html=typeof V==='function'&&!Object.hasOwn(Object.prototype,r)?V(q):vNoEncontrada(r)}
   }catch(e){html='<p class="pc">Error al dibujar: '+h(e.message)+'</p>';console.error(e);window.reportErr&&reportErr(e.message,'pantalla '+r,e.stack)}
   m.innerHTML=html;

@@ -137,3 +137,68 @@ test('mantención: próxima fecha desde la última ejecución, vencidas, no conf
   assert.equal(MT.cadaTxt({ cada: 1, unidad: 'meses' }), 'cada mes');
   assert.equal(MT.cadaTxt({ cada: 2, unidad: 'semanas' }), 'cada 2 semanas');
 });
+
+test('registros en terreno: lista desde los pasos, validación y resultado', () => {
+  const R = require('../public/registros');
+  const doc = { pasos: [{ accion: 'Medir pH', sim: '★', control: 'pH 6,5–6,7' }, { accion: 'Lavar manos', sim: '⚠', control: 'Químico' }, { accion: 'Anotar' }] };
+  const it = R.items(doc);
+  assert.deepEqual(it.map(x => [x.id, x.critico, x.crit, x.riesgo]), [['p1', true, 'pH 6,5–6,7', ''], ['p2', false, '', 'Químico'], ['p3', false, '', '']]);
+  const x = { items: R.combinar(it, [{ id: 'p1', r: 'si', valor: '6,6', txt: 'otra cosa' }, { id: 'p2', r: 'no' }, { id: 'zz', r: 'si' }]) };
+  assert.equal(x.items[0].txt, 'Medir pH', 'el texto lo pone la plantilla, no el navegador');
+  assert.equal(x.items.length, 3);
+  assert.equal(R.resultado(x), 'incompleto');
+  assert.match(R.validar(x).errores.join(' '), /punto 3/);
+  x.items[2].r = 'na';
+  assert.match(R.validar(x).errores[0], /punto 2/, 'un No cumple pide observación');
+  x.items[1].obs = 'Faltaba jabón; se repuso';
+  assert.equal(R.validar(x).ok, true);
+  assert.equal(R.resultado(x), 'observaciones', 'no cumple un punto no crítico');
+  x.items[0].r = 'no'; x.items[0].obs = 'pH 7,1';
+  assert.equal(R.resultado(x), 'no-conforme', 'no cumple un punto ★');
+  const L = R.limpiar({ plantilla: 'doc-1', version: '2', items: x.items, geo: { lat: 200, lng: 1 }, firma: { usr: 'falsa' } });
+  assert.equal(L.plantilla, 'DOC-1'); assert.equal(L.version, 2); assert.equal(L.geo, null); assert.equal(L.firma, undefined);
+  const s = R.resumen([{ plantilla: 'A', resultado: 'no-conforme', firma: { ts: '2026-12-20T10:00:00Z' } }, { plantilla: 'A', resultado: 'conforme', firma: { ts: '2026-12-19T10:00:00Z' } }], '2026-12-20');
+  assert.deepEqual([s.total, s.hoy, s.noConformes, s.por.A.n, s.por.A.ultimo.resultado], [2, 1, 1, 2, 'no-conforme']);
+});
+
+test('registros en terreno en la API: un lector registra, el servidor firma y nadie modifica', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const A = cargarApi();
+  await A.L.ensure();
+  const CL = 'Clave-de-prueba-77';
+  await sql`insert into empresas(id,nombre,max_usuarios) values('er','Organización ficticia',10)`;
+  for (const [name, role] of [['jefa', 'admin'], ['tito', 'lector']])
+    await sql`insert into users(emp,name,pw,role) values('er',${name},${A.L.hashPw(CL)},${role})`;
+  const pasos = [{ accion: 'Medir pH', sim: '★', control: 'pH 6,5–6,7' }, { accion: 'Anotar' }];
+  await sql`insert into docs(emp,col,id,data) values
+    ('er','poev','CHK-1',${JSON.stringify({ titulo: 'Control', estado: 'Aprobado', version: 2, pasos })}::jsonb),
+    ('er','poev','CHK-2',${JSON.stringify({ titulo: 'Borrador encima', estado: 'Borrador', version: 3, vigente: { v: 2 }, pasos: [{ accion: 'Nuevo' }] })}::jsonb),
+    ('er','poev/CHK-2/versiones','v2',${JSON.stringify({ titulo: 'Archivada', estado: 'Aprobado', version: 2, pasos })}::jsonb)`;
+  let ip = 0;
+  const entra = async name => cookieDe(await llamar(A.auth, { method: 'POST', headers: { 'x-forwarded-for': '10.5.0.' + (++ip) }, body: { action: 'login', name, password: CL } }));
+  const cT = await entra('tito'), cJ = await entra('jefa');
+  const reg = (c, id, data, op = 'set') => llamar(A.db, { method: 'POST', cookie: c, body: { op, path: 'registros/' + id, data, base: 0 } });
+  const items = [{ id: 'p1', r: 'no', obs: 'pH 7,2' }, { id: 'p2', r: 'si' }];
+
+  const ok = await reg(cT, 'R1', { plantilla: 'CHK-1', version: 2, items, por: 'otra persona', firma: { usr: 'falsa' }, resultado: 'conforme' });
+  assert.equal(ok.statusCode, 200, JSON.stringify(ok.body));
+  const [r1] = await sql`select data from docs where emp = 'er' and col = 'registros' and id = 'R1'`;
+  assert.equal(r1.data.por, 'tito'); assert.equal(r1.data.firma.usr, 'tito'); assert.equal(r1.data.resultado, 'no-conforme', 'el resultado lo calcula el servidor');
+  assert.equal(r1.data.items[0].txt, 'Medir pH');
+
+  assert.equal((await reg(cT, 'R1', { plantilla: 'CHK-1', version: 2, items })).statusCode, 409, 'un registro firmado no se reescribe');
+  assert.equal((await reg(cJ, 'R1', { plantilla: 'CHK-1', version: 2, items })).statusCode, 409, 'ni siquiera la administración');
+  assert.equal((await reg(cJ, 'R1', null, 'delete')).statusCode, 409);
+  assert.equal((await reg(cT, 'R2', { plantilla: 'CHK-1', version: 1, items })).statusCode, 409, 'solo contra la versión vigente');
+  assert.equal((await reg(cT, 'R3', { plantilla: 'CHK-1', version: 2, items: [{ id: 'p1', r: 'no' }, { id: 'p2', r: 'si' }] })).statusCode, 400, 'No cumple sin observación');
+  assert.equal((await reg(cT, 'R4', { plantilla: 'NO-HAY', version: 1, items })).statusCode, 400);
+  const v2 = await reg(cT, 'R5', { plantilla: 'CHK-2', version: 2, items: [{ id: 'p1', r: 'si' }, { id: 'p2', r: 'na' }] });
+  assert.equal(v2.statusCode, 200, 'con un borrador encima, rige la archivada');
+  const [r5] = await sql`select data from docs where emp = 'er' and col = 'registros' and id = 'R5'`;
+  assert.equal(r5.data.titulo, 'Archivada'); assert.equal(r5.data.items.length, 2); assert.equal(r5.data.resultado, 'conforme');
+
+  assert.equal((await llamar(A.db, { method: 'POST', cookie: cT, body: { op: 'set', path: 'poev/CHK-9', data: { titulo: 'x' } } })).statusCode, 403, 'el lector sigue sin poder escribir documentos');
+  const g = await llamar(A.db, { cookie: cT, query: { cols: 'registros' } });
+  assert.deepEqual(Object.keys(g.body.d.registros).sort(), ['R1', 'R5']);
+});

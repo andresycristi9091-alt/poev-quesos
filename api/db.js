@@ -5,6 +5,7 @@ const { estructura } = require('../public/secciones');
 const EV = require('../public/evaluacion');
 const RV = require('../public/revisiones');
 const Estados = require('../public/estados'); // motor de estados único: el documento sigue el flujo «documento»
+const Reg = require('../public/registros'); // listas de verificación en terreno (Fase 4.3)
 const Compat = require('../public/compat'); // nombres antiguos (quesos → productos) de apps y respaldos anteriores
 /* Documentos tipo Firestore: ruta "col/id" o "poev/CODIGO/versiones/vN".
    Reglas de control documental (se aplican aquí, en el servidor; la app solo las refleja):
@@ -17,12 +18,12 @@ const Compat = require('../public/compat'); // nombres antiguos (quesos → prod
    Cada escritura queda en la tabla audit (quién, cuándo, qué cambió).
    Multiempresa: TODA consulta lleva `emp = u.e` (la empresa del usuario de la sesión); nunca se lee ni escribe otra empresa. */
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
-const COLS = ['etapas', 'productos', 'poev', 'fuentes', 'config', 'textos', 'maquinas', ...HISTORICAS];
+const COLS = ['etapas', 'productos', 'poev', 'fuentes', 'config', 'textos', 'maquinas', 'registros', ...HISTORICAS];
 const CONFIG_ADMIN = ['general', 'empresa', 'rubro', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia', 'competencias'];
 /* Alcance por unidad: quien tiene una unidad asignada ve y escribe los documentos de su unidad y de las que cuelgan de ella,
    más los que no tienen unidad (de toda la organización). Lo que crea queda en su unidad. Catálogos y configuración son
    de toda la organización. */
-const POR_UNIDAD = ['poev', 'maquinas', 'fuentes'];
+const POR_UNIDAD = ['poev', 'maquinas', 'fuentes', 'registros'];
 const porUnidad = c => POR_UNIDAD.includes(c) || /^poev\/.+\/versiones$/.test(c);
 const visible = (u, c, data) => !u.alcance || !porUnidad(c) || !data || !data.unidad || u.alcance.includes(data.unidad);
 const MAX = 1.5e6; // tamaño máximo de un documento (bytes de JSON)
@@ -153,8 +154,10 @@ module.exports = async (req, res) => {
     if (!u) return res.status(401).json({ error: 'Sesión vencida o usuario sin acceso. Vuelve a iniciar sesión.' });
     if (req.method === 'GET') { SS.presencia(u.e, u.id); const pr = L.presencia(u, req.headers && req.headers['x-kairoth-donde']); await get(req, res, u); return await pr; }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
-    if (!L.canWrite(u)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
     const b = await L.body(req);
+    /* registros en terreno (Fase 4.3): quien ejecuta una lista de verificación puede ser operador (lector); solo crea */
+    const esRegistro = (String(b.path || '').split('/')[0] === 'registros');
+    if (!L.canWrite(u) && !(esRegistro && u && !u.cambiar)) return res.status(403).json({ error: u.cambiar ? 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' : 'Tu usuario es solo de lectura' });
     const E = q => L.conEmpresa(u.e, [q]).then(r => r[0]); // escrituras con RLS: Postgres rechaza cualquier fila de otra empresa
     const P = parse(b.path); if (!P) return res.status(400).json({ error: 'Ruta inválida' });
     const { col, id } = P, renombrar = b.op === 'rename', op = renombrar?'set':b.op;
@@ -200,6 +203,30 @@ module.exports = async (req, res) => {
         if (neu.unidad && neu.unidad !== (old || {}).unidad && !(await L.sql`select 1 from unidades where emp = ${u.e} and id = ${String(neu.unidad)}`).length)
           return res.status(400).json({ error: 'Esa unidad no existe.' });
       }
+    }
+    /* Un registro firmado no se corrige: se registra otro. La firma (quién y cuándo) la pone el servidor. */
+    if (col === 'registros' && !restore) {
+      if (op !== 'set' || old) return res.status(409).json({ error: 'Un registro firmado no se modifica. Si hubo un error, registra uno nuevo y explica en la nota.' });
+      const x = Reg.limpiar(neu);
+      if (!x.plantilla || !x.items.length) return res.status(400).json({ error: 'El registro no trae su lista de verificación' });
+      const [pl] = await L.sql`select data from docs where emp = ${u.e} and col = 'poev' and id = ${x.plantilla}`;
+      if (!pl || !visible(u, 'poev', pl.data || {})) return res.status(400).json({ error: 'No existe el documento ' + x.plantilla });
+      const v = Reg.vigenteDe(pl.data || {});
+      if (!v || v !== x.version) return res.status(409).json({ error: v ? 'Rige otra versión (v' + v + ') de ' + x.plantilla + ': vuelve a abrir la lista.' : x.plantilla + ' no tiene una versión vigente.' });
+      // la lista se rehace desde la versión vigente: del navegador solo cuentan las respuestas
+      const vig = (pl.data.estado || 'Borrador') === 'Aprobado' ? pl.data
+        : ((await L.sql`select data from docs where emp = ${u.e} and col = ${'poev/' + x.plantilla + '/versiones'} and id = ${'v' + v}`)[0] || {}).data;
+      if (!vig) return res.status(409).json({ error: 'No se encontró la versión archivada v' + v + ' de ' + x.plantilla });
+      x.items = Reg.combinar(Reg.items(vig), x.items); x.titulo = String(vig.titulo || '').slice(0, 200);
+      if (!x.unidad && pl.data.unidad) x.unidad = pl.data.unidad;
+      const val = Reg.validar(x);
+      if (!val.ok) return res.status(400).json({ error: val.errores[0] });
+      x.resultado = Reg.resultado(x);
+      x.firma = { usr: u.n, rol: u.r, ts: new Date().toISOString() };
+      x.por = u.n; delete x.enCola;
+      if (neu.unidad) x.unidad = neu.unidad;
+      if (x.unidad && !visible(u, col, x)) delete x.unidad;
+      neu = x; data = x;
     }
     if(col==='poev' && (!neu||neu.estado==='Obsoleto') &&
       (await L.sql`select 1 from sv_productos where emp=${u.e} and clave=${'poev/'+id} and token is not null`).length)

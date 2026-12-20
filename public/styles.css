@@ -1493,3 +1493,5 @@ body.operacion{padding:0 0 32px}
 .cpcel-qr:empty{display:none}
 .cpcel-qr svg{display:block;width:100%;height:auto}
 @media (max-width:700px){.cpcel-qr{display:none}}
+/* Fase 4.3 · registros en terreno */
+.rxi{list-style:decimal;padding-left:1.6rem;display:grid;gap:10px}.rxi>li{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px}.rxi>li.cqok{border-color:light-dark(#9ad3ad,#24583a);background:light-dark(#f3fbf5,#0d2116)}.rxi>li.cqbad{border-color:light-dark(#f1a7a7,#6b2525);background:light-dark(#fff5f5,#241010)}.rxr button{min-height:44px;min-width:96px}.rxr button.on{background:var(--brand,#1f4fd1);color:#fff;border-color:transparent}.rxdocs li{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
