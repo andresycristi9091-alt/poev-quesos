@@ -18,7 +18,7 @@ const Compat = require('../public/compat'); // nombres antiguos (quesos → prod
    Multiempresa: TODA consulta lleva `emp = u.e` (la empresa del usuario de la sesión); nunca se lee ni escribe otra empresa. */
 const HISTORICAS = ['personas', 'capac', 'tareas', 'bitacora'];
 const COLS = ['etapas', 'productos', 'poev', 'fuentes', 'config', 'textos', 'maquinas', ...HISTORICAS];
-const CONFIG_ADMIN = ['general', 'empresa', 'rubro', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia'];
+const CONFIG_ADMIN = ['general', 'empresa', 'rubro', 'listas', 'estructura', 'campos', 'plantillas', 'induccion', 'guia', 'competencias'];
 /* Alcance por unidad: quien tiene una unidad asignada ve y escribe los documentos de su unidad y de las que cuelgan de ella,
    más los que no tienen unidad (de toda la organización). Lo que crea queda en su unidad. Catálogos y configuración son
    de toda la organización. */

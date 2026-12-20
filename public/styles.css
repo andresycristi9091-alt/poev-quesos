@@ -1053,7 +1053,7 @@ details.ejg{margin:0 0 10px}details.ejg summary{cursor:pointer;font-weight:700;m
 .cqh{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px;align-items:flex-end}
 .cqm{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;margin:10px 0;padding:10px 12px;background:var(--soft);border-radius:12px}.cqm dt{font-size:.8rem;color:var(--mut);font-weight:700}.cqm dd{margin:0}
 .cqb{margin-top:12px}.chip.ok{background:light-dark(#e9f6ee,#10291a);color:var(--ok)}
-.cqt{border-collapse:collapse;min-width:100%}.cqt th,.cqt td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;font-size:.9rem}.cqt td.cqok{background:light-dark(#e9f6ee,#10291a)}.cqt td.cqv{background:light-dark(#fff4d6,#2a2410)}
+.cqt{border-collapse:collapse;min-width:100%}.cqt th,.cqt td{border:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top;font-size:.9rem}.cqt td.cqok{background:light-dark(#e9f6ee,#10291a)}.cqt td.cqv{background:light-dark(#fff4d6,#2a2410)}.cqt td.cqbad{background:light-dark(#fdeaea,#2e1414)}.cqt td.cqn{color:var(--mut)}.tl li.cqbad b{color:var(--bad,#b42318)}.tl li.cqok b{color:var(--ok,#1a7f37)}.rgops{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:2px 12px;max-height:280px;overflow:auto;margin-bottom:8px}
 .tw{overflow-x:auto}
 /* Fase 6 · asistencia y medición */
 .asf{border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:8px 0}.asx{border-left:4px solid var(--gold)}

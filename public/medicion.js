@@ -11,7 +11,7 @@ const SIN='Sin datos suficientes';
 const enPeriodo=(ts,desde)=>desde==null||(ts!=null&&ts>=desde);
 /* docs: lista de documentos {codigo,estado,version,cambios,envioRevision,revisiones,aprobacion,vigente,pasos,etapa,medicion}
    etapas: [{id,tipo}] · tareas/notas/obs abiertas para antigüedad · cap: registros de capacitación (o null si no hay acceso) */
-function calcular({docs,etapas,abiertos,cap,ahora,desde,vigenteDe}){ahora=ahora||Date.now();
+function calcular({docs,etapas,abiertos,cap,exig,ahora,desde,vigenteDe}){ahora=ahora||Date.now();
   const vistos=new Set(),D=(docs||[]).filter(p=>p&&p.codigo&&!vistos.has(p.codigo)&&vistos.add(p.codigo));
   const activos=D.filter(p=>p.estado!=='Obsoleto');
   const R={};
@@ -39,7 +39,9 @@ function calcular({docs,etapas,abiertos,cap,ahora,desde,vigenteDe}){ahora=ahora|
     for(const [,x] of por){if(!enPeriodo(x.ts,desde))continue;n++;if(x.d==='aprobado')ok++}}
    R.primeraVez={t:'Aprobación al primer envío',def:'Versiones aprobadas en su primera decisión sobre versiones que ya tuvieron una primera decisión.',n,num:ok,valor:n?ok/n:null,fmt:'pct'}}
   /* 7 · capacitación al día: asignaciones registradas cuyo último registro está autorizado en la versión vigente */
-  if(cap==null)R.capacitacion={t:'Capacitación al día',def:'Pares persona–operación registrados en Capacitación cuyo último registro autoriza a operar en la versión vigente, sobre los pares registrados.',n:0,valor:null,fmt:'pct',acceso:false};
+  /* con reglas de competencias (Fase 4.1): exigencias al día (incluye las por vencer) sobre las exigibles */
+  if(cap!=null&&exig&&exig.exigibles>0)R.capacitacion={t:'Capacitación al día',def:'Exigencias de Capacitación (qué se exige a quién) que están al día en la versión vigente y sin vencer, sobre las exigencias con documento vigente. Las que vencen en los próximos 30 días cuentan como al día.',n:exig.exigibles,num:exig.alDia,valor:exig.alDia/exig.exigibles,fmt:'pct'};
+  else if(cap==null)R.capacitacion={t:'Capacitación al día',def:'Pares persona–operación registrados en Capacitación cuyo último registro autoriza a operar en la versión vigente, sobre los pares registrados.',n:0,valor:null,fmt:'pct',acceso:false};
   else{const ult=new Map();for(const r of cap){const d=r.data||{},k=r.usr+'|'+d.codigo;const o=ult.get(k);if(!o||String(r.creada)>String(o.creada))ult.set(k,r)}
    let n=0,ok=0;for(const [,r] of ult){const d=r.data||{},p=D.find(x=>x.codigo===d.codigo);if(!p||p.estado==='Obsoleto')continue;const vg=p.estado==='Aprobado'?+p.version:(vigenteDe&&vigenteDe(p)||{}).v;if(!vg)continue;n++;if(d.habilitado&&+d.version===+vg)ok++}
    R.capacitacion={t:'Capacitación al día',def:'Pares persona–operación registrados en Capacitación cuyo último registro autoriza a operar en la versión vigente, sobre los pares registrados (no hay todavía una lista de asignaciones exigibles).',n,num:ok,valor:n?ok/n:null,fmt:'pct'}}
@@ -58,7 +60,12 @@ if(typeof module==='object'&&module.exports)module.exports=API;else root.Medicio
 (function(){if(typeof window==='undefined'||typeof document==='undefined')return;
 const A=()=>window.APP,h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let CAP=null,CAPt=0;
-function cap(){const a=A();if(!a.isAdmin)return null;if(!CAP||Date.now()-CAPt>60e3){CAPt=Date.now();fetch('/api/equipo?capacitacion=1',{credentials:'same-origin'}).then(r=>r.ok?r.json():{rows:[]}).then(d=>{CAP=d.rows||[];if(a.cur()==='indicadores')a.render()}).catch(()=>{CAP=[]})}return CAP||[]}
+let CAPD=null;
+function cap(){const a=A();if(!a.isAdmin)return null;if(!CAP||Date.now()-CAPt>60e3){CAPt=Date.now();fetch('/api/equipo?capacitacion=1',{credentials:'same-origin'}).then(r=>r.ok?r.json():{rows:[]}).then(d=>{CAP=d.rows||[];CAPD=d;if(a.cur()==='indicadores')a.render()}).catch(()=>{CAP=[]})}return CAP||[]}
+/* exigencias de competencias (Fase 4.1), si la organización las definió */
+function exig(){const a=A(),C=window.Competencias,cfg=(a.S().config||{}).competencias;if(!a.isAdmin||!C||!CAPD||!cfg||!C.limpiar(cfg).reglas.length)return null;
+  const vig={};for(const p of a.activos()){const v=p.estado==='Aprobado'?+p.version||1:(a.vigenteDe(p)||{}).v;if(v)vig[p.codigo]=v}
+  return C.resumen({cfg,personas:CAPD.personas||[],unidades:CAPD.unidades||[],registros:CAP||[],vigentes:vig,hoy:CAPD.hoy||a.today()})}
 function abiertos(){const a=A(),RV=window.Revisiones,L=[];
   for(const p of a.activos()){if(p.estado==='Obsoleto')continue;const r=RV?RV.responsable(p,null).usr:'';for(const x of RV?RV.pendientes(p):[])L.push({desde:x.r&&x.r.ts,resp:r,etapa:p.etapa})}
   for(const t of Object.values((a.S().config||{}).tareas||{}))if(t&&t.estado!=='resuelta')L.push({desde:t.creada,resp:t.asignado,etapa:t.doc&&a.S().poev[t.doc]?a.S().poev[t.doc].etapa:''});
@@ -68,7 +75,7 @@ const PER=[['30','Últimos 30 días'],['90','Últimos 90 días'],['365','Último
 function vIndicadores(q){const a=A();if(!a.canW&&!a.canAprob)return`<div class="card" role="note" style="margin-top:18px"><h1 style="font-size:1.6rem">Indicadores</h1><p>Los indicadores de mejora los ven quienes documentan y revisan.</p></div>`;
   const per=PER.some(p=>p[0]===(q&&q.get('periodo')))?q.get('periodo'):'90',desde=per==='todo'?null:Date.now()-(+per)*864e5,et=(q&&q.get('etapa'))||'';
   const docs=a.poevs().map(p=>({...p})).filter(p=>!et||p.etapa===et);
-  const R=window.Medicion.calcular({docs,etapas:a.etapas().filter(e=>!et||e.id===et),abiertos:abiertos().filter(x=>!et||x.etapa===et),cap:a.isAdmin?cap():null,desde,vigenteDe:a.vigenteDe});
+  const R=window.Medicion.calcular({docs,etapas:a.etapas().filter(e=>!et||e.id===et),abiertos:abiertos().filter(x=>!et||x.etapa===et),cap:a.isAdmin?cap():null,exig:exig(),desde,vigenteDe:a.vigenteDe});
   const tarjeta=x=>`<article class="card k-metrica"><h3>${h(x.t)}</h3><p class="mdv">${h(window.Medicion.mostrar(x))}</p>
     ${x.fmt==='pct'&&x.valor!=null?`<div class="k-medidor" aria-hidden="true"><span style="width:${Math.max(0,Math.min(100,x.valor*100))}%"></span></div><p class="sm">${x.num} de ${x.n}</p>`:''}${x.fmt==='mediana'&&x.valor!=null?`<p class="sm">Mediana de ${x.n} ${x.n===1?'caso':'casos'}</p>`:''}
     ${x.fmt==='tramos'?`<ul class="sm">${x.tramos.map(r=>`<li>${h(r.k)}: <b>${r.n}</b></li>`).join('')}</ul>${x.porResp.length?`<p class="sm"><b>Por responsable:</b> ${x.porResp.slice(0,6).map(([k,v])=>h(k)+' '+v).join(' · ')}</p><p class="sm"><b>Por etapa:</b> ${x.porEtapa.slice(0,6).map(([k,v])=>h(k)+' '+v).join(' · ')}</p>`:''}`:''}

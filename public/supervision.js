@@ -349,6 +349,7 @@ function vPersona(n,mio){const a=A(),me=yo();pedir();
    ${kpi('Plazos cumplidos',m.plazos.con?`${m.plazos.cumplidos}<small> de ${m.plazos.con}</small>`:'–',m.vencidos?`<span class="pc">${m.vencidos} ${plq(m.vencidos,'vencido','vencidos')}</span>`:m.porVencer?`${m.porVencer} por vencer en 7 días`:'Ningún plazo vencido')}
    ${kpi('Avance de los borradores',m.avance==null?'–':Math.round(m.avance)+'%','contenido completado, en promedio')}
   </div>
+  ${mio&&window.CONSULTA&&CONSULTA.misCompetencias?CONSULTA.misCompetencias():''}
   <section class="card sv-sec" aria-labelledby="pp-h"><h2 id="pp-h">${mio?'Lo que tienes que corregir':'Lo que tiene por corregir'}</h2>${pend.length?`<ul class="obl">${pend.map(({p,r,o})=>obsItem(p,r,o,{doc:true,lectura:!mio&&!a.canAprob})).join('')}</ul>`:`<p class="mut">${mio?'No tienes observaciones abiertas.':'Sin observaciones abiertas.'}</p>`}</section>
   <section class="sv-sec" aria-labelledby="pt-h"><h2 id="pt-h">${mio?'Mis documentos':'Sus documentos'}</h2>${tableroHTML({persona:nm},{fijo:!mio,id:'p',max:8})}</section>
   ${sinR.length?`<section class="card sv-sec" aria-labelledby="ps-h"><h2 id="ps-h">Documentos sin responsable</h2><p class="sm mut">Puedes tomar uno: quedará a tu cargo y el supervisor lo verá en el tablero.</p><ul class="tl">${sinR.slice(0,6).map(p=>`<li><a href="${docH(p.codigo)}"><b>${h(p.codigo)}</b> ${h(p.titulo||'')}</a><button class="sm" data-sv="tomar" data-c="${h(p.codigo)}">Tomar</button></li>`).join('')}</ul></section>`:''}
@@ -358,7 +359,7 @@ function vPersona(n,mio){const a=A(),me=yo();pedir();
     <h3 class="sv-h3">Últimas acciones</h3>${C.rows?C.rows.length?`<ul class="tl tl-act">${C.rows.slice(0,15).map(linea).join('')}</ul>`:'<p class="mut">Sin acciones registradas.</p>':C.err?`<p class="pc">${h(C.err)}</p>`:'<p class="mut">Cargando…</p>'}</section>
   </div>
   <section class="card sv-sec" aria-labelledby="pe-h"><h2 id="pe-h">Evaluaciones</h2>${a.isAdmin&&!mio&&nm!==me?'<p class="sm mut">Cada evaluación guarda una fotografía de los indicadores de ese momento. Tú decides si la persona la ve en «Mi trabajo».</p>':mio?'<p class="sm mut">Las evaluaciones que el supervisor decidió compartir contigo.</p>':''}
-   ${C.evals?(()=>{const ev=C.evals.filter(e=>(e.data||{}).tipo!=='capacitacion'),cp=C.evals.filter(e=>(e.data||{}).tipo==='capacitacion');return(ev.length?ev.map(e=>evalHTML(e,nm)).join(''):`<p class="mut">${mio?'Aún no tienes evaluaciones compartidas.':'Aún no hay evaluaciones.'}</p>`)+(cp.length&&window.CONSULTA?CONSULTA.capLista(cp):'')})():C.err?'':'<p class="mut">Cargando…</p>'}</section>`}
+   ${C.evals?(()=>{const CAPT=['capacitacion','lectura'],ev=C.evals.filter(e=>!CAPT.includes((e.data||{}).tipo)),cp=C.evals.filter(e=>CAPT.includes((e.data||{}).tipo));return(ev.length?ev.map(e=>evalHTML(e,nm)).join(''):`<p class="mut">${mio?'Aún no tienes evaluaciones compartidas.':'Aún no hay evaluaciones.'}</p>`)+(cp.length&&window.CONSULTA?CONSULTA.capLista(cp):'')})():C.err?'':'<p class="mut">Cargando…</p>'}</section>`}
 function evaluar(n){const a=A(),mes=hoy().slice(0,7);
   a.modal('Evaluación de '+n,`<p class="rec">Se guarda con los indicadores de hoy. Califica de 1 a 5 lo que puedas fundamentar y escribe ejemplos concretos.</p>
    <label for="evp">Período</label><input id="evp" value="${h(mes)}" maxlength="40">
@@ -427,5 +428,5 @@ document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.
 
 window.XV=window.XV||{};
 Object.assign(window.XV,{supervision:vSupervision,tablero:vTablero,'mi-avance':()=>vPersona(yo(),true)});
-window.SUP={panelDoc,panelEditor,avisoEnvio,abrirNota,asignar,nav,top,vPersona,lugar,cargarEquipo,get EQ(){return EQ}};
+window.SUP={olvidarPersona:n=>{delete PER[n]},panelDoc,panelEditor,avisoEnvio,abrirNota,asignar,nav,top,vPersona,lugar,cargarEquipo,get EQ(){return EQ}};
 })();
