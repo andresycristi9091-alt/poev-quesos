@@ -169,3 +169,30 @@ test('riesgos y KPI: matriz con residual, indicador manual con meta e indicador 
   await toast(/Indicador guardado/);
   await ed.page.waitForFunction(() => /1 cumplen la meta/.test(document.querySelector('.kpis').innerText.replace(/\s+/g, ' ')), null, { timeout: 15000 });
 });
+
+test('mapa de procesos: macroproceso, subproceso y migas en la etapa', opc, async () => {
+  const ed = await entrar(E, 'ver.editor', '#mapa?organizar=1');
+  const toast = re => ed.page.waitForFunction(r => [...document.querySelectorAll('.toast')].some(t => new RegExp(r).test(t.textContent)), re.source, { timeout: 15000 });
+  await ed.page.fill('#mpn', 'Producción');
+  await ed.page.selectOption('#mpc', 'operativo');
+  await ed.page.click('form[data-mp=nuevo-macro] button');
+  await toast(/Macroproceso agregado/);
+  await ed.page.waitForSelector('select[data-mp=macro] option:not([value=""])', { state: 'attached' });
+  const ids = await ed.page.$$eval('select[data-mp=macro]', L => L.map(s => s.dataset.id));
+  assert.ok(ids.length >= 2, 'hay al menos dos etapas');
+  const [p, s] = ids;
+  const mid = await ed.page.$eval(`select[data-mp=macro][data-id="${p}"] option:not([value=""])`, o => o.value);
+  await ed.page.selectOption(`select[data-mp=macro][data-id="${p}"]`, mid);
+  await toast(/macroproceso actualizado/);
+  await ed.page.selectOption(`select[data-mp=padre][data-id="${s}"]`, p);
+  await toast(new RegExp(s + ' queda dentro de ' + p));
+  // el padre ya no puede quedar dentro de su hijo
+  assert.equal(await ed.page.$eval(`select[data-mp=padre][data-id="${p}"]`, (el, s) => [...el.options].some(o => o.value === s), s), false);
+  await ed.page.goto(E.url + '/#mapa');
+  await ed.page.waitForSelector('.mp-operativo .mpm');
+  const op = await texto(ed.page, '.mp-operativo');
+  assert.match(op, /Producción/);
+  assert.equal(await ed.page.$$eval(`.mpl > li a[href="#proceso-${encodeURIComponent(p)}"] ~ ul a[href="#proceso-${encodeURIComponent(s)}"]`, L => L.length), 1, 'el subproceso cuelga de su proceso');
+  await ed.page.goto(E.url + '/#proceso-' + encodeURIComponent(s));
+  await ed.page.waitForFunction(() => /Mapa/.test(document.querySelector('#main').innerText) && /Producción/.test(document.querySelector('#main').innerText), null, { timeout: 15000 });
+});

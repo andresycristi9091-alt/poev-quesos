@@ -244,3 +244,23 @@ test('KPI: periodos, semáforo con tolerancia, tendencia y fuentes automáticas'
   assert.deepEqual(R.automatico('vigentes', { docs: [{ estado: 'Aprobado' }, { estado: 'Borrador', vigente: { v: 1 } }, { estado: 'Borrador' }, { estado: 'Obsoleto' }] }), { valor: 66.7, n: 3 });
   assert.equal(R.automatico('riesgosAltos', { hoy, riesgos: [{ prob: 4, imp: 4 }, { prob: 5, imp: 5, estado: 'cerrado' }, { prob: 1, imp: 1 }] }).valor, 1);
 });
+
+test('mapa de procesos: jerarquía sin ciclos ni más de tres niveles, macroproceso heredado y bandas', () => {
+  const M = require('../public/mapa');
+  const et = { A: { nombre: 'Recepción', orden: 1, macro: 'prod' }, B: { padre: 'A', orden: 2 }, C: { padre: 'B' }, D: { orden: 3, tipo: 'apoyo' }, X: { padre: 'Y' }, Y: { padre: 'X' } };
+  assert.equal(M.puedePadre(et, 'A', 'C').ok, false, 'sin ciclos');
+  assert.match(M.puedePadre(et, 'D', 'C').motivo, /3 niveles/);
+  assert.equal(M.puedePadre(et, 'D', 'B').ok, true);
+  assert.equal(M.puedePadre(et, 'D', 'D').ok, false);
+  assert.equal(M.macroDe(et, 'C'), 'prod', 'el subproceso hereda el macroproceso');
+  assert.equal(M.enCiclo(et, 'X'), true);
+  const T = M.arbol({ macros: { prod: { nombre: 'Producción', categoria: 'operativo' }, dir: { nombre: 'Dirección', categoria: 'estrategico' } }, etapas: et,
+    docs: [{ etapa: 'C', estado: 'Aprobado' }, { etapa: 'A', estado: 'Borrador' }, { etapa: 'A', estado: 'Obsoleto' }], esApoyo: e => e.tipo === 'apoyo' });
+  const prod = T.operativo.macros[0];
+  assert.deepEqual([prod.nombre, prod.procesos[0].id, prod.procesos[0].hijos[0].hijos[0].id], ['Producción', 'A', 'C']);
+  assert.deepEqual(prod.procesos[0].docsTotal, { total: 2, vigentes: 1 }, 'suma lo de los subprocesos; los obsoletos no cuentan');
+  assert.deepEqual(T.apoyo.sueltos.map(n => n.id), ['D']);
+  assert.deepEqual(T.operativo.sueltos.map(n => n.id).sort(), ['X', 'Y'], 'un ciclo no hace desaparecer etapas');
+  assert.equal(T.estrategico.macros[0].procesos.length, 0);
+  assert.deepEqual(M.ruta({ prod: { nombre: 'Producción' } }, et, 'C').map(x => x.nombre), ['Producción', 'Recepción', 'B', 'C']);
+});
