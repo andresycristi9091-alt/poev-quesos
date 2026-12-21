@@ -60,7 +60,8 @@ function vProceso(id){
  const box=(t,v)=>`<div class="card sp"><b>${t}</b>${lines(v).length?'<ul>'+lines(v).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':`<p class="mut sm">Sin datos. <span class="pc">${esc(a.PC)}</span></p>`}</div>`;
  const all=a.etapas(),sig=Array.isArray(e.sig)?e.sig.map(x=>x+' · '+a.etName(x)).join(', ')||'Fin del flujo':(()=>{const P=all.filter(x=>!isApoyo(x)),i=P.findIndex(x=>x.id===id);return isApoyo(E)?'No aplica (proceso de apoyo)':P[i+1]?P[i+1].id+' · '+P[i+1].nombre+' (automático, por orden)':'Fin del flujo (automático)'})();
  const TT=window.FLOW?FLOW.TACT:[];
- return`<p class="sm"><a href="${esc(a.volverLista('procesos'))}">← Procesos</a></p>
+ const migas=window.Mapa?window.Mapa.ruta((a.S().config||{}).mapa||{},a.S().etapas||{},id):[],subs=Object.entries(a.S().etapas||{}).filter(([k,x])=>k!==id&&x&&x.padre===id);
+ return`<p class="sm"><a href="${esc(a.volverLista('procesos'))}">← Procesos</a>${migas.length>1?` · <a href="#mapa">Mapa</a> › ${migas.slice(0,-1).map(m=>m.k==='macro'?esc(m.nombre):`<a href="#proceso-${enc(m.id)}">${esc(m.id)}</a>`).join(' › ')}`:''}</p>${subs.length?`<p class="sm">Subprocesos: ${subs.map(([k,x])=>`<a href="#proceso-${enc(k)}">${esc(k)} · ${esc(x.nombre||'')}</a>`).join(', ')}</p>`:''}
  <div class="row" style="justify-content:space-between"><div><div class="row"><b>${esc(id)}</b>${levChip(levE(E))}<span class="chip">${isApoyo(E)?'Proceso de apoyo':'Etapa principal'} · orden ${esc(e.orden)}</span></div><h1 style="margin-top:6px">${esc(e.nombre||id)}</h1><p class="mut" style="margin:0">${esc(e.descripcion||'')}</p></div>
  <div class="row">${a.canW?`<button class="p" data-pa="editar" data-id="${esc(id)}">Editar todo</button><button data-pa="nuevodoc" data-id="${esc(id)}">+ Documento de esta etapa</button><button data-tn="anotar" data-etapa="${esc(id)}">Anotar en terreno</button><button class="x" data-pa="borrar" data-id="${esc(id)}">Borrar etapa</button>`:''}</div></div>
  ${a.canW?`<div class="row" style="margin:12px 0"><label for="plv" style="margin:0">Estado del levantamiento</label><select id="plv" data-pl="${esc(id)}" style="width:auto">${LEVS.map(l=>`<option ${levE(E)===l?'selected':''}>${l}</option>`).join('')}</select></div>`:''}
@@ -140,6 +141,7 @@ async function renameRefs(old,nid){
  for(const [c,f] of Object.entries(S.fuentes))if(f.etapas===old)await a.write('fuentes/'+c,{etapas:nid},true);
  for(const [c,q] of Object.entries(S.productos))if((q.etapas||[]).includes(old))await a.write('productos/'+c,{etapas:q.etapas.map(x=>x===old?nid:x)},true);
  for(const [c,e] of Object.entries(S.etapas))if(c!==old&&Array.isArray(e.sig)&&e.sig.includes(old))await a.write('etapas/'+c,{sig:e.sig.map(x=>x===old?nid:x)},true);
+ for(const [c,e] of Object.entries(S.etapas))if(c!==old&&e&&e.padre===old)await a.write('etapas/'+c,{padre:nid},true); // jerarquía (Fase 4.5)
  a.EVT('etapa_renombrada',{old,neu:nid});
  await a.del('etapas/'+old);
 }

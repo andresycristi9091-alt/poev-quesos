@@ -31,7 +31,7 @@ function cargarApi() {
   for (const k of Object.keys(require.cache)) if (k.startsWith(api)) delete require.cache[k];
   return {
     L: require('../api/_lib'), auth: require('../api/auth'), db: require('../api/db'), audit: require('../api/audit'),
-    blob: require('../api/blob'), ordenes: require('../api/supersuite/ordenes'), revision: require('../api/revision'), equipo: require('../api/equipo'), salud: require('../api/salud')
+    blob: require('../api/blob'), ordenes: require('../api/supersuite/ordenes'), revision: require('../api/revision'), equipo: require('../api/equipo'), salud: require('../api/salud'), v1: require('../api/v1')
   };
 }
 

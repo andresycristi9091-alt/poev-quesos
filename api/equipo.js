@@ -7,6 +7,7 @@ const L = require('./_lib');
    GET ?evaluaciones=usuario  evaluaciones del desempeño: el supervisor ve todas; la persona, solo las que se le compartieron.
    POST {action:'evaluar', usr, periodo, notas, fortalezas, mejorar, visible, metricas}   solo el supervisor
    POST {action:'evaluacion_borrar', id}                                                  solo el supervisor
+   POST {action:'lectura', codigo, version}   cualquiera, para sí: confirma que leyó la versión vigente (Fase 4.1)
    Multiempresa: cada consulta se limita a la empresa de la sesión (emp = u.e). */
 const SIN_TRABAJO = ['login', 'logout', 'login_fallido', 'error_cliente', 'sesiones_cerradas', 'clave_cambiada', 'cuenta_activada', 'clave_restablecida'];
 const CRITERIOS = ['calidad', 'plazos', 'autonomia', 'colaboracion'];
@@ -52,8 +53,12 @@ module.exports = async (req, res) => {
       if (q.capacitacion) {
         if (!L.isSupervisor(u)) return res.status(403).json({ error: 'La matriz de capacitación la ve el supervisor' });
         const rows = await quiet(() => L.sql`select id, usr, autor, periodo, data, visible, creada from evaluaciones
-          where emp = ${u.e} and data->>'tipo' = 'capacitacion' order by creada desc limit 2000`, []);
-        return res.json({ rows });
+          where emp = ${u.e} and data->>'tipo' in ('capacitacion', 'lectura') order by creada desc limit 5000`, []);
+        // para las competencias exigidas (Fase 4.1): perfil y unidad de cada persona, y el árbol de unidades
+        const personas = await quiet(() => L.sql`select name, role, perfil, unidad from users where emp = ${u.e} and role <> 'supervisor' order by id`, []);
+        const unidades = await quiet(() => L.sql`select id, nombre, padre from unidades where emp = ${u.e} order by nombre`, []);
+        const perfiles = await quiet(() => L.sql`select clave, nombre from perfiles where emp = ${u.e} and not borrado order by nombre`, []);
+        return res.json({ rows, personas, unidades, perfiles, hoy: await hoyDe(u.e) });
       }
       if (q.evaluaciones) {
         const p = cut(q.evaluaciones, 60);
@@ -77,9 +82,28 @@ module.exports = async (req, res) => {
       return res.json({ yo: u.n, rol: u.r, hoy: await hoyDe(u.e), ahora: Date.now(), equipo, actividad: act });
     }
     if (req.method !== 'POST') return res.status(405).json({ error: 'Método no permitido' });
-    if (!L.isSupervisor(u)) return res.status(403).json({ error: 'Solo el supervisor registra evaluaciones del desempeño' });
     if (u.cambiar) return res.status(403).json({ error: 'Primero cambia tu contraseña (menú de tu usuario, arriba a la derecha)' });
     const b = await L.body(req);
+    /* lectura confirmada (Fase 4.1): cada persona deja constancia de que leyó la versión VIGENTE de un documento.
+       No autoriza a operar: eso lo decide el supervisor en Capacitación. Solo para sí misma y solo la versión que rige. */
+    if (b.action === 'lectura') {
+      const codigo = cut(b.codigo, 60).toUpperCase();
+      const [doc] = await L.sql`select data from docs where emp = ${u.e} and col = 'poev' and id = ${codigo}`;
+      if (!doc) return res.status(400).json({ error: 'No existe el documento ' + codigo });
+      const d = doc.data || {}, est = d.estado || 'Borrador';
+      const vigente = est === 'Aprobado' ? (+d.version || 1) : est !== 'Obsoleto' && d.vigente && +d.vigente.v ? +d.vigente.v : 0;
+      if (!vigente) return res.status(400).json({ error: 'Ese documento no tiene una versión vigente que leer' });
+      if (parseInt(b.version) !== vigente) return res.status(409).json({ error: 'Rige otra versión (v' + vigente + '): vuelve a abrir el documento', vigente });
+      const fecha = await hoyDe(u.e);
+      const [ya] = await L.sql`select id from evaluaciones where emp = ${u.e} and usr_id = ${u.id} and data->>'tipo' = 'lectura'
+        and data->>'codigo' = ${codigo} and data->>'version' = ${String(vigente)} and data->>'fecha' = ${fecha}`;
+      if (ya) return res.json({ ok: true, id: Number(ya.id), repetida: true });
+      const data = { tipo: 'lectura', codigo, version: vigente, fecha };
+      const [r] = await L.sql`insert into evaluaciones(emp, usr, usr_id, autor, periodo, data, visible) values(${u.e}, ${u.n}, ${u.id}, ${u.n}, ${'LEC ' + codigo + ' v' + vigente}, ${JSON.stringify(data)}::jsonb, true) returning id`;
+      await L.audit(req, u, 'lectura_confirmada', 'equipo', u.n, { codigo, version: vigente });
+      return res.json({ ok: true, id: Number(r.id) });
+    }
+    if (!L.isSupervisor(u)) return res.status(403).json({ error: 'Solo el supervisor registra evaluaciones del desempeño' });
     if (b.action === 'evaluar') {
       const usr = cut(b.usr, 60);
       const [m] = await L.sql`select id, name from users where emp = ${u.e} and lower(name) = lower(${usr})`;

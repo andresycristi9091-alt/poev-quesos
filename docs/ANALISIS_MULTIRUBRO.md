@@ -521,6 +521,24 @@ Pero **todavía es una aplicación de planta láctea con un módulo multirubro a
 - Flujos de aprobación de N niveles.
 - Notificaciones, SSO, API pública, OCR, multi-idioma, marketplace de paquetes y nuevos rubros.
 
+> **Estado: Fase 4 implementada en su mayor parte** (pruebas en `test/fase4.test.js` y `test-e2e/fase4.test.js`).
+> 1. **Competencias** (`public/competencias.js`): reglas de qué se exige por rol, perfil o unidad (autorización para operar o lectura confirmada), con vigencia en meses; matriz y vencimientos en Capacitación, y «Lo que se me exige» en Mi trabajo. La lectura la confirma la persona en la consulta del documento (`api/equipo.js`, acción `lectura`).
+> 2. **Mantención** (`public/mantencion.js`): planes por equipo (preventiva, calibración, inspección…) con frecuencia, ejecuciones conformes o no conformes y agenda en `#mantencion`.
+> 3. **Registros en terreno** (`public/registros.js`, `registros-ui.js`): cualquier documento vigente se ejecuta como lista de verificación; el servidor arma los ítems desde la versión vigente, calcula el resultado y firma (persona, rol y hora del servidor). Un registro firmado no se modifica. Cola sin conexión y ubicación opcional.
+> 4. **Riesgos y KPI** (`public/riesgos.js`, `gestion.js`): matriz 5×5 con riesgo inherente y residual, revisión periódica y sugerencias desde los pasos con ⚠; indicadores manuales por periodo y automáticos (registros conformes, mantención al día, documentos vigentes, riesgos altos abiertos) con semáforo y tendencia.
+> 5. **Mapa de procesos** (`public/mapa.js`, `mapa-ui.js`): macroprocesos estratégicos, operativos y de apoyo; etapas con proceso padre (hasta 3 niveles) y migas en la ficha.
+> 6. **Aprobación por niveles** (`public/aprobaciones.js`, `aprobaciones-ui.js`): flujos por tipo y etapa, niveles con roles, perfiles o personas y quórum, y delegaciones con fechas. El visto bueno lo registra el servidor (`api/revision.js`, acción `visto`) y no deja aprobar sin todos los niveles.
+> 7. **API pública** (`api/v1.js`): claves por organización (`#api-claves`; se guarda solo la huella SHA-256 y la clave se muestra una vez), de solo lectura: lista maestra, versión vigente de un documento, registros firmados, KPI y riesgos; 600 consultas cada 10 minutos por clave.
+> 8. **Avisos** (`public/avisos.js`, `avisos-ui.js`): `#avisos` junta lo que le toca a cada persona (vencimientos, lecturas, vistos buenos, aprobaciones, mantención, riesgos, KPI y registros no conformes) con contador en el menú; notificación del navegador opcional, una vez por aviso.
+> 9. **Idioma del menú** (`public/idioma.js`): inglés y portugués para el menú y los títulos principales, elegido en `#preferencias` (o el idioma de la organización).
+>
+> **Pendiente:**
+> - **Notificaciones por correo o push en segundo plano:** requieren un proveedor de correo y claves VAPID en el servidor.
+> - **SSO** (SAML/OIDC): requiere un proveedor de identidad por organización.
+> - **OCR** de documentos escaneados: requiere un servicio externo o un motor en el navegador.
+> - **Marketplace de paquetes** y **nuevos rubros** más allá de los cinco paquetes actuales.
+> - **Traducción completa** de las pantallas y de los paquetes: hoy solo el menú y los títulos principales.
+
 ---
 
 ## 6. Límites de este análisis
