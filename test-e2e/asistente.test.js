@@ -57,6 +57,27 @@ test('asistente: se pregunta desde cualquier pantalla y responde con enlaces a l
   await page.waitForFunction(n => document.querySelectorAll('#as-log .as-a').length === n + 1 && !document.querySelector('.as-c'), 1);
   assert.equal(pedidos.at(-1).pregunta, 'como paso un diagrama a bizagi');
 
+  // la conversación se guarda con la persona y la empresa; «Nueva conversación» descarta una respuesta que aún no llega
+  const claves = await page.evaluate(() => Object.keys(sessionStorage).filter(k => k.startsWith('kairoth.asistente')));
+  assert.equal(claves.length, 1);
+  assert.match(claves[0], /^kairoth\.asistente:[^:]+:demo\.editor$/);
+  await page.unroute('**/api/asistente');
+  let soltar;
+  const espera = new Promise(ok => { soltar = ok; });
+  await page.route('**/api/asistente', async r => {
+    if (r.request().method() === 'GET') return r.fulfill({ json: { ia: true, proveedor: 'gemini' } });
+    await espera;
+    return r.fulfill({ json: { modo: 'ia', respuesta: 'Respuesta tardía', fuentes: [] } }).catch(() => {});
+  });
+  await page.fill('#as-q', '¿Cómo hago algo lento?');
+  await page.keyboard.press('Enter');
+  await page.waitForSelector('#as-log .as-c');
+  await page.click('[data-as="nueva"]');
+  soltar();
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('#as-log .as-t').count(), 0, 'la respuesta tardía no entra en la conversación nueva');
+  assert.equal(await page.locator('#as-env').isDisabled(), false, 'se puede volver a preguntar');
+
   // sin desplazamiento lateral en el celular
   await page.setViewportSize({ width: 360, height: 740 });
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);

@@ -9,12 +9,16 @@
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const $=s=>document.querySelector(s);
 const tr=s=>window.I18N?window.I18N.t(s):s;
-const K='kairoth.asistente';
+/* la conversación es de cada persona y empresa: otra sesión en la misma pestaña no la ve (y al salir se borra, shim.js) */
+const K=()=>{const a=window.APP,m=(a&&a.me&&a.me())||{};return'kairoth.asistente:'+((m.empresa&&m.empresa.id)||m.e||'')+':'+String(m.name||(a&&a.yo&&a.yo())||'').toLowerCase()};
 const MAX=500;
 const SUGERENCIAS=['¿Cómo creo un documento nuevo?','¿Cómo envío un documento a revisión?','¿Cómo apruebo un documento con firma?','¿Cómo descargo un diagrama para Bizagi?','¿Cómo creo un usuario?','¿Cómo hago un respaldo completo?'];
-const lee=()=>{try{const x=JSON.parse(sessionStorage.getItem(K)||'null');return x&&Array.isArray(x.turnos)?x:{turnos:[]}}catch(e){return{turnos:[]}}};
-const guarda=()=>{try{sessionStorage.setItem(K,JSON.stringify({turnos:E.turnos.slice(-20)}))}catch(e){}};
-const E={...lee(),ocupado:false,ia:null,proveedor:null,desde:null,auto:'',consultado:false};
+const lee=k=>{try{const x=JSON.parse(sessionStorage.getItem(k)||'null');return x&&Array.isArray(x.turnos)?x.turnos:[]}catch(e){return[]}};
+const guarda=()=>{try{if(E.clave)sessionStorage.setItem(E.clave,JSON.stringify({turnos:E.turnos.slice(-20)}))}catch(e){}};
+/* gen identifica la conversación: una respuesta que llega después de «Nueva conversación» se descarta */
+const E={clave:'',turnos:[],ocupado:false,gen:0,pedido:null,ia:null,proveedor:null,desde:null,auto:'',consultado:false};
+function cargar(){const k=K();if(k!==E.clave){reiniciar();E.clave=k;E.turnos=lee(k)}}
+function reiniciar(){E.gen++;if(E.pedido)try{E.pedido.abort()}catch(e){}E.pedido=null;E.ocupado=false;E.turnos=[];E.auto=''}
 
 /* formato mínimo y seguro: se escapa todo y solo se reconocen **negrita**, [nombre](#pantalla) y listas */
 function formato(t){
@@ -45,6 +49,7 @@ function aviso(){
     :'<p class="sm mut" id="as-aviso">Respondo con las secciones de la ayuda de Kairoth que más se parecen a tu pregunta. Con una clave gratuita de Gemini o Groq configurada en el servidor, las respuestas vienen redactadas paso a paso.</p>'}
 
 function vista(q){
+  cargar();
   E.desde=q&&q.get('desde')||null;
   const pedida=(q&&q.get('q')||'').trim().slice(0,MAX);
   /* la pregunta de la dirección se hace una vez: luego la dirección queda limpia (recargar no la repite) */
@@ -74,15 +79,17 @@ async function preguntar(texto){
   if(texto.length<3||E.ocupado)return;
   const historial=E.turnos.filter(t=>!t.error).map(t=>({rol:t.rol,texto:t.secciones?'':t.texto})).filter(t=>t.texto).slice(-6);
   E.turnos.push({rol:'persona',texto});E.ocupado=true;pintar();
+  const gen=E.gen,pedido=new AbortController();E.pedido=pedido;
   let t;
   try{
-    const r=await fetch('/api/asistente',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({pregunta:texto,pantalla:E.desde,historial})});
+    const r=await fetch('/api/asistente',{method:'POST',credentials:'same-origin',signal:pedido.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({pregunta:texto,pantalla:E.desde,historial})});
     const j=await r.json().catch(()=>({}));
     if(!r.ok)t={rol:'asistente',error:true,texto:j.error||'No pude responder ahora. Vuelve a intentarlo en un momento.'};
     else if(j.modo==='ia')t={rol:'asistente',texto:j.respuesta,fuentes:j.fuentes||[]};
     else t={rol:'asistente',texto:j.motivo==='sin-respuesta'?'El servicio de IA no respondió. Esto es lo que dice la ayuda:':'Esto es lo que dice la ayuda de Kairoth:',secciones:j.secciones||[]};
   }catch(e){t={rol:'asistente',error:true,texto:navigator.onLine===false?'Sin conexión: el asistente necesita internet. Mientras, revisa Ayuda y guía.':'No pude responder ahora. Vuelve a intentarlo en un momento.'}}
-  E.turnos.push(t);E.ocupado=false;guarda();pintar();
+  if(gen!==E.gen)return; // la conversación cambió mientras esperaba
+  E.pedido=null;E.turnos.push(t);E.ocupado=false;guarda();pintar();
   const q=$('#as-q');if(q&&document.activeElement!==q&&!document.activeElement?.closest('#as-log'))q.focus();
 }
 
@@ -90,7 +97,7 @@ document.addEventListener('submit',e=>{if(e.target.id!=='as-form')return;e.preve
 document.addEventListener('keydown',e=>{if(e.target.id!=='as-q'||e.key!=='Enter'||e.shiftKey||e.isComposing)return;e.preventDefault();$('#as-form').requestSubmit()});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-as]');if(!b)return;
   if(b.dataset.as==='sugerir')preguntar(b.textContent);
-  if(b.dataset.as==='nueva'){E.turnos=[];E.auto='';guarda();pintar();const q=$('#as-q');if(q)q.focus()}});
+  if(b.dataset.as==='nueva'){reiniciar();guarda();pintar();const q=$('#as-q');if(q)q.focus()}});
 
 window.XV=Object.assign(window.XV||{},{asistente:vista});
 /* pantalla de origen: las fichas (poev-…, proceso-…, maquina-…) cuentan como su lista */
