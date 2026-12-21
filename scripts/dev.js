@@ -46,7 +46,7 @@ async function iniciar({ puerto = Number(process.env.PORT) || 5173, semilla = tr
     await sql.transaction(consultasSemilla(sql,id,paquete('municipal')));
   }
   if (rubros) await sembrarRubros(A, sql); // una organización por paquete: alimentos.admin, clinico.admin…
-  const RUTAS = { '/api/supervision': require('../api/supervision'), '/api/multirubro': require('../api/multirubro'), '/api/auth': A.auth, '/api/db': A.db, '/api/audit': A.audit, '/api/blob': A.blob, '/api/supersuite/ordenes': A.ordenes, '/api/revision': A.revision, '/api/equipo': A.equipo, '/api/salud': require('../api/salud'), '/api/v1': require('../api/v1') };
+  const RUTAS = { '/api/supervision': require('../api/supervision'), '/api/multirubro': require('../api/multirubro'), '/api/auth': A.auth, '/api/db': A.db, '/api/audit': A.audit, '/api/blob': A.blob, '/api/supersuite/ordenes': A.ordenes, '/api/revision': A.revision, '/api/equipo': A.equipo, '/api/salud': require('../api/salud'), '/api/v1': require('../api/v1'), '/api/asistente': require('../api/asistente') };
 
   const srv = http.createServer(async (req, res) => {
     try {

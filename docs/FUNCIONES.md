@@ -118,6 +118,15 @@ Permisos: **Supervisor** (todo, incluidos los datos de la empresa, la configurac
 - **Evaluaciones**: solo el supervisor registra una evaluación (calidad, plazos, autonomía y colaboración, de 1 a 5, con comentario) y decide si la persona la ve. Cada una guarda los indicadores de ese momento.
 - **En línea**: la app abierta en los últimos 75 segundos. La pantalla en que está cada persona solo la ve quien supervisa; nunca la dirección IP.
 
+## Asistente
+Para cuando no recuerdas cómo se hace algo. Se abre desde **Ayuda y guía → Preguntar al asistente**, desde el menú (**Asistente**, en el grupo de ayuda), desde el botón **Ayuda de esta pantalla** (enlace «Preguntar al asistente», que recuerda en qué pantalla estabas) o desde **Buscar** (/ o Ctrl+K): escribe lo que quieres hacer y elige «¿No sabes cómo hacerlo? Pregúntale al asistente».
+- Escribe la pregunta como te salga («¿cómo apruebo un documento?», «no me acuerdo dónde se cambia el logo») y pulsa **Preguntar** o Enter (Mayús + Enter agrega una línea). También hay preguntas de ejemplo para tocar.
+- Responde con los pasos y el nombre de los botones, y con enlaces a la pantalla donde se hace. Debajo dice de qué parte de la ayuda sacó la respuesta.
+- Puedes seguir preguntando sobre lo mismo («¿y después?»): recuerda las últimas preguntas de la conversación. **Nueva conversación** la borra. La conversación se conserva mientras la pestaña esté abierta, aunque abras un enlace y vuelvas.
+- Las respuestas las redacta una IA gratuita (Google Gemini o Groq) a partir de esta misma ayuda, y pueden equivocarse. Solo se envía tu pregunta y la pantalla en que estabas, nunca tus documentos ni los datos de la empresa: no escribas contraseñas ni datos personales.
+- Si la instalación no tiene una clave de IA, o el servicio no responde, muestra las secciones de la ayuda que más se parecen a tu pregunta. Necesita conexión a internet.
+- Cada persona puede hacer hasta 30 preguntas por hora (200 por empresa), para cuidar la cuota gratuita.
+
 ## Más
 - **Lista maestra**, **Fuentes** (de dónde sale cada dato, F-001…) y **Guía** de redacción (editable por el supervisor).
 - **Configuración** por temas: *Empresa* (empresa y formato; mapa y límites), *Documentos* (tipos, secciones, plantillas) y *Datos* (tablas y columnas, campos de fichas). En escritorio el índice va a la izquierda; bajo 1100 px es un selector «Ajuste». Las filas de Secciones, Tablas y Campos se pliegan con un resumen (título, contenido y marcas) y se pueden abrir o plegar todas. La barra de guardado queda fija al pie y dice **Cambios sin guardar** o **Guardado**. Se exporta, importa o restablece en *Respaldo*.
@@ -132,5 +141,5 @@ Permisos: **Supervisor** (todo, incluidos los datos de la empresa, la configurac
 
 ## Privacidad y seguridad
 - Sin dependencias externas: librerías y tipografía alojadas en `public/vendor/`; la CSP solo permite el propio dominio.
-- El servidor solo habla con la Supersuite de Aether, si se configura, y solo envía ids (nunca nombres, correos ni contenido).
+- El servidor solo habla con la Supersuite de Aether, si se configura, y solo envía ids (nunca nombres, correos ni contenido). Con una clave de IA configurada, también con Google Gemini o Groq: el Asistente envía solo la pregunta y la ayuda de Kairoth, y el análisis de procedimientos, el material que la organización autorizó enviar.
 - `robots.txt`, cabecera `X-Robots-Tag` y meta `noindex` evitan que los buscadores indexen la plataforma.

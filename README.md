@@ -46,6 +46,7 @@ public/              App (HTML, JS y CSS sin compilar)
   maquinas.js        Fichas de máquinas: manuales, observación en planta, cruce y manual final
   cruce.js           Lógica del cruce manual ↔ planta y del reconocimiento de anotaciones (sin interfaz)
   buscar.js          Búsqueda global
+  asistente.js       Asistente: preguntas de «¿cómo hago…?» respondidas con la ayuda de Kairoth
   secciones.js       Estructura de secciones (compartida con el servidor)
   vendor/            Librerías y tipografía de terceros, con sus licencias
   marca/             Logos de Kairoth (solo para la interfaz)
@@ -57,6 +58,7 @@ api/                 Funciones de servidor (Vercel), todas filtradas por la empr
   audit.js           Registro de auditoría y errores de la app
   blob.js            Fotos y archivos (máx. 4 MB; el tipo de imágenes y PDF se comprueba por sus primeros bytes)
   salud.js           Estado del servicio para monitoreo (sin sesión, sin datos de empresas)
+  asistente.js       Asistente de ayuda (la búsqueda y la llamada a la IA están en lib/asistente.js)
   supersuite/        Órdenes firmadas de la Supersuite
   _lib.js            Sesión, permisos, auditoría, tablas y migración
 scripts/orden.js     Envía una orden firmada como la Supersuite (npm run orden)
@@ -107,6 +109,8 @@ En Vercel, de tipo «sensible»; nunca en el código.
 | `SUPERSUITE_WEBHOOK_SECRET` | Secreto compartido para firmar las órdenes. Sin él no se pueden crear empresas |
 | `SUPERSUITE_URL`, `SUPERSUITE_KEY` | Opcionales: telemetría hacia la Supersuite (solo ids) |
 | `KAIROTH_URL` | Opcional: dirección pública para los enlaces de activación |
+| `GEMINI_API_KEY`, `GROQ_API_KEY` | Opcionales y gratuitas: con una de ellas el **Asistente** redacta las respuestas (sin ellas muestra las secciones de la ayuda). Gemini: crear la clave en https://aistudio.google.com/apikey · Groq: https://console.groq.com/keys. También las usa el análisis de procedimientos (ver [Arquitectura](ARQUITECTURA.md)) |
+| `GEMINI_ASISTENTE_MODEL`, `GROQ_ASISTENTE_MODEL` | Opcionales: modelo del Asistente (por defecto `gemini-flash-lite-latest` y `openai/gpt-oss-20b`). `KAIROTH_AI_PROVIDER=groq` prueba Groq primero. `KAIROTH_ASISTENTE=0` apaga la IA del Asistente (sigue con la ayuda local) |
 | `KAIROTH_S3_ENDPOINT`, `KAIROTH_S3_BUCKET`, `KAIROTH_S3_KEY`, `KAIROTH_S3_SECRET` | Opcionales: guardan los archivos (fotos, PDF) en un almacenamiento S3-compatible (S3, R2, MinIO) en vez de en Postgres; `KAIROTH_S3_REGION` y `KAIROTH_S3_PREFIX` también opcionales. Los archivos antiguos se mueven con `npm run mover:archivos` (ver `lib/archivos.js`) |
 
 ## Desplegar

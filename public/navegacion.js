@@ -12,6 +12,7 @@ const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;'
 const SVG=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
 const IC={
  avisos:SVG('<path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>'),
+ asistente:SVG('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4M12 16h.01"/>'),
  preferencias:SVG('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
  'api-claves':SVG('<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M16 7l3 3M14 9l2 2"/>'),
  espacio:SVG('<path d="m12 3 2.9 5.9 6.6.9-4.8 4.7 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.7 6.6-.9z"/>'),
@@ -71,9 +72,9 @@ function clave(r){
  return r||'inicio'}
 const tr=s=>window.I18N?window.I18N.t(s):s;
 /* los nombres pasan por el idioma elegido en este equipo (idioma.js) */
-const NOMBRE=new Proxy({avisos:'Avisos',preferencias:'Preferencias','api-claves':'API pública',aprobaciones:'Flujos de aprobación',mapa:'Mapa de procesos',riesgos:'Matriz de riesgos',kpi:'KPI y metas',registros:'Registros en terreno',mantencion:'Mantención',espacio:'Mi espacio',inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',procesos:'Procesos',get maquinas(){return T('Equipos')},manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'},{get:(o,k)=>tr(Reflect.get(o,k))});
+const NOMBRE=new Proxy({asistente:'Asistente',avisos:'Avisos',preferencias:'Preferencias','api-claves':'API pública',aprobaciones:'Flujos de aprobación',mapa:'Mapa de procesos',riesgos:'Matriz de riesgos',kpi:'KPI y metas',registros:'Registros en terreno',mantencion:'Mantención',espacio:'Mi espacio',inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',procesos:'Procesos',get maquinas(){return T('Equipos')},manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'},{get:(o,k)=>tr(Reflect.get(o,k))});
 /* grupo al que pertenece cada destino, para la ruta de la cabecera */
-const GRUPO={'api-claves':'admin',preferencias:'ayuda',aprobaciones:'admin',kpi:'manuales',riesgos:'manuales',capacitacion:'manuales',consulta:'manuales',maestra:'manuales',fuentes:'manuales',tablero:'manuales',guia:'ayuda',ajustes:'admin',auditoria:'admin',respaldo:'admin',sistema:'admin',borrar:'admin'};
+const GRUPO={asistente:'ayuda','api-claves':'admin',preferencias:'ayuda',aprobaciones:'admin',kpi:'manuales',riesgos:'manuales',capacitacion:'manuales',consulta:'manuales',maestra:'manuales',fuentes:'manuales',tablero:'manuales',guia:'ayuda',ajustes:'admin',auditoria:'admin',respaldo:'admin',sistema:'admin',borrar:'admin'};
 
 /* destinos según permiso: [clave, href] */
 /* entradas que el rubro no usa (config/rubro.menuOcultar; p. ej. «Máquinas» en servicios). La pantalla sigue existiendo por su enlace */
@@ -83,7 +84,7 @@ function destinos(){const a=A(),w=a.canW,ad=a.isAdmin,ap=a.canAprob,sv=equipo(),
   diario:[['inicio','#inicio'],['avisos','#avisos'],['espacio','#espacio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],...(w||ap?[['bandeja','#bandeja']]:[])],
   lugar:ver([['procesos','#procesos'],['mapa','#mapa'],['maquinas','#maquinas'],['mantencion','#mantencion'],['registros','#registros'],['manuales','#manuales']]),
   docs:ver([...(w||ap?[['tablero','#tablero']]:[]),['maestra','#maestra'],['fuentes','#fuentes'],...(ad?[['capacitacion','#capacitacion']]:[]),...(w||ap?[['indicadores','#indicadores'],['kpi','#kpi'],['riesgos','#riesgos']]:[])]),
-  ayuda:[['guia','#guia'],['preferencias','#preferencias']],
+  ayuda:[['guia','#guia'],['asistente','#asistente'],['preferencias','#preferencias']],
   admin:[['ajustes','#ajustes'],...(ad?[['aprobaciones','#aprobaciones'],['api-claves','#api-claves']]:[]),...(ap?[['auditoria','#auditoria']]:[]),['respaldo','#respaldo'],...(ad?[['sistema','#sistema']]:[]),...(w?[['borrar','#borrar']]:[])]}}
 
 /* El buscador reutiliza los destinos visibles para cada perfil. */
