@@ -209,7 +209,10 @@
     const movs = (Array.isArray(x.movs) ? x.movs : []).map(m => ({ id: cut(m && m.id, 40), ts: cut(m && m.ts, 40), fecha: cut(m && m.fecha, 10), tipo: TIPOS_MOV[m && m.tipo] ? m.tipo : 'conteo',
       sku: cut(m && m.sku, 40), cant: r6(Math.max(0, numero(m && m.cant, 0))), antes: r6(numero(m && m.antes, 0)), saldo: r6(numero(m && m.saldo, 0)), ref: cut(m && m.ref, 60), por: cut(m && m.por, 80), nota: cut(m && m.nota, 300) }))
       .filter(m => m.sku).slice(0, MAX_MOVS);
-    return { stock, movs };
+    /* operaciones ya aplicadas (recibir o descontar un pedido): se guardan junto al stock para no aplicarlas dos veces */
+    const aplicados = {};
+    for (const [k, v] of Object.entries(x.aplicados && typeof x.aplicados === 'object' ? x.aplicados : {}).slice(-400)) if (cut(k, 80)) aplicados[cut(k, 80)] = cut(v, 40);
+    return { stock, movs, aplicados };
   }
   const stockMapa = inv => Object.fromEntries(Object.entries(limpiarInventario(inv).stock).map(([k, v]) => [k, v.cant]));
   /* artículos del inventario: un SKU por fila, en el orden de la lista de insumos */
@@ -219,8 +222,11 @@
     return L;
   }
   /* aplica movimientos [{tipo, sku, cant, ref, nota}] a nombre de «por» en el instante «ts»; devuelve el inventario nuevo */
-  function aplicar(invIn, movs, por, ts) {
+  /* op: identificador de la operación (p. ej. «P123:recibido»); si ya se aplicó, devuelve null y no cambia nada */
+  function aplicar(invIn, movs, por, ts, op) {
     const inv = limpiarInventario(invIn), nuevos = [];
+    if (op && inv.aplicados[op]) return null;
+    if (op) inv.aplicados[cut(op, 80)] = cut(ts, 40);
     (movs || []).forEach((m, i) => {
       const sku = cut(m && m.sku, 40), cant = Math.max(0, numero(m && m.cant, NaN)), tipo = TIPOS_MOV[m && m.tipo] ? m.tipo : null;
       if (!sku || !tipo || !Number.isFinite(cant)) return;
@@ -264,12 +270,13 @@
   const inv = () => P().limpiarInventario((A().S().config || {}).inventario);
   const hayStock = () => Object.keys(inv().stock).length > 0;
   /* guardar el inventario sin pisar lo que otra persona guardó mientras tanto: se recalcula sobre el vigente */
-  async function guardarInv(movs, msg) {
+  async function guardarInv(movs, msg, op) {
     const a = A(), ruta = 'config/inventario';
     for (let i = 0; i < 3; i++) {
-      const nuevo = P().aplicar((a.S().config || {}).inventario, movs, a.yo ? a.yo() : '', new Date().toISOString());
-      const v = a.db && a.db.ver ? a.db.ver(ruta) : 0;
-      const r = await a.write(ruta, nuevo, false, v ? { base: v, onConflict: () => 'otra' } : undefined);
+      const nuevo = P().aplicar((a.S().config || {}).inventario, movs, a.yo ? a.yo() : '', new Date().toISOString(), op);
+      if (!nuevo) { a.toast('Esto ya se aplicó al inventario.'); return 'ya' }
+      const v = a.db && a.db.ver ? a.db.ver(ruta) : 0; // 0: el inventario aún no existe y se crea solo si nadie lo creó antes
+      const r = await a.write(ruta, nuevo, false, { base: v, onConflict: () => 'otra' });
       if (r !== 'otra') { if (r && msg) a.toast(msg); if (r) a.render(); return r }
       if (!a.db.comprobar || !await a.db.comprobar()) break;
     }
@@ -302,7 +309,7 @@
     const a = A(), ruta = 'config/pedidos';
     for (let i = 0; i < 3; i++) {
       const v = a.db && a.db.ver ? a.db.ver(ruta) : 0;
-      const r = await a.write(ruta, { lista: fn(guardados()) }, false, v ? { base: v, onConflict: () => 'otra' } : undefined);
+      const r = await a.write(ruta, { lista: fn(guardados()) }, false, { base: v, onConflict: () => 'otra' });
       if (r !== 'otra') { if (r) { if (msg) a.toast(msg); a.render() } return r }
       if (!a.db.comprobar || !await a.db.comprobar()) break;
     }
@@ -360,7 +367,7 @@
 
   /* --- pestaña Historial --- */
   function tHistorial() {
-    const L = guardados();
+    const ap = inv().aplicados, L = guardados().map(p => ({ ...p, recibido: p.recibido || (ap[p.id + ':recibido'] ? { ts: ap[p.id + ':recibido'] } : null), consumido: p.consumido || (ap[p.id + ':consumido'] ? { ts: ap[p.id + ':consumido'] } : null) }));
     if (!L.length) return '<div class="empty">Aún no hay pedidos guardados. Al guardar uno queda aquí, con quién lo hizo y cuándo.</div>';
     return `<ul class="tl">${L.map(p => `<li><b>Semana ${h(p.semana || '—')}</b> · ${h(String(p.ts || '').slice(0, 16).replace('T', ' '))} · ${h(p.por || '')} · ${fmt(p.tinas)} tinas · ${(p.lineas || []).length} insumos
       ${p.recibido ? ` <span class="chip okc">Recibido ${h(String(p.recibido.ts || '').slice(0, 10))}</span>` : ''}${p.consumido ? ` <span class="chip">Consumo descontado ${h(String(p.consumido.ts || '').slice(0, 10))}</span>` : ''}
@@ -500,11 +507,15 @@
       const movs = k === 'hrec' ? P().entradaDe(p) : P().consumoDe(p);
       if (!movs.length) { a.toast(k === 'hrec' ? 'El pedido no tiene cantidades con SKU' : 'El pedido no tiene consumo calculado por receta'); return }
       if (!confirm(k === 'hrec' ? `¿Sumar al inventario lo pedido en la semana ${p.semana || ''} (${movs.length} artículos)?` : `¿Descontar del inventario el consumo de la semana ${p.semana || ''} (${movs.length} artículos)?`)) return;
-      if (await guardarInv(movs, k === 'hrec' ? 'Pedido recibido: inventario actualizado' : 'Consumo descontado del inventario')) { await marcarPedido(p.id, k === 'hrec' ? 'recibido' : 'consumido'); a.render() }
+      const campo = k === 'hrec' ? 'recibido' : 'consumido', r = await guardarInv(movs, k === 'hrec' ? 'Pedido recibido: inventario actualizado' : 'Consumo descontado del inventario', p.id + ':' + campo);
+      if (r) { await marcarPedido(p.id, campo); a.render() }
     }
     else if (k === 'iconteo') {
       e.preventDefault();
-      const movs = [...document.querySelectorAll('input[data-sku]')].filter(i => i.value !== '').map(i => ({ tipo: 'conteo', sku: i.dataset.sku, cant: Number(i.value), ref: 'Toma de inventario' }));
+      const ins = [...document.querySelectorAll('input[data-sku]')].filter(i => i.value.trim() !== '');
+      const malo = ins.find(i => !(Number(i.value) >= 0));
+      if (malo) { a.toast('Un conteo no puede ser negativo ni quedar mal escrito: revisa ' + malo.dataset.sku); malo.focus(); return }
+      const movs = ins.map(i => ({ tipo: 'conteo', sku: i.dataset.sku, cant: Number(i.value), ref: 'Toma de inventario' }));
       if (!movs.length) { a.toast('Escribe lo contado en la columna «Conteo»'); return }
       await guardarInv(movs, movs.length === 1 ? 'Conteo guardado' : `Conteo guardado: ${movs.length} artículos`);
     }

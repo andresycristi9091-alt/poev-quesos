@@ -135,6 +135,10 @@ test('inventario: conteo, entradas, salidas y saldo', () => {
   let J = null; for (let i = 0; i < P.MAX_MOVS + 10; i++) J = P.aplicar(J, [{ tipo: 'entrada', sku: 'x', cant: 1 }], 'a', 't' + i);
   assert.equal(J.movs.length, P.MAX_MOVS); assert.equal(P.stockMapa(J).x, P.MAX_MOVS + 10, 'el stock no depende del largo del historial');
   assert.deepEqual(P.articulos(CFG).map(x => x.sku), ['100', '101', '200', '400'], 'un artículo por SKU');
+  const R1 = P.aplicar(I, [{ tipo: 'entrada', sku: '101', cant: 5 }], 'ana', '2026-12-24T08:00:00.000Z', 'P1:recibido');
+  assert.equal(P.stockMapa(R1)['101'], 8); assert.ok(R1.aplicados['P1:recibido']);
+  assert.equal(P.aplicar(R1, [{ tipo: 'entrada', sku: '101', cant: 5 }], 'luis', '2026-12-24T09:00:00.000Z', 'P1:recibido'), null, 'la misma operación no se aplica dos veces');
+  assert.ok(P.limpiarInventario(R1).aplicados['P1:recibido'], 'se conserva al guardar');
 });
 
 test('inventario: el pedido descuenta el stock y se recibe o consume desde el historial', () => {
