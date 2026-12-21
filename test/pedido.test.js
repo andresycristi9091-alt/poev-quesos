@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const JSZip = require('../public/vendor/jszip-3.10.1.min.js');
 const P = require('../public/pedido');
+const { ficha } = require('./_ficha');
 
 const CFG = {
   programa: { hoja: '^SEM', colCodigo: 'B', desde: 'E', hasta: 'L', celdaSemana: 'H2' }, litrosTina: 10000, sobrante: 0,
@@ -212,4 +213,34 @@ test('pedido: un grupo que no existe se avisa en vez de perder el insumo en sile
   const r = P.calcular(prog, { ...CFG, recetas: [...CFG.recetas, { prod: 'QDUR_1', insumo: '@CULTX', cant: 1 }] });
   assert.deepEqual(r.sinGrupo, ['@CULTX']);
   assert.deepEqual(P.calcular(prog, CFG).sinGrupo, []);
+});
+
+test('ficha propia: solo cambian la semana, las tinas, los litros y las cantidades', async () => {
+  const f = await ficha(), lin = (sku, desc, cant, um, area = 'QUESERIA') => ({ sku, desc, cant, um, area });
+  const p = { semana: '7', tinas: 13, litros: 130000, lineas: [lin('101', 'Cultivo B', 23, 'UND'), lin('200', 'Sal de calcio', 25, 'KG'), lin('400', 'Cuajo', 3.9, 'LITRO'), lin('200', 'Sal de calcio', 4, 'KG', 'RICOTTA'), lin('700', 'Sin fila', 2, 'KG'), lin('701', 'Sin fila ni cantidad', 0, 'KG')] };
+  const { data, faltan } = await P.llenarPlantilla(JSZip, f, p);
+  assert.deepEqual(faltan.map(l => l.sku), ['700'], 'lo que no tiene fila se informa; lo que no se pide, no');
+  const z = await JSZip.loadAsync(data), a = await (await P.abrirLibro(await JSZip.loadAsync(f))).hoja('semanal'), b = await (await P.abrirLibro(z)).hoja('semanal');
+  assert.deepEqual([b[2][2], b[2][4], b[2][5]], [7, 13, 130000]);
+  assert.deepEqual([5, 6, 7, 8, 9, 10].map(i => b[i][4] ?? null), [null, 23, 25, 0, 3.9, 4], 'aseo vacío, lo que no se pide en 0 y el SKU repetido en su área');
+  assert.deepEqual([b[7][5], b[9][5]], ['KG', 'LITRO'], 'la unidad es la de la cantidad');
+  for (let i = 0; i < a.length; i++) for (const c of [0, 1, 3]) assert.equal((b[i] || [])[c], (a[i] || [])[c], 'los textos no se tocan');
+  const xml = await z.file('xl/worksheets/sheet1.xml').async('string'), est = await z.file('xl/styles.xml').async('string');
+  assert.match(xml, /<c r="F3" s="1"><f>E3\*10000<\/f><v>130000<\/v><\/c>/, 'la fórmula de los litros sigue');
+  assert.match(xml, /<c r="E7" s="3"><v>23<\/v><\/c>/, 'mismo formato'); assert.match(xml, /<c r="E6" s="3"\/>/); assert.match(xml, /<col min="4" max="4" width="40"\/>/);
+  assert.match(xml, /<c r="E10" s="4"><v>3\.9<\/v>/); assert.match(est, /<cellXfs count="5">/);
+  assert.match(est, /<xf fontId="1" numFmtId="200" applyNumberFormat="1"><alignment horizontal="right"\/><\/xf><\/cellXfs>/, 'con decimales: la misma letra y alineación');
+  assert.doesNotMatch(xml, /shared/, 'no queda una fórmula sin su original');
+  assert.equal(z.file('xl/calcChain.xml'), null); assert.doesNotMatch(await z.file('[Content_Types].xml').async('string') + await z.file('xl/_rels/workbook.xml.rels').async('string'), /calcChain/);
+  await assert.rejects(P.abrirPlantilla(JSZip, Buffer.from(await P.aXlsx(JSZip, [{ nombre: 'x', filas: [['hola']] }]))), /SEMANA/);
+});
+
+test('ficha propia: la configuración guarda solo la referencia y el programa da el año', () => {
+  assert.deepEqual(P.limpiarConfig({ plantilla: { blob: 'abc-1', nombre: 'Insumos.xlsx', otro: 1 } }).plantilla, { blob: 'abc-1', nombre: 'Insumos.xlsx' });
+  assert.equal(P.limpiarConfig({ plantilla: { blob: '../x' } }).plantilla, null); assert.equal(P.limpiarConfig({}).plantilla, null);
+  const c = P.limpiarConfig({ programa: { hoja: '^SEM', colCodigo: 'B', desde: 'E', hasta: 'L', celdaSemana: 'H2' } });
+  const fechas = d => [[], [null, null, null, null, ...d]];
+  assert.equal(P.leerPrograma(fechas([46385, 46378, 46379, 46380, 46381, 46382, 46383, 46384]), c, 'SEMANA 52').anio, 2026, 'el primer día mal fechado no estorba');
+  assert.equal(P.leerPrograma(fechas([46383, 46384, 46385, 46386, 46387, 46388, 46389, 46390]), c, 'SEMANA 53').anio, 2026);
+  assert.equal(P.leerPrograma(FILAS, c, 'SEMANA 7').anio, null);
 });

@@ -4,6 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const JSZip = require('../public/vendor/jszip-3.10.1.min.js');
 const P = require('../public/pedido');
+const { ficha } = require('../test/_ficha');
 const { preparar, entrar, texto, hayNavegador } = require('./_navegador');
 
 const CFG = { pedido: {
@@ -46,7 +47,7 @@ test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hay
     assert.match(await fila('Cultivo B').innerText(), /23/);
     assert.match(await texto(page, '.rec'), /Queso duro 10 \(programa 8\)/);
     const [baja] = await Promise.all([page.waitForEvent('download'), page.click('[data-pd=excel]')]);
-    assert.equal(baja.suggestedFilename(), 'Insumos semana 7.xlsx');
+    assert.equal(baja.suggestedFilename(), 'Insumos_semana_7.xlsx');
     const pla = await (await P.abrirLibro(await JSZip.loadAsync(require('node:fs').readFileSync(await baja.path())))).hoja('semanal');
     assert.deepEqual([pla[8][2], pla[8][4]], [7, 13]); assert.deepEqual(pla[11].slice(3), ['101 Cultivo B', 23, 'UND']);
     await page.click('[data-pd=guardar]');
@@ -70,12 +71,48 @@ test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hay
     assert.match(await texto(page, '.pdv'), /Conteo .*200/);
     // con «Descontar stock» el pedido pide solo lo que falta
     await page.goto(E.url + '/#pedido?ver=config');
-    await page.check('#pd-desc'); await page.waitForSelector('text=Guardado');
+    await page.check('#pd-desc'); await page.waitForFunction(() => window.APP.S().config.pedido.descontarStock);
     await page.goto(E.url + '/#pedido');
-    await page.setInputFiles('#pdfile', { name: 'Programa.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
+    const [sel] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-pd=abrir]')]);
+    await page.evaluate(() => window.APP.render()); // la pantalla se redibuja con el selector abierto
+    await sel.setFiles({ name: 'Programa.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
     await sem(7).click(); await page.waitForSelector('.pdt');
     assert.equal((await fila('Sal de calcio').locator('td').nth(2).innerText()).split('\n')[0].trim(), '0', '22 kg de consumo con 40 en bodega: no se pide');
     assert.match(await fila('Sal de calcio').innerText(), /40/, 'muestra el stock');
+    assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});
+
+test('pedido de insumos: con la ficha de la planta, un clic en la semana la genera', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar(), fs = require('node:fs'), XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  try {
+    const { page, errores } = await entrar(E, 'demo.editor', '#pedido?ver=config');
+    const leer = async d => (await P.abrirLibro(await JSZip.loadAsync(fs.readFileSync(await d.path())))).hoja('semanal');
+    const conf = JSON.parse(JSON.stringify(CFG)); conf.pedido.insumos.push({ id: 'z', area: 'QUESERIA', sku: '700', desc: 'Sin fila', um: 'KG', tipo: 'manual', manual: 2 });
+    await page.setInputFiles('#pdcfgimp', { name: 'pedido.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(conf)) });
+    await page.waitForSelector('text=Configuración importada');
+    await page.setInputFiles('#pdficha', { name: 'otra.xlsx', mimeType: XLSX, buffer: Buffer.from(await P.aXlsx(JSZip, [{ nombre: 'x', filas: [['hola']] }])) });
+    await page.waitForSelector('text=No se pudo usar la ficha');
+    await page.setInputFiles('#pdficha', { name: 'Ficha planta.xlsx', mimeType: XLSX, buffer: await ficha() });
+    await page.waitForSelector('text=Sin fila en ella: 700');
+    assert.match(await texto(page, '#main'), /En uso: Ficha planta\.xlsx/);
+    // la configuración exportada lleva la ficha adentro y al importarla queda en uso
+    const [ex] = await Promise.all([page.waitForEvent('download'), page.click('[data-pd=cfgexp]')]);
+    const j = JSON.parse(fs.readFileSync(await ex.path(), 'utf8')); assert.equal(j.ficha.nombre, 'Ficha planta.xlsx'); assert.equal(j.pedido.plantilla, null);
+    page.on('dialog', d => d.accept());
+    await page.click('[data-pd=fichadel]'); await page.waitForSelector('text=Aún no hay ficha');
+    await page.setInputFiles('#pdcfgimp', { name: 'c.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(j)) });
+    await page.waitForSelector('text=En uso: Ficha planta.xlsx');
+    await page.goto(E.url + '/#pedido');
+    const fechas = [null, null, null, null, 46060, 46061, 46062, 46063, 46064, 46065];
+    await page.setInputFiles('#pdfile', { name: 'Programa.xlsx', mimeType: XLSX, buffer: Buffer.from(await P.aXlsx(JSZip, [{ nombre: 'SEMANA 7', filas: [...FILAS, fechas] }])) });
+    await page.waitForSelector('.pdsems');
+    const [baja] = await Promise.all([page.waitForEvent('download'), page.locator('.pdsems button').first().click()]);
+    assert.equal(baja.suggestedFilename(), 'Insumos_semana_7_2026.xlsx');
+    const b = await leer(baja);
+    assert.deepEqual([b[2][2], b[2][4], b[2][5]], [7, 11, 110000]);
+    assert.deepEqual([5, 6, 7, 8, 9].map(i => b[i][4] ?? null), [null, 19, 25, 0, 1]);
+    assert.match(await texto(page, '#modal2'), /700 Sin fila: 2 KG/, 'lo que no cabe en la ficha se avisa');
     assert.deepEqual(errores, []);
   } finally { await E.cerrar() }
 });
