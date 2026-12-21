@@ -86,7 +86,7 @@ async function preguntar(texto){
     const j=await r.json().catch(()=>({}));
     if(!r.ok)t={rol:'asistente',error:true,texto:j.error||'No pude responder ahora. Vuelve a intentarlo en un momento.'};
     else if(j.modo==='ia')t={rol:'asistente',texto:j.respuesta,fuentes:j.fuentes||[]};
-    else t={rol:'asistente',texto:j.motivo==='sin-respuesta'?'El servicio de IA no respondió. Esto es lo que dice la ayuda:':'Esto es lo que dice la ayuda de Kairoth:',secciones:j.secciones||[]};
+    else t={rol:'asistente',texto:j.clave==='rechazada'?'La IA no está disponible: el servicio rechazó la clave configurada en el servidor (hay que revisarla). Esto es lo que dice la ayuda:':j.motivo==='sin-respuesta'?'El servicio de IA no respondió. Esto es lo que dice la ayuda:':'Esto es lo que dice la ayuda de Kairoth:',secciones:j.secciones||[]};
   }catch(e){t={rol:'asistente',error:true,texto:navigator.onLine===false?'Sin conexión: el asistente necesita internet. Mientras, revisa Ayuda y guía.':'No pude responder ahora. Vuelve a intentarlo en un momento.'}}
   if(gen!==E.gen)return; // la conversación cambió mientras esperaba
   E.pedido=null;E.turnos.push(t);E.ocupado=false;guarda();pintar();
