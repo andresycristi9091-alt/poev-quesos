@@ -75,8 +75,18 @@ const PRIO=['identificacion','paso_sin_accion','pcc_sin_criterio','pcc_sin_respu
 const pr_=o=>{const i=PRIO.indexOf(o.regla);return i<0?PRIO.length:i};
 function primeraFalta(p){const e=ev(p),L=[...e.enviar,...e.aprobar.filter(o=>!e.enviar.includes(o))];
   return L.sort((x,y)=>pr_(x)-pr_(y)||(x.donde.tipo==='paso'?x.donde.i:99)-(y.donde.tipo==='paso'?y.donde.i:99))[0]||null}
+function avanceBorrador(m){
+  if(!m?.total)return '';
+  return `<div class="nx-avance" style="--avance:${m.pct}%">
+    <div class="nx-aro" aria-hidden="true"><strong>${m.pct}<small>%</small></strong></div>
+    <span><b>${m.con} de ${m.total}</b> secciones con contenido</span>
+  </div>`;
+}
 function proxima(){const a=A(),L=a.activos(),rev=L.filter(p=>p.estado==='En revisión');
-  const card=(t,d,btn,extra,eb)=>`<section class="card nxt retomar" aria-labelledby="nx-h"><p class="eyebrow" style="margin:0">${icono('editar')}${eb||'Próxima acción'}</p><h2 id="nx-h">${t}</h2><p style="margin:.2em 0 .6em">${d}</p><div class="row">${btn}</div>${extra?`<p class="sm mut" style="margin:10px 0 0">${extra}</p>`:''}</section>`;
+  const card=(t,d,btn,extra,eb,metrica)=>`<section class="card nxt retomar" aria-labelledby="nx-h">
+    <p class="eyebrow" style="margin:0">${icono('editar')}${eb||'Próxima acción'}</p><h2 id="nx-h">${t}</h2>
+    <p style="margin:.2em 0 .6em">${d}</p>${avanceBorrador(metrica)}
+    <div class="row">${btn}</div>${extra?`<p class="sm mut" style="margin:10px 0 0">${extra}</p>`:''}</section>`;
   if(!a.canW){const ap=L.filter(p=>p.estado==='Aprobado').length;
     return card(ap?'Consultar los documentos vigentes':'Aún no hay documentos vigentes',ap?`Hay ${ap} ${plq(ap,'documento aprobado','documentos aprobados')} para usar en planta.`:'Cuando se apruebe un documento lo verás aquí.',ap?`<a class="btn p" href="#buscar?vig=1">Ver documentos vigentes</a>`:'',rev.length?`${rev.length} en revisión. Tu usuario es de consulta: lo completa quien edita y lo aprueba un aprobador o el supervisor.`:'')}
   if(a.canAprob&&rev.length){const p=rev[0];return card(`Revisar ${esc(p.codigo)} · ${esc(p.titulo||'')}`,`Está en revisión${p.envioRevision&&p.envioRevision.usr?`, enviado por ${esc(p.envioRevision.usr)}`:''}. Ábrelo para ver lo que falta y, si corresponde, aprobarlo con tu firma.`,`<a class="btn p" href="${docH(p.codigo)}" id="nx-go">Abrir la revisión</a>`,rev.length>1?`Y ${rev.length-1} más en revisión: <a href="${a.rutaDocs({estado:'En revisión'})}">ver todos</a>.`:'')}
@@ -87,8 +97,8 @@ function proxima(){const a=A(),L=a.activos(),rev=L.filter(p=>p.estado==='En revi
   // continuar donde quedé: primero lo mío y lo último que se tocó; a igualdad, el orden del proceso
   const enc_=L.filter(p=>(p.estado||'Borrador')==='Borrador'&&captura(p)==='captura').sort((x,y)=>(mio(y)-mio(x))||String(y.actualizado||'').localeCompare(String(x.actualizado||''))||a.etOrd(x.etapa)-a.etOrd(y.etapa)||x.codigo.localeCompare(y.codigo));
   if(enc_.length){const p=enc_[0],o=primeraFalta(p),e=ev(p),nf=(p.pasos||[]).filter(s=>!s.foto).length,et=p.titulo||a.etName(p.etapa)||p.etapa||'el documento';
-    return card(`Continuar ${esc(et)}`,`<b>${esc(p.codigo)}</b> · ${o?esc(o.motivo):'Faltan datos'}.`,o?`<button class="p" data-act="ircampo" data-c="${esc(p.codigo)}" data-k="${esc(o.donde.campo||'')}" data-a="${esc(o.donde.ancla||'')}" data-volver id="nx-go">${esc(o.accion)}</button><a class="btn" href="${docH(p.codigo)}">Ver todo lo que falta (${e.aprobar.length})</a>`:`<a class="btn p" href="${docH(p.codigo)}" id="nx-go">Ver qué falta</a>`,
-      [nf?`También ${plq(nf,'falta','faltan')} ${nf} ${plq(nf,'foto','fotos')} en este documento: <a href="#pendientes?tipo=fotos">ver pasos sin foto</a>.`:'',rev.length?`${rev.length} en revisión, a la espera de un aprobador.`:''].filter(Boolean).join(' '),mio(p)?'Continuar donde quedé':'Continuar el trabajo del equipo')}
+    return card(`Continuar ${esc(et)}`,`<b>${esc(p.codigo)}</b> · ${o?esc(o.motivo):'Faltan datos'}.`,o?`<button class="p" data-act="ircampo" data-c="${esc(p.codigo)}" data-k="${esc(o.donde.campo||'')}" data-a="${esc(o.donde.ancla||'')}" data-volver id="nx-go">${esc(o.accion)} ${icono('flecha')}</button><a class="btn" href="${docH(p.codigo)}?ver=requisitos">Ver requisitos</a>`:`<a class="btn p" href="${docH(p.codigo)}" id="nx-go">Ver qué falta</a>`,
+      [nf?`<a href="#pendientes?tipo=fotos">${nf} ${plq(nf,'paso sin foto','pasos sin foto')} · Ver todos</a>`:'',rev.length?`${rev.length} en revisión, a la espera de un aprobador.`:''].filter(Boolean).join(' · '),mio(p)?'Continuar donde quedé':'Borrador del equipo',e.metricas.secciones)}
   const vac=L.filter(p=>(p.estado||'Borrador')==='Borrador'&&captura(p)==='sin');
   if(vac.length){const p=vac[0],ps=a.secciones(a.tipoDe(p)).find(s=>s.tabla==='pasos');
     return card(`Levantar ${esc(a.etName(p.etapa)||p.codigo)}`,`<b>${esc(p.codigo)}</b> todavía no tiene contenido. Sube el material que exista o empieza a escribir los pasos.`,`<button class="p" data-act="ircampo" data-c="${esc(p.codigo)}" data-a="es-${esc(sk(ps?ps.id:'pasos'))}" data-volver id="nx-go">Empezar el borrador</button><a class="btn" href="#subir">Subir material</a>`,vac.length>1?`Quedan ${vac.length} documentos sin iniciar.`:'')}
@@ -133,22 +143,21 @@ function despues(){const a=A();if(!a.isAdmin)return'';
 /* Los accesos conservan los formularios y las acciones de cada módulo. */
 function acciones(){
   const n=window.TERRENO?TERRENO.items().filter(x=>TERRENO.enPest(x,'mios')).length:0;
-  return`<section class="card acc" aria-labelledby="ac-h"><h2 id="ac-h">Acciones rápidas</h2><div class="accg">
-    <button data-cr="abrir" aria-haspopup="dialog">${icono('crear')}Crear o registrar</button>
+  return`<section class="card acc" aria-labelledby="ac-h"><div class="tareas-h"><h2 id="ac-h">Acciones rápidas</h2>
+    <button class="acc-todas" data-cr="abrir" aria-haspopup="dialog">${icono('crear')}Crear o registrar</button></div><div class="accg">
     <button data-act="nuevo">${icono('nuevo')}Nuevo documento</button>
     <button data-tn="anotar">${icono('editar')}Anotar en terreno</button>
     <a class="btn" href="#subir">${icono('subir')}Subir material</a>
     <a class="btn" href="#nuevo-proceso">${icono('procesos')}Ingresar proceso</a>
-    <a class="btn" href="#bandeja">${icono('bandeja')}Bandeja de trabajo${n?' ('+n+')':''}</a>
-  </div></section>`}
+  </div><a class="acc-bandeja" href="#bandeja">${icono('bandeja')}Bandeja de trabajo${n?' ('+n+')':''}${icono('flecha')}</a></section>`}
 
 /* El equipo queda desplegado si todavía no hay trabajo propio. */
 function misPendientes(){
   const R=filas(),M=R.filter(([p])=>mio(p)),O=R.filter(([p])=>!mio(p));
   return`<section class="card tareas" aria-labelledby="mp-h">
-    <div class="tareas-h"><h2 id="mp-h">Mis pendientes</h2><a href="#pendientes">Ver pendientes ${icono('flecha')}</a></div>
-    ${M.length?lista(M):O.length?'<p class="sm mut">No tienes documentos pendientes a tu nombre.</p>':'<p class="mut">Nada pendiente.</p>'}
-    ${O.length?`<details class="pde" ${M.length?'':'open'}><summary>Pendientes del equipo (${O.length})</summary>${lista(O)}</details>`:''}</section>`}
+    <div class="tareas-h"><h2 id="mp-h">${M.length||!O.length?'Mis pendientes':'Pendientes del equipo'}</h2><a href="#pendientes">Datos y fotos ${icono('flecha')}</a></div>
+    ${lista(M.length?M:O)}
+    ${M.length&&O.length?`<details class="pde"><summary>Pendientes del equipo (${O.length})</summary>${lista(O)}</details>`:''}</section>`}
 
 function admin(){const a=A();if(!a.isAdmin)return'';
   return`<section class="card" aria-labelledby="ad-h"><h2 id="ad-h">Administración</h2><p class="sm mut" style="margin-top:0">Datos de la empresa, formato y respaldos. Para eliminar registros, entra en Gestión de datos.</p><div class="row"><a class="btn sm" href="#empresa">Datos de la empresa</a><a class="btn sm" href="#ajustes">Configuración</a><a class="btn sm" href="#respaldo">Respaldo</a>${a.canAprob?'<a class="btn sm" href="#auditoria">Auditoría</a>':''}</div></section>`}
@@ -218,8 +227,9 @@ function vInicio(){CACHE=null;
   if(v==='revisar')return`${head}${revision()}${demo}${guiaCard()}${L.length?indicadores()+avance():''}${admin()}`;
   if(!L.length)return`${head}${vacia()}${window.KDEMO?'':`<section class="k-inicio" aria-label="Otros puntos de partida">
   <a href="#procesos">${icono('procesos')}<span><b>Procesos</b><small>Ordenar las etapas</small></span></a>
-  <a href="#maquinas">${icono('maquinas')}<span><b>Máquinas</b><small>Crear una ficha de equipo</small></span></a>
-  <a href="#capturar">${icono('capturar')}<span><b>Capturar</b><small>Guardar una nota o foto</small></span></a></section>`}${window.KDEMO?'':`<aside class="card row" aria-label="Práctica"><button class="sm" data-demo="entrar" aria-describedby="demo-note">Ver un ejemplo</button><span class="sm mut" id="demo-note">Practica en una quesería ficticia sin modificar los datos de tu empresa.</span></aside>`}${demo}${guiaCard()}${E.length?avance():''}${despues()}`;
+  ${NAVEG.oculto('maquinas')?'':`<a href="#maquinas">${icono('maquinas')}<span><b>${esc(T('Equipos'))}</b><small>Crear una ficha de equipo</small></span></a>`}
+  ${NAVEG.oculto('capturar')?'':`<a href="#capturar">${icono('capturar')}<span><b>Capturar</b><small>Guardar una nota o foto</small></span></a>`}</section>`}
+  <div class="inicio-ayuda">${guiaCard()}${window.KDEMO?'':`<aside class="card" aria-label="Práctica"><h2>Practica con un ejemplo</h2><p class="sm mut" id="demo-note">Explora una quesería ficticia sin modificar los datos de tu empresa.</p><button class="sm" data-demo="entrar" aria-describedby="demo-note">Ver un ejemplo</button></aside>`}</div>${demo}${E.length?avance():''}${despues()}`;
   return`${head}${proxima()}${demo}${indicadores()}
   <div class="home-work">${misPendientes()}${acciones()}</div>
   ${extra?`<div class="dash">${extra}</div>`:''}
@@ -253,8 +263,8 @@ function vPendientes(){CACHE=null;
     `<p><b>Pasos con foto: ${ps.length-sf.length} de ${ps.length}.</b> ${plq(sf.length,'Falta','Faltan')} ${sf.length}.</p>${[...new Set(sf.map(x=>x.p))].map(p=>{const r=sf.filter(x=>x.p===p);return`<section class="card pdg"><h2 class="pdh"><a href="${docH(p.codigo)}">${esc(p.codigo)}</a> · ${esc(p.titulo||'')} <span class="chip">${r.length} sin foto</span></h2><ul class="rq">${r.map(x=>`<li><span class="rq-u">Paso ${x.i+1}</span><span class="rq-m">${esc(x.s.accion||'(sin acción escrita)')}</span>${boton(p,`pasos.${x.i}.foto`,`ep-${x.i}`,'Agregar foto',`pf-${esc(p.codigo)}-${x.i}`)}</li>`).join('')}</ul></section>`}).join('')}`;
   }
   return`<p class="sm"><a href="#inicio">← Inicio</a></p><div class="pgh"><h1 id="pend-h" tabindex="-1">${tipo==='datos'?'Datos por validar':'Pasos sin foto'}</h1></div>
-  <div class="row" role="navigation" aria-label="Tipo de pendiente">${tab('datos','Datos por validar',nd)}${tab('fotos','Pasos sin foto',sf.length)}</div>
-  <p class="sm mut">${a.canW?'Cada botón abre el campo exacto. Al guardar vuelves a esta lista, en el mismo lugar.':'Tu usuario es de consulta: «Ver dónde» muestra el lugar; lo completa quien edita.'}</p>${body}`}
+  <div class="row tipos-pendientes" role="navigation" aria-label="Tipo de pendiente">${tab('datos','Datos por validar',nd)}${tab('fotos','Pasos sin foto',sf.length)}</div>
+  <p class="sm mut">${a.canW?'Al guardar, volverás a esta lista en el mismo lugar.':'Tu usuario es de consulta: «Ver dónde» muestra el lugar; lo completa quien edita.'}</p>${body}`}
 
 /* ---------- guía de 1 minuto ---------- */
 /* no es modal: señala cada lugar, se recorre con el teclado, Esc la cierra y el foco vuelve a donde estaba */

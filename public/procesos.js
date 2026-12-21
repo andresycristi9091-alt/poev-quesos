@@ -27,13 +27,14 @@ function vProcesos(){
  <nav class="vistas-doc" aria-label="Vistas de procesos" data-vista="procesos">
    <a href="#procesos" aria-current="page">${NAVEG.icono('procesos')}Etapas</a>
    ${puesta?enlace('puesta','pendientes','Hojas de ruta'+(n?' ('+n+')':'')):''}
-   ${enlace('diagramas','tablero','Diagramas de flujo')}${enlace('sipoc','maestra','SIPOC')}${enlace('productos','maquinas','Productos')}
+   <button type="button" data-nav="vistas" aria-expanded="false" aria-label="Más vistas de procesos">Más</button>
+   ${enlace('diagramas','tablero','Diagramas de flujo')}${enlace('sipoc','maestra','SIPOC')}${enlace('productos','maquinas',esc(T('Productos')))}
    ${enlace('analizar','analizar','Procedimientos importados')}
  </nav>
  ${E.length?`
- <div class="card ${st.final?'okc':''}" style="margin:12px 0"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Levantamiento terminado: todas las etapas están levantadas o validadas':`Levantamiento: ${st.done} de ${st.total} etapas listas (${pct} %)`}</b>${st.final?'<button class="p sm" data-fx="pack">Descargar paquete final de diagramas</button>':''}</div>
+ <div class="card etapas-avance ${st.final?'okc':''}"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Levantamiento terminado: todas las etapas están levantadas o validadas':`Levantamiento · ${st.done} de ${st.total} etapas listas (${pct} %)`}</b>${st.final?'<button class="p sm" data-fx="pack">Descargar paquete final de diagramas</button>':''}</div>
  <div class="bar lt" style="margin-top:10px">${LEVS.map(l=>`<span style="width:${st.total?cnt[l]/st.total*100:0}%;background:${LEVC[l]}" title="${l}: ${cnt[l]}"></span>`).join('')}</div>
- <div class="row sm" style="margin-top:8px;gap:14px">${LEVS.map(l=>`<span><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${LEVC[l]}"></span> ${l} ${cnt[l]}</span>`).join('')}</div>
+ <div class="etapas-estados" role="group" aria-label="Filtrar etapas por estado">${LEVS.map(l=>`<button type="button" data-estado-etapa="${l}" aria-pressed="false"><i style="background:${LEVC[l]}"></i>${l}<b>${cnt[l]}</b></button>`).join('')}</div>
 </div>
  ${a.buscadorLista('Etapa, código o responsable',LEVS)}
  ${tb(E.filter(e=>!isApoyo(e)),'Etapas principales')}${tb(E.filter(isApoyo),'Procesos de apoyo')}`:

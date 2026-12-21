@@ -15,6 +15,8 @@ const IC={
  asistente:SVG('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12Z"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.4 2.3c-.6.3-.9.8-.9 1.4M12 16h.01"/>'),
  preferencias:SVG('<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>'),
  'api-claves':SVG('<circle cx="7.5" cy="15.5" r="4.5"/><path d="m10.7 12.3 9.3-9.3M16 7l3 3M14 9l2 2"/>'),
+ filtro:SVG('<path d="M3 6h11m4 0h3M3 17h4m4 0h10"/><circle cx="16" cy="6" r="2"/><circle cx="9" cy="17" r="2"/>'),
+ imprimir:SVG('<path d="M6 9V3h12v6M6 18H3V9h18v9h-3M6 14h12v7H6zM17 11.5h.2"/>'),
  espacio:SVG('<path d="m12 3 2.9 5.9 6.6.9-4.8 4.7 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.7 6.6-.9z"/>'),
  bandeja:SVG('<path d="M3 13 6 4h12l3 9v6H3zM3 13h5l2 3h4l2-3h5"/>'),
  editar:SVG('<path d="m4 16 12-12a2.8 2.8 0 0 1 4 4L8 20l-5 1zM14 6l4 4"/>'),
@@ -119,11 +121,22 @@ const plegado=()=>{try{return localStorage.getItem(PK)==='1'}catch(e){return fal
 
 function item(k,href,on,extra){const sv=(k==='supervision'||k==='mi-avance')&&equipo(),n=k==='pendientes'?nPend():k==='avisos'?nAv():sv?+sv[3]||0:0,nom=NOMBRE[k],que=sv?sv[4]:k==='avisos'?'nuevos':'por resolver';
  return`<li><a href="${esc(href)}" class="${on?'on':''}" ${on?'aria-current="page"':''} data-nom="${esc(nom)}" title="${esc(nom)}${n?` (${n})`:''}"><span class="li-ic">${IC[k]||''}</span><span class="li-t">${esc(nom)}</span>${n?`<span class="li-n" aria-label="${n} ${esc(que)}">${n>99?'99+':n}</span>`:''}${extra||''}</a></li>`}
-function panel(r){const k=clave(r),D=destinos(),g=(t,L)=>L.length?`<li class="lg">${t?`<h2 class="lg-t">${t}</h2>`:''}<ul>${L.map(([x,h])=>item(x,h,x===k)).join('')}</ul></li>`:'';
+const gruposCerrados=new Set();
+function panel(r){const k=clave(r),D=destinos();
+ const g=(id,t,L)=>{
+  if(!L.length)return '';
+  if(L.some(([x])=>x===k))gruposCerrados.delete(id);
+  const expandido=!gruposCerrados.has(id);
+  return `<li class="lg"><h2 class="lg-t"><button type="button" data-nav="grupo" aria-expanded="${expandido}" aria-controls="lat-${id}">${esc(tr(t))}</button></h2>
+   <ul id="lat-${id}">${L.map(([x,h])=>item(x,h,x===k)).join('')}</ul></li>`;
+ };
+ const reducido=modoAmplio(r)?!menuEnDiagrama:plegado();
+ const accion=esc(tr(reducido?'Mostrar nombres':'Plegar menú'));
  const cap=A().canW&&!oculto('capturar')?`<a class="lat-cap ${k==='capturar'?'on':''}" href="${esc(hrefCapturar(r))}" ${k==='capturar'?'aria-current="page"':''} data-nom="Capturar" title="Capturar: foto, nota, archivo o análisis"><span class="li-ic">${IC.capturar}</span><span class="li-t">${esc(tr('Capturar'))}</span></a>`:'';
  return`<div class="lat-in"><div class="lat-hd"><span class="lat-tt">${esc(tr('Menú'))}</span><button type="button" class="lat-x" data-nav="cerrar" aria-label="Cerrar el menú">${IC.cerrar}</button></div>${cap}
- <ul class="lat-g">${g(esc(tr('Trabajo diario')),D.diario)}${g(esc(T('lugar.titulo')),D.lugar)}${g(esc(tr('Control y seguimiento')),D.docs)}${g(esc(tr('Administración')),D.admin)}${g('',D.ayuda)}</ul>
- <button type="button" class="lat-pl" data-nav="plegar" aria-expanded="${!plegado()}" aria-controls="lat">${plegado()?IC.desplegar:IC.plegar}<span class="li-t">${esc(tr(plegado()?'Mostrar nombres':'Plegar menú'))}</span></button></div>`}
+ <ul class="lat-g">${g('diario','Trabajo diario',[...D.diario,...D.ayuda.filter(([x])=>x!=='guia')])}${g('lugar',T('lugar.titulo'),D.lugar)}${g('docs','Control y seguimiento',D.docs)}${g('admin','Administración',D.admin.filter(([x])=>x!=='ajustes'))}</ul>
+ <div class="lat-pie"><ul>${item('ajustes','#ajustes',k==='ajustes')}${item('guia','#guia',k==='guia')}</ul>
+ <button type="button" class="lat-pl" data-nav="plegar" title="${accion}" aria-label="${accion}" aria-expanded="${!reducido}" aria-controls="lat">${reducido?IC.desplegar:IC.plegar}</button></div></div>`}
 
 /* barra inferior del celular: cinco accesos; Máquinas queda a un toque desde Capturar y en Menú */
 function inferior(r){const k=clave(r),a=A();
@@ -132,8 +145,9 @@ function inferior(r){const k=clave(r),a=A();
  const sv=equipo(),n=sv?+sv[3]||0:0;
  const L=[['inicio','#inicio',tr('Inicio')],['procesos','#procesos',tr('Procesos')],...(a.canW&&!oculto('capturar')?[['capturar',hrefCapturar(r),tr('Capturar')]]:oculto('maquinas')?[]:[['maquinas','#maquinas',tr(T('Equipos'))]]),['manuales','#manuales',tr('Documentos')]];
  const on=x=>x===sel||(x==='maquinas'&&k==='maquinas');
- return L.map(([x,h,t])=>`<a href="${esc(h)}" class="${on(x)?'on':''} ${x==='capturar'?'cap':''}" ${on(x)?'aria-current="page"':''}><b aria-hidden="true">${IC[x]}</b><span>${t}</span></a>`).join('')+
-  `<button type="button" class="${sel==='menu'&&!(k==='maquinas'&&!a.canW)?'on':''}" data-nav="abrir" aria-controls="lat" aria-expanded="false"><b aria-hidden="true">${IC.menu}${n?`<i class="nb">${n>99?'99+':n}</i>`:''}</b><span>${esc(tr('Menú'))}</span>${n?`<span class="sr">, ${n} ${esc(sv[4])} en ${esc(sv[1])}</span>`:''}</button>`}
+ const visibles=L.filter(([x])=>!oculto(x));
+ return visibles.map(([x,h,t])=>`<a href="${esc(h)}" class="${on(x)?'on':''} ${x==='capturar'?'cap':''}" ${on(x)?'aria-current="page"':''}><b aria-hidden="true">${IC[x]}</b><span>${esc(t)}</span></a>`).join('')+
+  `<button type="button" class="${visibles.some(([x])=>on(x))?'':'on'}" data-nav="abrir" aria-controls="lat" aria-expanded="false"><b aria-hidden="true">${IC.menu}${n?`<i class="nb">${n>99?'99+':n}</i>`:''}</b><span>${esc(tr('Menú'))}</span>${n?`<span class="sr">, ${n} ${esc(sv[4])} en ${esc(sv[1])}</span>`:''}</button>`}
 
 /* ruta de la pantalla en la cabecera: «Documentos › POEV-REC-001» */
 function miga(r){const a=A(),k=clave(r),S=a.S();let det='';
@@ -150,21 +164,22 @@ function miga(r){const a=A(),k=clave(r),S=a.S();let det='';
  const partes=[[pre,gr==='manuales'?'manuales':''],[NOMBRE[k],k],[det,'']].filter(([t])=>t);
  return partes.map(([t,destino],i)=>i===partes.length-1?`<span aria-current="location">${esc(t)}</span>`:destino?`<a href="${esc(a.volverLista(destino))}">${esc(t)}</a>`:`<span>${esc(t)}</span>`).join('<i aria-hidden="true">›</i>')}
 
-let ultimo='inicio';
+let ultimo='inicio',menuEnDiagrama=false;
+const modoAmplio=r=>r==='diagramas'||r.startsWith('entrenar-');
 /* Accesos intermedios cuando no se ve ni el lateral ni la barra móvil. */
 function atajos(r){
  const a=A(),k=clave(r),lista=[['inicio','#inicio'],['procesos','#procesos'],['maquinas','#maquinas'],['manuales','#manuales']];
  if(a.canW||a.canAprob)lista.push(['indicadores','#indicadores']);
  if(a.canW)lista.push(['capturar',hrefCapturar(r)]);
- return lista.map(([x,h])=>`<a href="${esc(h)}" ${x===k?'aria-current="page"':''}>${IC[x]}${NOMBRE[x]}</a>`).join('');
+ return lista.filter(([x])=>!oculto(x)).map(([x,h])=>`<a href="${esc(h)}" ${x===k?'aria-current="page"':''}>${IC[x]}${esc(NOMBRE[x])}</a>`).join('');
 }
-function dibujar(r){ultimo=r;const lat=document.getElementById('lat'),bot=document.getElementById('bot'),tb=document.getElementById('tabs');
+function dibujar(r){if(ultimo!==r)menuEnDiagrama=false;ultimo=r;const lat=document.getElementById('lat'),bot=document.getElementById('bot'),tb=document.getElementById('tabs');
  const scroll=lat?.querySelector('.lat-g')?.scrollTop||0;
  if(lat)lat.innerHTML=panel(r);if(bot)bot.innerHTML=inferior(r);if(tb)tb.innerHTML=miga(r);
  const at=document.getElementById('atajos');if(at)at.innerHTML=atajos(r);
- document.body.classList.toggle('lat-min',plegado());
+ document.body.classList.toggle('lat-min',!modoAmplio(r)&&plegado());
  /* en los diagramas y la capacitación la navegación general se pliega para dar espacio */
- document.body.classList.toggle('lat-auto',r==='diagramas'||r.startsWith('entrenar-'));
+ document.body.classList.toggle('lat-auto',modoAmplio(r)&&!menuEnDiagrama);
  // Conserva el punto de lectura del menú sin desplazar la página al cambiar de sección.
  const lista=lat?.querySelector('.lat-g');
  if(lista&&innerWidth>=1200){
@@ -181,7 +196,7 @@ function dibujar(r){ultimo=r;const lat=document.getElementById('lat'),bot=docume
 let abierto=false,quien=null;
 function abrir(btn){const lat=document.getElementById('lat');if(!lat)return;abierto=true;quien=btn||document.activeElement;document.body.classList.add('lat-open');
  lat.setAttribute('role','dialog');lat.setAttribute('aria-modal','true');document.querySelectorAll('[data-nav=abrir]').forEach(b=>b.setAttribute('aria-expanded','true'));
- const f=lat.querySelector('a.on')||lat.querySelector('a');requestAnimationFrame(()=>f&&f.focus())}
+ const f=lat.querySelector('a.on');requestAnimationFrame(()=>{if(abierto)(f?.offsetWidth?f:lat.querySelector('[data-nav=cerrar]'))?.focus()})}
 function cerrar(devolver=true){const lat=document.getElementById('lat');abierto=false;document.body.classList.remove('lat-open');
  if(lat){lat.removeAttribute('role');lat.removeAttribute('aria-modal')}document.querySelectorAll('[data-nav=abrir]').forEach(b=>b.setAttribute('aria-expanded','false'));
  if(devolver&&quien&&document.contains(quien))quien.focus();quien=null}
@@ -190,10 +205,29 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
  if(b){e.preventDefault();const k=b.dataset.nav;
   if(k==='abrir')abierto?cerrar():abrir(b);
   else if(k==='cerrar')cerrar();
-  else if(k==='plegar'){try{localStorage.setItem(PK,plegado()?'0':'1')}catch(x){}dibujar(ultimo);const p=document.querySelector('#lat .lat-pl');if(p)p.focus()}
+  else if(k==='vistas')b.setAttribute('aria-expanded',String(b.getAttribute('aria-expanded')!=='true'));
+  else if(k==='grupo'){
+   const id=b.getAttribute('aria-controls').slice(4),cerrar=b.getAttribute('aria-expanded')==='true';
+   if(cerrar)gruposCerrados.add(id);else gruposCerrados.delete(id);
+   b.setAttribute('aria-expanded',String(!cerrar));
+   if(!cerrar)b.closest('.lg').scrollIntoView({block:'nearest'});
+  }
+  else if(k==='plegar'){
+   if(modoAmplio(ultimo))menuEnDiagrama=!menuEnDiagrama;
+   else try{localStorage.setItem(PK,plegado()?'0':'1')}catch(x){}
+   dibujar(ultimo);
+   document.querySelector('#lat .lat-pl')?.focus()
+  }
   return}
  if(abierto){const l=e.target.closest&&e.target.closest('#lat a');if(l)cerrar(false);else if(!e.target.closest('#lat'))cerrar()}});
-document.addEventListener('keydown',e=>{if(!abierto)return;
+document.addEventListener('keydown',e=>{
+ if(!abierto){
+  if(e.key==='Escape'){
+   const vistas=e.target.closest?.('.vistas-doc')?.querySelector('[data-nav=vistas][aria-expanded=true]');
+   if(vistas?.offsetWidth){vistas.setAttribute('aria-expanded','false');vistas.focus()}
+  }
+  return;
+ }
  if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cerrar();return}
  if(e.key==='Tab'){const f=[...document.querySelectorAll('#lat a,#lat button')].filter(x=>x.offsetParent);if(!f.length)return;
   if(e.shiftKey&&document.activeElement===f[0]){e.preventDefault();f.at(-1).focus()}else if(!e.shiftKey&&document.activeElement===f.at(-1)){e.preventDefault();f[0].focus()}}},true);
@@ -225,5 +259,5 @@ function inicioModulo(tipo,titulo,descripcion,acciones,pasos){
  return `<section class="k-entrada" aria-labelledby="k-iniciar"><div class="k-copia"><span class="k-label">${IC[tipo]} ${NOMBRE[tipo]}</span><h2 id="k-iniciar">${titulo}</h2><p>${descripcion}</p><div class="ux-opciones">${acciones}</div></div>${plano(tipo)}</section>
  <section class="k-ruta"><h2>Cómo funciona</h2><ol>${pasos.map(([t,d],i)=>`<li><b aria-hidden="true">0${i+1}</b><div><h3>${t}</h3><p>${d}</p></div></li>`).join('')}</ol></section>`;
 }
-window.NAVEG={inicioModulo,secciones,icono:k=>IC[k]||'',dibujar,clave,hrefCapturar,abrir,cerrar,NOMBRE};
+window.NAVEG={inicioModulo,secciones,oculto,icono:k=>IC[k]||'',dibujar,clave,hrefCapturar,abrir,cerrar,NOMBRE};
 })();

@@ -135,12 +135,12 @@ function vSupervision(){const a=A();pedir();
   const serie=dias.map(k=>{const per=Object.entries(AC).map(([n,x])=>[n,x.dias[k]||0]).filter(x=>x[1]);return{k,n:per.reduce((s,x)=>s+x[1],0),det:per.map(([n,v])=>n+' '+v).join(', ')}});
   const E=a.etapas(),porEt=E.map(e=>{const ds=L.filter(p=>p.etapa===e.id),col={sin:0,ela:0,dev:0,rev:0,apr:0};ds.forEach(p=>{const c=RV.columna(p);if(c)col[c]++});return{e,ds,col}}).filter(x=>x.ds.length);
   const lev={};E.forEach(e=>{const l=e.lev||'Por levantar';lev[l]=(lev[l]||0)+1});
-  return`<div class="pgh"><div><p class="eyebrow">${h(emp.nombre||'Kairoth')}</p><h1>Supervisión</h1></div><div class="row"><a class="btn" href="#tablero">Tablero de documentos</a><a class="btn" href="#tablero?vista=procesos">Tablero de procesos</a></div></div>
-  <p class="mut sv-int">Cómo va el trabajo: qué espera tu revisión, qué volvió con observaciones, quién está conectado y cómo avanza cada persona. Los números se calculan con lo que registró el servidor (envíos, observaciones, aprobaciones con firma y plazos).</p>
+  return`<div class="pgh sv-cab"><div><p class="eyebrow">${h(emp.nombre||'Kairoth')}</p><h1>Supervisión</h1></div><div class="row"><a class="btn" href="#tablero">Tablero de documentos</a><a class="btn" href="#tablero?vista=procesos">Tablero de procesos</a></div></div>
+  <p class="mut sv-int">Selecciona un indicador para ver los documentos o las personas.</p>
   ${kp}
   <div class="sv-g">
-   <section class="card" id="sv-bandeja" aria-labelledby="svb-h"><h2 id="svb-h">Bandeja de revisión</h2><p class="sm mut">Primero lo que lleva más tiempo esperando. Al devolver, escribe qué falta o qué mejorar: la persona lo ve junto al campo que tiene que corregir.</p>${bandeja}</section>
-   <section class="card" id="sv-verif" aria-labelledby="svv-h"><h2 id="svv-h">Correcciones por verificar</h2><p class="sm mut">La persona marcó estas observaciones como corregidas. Confírmalas o reábrelas con un comentario.</p>${ver}</section>
+   <section class="card" id="sv-bandeja" aria-labelledby="svb-h"><h2 id="svb-h">Bandeja de revisión</h2>${rev.length?'<p class="sm mut">Los más antiguos aparecen primero. Al devolver un documento, indica qué corregir en cada campo.</p>':''}${bandeja}</section>
+   <section class="card" id="sv-verif" aria-labelledby="svv-h"><h2 id="svv-h">Correcciones por verificar</h2>${verif.length?'<p class="sm mut">Confirma cada corrección o reabre la observación con un comentario.</p>':''}${ver}</section>
   </div>
   <section class="sv-sec" id="sv-equipo" aria-labelledby="sve-h"><div class="pgh" style="margin:0 0 12px"><h2 id="sve-h" style="margin:0">Equipo</h2>${sinR.length?`<a class="btn sm" href="#tablero?persona=__sin">${sinR.length} ${plq(sinR.length,'documento sin responsable','documentos sin responsable')} · Asignar</a>`:''}</div>
    ${EQ?`<div class="eqg">${eq.map(tarjetaPersona).join('')}</div><p class="sm mut">«En línea» = la app abierta en los últimos 75 segundos. El semáforo nunca es un puntaje: dice qué mirar y por qué (plazos vencidos, observaciones sin corregir hace más de 3 días o sin actividad con trabajo pendiente).</p>`:'<p class="mut">Cargando el equipo…</p>'}</section>
@@ -237,14 +237,12 @@ async function asignar(code){const a=A(),p=a.S().poev[code];if(!p)return;await c
    <p class="sm mut">La persona lo verá en «Mi trabajo» y en su tablero. El plazo aparece en rojo cuando vence sin aprobación.</p>`,`<button class="p" data-sv="asignar-ok" data-c="${h(code)}">Guardar</button>`,'#modal2')}
 
 /* ---------- tablero ---------- */
-const FILTROS=['vista','persona','etapa','tipo','q','solo','col'];
+const FILTROS=['vista','persona','etapa','tipo','q','solo','col','estado','producto','nl'];
 function filtros(q){const f={};FILTROS.forEach(k=>f[k]=q.get(k)||'');return f}
-function pasaFiltro(p,f){const a=A();
+function pasaFiltro(p,f){
   if(f.persona){const r=resp(p).usr;if(f.persona==='__sin'?r:String(r).toLowerCase()!==f.persona.toLowerCase())return false}
-  if(f.etapa&&p.etapa!==f.etapa)return false;if(f.tipo&&a.tipoDe(p)!==f.tipo)return false;
   if(f.solo==='plazo'&&!(RV.vencido(p,hoy())||RV.porVencer(p,hoy())))return false;
   if(f.solo==='obs'&&!(RV.pendientes(p).length||RV.porVerificar(p).length))return false;
-  if(f.q){const t=f.q.toLowerCase();if(![p.codigo,p.titulo,p.etapa,a.etName(p.etapa)].some(x=>String(x||'').toLowerCase().includes(t)))return false}
   return true}
 function transiciones(p){const a=A(),c=RV.columna(p),me=yo(),L=[];
   if(['sin','ela','dev'].includes(c)&&a.canW&&a.editable(p))L.push({to:'rev',t:'Enviar a revisión',act:'enviar'});
@@ -275,7 +273,9 @@ function tarjeta(p,opt={}){const a=A(),c=RV.columna(p),rs=resp(p),pend=RV.pendie
    ${badges?`<div class="kc-b">${badges}</div>`:''}
    <div class="kc-f">${rs.usr?`${av(rs.usr,'sm')}<span>${h(rs.usr)}${rs.inferido?' <span class="mut">(sin asignar)</span>':''}</span>`:'<span class="mut">Sin responsable</span>'}${d!=null?`<span class="mut" title="Tiempo en esta columna">${d?d+' '+plq(d,'día','días'):'hoy'}</span>`:''}</div>
    ${opt.fijo?'':`<div class="kc-a">${T.length?`<button class="sm" data-sv="mover" data-c="${h(p.codigo)}">Mover…</button>`:''}${a.canAprob&&c!=='apr'?`<button class="sm" data-sv="asignar" data-c="${h(p.codigo)}">Asignar</button>`:''}${!a.canAprob&&a.canW&&!p.asignado&&c!=='apr'?`<button class="sm" data-sv="tomar" data-c="${h(p.codigo)}">Tomar</button>`:''}</div>`}</article>`}
-function tableroHTML(f,opt={}){const a=A(),L=a.activos().filter(p=>pasaFiltro(p,f)),G={};RV.COLUMNAS.forEach(c=>G[c.id]=[]);
+function tableroHTML(f,opt={}){
+  if(f.estado==='Obsoleto')return '<p class="empty">Los documentos obsoletos solo se muestran en la lista. Usa «Ver como lista» o quita el filtro de estado.</p>';
+  const a=A(),coincide=a.filtroDocumentos(f),L=a.activos().filter(p=>coincide(p)&&pasaFiltro(p,f)),G={};RV.COLUMNAS.forEach(c=>G[c.id]=[]);
   L.forEach(p=>{const c=RV.columna(p);if(c)G[c].push(p)});
   const ord=(x,y)=>(RV.vencido(y,hoy())-RV.vencido(x,hoy()))||String(x.plazo||'9999').localeCompare(String(y.plazo||'9999'))||String(RV.desde(x)||'').localeCompare(String(RV.desde(y)||''))||x.codigo.localeCompare(y.codigo);
   const cols=f.col?RV.COLUMNAS.filter(c=>c.id===f.col):RV.COLUMNAS,max=opt.max||40;
@@ -289,21 +289,36 @@ function procesosHTML(f){const a=A(),E=a.etapas().filter(e=>!f.etapa||e.id===f.e
      return`<article class="kc"><div class="kc-h"><a href="${a.rutaEtapa(e.id)}"><b>${h(e.id)}</b></a>${e.tipo==='apoyo'?'<span class="chip">Apoyo</span>':''}</div><a class="kc-t" href="${a.rutaEtapa(e.id)}">${h(e.nombre||e.id)}</a>
       ${ds.length?barra(col,{etiqueta:'Documentos de '+e.id}):''}<p class="sm mut" style="margin:6px 0 0">${ds.length?`${col.apr} de ${ds.length} ${plq(ds.length,'documento aprobado','documentos aprobados')}`:'Sin documentos'}${rsp.length?' · '+rsp.map(h).join(', '):''}</p>
       <div class="kc-a"><a class="btn sm" href="#tablero?etapa=${enc(e.id)}">Ver sus documentos</a></div></article>`}).join('')||'<p class="kv">Nada aquí</p>'}</div></section>`}).join('')}</div>`}
+function listaTablero(f){
+  const a=A();
+  return f.vista==='procesos'?'#procesos':a.rutaDocs(a.consultaDocs(f));
+}
+function filtrosHeredados(f){
+  const nombres={estado:f.estado,producto:f.producto&&A().qName(f.producto),nl:f.nl&&'Nueva línea'};
+  const activos=Object.entries(nombres).filter(([,v])=>v);
+  return activos.length?`<div class="f-activos" role="group" aria-label="Filtros de la lista">${activos.map(([k,t])=>
+    `<button data-sv="kf-quitar" data-filtro="${k}" aria-label="Quitar filtro ${h(t)}">${h(t)}${NAVEG.icono('cerrar')}</button>`).join('')}</div>`:'';
+}
 function vTablero(q){const a=A(),f=filtros(q),proc=f.vista==='procesos';pedir();
   const eq=gente().filter(g=>ESCRIBE(g.role)),me=yo();
   const per=`<select id="kf-persona" aria-label="Responsable"><option value="">Todo el equipo</option>${me?`<option value="${h(me)}" ${f.persona.toLowerCase()===me.toLowerCase()?'selected':''}>Mis documentos</option>`:''}${eq.filter(g=>g.name!==me).map(g=>`<option value="${h(g.name)}" ${f.persona===g.name?'selected':''}>${h(g.name)}</option>`).join('')}<option value="__sin" ${f.persona==='__sin'?'selected':''}>Sin responsable</option></select>`;
-  const fil=`<div class="filters kbf">${proc?'':`<input id="kf-q" type="search" placeholder="Buscar por código o título" aria-label="Buscar en el tablero" value="${h(f.q)}">${per}`}
+  const fil=`<div class="filters kbf">${proc?'':`<input id="kf-q" type="search" placeholder="Código, título, etapa o paso" aria-label="Buscar en el tablero" value="${h(f.q)}">${per}`}
    <select id="kf-etapa" aria-label="Etapa"><option value="">Todas las etapas</option>${a.etapas().map(e=>`<option value="${h(e.id)}" ${f.etapa===e.id?'selected':''}>${h(e.id+' · '+(e.nombre||''))}</option>`).join('')}</select>
    ${proc?'':`<select id="kf-tipo" aria-label="Tipo"><option value="">Todos los tipos</option>${a.tiposL().map(([c,n])=>`<option value="${h(c)}" ${f.tipo===c?'selected':''}>${h(n)}</option>`).join('')}</select>
    <select id="kf-solo" aria-label="Mostrar"><option value="">Todos</option><option value="plazo" ${f.solo==='plazo'?'selected':''}>Vencidos o por vencer</option><option value="obs" ${f.solo==='obs'?'selected':''}>Con observaciones abiertas</option></select>
    ${f.col?`<button class="sm" data-sv="kf-col">Ver todas las columnas</button>`:''}`}</div>`;
   return`<p class="sm"><a href="${a.canAprob?'#supervision':a.canW?'#mi-avance':'#manuales'}">← ${a.canAprob?'Supervisión':a.canW?'Mi trabajo':'Documentos'}</a></p>
-  <div class="pgh"><div><h1>Tablero</h1></div><div class="row"><div class="seg" role="group" aria-label="Qué mostrar"><a class="btn sm ${proc?'':'on'}" href="#tablero" ${proc?'':'aria-current="page"'}>Documentos</a><a class="btn sm ${proc?'on':''}" href="#tablero?vista=procesos" ${proc?'aria-current="page"':''}>Procesos</a></div><a class="btn sm" href="#manuales">Ver como lista</a></div></div>
-  <p class="mut sm" style="margin-top:-8px">${proc?'Cada etapa se ubica según su levantamiento en terreno; se cambia desde la etapa.':a.canW?'Arrastra una tarjeta a otra columna o usa «Mover…». Cada movimiento pide lo mismo que dentro del documento: requisitos, firma u observaciones.':'Vista de consulta: muestra en qué va cada documento.'}</p>
-  ${fil}<div id="kbw">${proc?procesosHTML(f):tableroHTML(f)}</div>`}
-function aplicarFiltro(){const a=A(),q=a.qp(),f=filtros(q),g=id=>{const e=document.getElementById(id);return e?e.value:null};
+  <div class="pgh kb-cab"><div><h1>Tablero</h1></div><div class="row"><div class="seg" role="group" aria-label="Qué mostrar"><a class="btn sm ${proc?'':'on'}" href="#tablero" ${proc?'':'aria-current="page"'}>Documentos</a><a class="btn sm ${proc?'on':''}" href="#tablero?vista=procesos" ${proc?'aria-current="page"':''}>Procesos</a></div><a class="btn sm" id="kb-lista" href="${h(listaTablero(f))}">Ver como lista</a></div></div>
+  <p class="mut sm" style="margin-top:-8px">${proc?'Abre una etapa para cambiar su estado de levantamiento.':a.canW?'Arrastra una tarjeta o usa «Mover…» para cambiar el estado.':'Selecciona un documento para consultar su estado.'}</p>
+  ${proc?'':filtrosHeredados(f)}${fil}<div id="kbw">${proc?procesosHTML(f):tableroHTML(f)}</div>`}
+function quitarFiltro(k){
+  const a=A(),q=a.qp();q.delete(k);a.rutaReemplazar('#tablero'+(q.toString()?'?'+q:''));a.render();
+  document.querySelector('.f-activos button,#kf-q')?.focus();
+}
+function aplicarFiltro(){const a=A();if(a.cur()!=='tablero')return;const q=a.qp(),f=filtros(q),g=id=>{const e=document.getElementById(id);return e?e.value:null};
   ['persona','etapa','tipo','solo','q'].forEach(k=>{const v=g('kf-'+k);if(v!=null)f[k]=v.trim()});
-  const s=new URLSearchParams();FILTROS.forEach(k=>{if(f[k])s.set(k,f[k])});const t=s.toString();history.replaceState(null,'','#tablero'+(t?'?'+t:''));
+  const s=new URLSearchParams();FILTROS.forEach(k=>{if(f[k])s.set(k,f[k])});const t=s.toString();a.rutaReemplazar('#tablero'+(t?'?'+t:''));
+  const lista=document.getElementById('kb-lista');if(lista)lista.href=listaTablero(f);
   const w=document.getElementById('kbw');if(w)w.innerHTML=f.vista==='procesos'?procesosHTML(f):tableroHTML(f)}
 /* arrastrar y soltar */
 let ARR=null;
@@ -413,7 +428,8 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-sv]');if(!
     mover:()=>{const p=a.S().poev[c];if(!p)return;const T=transiciones({...p,codigo:c});
       a.modal('Mover '+c,`<p><b>${h(c)}</b> · ${h(p.titulo||'')}<br><span class="mut sm">Ahora en «${h((RV.COLUMNAS.find(x=>x.id===RV.columna(p))||{}).t||'')}»</span></p><div class="mvl">${T.map(t=>`<button class="${t.act==='aprobar'||t.act==='enviar'?'p':''}" data-sv="mv" data-c="${h(c)}" data-a="${t.act}">${h(t.t)}</button>`).join('')}</div>`,'','#modal2')},
     mv:()=>{a.closeModal('#modal2');ejecutar(c,b.dataset.a)},
-    'kf-col':()=>{const q=a.qp();q.delete('col');history.replaceState(null,'','#tablero'+(q.toString()?'?'+q:''));a.render()},
+    'kf-col':()=>quitarFiltro('col'),
+    'kf-quitar':()=>quitarFiltro(b.dataset.filtro),
     edir:()=>a.enfocar(b.dataset.campo,b.dataset.a),
     evaluar:()=>evaluar(b.dataset.n),'ev-ok':()=>evaluarOk(b.dataset.n,b),
     'ev-del':async()=>{if(!confirm('¿Borrar esta evaluación? Queda registro en la auditoría.'))return;try{await J(await fetch('/api/equipo',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'evaluacion_borrar',id:b.dataset.id})}));a.toast('Evaluación borrada');const n=b.dataset.n;if(PER[n])PER[n].t=0;cargarPersona(n)}catch(err){a.toast(err.message)}},
@@ -422,7 +438,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-sv]');if(!
   if(M[s]){if(b.tagName==='A')e.preventDefault();M[s]()}});
 document.addEventListener('input',e=>{const t=e.target;if(t.dataset&&t.dataset.svi&&NOTA){const i=+t.dataset.i,o=NOTA.obs[i];if(!o)return;o[t.dataset.svi]=t.dataset.svi==='d'?+t.value:t.value;
   if(t.dataset.svi==='texto'){const n=NOTA.obs.filter(x=>x.texto.trim()).length,s=document.getElementById('svn');if(s)s.textContent=n?`${n} ${plq(n,'observación lista','observaciones listas')}`:''}}
-  if(t.id==='kf-q'){clearTimeout(t._t);t._t=setTimeout(aplicarFiltro,180)}});
+  if(t.id==='kf-q'){clearTimeout(t._t);t._t=setTimeout(()=>{if(t.isConnected)aplicarFiltro()},180)}});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.svi&&NOTA){const o=NOTA.obs[+t.dataset.i];if(o)o[t.dataset.svi]=t.dataset.svi==='d'?+t.value:t.value}
   if(/^kf-(persona|etapa|tipo|solo)$/.test(t.id))aplicarFiltro()});
 

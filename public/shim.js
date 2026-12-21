@@ -71,7 +71,7 @@ function marcaAcceso(clave=false){
     <img class="lgv" src="/marca/kairoth-compacto.svg" alt="Kairoth" width="170" height="48">
     <div class="lg-copy">
       <p class="tag2">Procesos claros.<br><em>Equipos preparados.</em></p>
-      <p>${clave?'Tu contraseña es tu firma electrónica. Solo tú debes conocerla.':'Documenta cada operación, revisa procedimientos y capacita a tu equipo desde un solo lugar.'}</p>
+      <p>${clave?'Tu contraseña es tu firma electrónica. Solo tú debes conocerla.':'Documenta operaciones, revisa procedimientos y capacita a tu equipo en un solo lugar.'}</p>
     </div>
     <img class="lg-art" src="/marca/planta.svg" alt="" width="800" height="462">
   </div>`
@@ -84,22 +84,38 @@ function loginUI(info){return new Promise(res=>{
   const rec=pref.get('recordar',true),keep=pref.get('mantener',true);
   d.innerHTML=`<div class="lgw">
    ${marcaAcceso()}
-   <form aria-labelledby="lgt" novalidate>${emp}<h1 id="lgt">Iniciar sesión</h1><p class="lead">Usa tu cuenta de Kairoth para continuar.</p>
+   <form aria-labelledby="lgt" novalidate>${emp}<h1 id="lgt">Iniciar sesión</h1><p class="lead">Accede a tu espacio de trabajo en Kairoth.</p>
    <div class="saved" id="lgs"></div>
    <label for="lgn">Usuario o correo</label><div class="login-user"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/></svg><input id="lgn" placeholder="Tu usuario o correo" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required></div>
    ${pwField({id:'lgp',name:'password',label:'Contraseña',ac:'current-password',user:'lgn',min:1})}
-   <label class="ckl"><input type="checkbox" id="lgr"${rec?' checked':''}><span>Recordar mi usuario en este equipo</span></label>
-   <label class="ckl"><input type="checkbox" id="lgk"${keep?' checked':''}><span>Mantener la sesión iniciada<small>Hasta 30 días. Desmarca ambas opciones si compartes el equipo.</small></span></label>
+   <div class="lg-prefs">
+     <label class="ckl"><input type="checkbox" id="lgr"${rec?' checked':''}><span>Recordar mi usuario</span></label>
+     <label class="ckl"><input type="checkbox" id="lgk"${keep?' checked':''}><span>Mantener la sesión hasta 30 días</span></label>
+     <p class="fine">¿Compartes el equipo? <button type="button" id="lg-shared">Desmarcar ambas opciones</button></p>
+   </div>
    <div class="er" role="alert" aria-live="assertive"></div>
    <button class="p" type="submit">Entrar</button>
-   <details class="lg-help"><summary>¿Es tu primer ingreso?</summary>
-     <p class="fine">Abre el enlace de activación que te entregaron para crear tu contraseña. Si ya tienes una contraseña temporal, ingrésala aquí para cambiarla.</p>
-   </details>
+   <div class="lg-help">
+     <details name="lg-ayuda"><summary>¿Es tu primer ingreso?</summary>
+       <p>Abre el enlace de activación que recibiste para crear tu contraseña. Si te dieron una clave temporal, úsala aquí y podrás cambiarla al entrar.</p>
+     </details>
+     <details name="lg-ayuda"><summary>¿Olvidaste tu contraseña?</summary>
+       <p>Pide al administrador de tu empresa que restablezca tu contraseña. Si administras la cuenta, solicita un nuevo enlace de acceso a quien la habilitó.</p>
+     </details>
+   </div>
    <p class="fine lg-info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg>Solo para personal autorizado. Cada cambio se registra con tu usuario, la fecha y la hora.</p></form>
    ${LGF()}</div>`;
   document.body.appendChild(d);
   const f=d.querySelector('form'),n=f.querySelector('#lgn'),p=f.querySelector('#lgp'),er=f.querySelector('.er');
   wirePw(f);
+  const recordar=f.querySelector('#lgr'),mantener=f.querySelector('#lgk'),compartido=f.querySelector('#lg-shared');
+  function actualizarOpciones(){
+    compartido.disabled=!recordar.checked&&!mantener.checked;
+    compartido.textContent=compartido.disabled?'Ambas opciones desactivadas':'Desmarcar ambas opciones';
+  }
+  compartido.onclick=()=>{recordar.checked=mantener.checked=false;actualizarOpciones();f.querySelector('button[type=submit]').focus()};
+  recordar.onchange=mantener.onchange=actualizarOpciones;
+  actualizarOpciones();
   const drawSaved=()=>{const box=f.querySelector('#lgs'),l=cuentas.list();
     box.innerHTML=l.length?`<span class="sh">Cuentas guardadas en este equipo</span>`+l.map(x=>`<div class="sacc${n.value&&n.value.toLowerCase()===x.n.toLowerCase()?' on':''}"><button type="button" class="pick" data-pick="${esc(x.n)}"><span class="av">${esc(ini(x.n))}</span><span>${esc(x.n)}<small>${esc(ROLES[x.r]||'')}${x.r&&x.t?' · ':''}${x.t?'último ingreso '+hace(x.t):''}</small></span></button><button type="button" class="forget" data-forget="${esc(x.n)}" aria-label="Olvidar ${esc(x.n)} en este equipo" title="Olvidar en este equipo">✕</button></div>`).join(''):'';};
   drawSaved();
@@ -111,7 +127,7 @@ function loginUI(info){return new Promise(res=>{
   f.onsubmit=async e=>{e.preventDefault();er.textContent='';const bt=f.querySelector('button[type=submit]'),name=n.value.trim(),pw=p.value;
     if(!name){er.textContent='Escribe tu usuario o tu correo';n.focus();return}
     if(!pw){er.textContent='Escribe tu contraseña';p.focus();return}
-    const rec=f.querySelector('#lgr').checked,keep=f.querySelector('#lgk').checked;
+    const rec=recordar.checked,keep=mantener.checked;
     bt.disabled=true;bt.textContent='Entrando…';
     try{const r=await post('/api/auth',{action:'login',name,password:pw,remember:keep});
       pref.set('recordar',rec);pref.set('mantener',keep);

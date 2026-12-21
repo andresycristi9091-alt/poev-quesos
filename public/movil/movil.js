@@ -297,14 +297,15 @@ function vInicio(){
   app.innerHTML=`
   <p class="mv-hola">Hola, <b>${h(ME.name)}</b>${emp?` · ${h(emp)}`:''}</p>
   ${B&&tieneAlgo(B)?`<div class="mv-card mv-sigue" role="note"><p><b>Tienes ${B.tipo==='proceso'?'un proceso':'un registro'} sin terminar</b>${B.tipo==='proceso'&&B.titulo?': '+h(B.titulo):''}</p><div class="mv-fila"><a class="mv-btn p" href="#/${B.tipo}">Continuar</a><button class="mv-btn" data-a="descartarB">Descartar</button></div></div>`:''}
-  <button class="mv-ctx" data-a="ctx"><span>Anotando para</span><b>${h(ctxTexto(c)||'Sin etapa ni máquina')}</b><em>Cambiar</em></button>
+  <button class="mv-ctx" data-a="ctx"><span>Etapa o máquina</span><b>${h(ctxTexto(c)||'Por clasificar')}</b><em>${ctxTexto(c)?'Cambiar':'Elegir'}</em></button>
+  <h1 class="mv-pregunta">¿Qué quieres registrar?</h1>
   <div class="mv-acciones">
     <button class="mv-acc foto" data-a="foto">${ICONO.foto}<b>Foto</b><span>Sacar con la cámara</span></button>
     <a class="mv-acc nota" href="#/nota" data-a="nueva" data-t="nota">${ICONO.nota}<b>Nota</b><span>Escribir o dictar</span></a>
     <a class="mv-acc proceso" href="#/proceso" data-a="nueva" data-t="proceso">${ICONO.proceso}<b>Proceso</b><span>Paso a paso, con fotos</span></a>
     <button class="mv-acc archivo" data-a="archivo">${ICONO.archivo}<b>Archivo</b><span>PDF, Word, Excel</span></button>
   </div>
-  <button class="mv-link" data-a="galeria">Elegir fotos de la galería</button>
+  <button class="mv-galeria" data-a="galeria"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="m3 17 5-5 4 4 4-5 5 6"/><circle cx="10" cy="8" r="1.5"/></svg>Elegir fotos de la galería</button>
   <h2 class="mv-h2">Lo último que anotaste</h2>
   <div id="mv-lista">${listaHTML()}</div>
   ${aj?`<p class="mv-aviso">${aj} ${aj===1?'registro es':'registros son'} de otra persona que usó este teléfono. Se enviarán cuando esa persona vuelva a entrar.</p>`:''}
