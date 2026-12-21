@@ -112,6 +112,22 @@ test('Paso a paso: dos pasos y una foto, reordenar, cambiar de modo, guardar y v
   await ctx.close();
 });
 
+test('agregar un paso no quita el foco a quien ya escribe en otro campo', opc, async () => {
+  const { page, ctx, errores } = await entrar(E, 'demo.editor', '#manuales');
+  await page.evaluate(() => localStorage.removeItem('poev.edmodo'));
+  await nuevo(page); await page.waitForSelector('#ed .edg-h');
+  await siguiente(page); await siguiente(page);
+  const foco = () => page.evaluate(() => document.activeElement.dataset.k || '');
+  const n = await page.locator('#ed [data-k^="pasos."][data-k$=".accion"]').count();
+  await page.click('#ed [data-act=padd]'); await page.waitForTimeout(150);
+  assert.equal(await foco(), `pasos.${n}.accion`, 'el paso nuevo queda listo para escribir');
+  // en el mismo instante en que se agrega otro paso, la persona entra a «Punto clave»
+  await page.evaluate(n => { document.querySelector('#ed [data-act=padd]').click(); document.querySelector(`#ed [data-k="pasos.${n}.punto"]`).focus() }, n);
+  await page.waitForTimeout(150);
+  assert.equal(await foco(), `pasos.${n}.punto`);
+  assert.deepEqual(errores, []); await ctx.close();
+});
+
 test('una sección propia de la plantilla aparece en «Completar» y la guía se consulta sin perder lo escrito', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'demo.editor', '#manuales');
   await page.evaluate(() => {

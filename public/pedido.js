@@ -2,7 +2,10 @@
    SKU con las recetas de la organización:
      kilos de cada producto en el programa ÷ kilos por tina = tinas (hacia arriba)
      tinas × cantidad por tina de cada insumo de la receta = consumo; se suma el sobrante y se redondea al envase.
-   Lo que no sale de una receta (cuajo, sal, aseo…) se escribe a mano en el pedido.
+   Al cargar el Excel no se calcula nada: se muestran las semanas que trae y el pedido se hace de la que la persona elige.
+   El número de la semana sale del nombre de la hoja (la celda del programa suele quedar con el de la hoja copiada).
+   Lo que no sale de una receta (sal, tierra de diatomeas…) lleva una cantidad fija que se revisa en el pedido; puede
+   depender de que se produzca algo («solo»). Las áreas excluidas (aseo) no se piden nunca.
    Configuración en config/pedido (productos, recetas, grupos de insumos intercambiables, lista de insumos y cómo leer el
    programa). Los pedidos guardados van en config/pedidos (los últimos 40).
    Inventario en config/inventario: stock por SKU y sus movimientos (conteo = toma de inventario, entrada, salida). Un pedido
@@ -14,7 +17,9 @@
   const cut = (s, n) => String(s == null ? '' : s).replace(/\u00a0/g, ' ').trim().slice(0, n);
   const numero = (v, def) => { const n = typeof v === 'number' ? v : parseFloat(String(v ?? '').replace(',', '.')); return Number.isFinite(n) ? n : def };
   const codigo = s => cut(s, 60).toUpperCase();
+  const codigos = s => [...new Set((Array.isArray(s) ? s : String(s ?? '').split(/[,;]/)).map(codigo).filter(Boolean))];
   const MAX_PEDIDOS = 40;
+  const EXCLUIR_DEF = ['ASEO']; // áreas de la lista de insumos que no van en el pedido
 
   /* ---------- configuración ---------- */
   const PROGRAMA_DEF = { hoja: '^SEM', colCodigo: 'B', desde: 'E', hasta: 'L', celdaSemana: 'H2' };
@@ -43,9 +48,11 @@
       x = x && typeof x === 'object' ? x : {};
       const m = x.manual === '' || x.manual == null ? null : Math.max(0, numero(x.manual, 0));
       return { id: cut(x.id, 40) || 'i' + (i + 1), area: cut(x.area, 60).toUpperCase(), item: cut(x.item, 12), sku: cut(x.sku, 40), desc: cut(x.desc, 160), um: cut(x.um, 20).toUpperCase(),
-        tipo: x.tipo === 'receta' ? 'receta' : 'manual', envase: Math.max(0, numero(x.envase, 1)), manual: m };
+        tipo: x.tipo === 'receta' ? 'receta' : 'manual', envase: Math.max(0, numero(x.envase, 1)), manual: m, solo: codigos(x.solo).join(', ') };
     }).filter(x => x.sku || x.desc);
-    return { programa, litrosTina: Math.max(0, numero(c.litrosTina, 0)), sobrante: Math.min(5, Math.max(0, numero(c.sobrante, 0))), descontarStock: c.descontarStock === true, productos, grupos, recetas, insumos };
+    const excluir = [...new Set((Array.isArray(c.excluir) ? c.excluir : typeof c.excluir === 'string' ? c.excluir.split(',') : EXCLUIR_DEF).map(x => cut(x, 60).toUpperCase()).filter(Boolean))];
+    const pl = c.plantilla && typeof c.plantilla === 'object' && /^[A-Za-z0-9_.~-]{1,100}$/.test(String(c.plantilla.blob || '')) ? { blob: String(c.plantilla.blob), nombre: cut(c.plantilla.nombre, 120) } : null;
+    return { programa, excluir, plantilla: pl, litrosTina: Math.max(0, numero(c.litrosTina, 0)), sobrante: Math.min(5, Math.max(0, numero(c.sobrante, 0))), descontarStock: c.descontarStock === true, productos, grupos, recetas, insumos };
   }
   const vacia = c => !c.productos.length && !c.insumos.length;
 
@@ -85,17 +92,11 @@
       }
       return filas;
     }
-    return { hojas: hojas.map(({ nombre, oculta }) => ({ nombre, oculta })), hoja };
-  }
-  /* hoja del programa por defecto: la primera visible cuyo nombre calza con el patrón (las semanas nuevas van primero) */
-  function hojaPorDefecto(hojas, patron) {
-    let re = null; try { re = patron ? new RegExp(patron, 'i') : null } catch (e) { re = null }
-    const vis = hojas.filter(h => !h.oculta);
-    return ((re && vis.find(h => re.test(h.nombre.trim()))) || vis[0] || hojas[0] || {}).nombre || '';
+    return { hojas: hojas.map(({ nombre, oculta }) => ({ nombre, oculta })), hoja, rutaDe: n => (hojas.find(h => h.nombre === n) || {}).ruta };
   }
   /* filas: matriz de la hoja. Suma, por código de producto, los kilos de las columnas desde..hasta. «otros»: códigos con
      kilos que no están configurados (con número o guion bajo, para no confundirlos con títulos o siglas de la planilla). */
-  function leerPrograma(filas, cfg) {
+  function leerPrograma(filas, cfg, hoja) {
     const pg = cfg.programa, cc = colNum(pg.colCodigo), d = colNum(pg.desde), hst = colNum(pg.hasta);
     const cods = new Set(cfg.productos.map(p => p.cod)), kg = {}, dias = {}, otros = {};
     for (const f of filas || []) {
@@ -107,7 +108,34 @@
       else if (t > 0 && /^[A-Z][A-Z0-9_]{2,}$/.test(k) && /[\d_]/.test(k) && !/^TOTAL/.test(k)) otros[k] = (otros[k] || 0) + t;
     }
     const sc = celda(pg.celdaSemana), sv = sc && filas[sc.f] ? filas[sc.f][sc.c] : null;
-    return { semana: typeof sv === 'number' ? sv : sv ? cut(sv, 20) : null, kg, dias, otros };
+    const enCelda = typeof sv === 'number' ? sv : sv ? cut(sv, 20) : null, deHoja = hoja ? semanaDeHoja(hoja) : null;
+    /* año: el del jueves de la fila de fechas (la semana 1 puede empezar en diciembre) */
+    let anio = null;
+    for (const f of filas || []) {
+      const F = []; for (let c = d + 1; f && c <= hst; c++) if (f[c] != null && f[c] !== '') F.push(f[c]); // el primer día no se mira: suele venir mal fechado
+      if (F.length > 4 && F.every((x, i) => typeof x === 'number' && x > 40000 && x < 60000 && (!i || x >= F[i - 1])) && F[F.length - 1] - F[0] < 31) { anio = new Date(Math.round((F[F.length >> 1] - 25569) * 864e5)).getUTCFullYear(); break }
+    }
+    return { anio, semana: deHoja ? deHoja.n : enCelda, enCelda, hoja: hoja || '', kg, dias, otros };
+  }
+  /* «SEMANA 52» → {n: 52, nota: ''}; «SEMANA 37 M» → {n: 37, nota: 'M'}; sin número entre 1 y 53, null */
+  function semanaDeHoja(nombre) {
+    const m = /^\D*?(\d{1,2})(?!\d)\s*(.*)$/.exec(cut(nombre, 60)); if (!m || +m[1] < 1 || +m[1] > 53) return null;
+    return { n: +m[1], nota: m[2].trim() };
+  }
+  /* hojas del libro que son semanas: las visibles cuyo nombre calza con el patrón; si ninguna calza, todas las visibles */
+  function hojasSemana(hojas, patron) {
+    let re = null; try { re = patron ? new RegExp(patron, 'i') : null } catch (e) { re = null }
+    const vis = hojas.filter(h => !h.oculta), si = re ? vis.filter(h => re.test(h.nombre.trim())) : [];
+    return (si.length ? si : vis).map(h => h.nombre);
+  }
+  /* progs: leerPrograma() de cada hoja. Una ficha por semana para elegir, con lo que conviene saber antes de pedir:
+     sin producción, el mismo programa que otra semana (hoja copiada sin actualizar) o varias versiones de la semana. */
+  function semanas(progs, cfgIn) {
+    const firma = p => Object.keys(p.dias).filter(k => p.kg[k] > 0).sort().map(k => k + ':' + p.dias[k].join(',')).join('|');
+    const L = progs.map(p => { const r = calcular(p, cfgIn), s = semanaDeHoja(p.hoja), prods = r.prods.filter(x => x.tinas && x.receta);
+      return { hoja: p.hoja, semana: p.semana, nota: s ? s.nota : '', enCelda: p.enCelda, tinas: r.tinas, kg: r6(prods.reduce((a, x) => a + x.kg, 0)), vacia: !r.tinas, firma: firma(p) } });
+    return L.map(({ firma: f, ...x }) => ({ ...x, versiones: L.filter(y => y.semana != null && y.semana === x.semana).length,
+      igualA: x.vacia ? [] : [...new Set(L.filter(y => y.firma === f && y.semana !== x.semana).map(y => y.semana ?? y.hoja))] }));
   }
 
   /* ---------- cálculo ---------- */
@@ -136,16 +164,18 @@
       }
     }
     const f = 1 + cfg.sobrante, usado = new Set();
-    const lineas = cfg.insumos.map(x => {
+    const produce = new Set(prods.filter(p => p.kg > 0 || p.tinas > 0).map(p => p.cod));
+    const lineas = cfg.insumos.filter(x => !cfg.excluir.includes(x.area)).map(x => {
       const m = typeof manual[x.id] === 'number' && manual[x.id] >= 0 ? manual[x.id] : null;
       if (x.tipo === 'receta' && x.sku && !usado.has(x.sku)) {
         usado.add(x.sku);
-        const n = Math.round((neto[x.sku] || 0) * 1e6) / 1e6, env = x.envase > 0 ? x.envase : 1, st = r6(stock[x.sku] || 0);
+        const n = Math.round((neto[x.sku] || 0) * 1e6) / 1e6, env = x.envase, st = r6(stock[x.sku] || 0);
         const falta = n > 0 ? Math.max(0, n * f - (cfg.descontarStock ? Math.max(0, st) : 0)) : 0;
-        const calc = falta > 1e-9 ? r6(Math.ceil(falta / env - 1e-9) * env) : 0;
+        const calc = falta > 1e-9 ? r6(env > 0 ? Math.ceil(falta / env - 1e-9) * env : falta) : 0; // envase 0: la cantidad exacta
         return { ...x, calculado: true, neto: n, stock: st, cant: m ?? calc, origen: m != null ? 'Ajuste manual' : cfg.descontarStock && st > 0 && n > 0 ? 'Receta − stock' : 'Receta', det: det[x.sku] || [] };
       }
-      return { ...x, calculado: false, neto: null, stock: r6(stock[x.sku] || 0), cant: m ?? x.manual ?? 0, origen: 'Manual', det: [] };
+      const fuera = !!x.solo && !codigos(x.solo).some(k => produce.has(k)); // esta semana no se produce lo que lo usa
+      return { ...x, calculado: false, fuera, neto: null, stock: r6(stock[x.sku] || 0), cant: m ?? (fuera ? 0 : x.manual ?? 0), origen: 'Manual', det: [] };
     });
     const sinLinea = Object.keys(neto).filter(s => neto[s] > 0 && !usado.has(s)); // la receta pide un SKU que no está en la lista de insumos
     const tinas = prods.filter(p => p.receta).reduce((a, p) => a + p.tinas, 0);
@@ -153,48 +183,172 @@
       noConfigurados: Object.keys(prog.otros || {}), sinLinea, sinGrupo: [...sinGrupo] };
   }
 
-  /* pedido guardado: solo lo que se pide, más la producción, para el historial */
+  /* pedido guardado: toda la lista (la planilla lleva también lo que va en cero), más la producción, para el historial */
   function resumen(prog, res, por, ts) {
-    return { id: 'P' + String(ts).replace(/\D/g, '').slice(0, 14), semana: prog && prog.semana != null ? String(prog.semana) : '', ts, por: cut(por, 80), tinas: res.tinas, litros: res.litros,
+    return { id: 'P' + String(ts).replace(/\D/g, '').slice(0, 14), semana: prog && prog.semana != null ? String(prog.semana) : '', anio: (prog && prog.anio) || null, ts, por: cut(por, 80), tinas: res.tinas, litros: res.litros,
       prods: res.prods.filter(p => p.tinas || p.kg).map(p => ({ cod: p.cod, nombre: p.nombre, kg: p.kg, tinas: p.tinas, tinasCalc: p.tinasCalc })),
-      lineas: res.lineas.filter(l => l.cant > 0 || (l.calculado && l.neto > 0)).map(l => ({ area: l.area, item: l.item, sku: l.sku, desc: l.desc, cant: l.cant, um: l.um, origen: l.origen, neto: l.calculado ? l.neto : null,
+      lineas: res.lineas.map(l => ({ area: l.area, item: l.item, sku: l.sku, desc: l.desc, cant: l.cant, um: l.um, origen: l.origen, neto: l.calculado ? l.neto : null,
         det: l.det.map(d => ({ nombre: d.nombre, tinas: d.tinas, cant: d.cant })) })) };
   }
+  const pedidas = p => ((p && p.lineas) || []).filter(l => l.cant > 0);
   const agregarPedido = (lista, p) => [p, ...(Array.isArray(lista) ? lista : []).filter(x => x && x.id !== p.id)].slice(0, MAX_PEDIDOS);
 
   /* ---------- Excel de salida (.xlsx) armado con JSZip ---------- */
   const xe = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
-  function hojaXml(filas, anchos, negritas) {
+  /* estilos con nombre de la planilla: [fuente, relleno, borde, formato, alineación]. Los índices son los de styles.xml. */
+  const FUENTES = [['Arial', 10], ['Arial', 10, 1], ['Aptos Narrow', 11, 0, 'FFFFFFFF'], ['Aptos Narrow', 11, 0, 'FF0000FF'], ['Aptos Narrow', 11, 1], ['Aptos Narrow', 11, 0, 'FFFF0000'], ['Aptos Narrow', 11], ['Aptos Narrow', 16, 1], ['Aptos Narrow', 11, 1, 'FFFFFFFF'], ['Times New Roman', 16, 1]];
+  const BORDES = ['', 'lrtb', 'lr', 'lrt', 'lrb']; // izquierda, derecha, arriba (t), abajo (b)
+  const FORMATOS = { 164: '#,##0;-#,##0;"-"', 165: '#,##0.0##;-#,##0.0##;"-"' };
+  const ESTILOS = { n: [0, 0, 0, 0], negrita: [1, 0, 0, 0], titulo: [9, 0, 0, 0, 'center'], cab: [2, 2, 1, 0, 'center'], cabDer: [8, 2, 1, 0, 'right'], grande: [7, 0, 1, 164, 'center'], prod: [3, 0, 1, 0], tinas: [6, 0, 1, 164, 'center'] };
+  for (const [suf, b] of [['', 2], ['T', 3], ['B', 4], ['TB', 1]]) Object.assign(ESTILOS, { ['area' + suf]: [3, 0, b, 0], ['item' + suf]: [4, 0, 1, 0, 'center'], ['desc' + suf]: [3, 0, b, 0], ['ent' + suf]: [5, 0, b, 164], ['dec' + suf]: [5, 0, b, 165], ['um' + suf]: [6, 0, b, 0, 'center'] });
+  const ESTILO_N = Object.fromEntries(Object.keys(ESTILOS).map((k, i) => [k, i]));
+  function estilosXml() {
+    const lado = (n, si) => si ? `<${n} style="thin"><color rgb="FF000000"/></${n}>` : `<${n}/>`;
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="2">${Object.entries(FORMATOS).map(([i, f]) => `<numFmt numFmtId="${i}" formatCode="${xe(f)}"/>`).join('')}</numFmts>`
+      + `<fonts count="${FUENTES.length}">${FUENTES.map(([n, t, b, c]) => `<font>${b ? '<b/>' : ''}<sz val="${t}"/>${c ? `<color rgb="${c}"/>` : ''}<name val="${n}"/></font>`).join('')}</fonts>`
+      + '<fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF000000"/></patternFill></fill></fills>'
+      + `<borders count="${BORDES.length}">${BORDES.map(b => `<border>${lado('left', b.includes('l'))}${lado('right', b.includes('r'))}${lado('top', b.includes('t'))}${lado('bottom', b.includes('b'))}<diagonal/></border>`).join('')}</borders>`
+      + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+      + `<cellXfs count="${Object.keys(ESTILOS).length}">${Object.values(ESTILOS).map(([f, r, b, n, al]) => `<xf numFmtId="${n}" fontId="${f}" fillId="${r}" borderId="${b}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1"${al ? ` applyAlignment="1"><alignment horizontal="${al}"/></xf>` : '/>'}`).join('')}</cellXfs>`
+      + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+  }
+  /* una celda es un valor o {v, e}: valor y nombre de estilo (con estilo se escribe aunque esté vacía, para sus bordes) */
+  function hojaXml(h, conImagen) {
+    const { filas, anchos, negritas, altos } = h;
     const cols = anchos && anchos.length ? `<cols>${anchos.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
-    const rows = filas.map((f, i) => `<row r="${i + 1}">${(f || []).map((v, j) => {
-      if (v == null || v === '') return ''; const r = colLetra(j) + (i + 1), s = negritas && negritas.includes(i) ? ' s="1"' : '';
+    const rows = filas.map((f, i) => `<row r="${i + 1}"${altos && altos[i] ? ` ht="${altos[i]}" customHeight="1"` : ''}>${Array.from(f || [], (x, j) => {
+      const con = x && typeof x === 'object', v = con ? x.v : x, e = con ? ESTILO_N[x.e] || 0 : negritas && negritas.includes(i) ? 1 : 0;
+      const r = colLetra(j) + (i + 1), s = e ? ` s="${e}"` : ''; if (v == null || v === '') return con ? `<c r="${r}"${s}/>` : '';
       return typeof v === 'number' && Number.isFinite(v) ? `<c r="${r}"${s}><v>${v}</v></c>` : `<c r="${r}" t="inlineStr"${s}><is><t xml:space="preserve">${xe(v)}</t></is></c>`;
     }).join('')}</row>`).join('');
-    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${cols}<sheetData>${rows}</sheetData></worksheet>`;
+    const una = h.unaPagina ? '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews>' : '';
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">${una}${cols}<sheetData>${rows}</sheetData>`
+      + (h.combinar && h.combinar.length ? `<mergeCells count="${h.combinar.length}">${h.combinar.map(m => `<mergeCell ref="${m}"/>`).join('')}</mergeCells>` : '')
+      + (h.unaPagina ? '<pageMargins left="0.4" right="0.4" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup orientation="portrait" fitToWidth="1" fitToHeight="1"/>' : '')
+      + (conImagen ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
   }
-  /* hojas: [{nombre, filas, anchos, negritas:[índices de fila]}] → Promise<Uint8Array> */
+  /* imagen PNG de una hoja: {png: Uint8Array, w, h (px), max: [ancho, alto] (px), c, f (celda de la esquina)} */
+  function dibujoXml(m) {
+    const k = Math.min(m.max[0] / m.w, m.max[1] / m.h), px = n => Math.max(1, Math.round(n * k * 9525));
+    return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>${m.c}</xdr:col><xdr:colOff>38100</xdr:colOff><xdr:row>${m.f}</xdr:row><xdr:rowOff>38100</xdr:rowOff></xdr:from><xdr:ext cx="${px(m.w)}" cy="${px(m.h)}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${px(m.w)}" cy="${px(m.h)}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
+  }
+  /* hojas: [{nombre, filas, anchos, negritas:[índices de fila], altos, combinar, unaPagina, imagen}] → Promise<Uint8Array> */
   async function aXlsx(JSZip, hojas) {
     const z = new JSZip(), n = hojas.length, nom = s => xe(cut(s, 31).replace(/[\\/?*[\]:]/g, ' ') || 'Hoja');
-    z.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}</Types>`);
+    z.file('[Content_Types].xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>${hojas.map((h, i) => `<Override PartName="/xl/worksheets/sheet${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>${h.imagen ? `<Override PartName="/xl/drawings/drawing${i + 1}.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>` : ''}`).join('')}</Types>`);
     z.file('_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
     z.file('xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${hojas.map((h, i) => `<sheet name="${nom(h.nombre)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`);
     z.file('xl/_rels/workbook.xml.rels', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${hojas.map((h, i) => `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`).join('')}<Relationship Id="rId${n + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
-    z.file('xl/styles.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="10"/><name val="Arial"/></font><font><b/><sz val="10"/><name val="Arial"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>');
-    hojas.forEach((h, i) => z.file(`xl/worksheets/sheet${i + 1}.xml`, hojaXml(h.filas, h.anchos, h.negritas)));
+    z.file('xl/styles.xml', estilosXml());
+    const rel = (tipo, a) => `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${tipo}" Target="${a}"/></Relationships>`;
+    hojas.forEach((h, i) => {
+      const n = i + 1; z.file(`xl/worksheets/sheet${n}.xml`, hojaXml(h, !!h.imagen)); if (!h.imagen) return;
+      z.file(`xl/worksheets/_rels/sheet${n}.xml.rels`, rel('drawing', `../drawings/drawing${n}.xml`));
+      z.file(`xl/drawings/drawing${n}.xml`, dibujoXml(h.imagen)); z.file(`xl/drawings/_rels/drawing${n}.xml.rels`, rel('image', `../media/image${n}.png`)); z.file(`xl/media/image${n}.png`, h.imagen.png);
+    });
     return z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
   }
-  /* las tres hojas del pedido: Pedido, Produccion y Desglose */
-  function hojasPedido(p, empresa) {
-    const ped = [[`Solicitud de insumos${empresa ? ' · ' + empresa : ''}${p.semana ? ' · Semana ' + p.semana : ''}`], ['Tinas', p.tinas, 'Litros', p.litros || ''], ['Generado', p.ts ? String(p.ts).slice(0, 16).replace('T', ' ') : '', 'Por', p.por || ''], [],
-      ['Área', 'Ítem', 'SKU SAP', 'Descripción', 'Cantidad', 'U.M.', 'Origen']];
-    for (const l of p.lineas) ped.push([l.area, l.item, l.sku, l.desc, l.cant, l.um, l.origen]);
+  /* ---------- la ficha de la planta como plantilla ----------
+     Se escribe sobre el mismo Excel que la planta usa: solo cambian la semana, las tinas, los litros y las cantidades.
+     Logo, letras, bordes, anchos, filas (también las de aseo, que quedan sin cantidad) y todo lo demás no se tocan. */
+  const plano = v => cut(v, 200).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').toUpperCase();
+  async function abrirPlantilla(JSZip, datos) {
+    const zip = await JSZip.loadAsync(datos), L = await abrirLibro(zip);
+    for (const h of L.hojas.filter(x => !x.oculta)) {
+      const F = await L.hoja(h.nombre), buscar = re => { for (let f = 0; f < F.length; f++) for (let c = 0; c < (F[f] || []).length; c++) if (typeof F[f][c] === 'string' && re.test(plano(F[f][c]))) return { f, c }; return null };
+      const cant = buscar(/^CANTIDAD$/), cab = cant && F[cant.f], col = re => cab.findIndex(v => typeof v === 'string' && re.test(plano(v)));
+      const desc = cab ? col(/^DESCRIPCION$/) : -1, sem = buscar(/^SEMANA$/); if (desc < 0 || !sem) continue;
+      const tin = buscar(/^TOTAL (DE )?TINAS$/), lit = buscar(/^LITROS$/), filas = [];
+      for (let f = cant.f + 1; f < F.length; f++) if (F[f] && F[f][desc] != null) filas.push({ f, desc: plano(F[f][desc]), cant: F[f][cant.c], um: F[f][col(/^U\.? ?M\.?$/)] });
+      return { zip, ruta: L.rutaDe(h.nombre), filas, cCant: cant.c, cUm: col(/^U\.? ?M\.?$/), semana: { f: sem.f, c: sem.c + 1 }, tinas: tin && { f: tin.f, c: tin.c + 1 }, litros: lit && { f: lit.f + 1, c: lit.c } };
+    }
+    throw new Error('no se encontró la ficha: debe tener «SEMANA» y las columnas «DESCRIPCION» y «Cantidad»');
+  }
+  /* fila de la ficha → línea del pedido. Un SKU que está dos veces (otra área) se asigna en orden. */
+  function cruzarPlantilla(T, lineas) {
+    const cola = {}, clave = l => l.sku ? plano(l.sku) : '=' + plano(l.desc);
+    for (const l of lineas) (cola[clave(l)] = cola[clave(l)] || []).push(l);
+    const skus = Object.keys(cola).filter(k => k[0] !== '=').sort((a, b) => b.length - a.length);
+    const pares = T.filas.map(x => { const k = skus.find(s => x.desc.startsWith(s)) || '=' + x.desc; return { ...x, l: (cola[k] || []).shift() || null } });
+    return { pares, faltan: Object.values(cola).flat() };
+  }
+  /* escribe un valor en una celda conservando su estilo; si tiene fórmula y «mantener», solo actualiza el resultado */
+  function ponerCelda(xml, ref, val, { estilo, mantener } = {}) {
+    const re = new RegExp(`<c\\b(?=[^>]*\\sr="${ref}")([^>]*?)(?:/>|>([\\s\\S]*?)</c>)`), m = re.exec(xml);
+    const cuerpo = (at, f) => val == null || val === '' ? `<c${at}/>` : typeof val === 'number' ? `<c${at}>${f}<v>${val}</v></c>` : `<c${at} t="inlineStr"><is><t xml:space="preserve">${xe(val)}</t></is></c>`;
+    if (m) {
+      const f = mantener && m[2] ? (/<f\b[\s\S]*?(?:<\/f>|\/>)/.exec(m[2]) || [''])[0] : '';
+      let at = m[1].replace(/\st="[^"]*"/, ''); if (estilo != null) at = at.replace(/\ss="[^"]*"/, '') + ` s="${estilo}"`;
+      return xml.slice(0, m.index) + cuerpo(at, f) + xml.slice(m.index + m[0].length);
+    }
+    const { c, f } = celda(ref), fila = new RegExp(`(<row\\b[^>]*\\sr="${f + 1}"[^>]*?)(/>|>([\\s\\S]*?)</row>)`).exec(xml);
+    if (!fila) throw new Error('la ficha no tiene la fila ' + (f + 1));
+    const cel = fila[3] || '', sig = [...cel.matchAll(/<c\b[^>]*\sr="([A-Z]+)\d+"/g)].find(x => colNum(x[1]) > c), i = sig ? sig.index : cel.length;
+    return xml.slice(0, fila.index) + `${fila[1]}>${cel.slice(0, i)}${cuerpo(` r="${ref}"${estilo != null ? ` s="${estilo}"` : ''}`, '')}${cel.slice(i)}</row>` + xml.slice(fila.index + fila[0].length);
+  }
+  /* devuelve {data, faltan}: el Excel y lo que se pide y no tiene fila en la ficha */
+  async function llenarPlantilla(JSZip, datos, p) {
+    const T = await abrirPlantilla(JSZip, datos), { pares, faltan } = cruzarPlantilla(T, p.lineas), z = T.zip, ref = x => colLetra(x.c) + (x.f + 1);
+    let xml = await z.file(T.ruta).async('string'), est = await z.file('xl/styles.xml').async('string'); const dec = {};
+    const estiloDe = r => +((new RegExp(`<c\\b(?=[^>]*\\sr="${r}")[^>]*?\\ss="(\\d+)"`).exec(xml) || [])[1] || 0);
+    /* las cantidades de la ficha se ven sin decimales: una con decimales usa el mismo estilo de su celda, pero mostrándolos */
+    const conDecimales = s => {
+      if (dec[s] != null) return dec[s];
+      const b = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(est), xf = b[1].match(/<xf\b[^>]*?\/>|<xf\b[^>]*>[\s\S]*?<\/xf>/g), n = xf.length;
+      const ids = [...est.matchAll(/<numFmt\b[^>]*numFmtId="(\d+)"/g)].map(x => +x[1]), id = Math.max(199, ...ids) + 1, nf = `<numFmt numFmtId="${id}" formatCode="_-* #,##0.0##_-;\\-* #,##0.0##_-;_-* &quot;-&quot;??_-;_-@_-"/>`;
+      const nuevo = xf[s].replace(/^<xf\b[^>]*?(?=\/?>)/, a => a.replace(/\s(numFmtId|applyNumberFormat)="[^"]*"/g, '') + ` numFmtId="${id}" applyNumberFormat="1"`);
+      est = est.replace(b[0], () => b[0].replace(/\scount="\d+"/, ` count="${n + 1}"`).replace('</cellXfs>', () => nuevo + '</cellXfs>'));
+      est = /<numFmts\b[^>]*>/.test(est) ? est.replace(/<numFmts\b[^>]*>/, a => a.replace(/count="\d+"/, `count="${ids.length + 1}"`) + nf) : est.replace(/<styleSheet\b[^>]*>/, a => a + `<numFmts count="1">${nf}</numFmts>`);
+      return (dec[s] = n);
+    };
+    xml = ponerCelda(xml, ref(T.semana), /^\d+$/.test(p.semana) ? +p.semana : p.semana);
+    if (T.tinas) xml = ponerCelda(xml, ref(T.tinas), p.tinas);
+    if (T.litros) xml = ponerCelda(xml, ref(T.litros), p.litros || null, { mantener: true });
+    for (const x of pares) {
+      const r = ref({ f: x.f, c: T.cCant }), l = x.l, q = l ? l.cant : 0;
+      xml = ponerCelda(xml, r, q > 0 ? q : typeof x.cant === 'number' ? 0 : null, q > 0 && !Number.isInteger(q) ? { estilo: conDecimales(estiloDe(r)) } : {});
+      if (q > 0 && l.um && T.cUm >= 0 && plano(l.um) !== plano(x.um)) xml = ponerCelda(xml, ref({ f: x.f, c: T.cUm }), l.um); // la cantidad está en otra unidad
+    }
+    /* fórmulas copiadas hacia abajo: si la celda que tenía la original cambió, las demás quedan con su valor */
+    const origen = new Set([...xml.matchAll(/<f\b(?=[^>]*\sref=)[^>]*\ssi="(\d+)"/g)].map(m => m[1]));
+    xml = xml.replace(/<f\b(?=[^>]*\st="shared")[^>]*?(?:\/>|>[^<]*<\/f>)/g, f => origen.has((/\ssi="(\d+)"/.exec(f) || [])[1]) ? f : '');
+    z.file(T.ruta, xml); z.file('xl/styles.xml', est);
+    /* el orden de cálculo guardado puede citar una celda que ya no tiene fórmula: Excel lo vuelve a armar */
+    if (z.file('xl/calcChain.xml')) {
+      z.remove('xl/calcChain.xml');
+      for (const [n, re] of [['[Content_Types].xml', /<Override\b[^>]*calcChain[^>]*\/>/g], ['xl/_rels/workbook.xml.rels', /<Relationship\b[^>]*calcChain[^>]*\/>/g]]) z.file(n, (await z.file(n).async('string')).replace(re, ''));
+    }
+    return { data: await z.generateAsync({ type: 'uint8array', compression: 'DEFLATE' }), faltan: faltan.filter(l => l.cant > 0) };
+  }
+  /* sin plantilla: una planilla con la misma forma: logo, tinas por producto, semana, total de tinas y
+     litros, y los insumos por área (área, ítem, código y descripción, cantidad y unidad). Lo que va en cero lleva un guion. */
+  function planilla(p, empresa, logo) {
+    const F = [], altos = {}, c = (v, e) => ({ v, e }), prods = p.prods.filter(x => x.tinas > 0), n = Math.max(5, prods.length);
+    F[1] = [null, c('PROGRAMA ELABORACION QUESOS', 'titulo')];
+    F[2] = [null, null, null, null, c('N° TINAS', 'cab')];
+    for (let i = 0; i < n; i++) { const x = prods[i]; F[3 + i] = [null, null, null, c(x ? x.nombre || x.cod : '', 'prod'), c(x ? x.tinas : '', 'tinas')]; altos[3 + i] = 21 }
+    if (!logo && empresa) F[3][1] = c(empresa, 'negrita');
+    const f = 3 + n; F[f - 1][5] = c('LITROS', 'cab'); altos[f] = 21.75;
+    F[f] = [null, c('SEMANA', 'cab'), c(/^\d+$/.test(p.semana) ? +p.semana : p.semana, 'grande'), c('Total de Tinas', 'cabDer'), c(p.tinas, 'grande'), c(p.litros || '', 'tinas')];
+    F[f + 2] = [null, ...['AREA', 'ITEM', 'DESCRIPCION', 'Cantidad', 'U.M.'].map(t => c(t, 'cab'))];
+    p.lineas.forEach((l, i) => {
+      const pri = !i || p.lineas[i - 1].area !== l.area, ult = i === p.lineas.length - 1, b = (pri ? 'T' : '') + (ult ? 'B' : '');
+      F.push([null, c(pri ? l.area : '', 'area' + b), c(/^\d+$/.test(l.item) ? +l.item : l.item, 'item' + b), c([l.sku, l.desc].filter(Boolean).join(' '), 'desc' + b), c(l.cant, (Number.isInteger(l.cant) ? 'ent' : 'dec') + b), c(l.um, 'um' + b)]);
+    });
+    return { nombre: 'semanal', filas: F, anchos: [4.7, 18.3, 6.7, 62.3, 12.1, 14], altos, combinar: ['B2:F2'], unaPagina: true, ...(logo ? { imagen: { ...logo, max: [165, 28 * n], c: 1, f: 2 } } : {}) };
+  }
+  /* las tres hojas del pedido: semanal (la planilla), Produccion y Desglose (de dónde sale cada cantidad) */
+  function hojasPedido(p, empresa, logo) {
     const pro = [['Código', 'Producto', 'Kg semana', 'Tinas según programa', 'Tinas usadas']];
     for (const x of p.prods) pro.push([x.cod, x.nombre, x.kg, x.tinasCalc, x.tinas]);
-    const des = [['SKU SAP', 'Insumo', 'Producto', 'Tinas', 'Cantidad']];
-    for (const l of p.lineas) for (const d of l.det || []) des.push([l.sku, l.desc, d.nombre, d.tinas, d.cant]);
-    return [{ nombre: 'Pedido', filas: ped, anchos: [18, 6, 11, 48, 11, 9, 14], negritas: [0, 4] },
+    const des = [['SKU SAP', 'Insumo', 'Producto', 'Tinas', 'Consumo', 'U.M.', 'Origen']];
+    for (const l of p.lineas) {
+      for (const d of l.det || []) des.push([l.sku, l.desc, d.nombre, d.tinas, d.cant, l.um]);
+      if ((l.det || []).length || l.cant > 0) des.push([l.sku, l.desc, 'PEDIDO', '', l.cant, l.um, l.origen === 'Manual' ? 'Cantidad fija (no sale de la formulación)' : l.origen]);
+    }
+    return [planilla(p, empresa, logo),
       { nombre: 'Produccion', filas: pro, anchos: [18, 30, 12, 20, 13], negritas: [0] },
-      { nombre: 'Desglose', filas: des, anchos: [11, 46, 30, 8, 11], negritas: [0] }];
+      { nombre: 'Desglose', filas: des, anchos: [11, 46, 30, 8, 11, 9, 40], negritas: [0] }];
   }
 
   /* ---------- inventario ---------- */
@@ -256,7 +410,7 @@
     return [{ nombre: 'Inventario', filas: st, anchos: [16, 11, 46, 11, 9, 17, 16], negritas: [0, 2] }, { nombre: 'Movimientos', filas: mv, anchos: [17, 10, 11, 10, 10, 10, 24, 16, 30], negritas: [0] }];
   }
 
-  const api = { TIPOS_MOV, MAX_MOVS, limpiarInventario, stockMapa, articulos, aplicar, entradaDe, consumoDe, hojasInventario, PROGRAMA_DEF, MAX_PEDIDOS, limpiarConfig, vacia, abrirLibro, hojaPorDefecto, leerPrograma, colNum, colLetra, tinasDe, calcular, resumen, agregarPedido, aXlsx, hojasPedido };
+  const api = { TIPOS_MOV, MAX_MOVS, limpiarInventario, stockMapa, articulos, aplicar, entradaDe, consumoDe, hojasInventario, PROGRAMA_DEF, MAX_PEDIDOS, limpiarConfig, vacia, abrirLibro, hojasSemana, semanaDeHoja, semanas, pedidas, leerPrograma, colNum, colLetra, tinasDe, calcular, resumen, agregarPedido, aXlsx, hojasPedido, abrirPlantilla, cruzarPlantilla, ponerCelda, llenarPlantilla };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Pedido = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -284,7 +438,7 @@
   }
   const marcarPedido = (id, campo) => { const a = A(); return cambiarPedidos(L => L.map(x => x.id === id ? { ...x, [campo]: { ts: new Date().toISOString(), por: a.yo ? a.yo() : '' } } : x)) };
   /* lo cargado en esta sesión: no se guarda hasta «Guardar pedido» */
-  const E = { libro: null, hojas: [], hoja: '', archivo: '', prog: null, ajustes: {}, manual: {}, leyendo: false, error: '', abiertos: new Set(['productos']) };
+  const E = { libro: null, progs: [], semanas: [], hoja: '', archivo: '', prog: null, ajustes: {}, manual: {}, leyendo: false, error: '', abiertos: new Set(['productos']) };
   const nombreArchivo = s => String(s || '').replace(/[^\p{L}\p{N} ._-]/gu, ' ').replace(/\s+/g, ' ').trim();
 
   async function abrir(file) {
@@ -293,16 +447,22 @@
     E.leyendo = true; E.error = ''; A().render();
     try {
       const L = await P().abrirLibro(await window.JSZip.loadAsync(await file.arrayBuffer()));
-      E.libro = L; E.hojas = L.hojas; E.archivo = file.name; E.ajustes = {}; E.manual = {};
-      await elegirHoja(P().hojaPorDefecto(L.hojas, cfg().programa.hoja));
-    } catch (e) { E.error = 'No se pudo leer el archivo: ' + (e.message || e); E.prog = null }
+      E.libro = L; E.archivo = file.name; E.hoja = ''; E.prog = null; E.ajustes = {}; E.manual = {};
+      await leerSemanas();
+    } catch (e) { E.error = 'No se pudo leer el archivo: ' + (e.message || e); E.libro = null; E.prog = null; E.progs = []; E.semanas = [] }
     E.leyendo = false; A().render();
+    const t = document.getElementById('pdsem'); if (t) t.focus();
   }
-  async function elegirHoja(n) {
-    if (!E.libro || !n) return;
-    try { E.hoja = n; E.prog = P().leerPrograma(await E.libro.hoja(n), cfg()); E.error = '';
-      if (!Object.values(E.prog.kg).some(v => v > 0)) E.error = `La hoja «${n}» no tiene kilos para los productos configurados. Revisa la hoja elegida o la columna de códigos en Configuración.` }
-    catch (e) { E.error = e.message || String(e); E.prog = null }
+  /* todas las semanas del libro, para elegir una: ninguna se calcula por defecto */
+  async function leerSemanas() {
+    const c = cfg(), progs = [];
+    for (const n of P().hojasSemana(E.libro.hojas, c.programa.hoja)) progs.push(P().leerPrograma(await E.libro.hoja(n), c, n));
+    E.progs = progs; E.semanas = P().semanas(progs, c);
+    E.error = E.semanas.some(x => !x.vacia) ? '' : 'Ninguna hoja tiene kilos para los productos configurados. Revisa la columna de códigos y los productos en Configuración.';
+  }
+  function elegirSemana(hoja) {
+    E.hoja = hoja; E.prog = E.progs.find(p => p.hoja === hoja) || null; E.ajustes = {}; E.manual = {}; A().render();
+    const t = document.getElementById('pdsel'); if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'start' }) }
   }
   /* el historial se cambia sobre la lista vigente y con control de versión: dos personas que guardan a la vez no se pisan */
   async function cambiarPedidos(fn, msg) {
@@ -319,20 +479,68 @@
     const ok = await A().write('config/pedido', P().limpiarConfig(c), false);
     if (ok) { if (msg) A().toast(msg); A().render() } return ok;
   }
+  /* el logo de la empresa como PNG para la planilla; sin logo (o si no se puede leer) va el nombre */
+  async function logoPng() {
+    try {
+      const a = A(), id = a.EMP && a.EMP().logo; if (!id) return null;
+      const r = await fetch(a.img(id), { credentials: 'same-origin' }); if (!r.ok) return null;
+      const b = await createImageBitmap(await r.blob()), k = Math.min(1, 600 / Math.max(b.width, b.height)), v = document.createElement('canvas');
+      v.width = Math.max(1, Math.round(b.width * k)); v.height = Math.max(1, Math.round(b.height * k)); v.getContext('2d').drawImage(b, 0, 0, v.width, v.height);
+      const png = await new Promise(ok => v.toBlob(ok, 'image/png')); return png ? { png: new Uint8Array(await png.arrayBuffer()), w: v.width, h: v.height } : null;
+    } catch (e) { return null }
+  }
+  /* la ficha subida en Configuración; se guarda en memoria para no bajarla en cada pedido */
+  const FICHA = { blob: '', datos: null };
+  async function ficha() {
+    const pl = cfg().plantilla; if (!pl) return null;
+    if (FICHA.blob !== pl.blob) {
+      const r = await fetch(A().img(pl.blob), { credentials: 'same-origin' }).catch(() => null);
+      if (!r || !r.ok) throw new Error('no se pudo leer la ficha guardada; revisa la conexión o súbela otra vez en Configuración');
+      FICHA.datos = new Uint8Array(await r.arrayBuffer()); FICHA.blob = pl.blob;
+    }
+    return FICHA.datos;
+  }
+  async function subirFicha(datos, nombre) {
+    const a = A(); if (!a.assets) throw new Error('tu perfil no permite subir archivos o no hay conexión');
+    const T = await P().abrirPlantilla(window.JSZip, datos);
+    const r = await a.assets.upload(new Blob([datos], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+    return { pl: { blob: r.id, nombre }, T };
+  }
+  const aB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s) };
+  const deB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
   async function descargar(p) {
     const a = A(); if (!a.dl || !window.JSZip) { a.toast('La descarga no está disponible en este equipo'); return }
     const emp = ((a.S().config || {}).empresa || {}).nombre || '';
-    const data = await P().aXlsx(window.JSZip, P().hojasPedido(p, emp));
-    try { await a.dl.save({ filename: nombreArchivo(`Pedido insumos semana ${p.semana || p.ts.slice(0, 10)}`) + '.xlsx', data: new Blob([data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) }) }
+    try {
+      const f = await ficha(), x = f ? await P().llenarPlantilla(window.JSZip, f, p) : { data: await P().aXlsx(window.JSZip, P().hojasPedido(p, emp, await logoPng())), faltan: [] };
+      await a.dl.save({ filename: nombreArchivo(['Insumos_semana', p.semana || p.ts.slice(0, 10), p.anio].filter(Boolean).join('_')) + '.xlsx', data: new Blob([x.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) });
+      if (x.faltan.length) a.modal('Falta agregar en la ficha', `<p>La ficha se generó, pero estos insumos no tienen fila en tu Excel. Agrégalos a mano o sube una ficha que los tenga:</p><ul>${x.faltan.map(l => `<li>${h(l.sku)} ${h(l.desc)}: <b>${fmt(l.cant)} ${h(l.um)}</b></li>`).join('')}</ul>`, '', '#modal2');
+      else a.toast(`Ficha de insumos${p.semana ? ' de la semana ' + p.semana : ''} generada`);
+    }
     catch (e) { if (!e || e.code !== 'declined') a.toast('No se pudo descargar: ' + (e && e.message || e)) }
   }
   const actual = () => P().resumen(E.prog, P().calcular(E.prog, cfg(), E.ajustes, E.manual, P().stockMapa((A().S().config || {}).inventario)), A().yo ? A().yo() : '', new Date().toISOString());
 
   /* --- pestaña Pedido --- */
+  const nomSemana = x => (x.semana != null ? 'Semana ' + x.semana : x.hoja) + (x.nota ? ' ' + x.nota : '');
+  /* lo que conviene saber de la semana elegida antes de pedir */
+  function avisosSemana(x) {
+    const av = []; if (!x) return av;
+    if (x.igualA.length) av.push(`El programa de la semana ${x.semana ?? x.hoja} es idéntico al de la semana ${x.igualA.join(', ')}: puede ser una hoja copiada que falta actualizar.`);
+    if (x.versiones > 1) av.push(`El Excel trae ${x.versiones} versiones de la semana ${x.semana}. Esta es la hoja «${x.hoja.trim()}».`);
+    if (x.enCelda != null && x.semana != null && String(x.enCelda) !== String(x.semana)) av.push(`Dentro de la hoja «${x.hoja.trim()}» dice semana ${x.enCelda}. Se usa la del nombre de la hoja: ${x.semana}.`);
+    return av;
+  }
+  function elegir() {
+    const L = E.semanas, n = new Set(L.map(x => x.semana ?? x.hoja)).size;
+    return `<section class="card"><h2 style="margin-top:0" id="pdsem" tabindex="-1">2. ¿De qué semana quieres hacer el pedido?</h2>
+     <p class="sm mut">El Excel trae ${n} ${n === 1 ? 'semana' : 'semanas'}${L.length > n ? ` en ${L.length} hojas (algunas tienen más de una versión)` : ''}. Haz clic en la semana y se genera la ficha de insumos en Excel.</p>
+     <div class="pdsems">${L.map(x => `<button data-pd="semana" data-id="${h(x.hoja)}" ${x.vacia ? 'disabled' : ''}><b>${h(nomSemana(x))}</b><span class="sm">${x.vacia ? 'Sin producción de queso' : `${fmt(x.tinas)} tinas · ${fmt(x.kg)} kg`}</span>${x.igualA.length ? `<span class="sm pdojo">Igual a la ${h(x.igualA.join(', '))}</span>` : ''}</button>`).join('')}</div></section>`;
+  }
   function tPedido() {
     const a = A(), c = cfg(), r = P().calcular(E.prog, c, E.ajustes, E.manual, P().stockMapa((a.S().config || {}).inventario)), conSt = c.descontarStock || hayStock(), pide = r.lineas.filter(l => l.cant > 0);
-    const av = [];
-    if (r.sinReceta.length) av.push('Sin receta (no entran al cálculo): ' + r.sinReceta.join(', ') + '.');
+    const sem = E.semanas.find(x => x.hoja === E.hoja), av = avisosSemana(sem);
+    if (r.sinReceta.length) av.push('Sin formulación cargada (no entran al cálculo): ' + r.sinReceta.join(', ') + '.');
     if (r.noConfigurados.length) av.push('En el programa pero no configurados: ' + r.noConfigurados.join(', ') + '.');
     if (r.sinGrupo.length) av.push('Las recetas usan grupos que no existen (no se calcularon): ' + r.sinGrupo.join(', ') + '. Corrígelos en Configuración.');
     if (r.sinLinea.length) av.push('Las recetas usan SKU que no están en la lista de insumos: ' + r.sinLinea.join(', ') + '. Agrégalos en Configuración.');
@@ -340,43 +548,43 @@
     let area = '';
     const filas = r.lineas.filter(l => l.cant > 0 || !l.calculado || l.neto > 0 || E.todos).map(l => {
       const cab = l.area !== area ? (area = l.area, `<tr><th colspan="${conSt ? 5 : 4}" scope="rowgroup" class="pdarea">${h(l.area || 'Sin área')}</th></tr>`) : '';
-      const det = l.det.length ? `<div class="sm mut">${l.det.map(d => `${h(d.nombre)}: ${d.tinas} × ${fmt(d.porTina)} = ${fmt(d.cant)}`).join(' · ')}${l.cant !== l.neto && l.neto ? ` · consumo ${fmt(l.neto)}` : ''}</div>` : '';
+      const fija = l.calculado ? '' : l.fuera ? '<div class="sm mut">Esta semana no se produce lo que lo usa.</div>' : l.cant > 0 && E.manual[l.id] == null ? '<div class="sm mut">Cantidad fija: no sale de la formulación, revísala.</div>' : '';
+      const det = fija ? fija : l.det.length ? `<div class="sm mut">${l.det.map(d => `${h(d.nombre)}: ${d.tinas} × ${fmt(d.porTina)} = ${fmt(d.cant)}`).join(' · ')}${l.cant !== l.neto && l.neto ? ` · consumo exacto ${fmt(l.neto)} ${h(l.um)}` : ''}</div>` : '';
       const val = l.calculado && l.origen !== 'Ajuste manual' ? fmt(l.cant) : '';
       const inp = a.canW ? `<input type="number" min="0" step="any" inputmode="decimal" class="pdq" id="pdm-${h(l.id)}" data-pd="manual" data-id="${h(l.id)}" value="${E.manual[l.id] ?? (l.calculado ? '' : l.cant || '')}" placeholder="${h(val || '0')}" aria-label="Cantidad de ${h(l.desc)}">` : fmt(l.cant);
       return `${cab}<tr class="${l.cant > 0 ? 'pdon' : ''}"><td class="sm mut">${h(l.sku || '—')}</td><td>${h(l.desc)}${det}</td><td class="num">${l.calculado ? `<b>${fmt(l.cant)}</b>${a.canW ? `<details class="pdaj"><summary class="sm">Ajustar</summary>${inp}</details>` : ''}` : inp}</td><td>${h(l.um)}</td>${conSt ? `<td class="num sm">${l.sku ? fmt(l.stock) : ''}</td>` : ''}</tr>`;
     }).join('');
     return `<section class="card"><h2 style="margin-top:0">1. Programa de producción</h2>
-     <div class="row"><button class="${E.prog ? '' : 'p'}" data-pd="abrir" data-f="pdfile">${E.prog ? 'Cargar otro programa' : 'Cargar programa (.xlsx)'}</button><input id="pdfile" type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-      ${E.hojas.length ? `<label class="row" style="gap:6px">Hoja <select data-pd="hoja" style="width:auto">${E.hojas.filter(x => !x.oculta).map(x => `<option ${x.nombre === E.hoja ? 'selected' : ''}>${h(x.nombre)}</option>`).join('')}</select></label>` : ''}</div>
-     ${E.leyendo ? '<p role="status" class="mut">Leyendo el programa…</p>' : E.archivo ? `<p class="sm mut">${h(E.archivo)} · hoja ${h(E.hoja)}</p>` : '<p class="sm mut">Se lee en este equipo: el archivo no se sube.</p>'}
+     <div class="row"><button class="${E.prog ? '' : 'p'}" data-pd="abrir" data-f="pdfile">${E.prog ? 'Cargar otro programa' : 'Cargar programa (.xlsx)'}</button><input id="pdfile" type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
+     ${E.leyendo ? '<p role="status" class="mut">Leyendo el programa…</p>' : E.archivo ? `<p class="sm mut pdarch">${h(E.archivo)}</p>` : '<p class="sm mut">Se lee en este equipo: el archivo no se sube.</p>'}
      ${E.error ? `<p class="pc" role="alert">${h(E.error)}</p>` : ''}</section>
-    ${E.prog ? `<div class="kpis kpis-s"><div class="card"><span>Semana</span><b>${h(E.prog.semana ?? '—')}</b></div><div class="card"><span>Tinas</span><b>${fmt(r.tinas)}</b></div>${c.litrosTina ? `<div class="card"><span>Litros</span><b>${fmt(r.litros)}</b></div>` : ''}<div class="card"><span>Insumos a pedir</span><b>${pide.length}</b></div></div>
+    ${!E.prog ? (E.semanas.length && !E.leyendo ? elegir() : '<div class="empty">Carga el programa semanal en Excel. Después eliges la semana del pedido.</div>') : `<div class="row pdsel" id="pdsel" tabindex="-1"><h2 style="margin:0">Pedido de la ${h(sem ? nomSemana(sem).toLowerCase() : 'semana')}</h2><button data-pd="otra">Elegir otra semana</button></div>
+    <div class="kpis kpis-s"><div class="card"><span>Semana</span><b>${h(E.prog.semana ?? '—')}</b></div><div class="card"><span>Tinas</span><b>${fmt(r.tinas)}</b></div>${c.litrosTina ? `<div class="card"><span>Litros</span><b>${fmt(r.litros)}</b></div>` : ''}<div class="card"><span>Insumos a pedir</span><b>${pide.length}</b></div></div>
     ${av.length ? `<p class="rec" role="note">${av.map(h).join('<br>')}</p>` : ''}
-    <section class="card"><h2 style="margin-top:0">2. Tinas por producto</h2><p class="sm mut">Kilos de la semana ÷ kilos por tina, hacia arriba. Escribe otro número en «Ajuste» para usarlo en vez del calculado.</p>
+    <section class="card"><h2 style="margin-top:0">3. Tinas por producto</h2><p class="sm mut">Kilos de la semana ÷ kilos por tina, hacia arriba. Escribe otro número en «Ajuste» para usarlo en vez del calculado.</p>
      <div class="tw"><table class="cqt"><caption class="sr">Tinas por producto</caption><thead><tr><th scope="col">Producto</th><th scope="col" class="num">Kg semana</th><th scope="col" class="num">Kg por tina</th><th scope="col" class="num">Tinas</th><th scope="col" class="num">Ajuste</th><th scope="col" class="num">Usadas</th></tr></thead><tbody>
      ${r.prods.filter(p => p.kg || p.ajustado).map(p => `<tr><th scope="row">${h(p.nombre || p.cod)} <span class="sm mut">${h(p.cod)}</span>${p.receta ? '' : ' <span class="chip">Sin receta</span>'}</th><td class="num">${fmt(p.kg)}</td><td class="num">${fmt(p.kgTina)}</td><td class="num">${p.tinasCalc}</td>
       <td class="num">${a.canW ? `<input type="number" min="0" step="1" class="pdq" id="pdt-${h(p.cod)}" data-pd="ajuste" data-id="${h(p.cod)}" value="${E.ajustes[p.cod] ?? ''}" aria-label="Ajuste de tinas de ${h(p.nombre || p.cod)}">` : ''}</td><td class="num"><b>${p.tinas}</b></td></tr>`).join('')}
      <tr><th scope="row">Total</th><td class="num">${fmt(r.prods.reduce((s, p) => s + p.kg, 0))}</td><td></td><td class="num">${r.prods.filter(p => p.receta).reduce((s, p) => s + p.tinasCalc, 0)}</td><td></td><td class="num"><b>${r.tinas}</b></td></tr></tbody></table></div></section>
-    <section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">3. Pedido de insumos</h2>
-      <div class="row">${a.canW ? '<button class="p" data-pd="guardar">Guardar pedido</button>' : ''}<button data-pd="excel">Descargar Excel</button></div></div>
+    <section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">4. Pedido de insumos</h2>
+      <div class="row">${a.canW ? '<button class="p" data-pd="guardar">Guardar pedido</button>' : ''}<button data-pd="excel">Generar ficha (Excel)</button></div></div>
      <label class="ck"><input type="checkbox" data-pd="todos" ${E.todos ? 'checked' : ''}> Mostrar también lo calculado en cero</label>
      <div class="tw"><table class="cqt pdt"><caption class="sr">Pedido de insumos</caption><thead><tr><th scope="col">SKU</th><th scope="col">Descripción</th><th scope="col" class="num">Cantidad</th><th scope="col">U.M.</th>${conSt ? '<th scope="col" class="num">Stock</th>' : ''}</tr></thead><tbody>${filas}</tbody></table></div>
-     <p class="sm mut">Sobrante aplicado: ${fmt(c.sobrante * 100)} %. Lo calculado se redondea al envase de cada insumo.${c.descontarStock ? ' A lo calculado por receta se le descuenta el stock del inventario.' : hayStock() ? ' El stock se muestra como referencia; para descontarlo, actívalo en Configuración.' : ''} Las cantidades escritas a mano valen solo para este pedido.</p></section>`
-    : `<div class="empty">Carga el programa semanal en Excel para calcular las tinas y el pedido.</div>`}`;
+     <p class="sm mut">${c.sobrante ? `Sobrante aplicado: ${fmt(c.sobrante * 100)} %.` : 'Sin sobrante: tinas × formulación.'} Solo se redondea lo que tiene envase configurado (por ejemplo, sacos de 25 kg).${c.excluir.length ? ` No se piden las áreas: ${h(c.excluir.join(', ').toLowerCase())}.` : ''}${c.descontarStock ? ' A lo calculado por receta se le descuenta el stock del inventario.' : hayStock() ? ' El stock se muestra como referencia; para descontarlo, actívalo en Configuración.' : ''} Las cantidades escritas a mano valen solo para este pedido: después de cambiarlas, genera la ficha otra vez.</p></section>`}`;
   }
 
   /* --- pestaña Historial --- */
   function tHistorial() {
     const ap = inv().aplicados, L = guardados().map(p => ({ ...p, recibido: p.recibido || (ap[p.id + ':recibido'] ? { ts: ap[p.id + ':recibido'] } : null), consumido: p.consumido || (ap[p.id + ':consumido'] ? { ts: ap[p.id + ':consumido'] } : null) }));
     if (!L.length) return '<div class="empty">Aún no hay pedidos guardados. Al guardar uno queda aquí, con quién lo hizo y cuándo.</div>';
-    return `<ul class="tl">${L.map(p => `<li><b>Semana ${h(p.semana || '—')}</b> · ${h(String(p.ts || '').slice(0, 16).replace('T', ' '))} · ${h(p.por || '')} · ${fmt(p.tinas)} tinas · ${(p.lineas || []).length} insumos
+    return `<ul class="tl">${L.map(p => `<li><b>Semana ${h(p.semana || '—')}</b> · ${h(String(p.ts || '').slice(0, 16).replace('T', ' '))} · ${h(p.por || '')} · ${fmt(p.tinas)} tinas · ${P().pedidas(p).length} insumos
       ${p.recibido ? ` <span class="chip okc">Recibido ${h(String(p.recibido.ts || '').slice(0, 10))}</span>` : ''}${p.consumido ? ` <span class="chip">Consumo descontado ${h(String(p.consumido.ts || '').slice(0, 10))}</span>` : ''}
       <div class="row"><button class="sm" data-pd="hver" data-id="${h(p.id)}">Ver</button><button class="sm" data-pd="hxls" data-id="${h(p.id)}">Descargar Excel</button>${A().canW ? `${p.recibido ? '' : `<button class="sm" data-pd="hrec" data-id="${h(p.id)}">Recibir: sumar al inventario</button>`}${p.consumido ? '' : `<button class="sm" data-pd="hcon" data-id="${h(p.id)}">Producido: descontar consumo</button>`}<button class="sm x" data-pd="hdel" data-id="${h(p.id)}">Quitar</button>` : ''}</div></li>`).join('')}</ul>`;
   }
   function verGuardado(id) {
     const p = guardados().find(x => x.id === id); if (!p) return; let area = '';
     A().modal(`Pedido semana ${p.semana || '—'}`, `<p class="sm mut">${h(String(p.ts || '').slice(0, 16).replace('T', ' '))} · ${h(p.por || '')} · ${fmt(p.tinas)} tinas</p>
-     <div class="tw"><table class="cqt"><thead><tr><th>SKU</th><th>Descripción</th><th class="num">Cantidad</th><th>U.M.</th></tr></thead><tbody>${(p.lineas || []).filter(l => l.cant > 0).map(l => `${l.area !== area ? (area = l.area, `<tr><th colspan="4" class="pdarea">${h(l.area)}</th></tr>`) : ''}<tr><td class="sm mut">${h(l.sku)}</td><td>${h(l.desc)}</td><td class="num"><b>${fmt(l.cant)}</b></td><td>${h(l.um)}</td></tr>`).join('')}</tbody></table></div>`,
+     <div class="tw"><table class="cqt"><thead><tr><th>SKU</th><th>Descripción</th><th class="num">Cantidad</th><th>U.M.</th></tr></thead><tbody>${P().pedidas(p).map(l => `${l.area !== area ? (area = l.area, `<tr><th colspan="4" class="pdarea">${h(l.area)}</th></tr>`) : ''}<tr><td class="sm mut">${h(l.sku)}</td><td>${h(l.desc)}</td><td class="num"><b>${fmt(l.cant)}</b></td><td>${h(l.um)}</td></tr>`).join('')}</tbody></table></div>`,
       `<button class="p" data-pd="hxls" data-id="${h(p.id)}">Descargar Excel</button>`, '#modal2');
   }
 
@@ -408,7 +616,7 @@
   const TABLAS = {
     productos: { t: 'Productos', ayuda: 'Código tal como aparece en la columna de códigos del programa y kilos de queso por tina.', cols: [['cod', 'Código', 'text', 14], ['nombre', 'Nombre', 'text', 22], ['kgTina', 'Kg por tina', 'number', 8]], nuevo: { cod: '', nombre: '', kgTina: 1000 }, req: ['cod'] },
     recetas: { t: 'Recetas por tina', ayuda: 'Cantidad de cada insumo por tina, en la unidad del pedido (sobres, kg, L). Para un grupo intercambiable escribe @ y su identificador (ej.: @DVS50).', cols: [['prod', 'Producto (código)', 'text', 14], ['insumo', 'SKU o @grupo', 'text', 12], ['cant', 'Por tina', 'number', 8]], nuevo: { prod: '', insumo: '', cant: 1 }, req: ['prod', 'insumo'] },
-    insumos: { t: 'Insumos del pedido', ayuda: 'El orden es el del pedido. «Receta»: se calcula. «Manual»: se escribe la cantidad (la de aquí es la sugerida). Envase: se redondea hacia arriba a ese múltiplo (ej.: saco de 25 kg).', cols: [['area', 'Área', 'text', 10], ['item', 'Ítem', 'text', 4], ['sku', 'SKU SAP', 'text', 8], ['desc', 'Descripción', 'text', 26], ['um', 'U.M.', 'text', 6], ['tipo', 'Tipo', 'sel', 8], ['envase', 'Envase', 'number', 6], ['manual', 'Cant. manual', 'number', 7]], nuevo: { area: '', item: '', sku: '', desc: '', um: 'UND', tipo: 'manual', envase: 1, manual: null }, req: ['desc'] }
+    insumos: { t: 'Insumos del pedido', ayuda: 'El orden es el del pedido. «Receta»: se calcula. «Manual»: se escribe la cantidad (la de aquí es la sugerida). Envase: se redondea hacia arriba a ese múltiplo (ej.: saco de 25 kg; 0 = sin redondear). «Solo si se produce»: códigos de producto separados por coma; si esa semana no se produce ninguno, la cantidad manual no se pide.', cols: [['area', 'Área', 'text', 10], ['item', 'Ítem', 'text', 4], ['sku', 'SKU SAP', 'text', 8], ['desc', 'Descripción', 'text', 26], ['um', 'U.M.', 'text', 6], ['tipo', 'Tipo', 'sel', 8], ['envase', 'Envase', 'number', 6], ['manual', 'Cant. manual', 'number', 7], ['solo', 'Solo si se produce', 'text', 14]], nuevo: { area: '', item: '', sku: '', desc: '', um: 'UND', tipo: 'manual', envase: 1, manual: null, solo: '' }, req: ['desc'] }
   };
   /* una fila nueva se completa en un formulario y se guarda entera (una fila vacía no se guardaría) */
   function formFila(t) {
@@ -440,11 +648,15 @@
       ${campo('pd-sobrante', 'Sobrante (%)', Math.round(c.sobrante * 1000) / 10, 'type="number" min="0" step="any" inputmode="decimal"')}
       <label class="ck" style="align-self:end"><input type="checkbox" id="pd-desc" data-pd="par" ${c.descontarStock ? 'checked' : ''} ${w ? '' : 'disabled'}> Descontar el stock del inventario en lo calculado</label>
       ${campo('pd-litros', 'Litros por tina (0 = no mostrar)', c.litrosTina, 'type="number" min="0" step="any" inputmode="decimal"')}
-      ${campo('pd-hoja', 'Hoja por defecto (empieza con…, expresión regular)', pg.hoja)}
+      ${campo('pd-excluir', 'Áreas que no se piden (separadas por coma)', c.excluir.join(', '))}
+      ${campo('pd-hoja', 'Hojas que son semanas (empiezan con…, expresión regular)', pg.hoja)}
       ${campo('pd-cod', 'Columna de códigos', pg.colCodigo, 'maxlength="3"')}
       ${campo('pd-desde', 'Kilos desde la columna', pg.desde, 'maxlength="3"')}
       ${campo('pd-hasta', 'hasta la columna', pg.hasta, 'maxlength="3"')}
-      ${campo('pd-semana', 'Celda con el número de semana', pg.celdaSemana, 'maxlength="8"')}</div></section>
+      ${campo('pd-semana', 'Celda con el número de semana (si el nombre de la hoja no lo trae)', pg.celdaSemana, 'maxlength="8"')}</div></section>
+     <section class="card"><h2 style="margin-top:0">Ficha del pedido (Excel)</h2><p class="sm mut">Sube la ficha de insumos que usa la planta. El pedido se escribe sobre ese mismo Excel: solo cambian la semana, las tinas, los litros y las cantidades. Las filas de aseo quedan sin cantidad.</p>
+      <p>${c.plantilla ? `En uso: <b class="pdarch">${h(c.plantilla.nombre || 'ficha guardada')}</b>` : 'Aún no hay ficha: se usa un formato parecido.'}</p>
+      ${w ? `<div class="row"><button data-pd="abrir" data-f="pdficha">${c.plantilla ? 'Cambiar ficha' : 'Subir ficha (.xlsx)'}</button><input id="pdficha" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>${c.plantilla ? '<button class="x" data-pd="fichadel">Quitar</button>' : ''}</div>` : ''}</section>
      ${c.grupos.length ? `<section class="card"><h2 style="margin-top:0">Insumos intercambiables en uso</h2><p class="sm mut">La receta pide «@grupo»; el pedido usa el SKU elegido aquí.</p><div class="pdgrid">${c.grupos.map((g, i) => `<label>${h(g.nombre || g.id)} <span class="sm mut">@${h(g.id)}</span><select data-pd="grupo" data-i="${i}" ${w ? '' : 'disabled'}>${g.opciones.map(o => `<option ${o === g.usar ? 'selected' : ''}>${h(o)}</option>`).join('')}</select></label>`).join('')}</div></section>` : ''}
      ${tabla('productos', c)}${tabla('recetas', c)}${tabla('insumos', c)}
      <section class="card"><h2 style="margin-top:0">Importar o respaldar</h2><p class="sm mut">La configuración completa (productos, recetas, grupos e insumos) en un archivo .json, para respaldarla o llevarla a otra planta. Importar reemplaza la actual.</p>
@@ -455,7 +667,7 @@
     const c = cfg(), tab = (q && q.get('ver')) || (P().vacia(c) ? 'config' : 'pedido');
     const T = [['pedido', 'Pedido'], ['inventario', 'Inventario'], ['historial', `Historial (${guardados().length})`], ['config', 'Configuración']];
     return `<div class="pgh"><h1>Pedido de insumos</h1></div>
-     <p class="mut">Carga el programa semanal de producción y obtén el pedido de insumos por SKU, calculado con las recetas por tina. Lleva también el inventario de esos insumos.</p>
+     <p class="mut">Carga el programa semanal de producción, elige la semana y obtén el pedido de insumos por SKU, calculado con las recetas por tina. Lleva también el inventario de esos insumos.</p>
      <div class="seg" role="tablist">${T.map(([k, t]) => `<a class="btn sm${k === tab ? ' on' : ''}" role="tab" aria-selected="${k === tab}" href="#pedido${k === 'pedido' ? '' : '?ver=' + k}">${h(t)}</a>`).join('')}</div>
      ${P().vacia(c) && tab !== 'config' ? '<p class="rec" role="note">Primero configura los productos, recetas e insumos (o importa la configuración).</p>' : ''}
      <div class="pdv">${tab === 'historial' ? tHistorial() : tab === 'inventario' ? tInventario() : tab === 'config' ? (P().vacia(c) ? `<p class="rec" role="note">Aún no hay configuración. Importa el archivo .json de tu planta o agrega los productos, recetas e insumos a mano.</p>` : '') + tConfig() : tPedido()}</div>`;
@@ -464,42 +676,58 @@
   /* --- eventos --- */
   let espera = null;
   function cambiarCfg(fn, msg, despues) { const c = cfg(); fn(c); clearTimeout(espera); espera = setTimeout(async () => { if (await guardarCfg(c, msg) && despues) await despues() }, 0) }
-  /* con otra columna de códigos, otros días o la celda de la semana, el programa ya cargado se vuelve a leer */
-  async function releer() { if (E.libro && E.hoja) { await elegirHoja(E.hoja); A().render() } }
-  document.addEventListener('change', async e => {
+  /* con otra configuración, el programa ya cargado se vuelve a leer (sigue elegida la misma semana) */
+  async function releer() {
+    if (!E.libro) return;
+    try { await leerSemanas() } catch (e) { E.error = 'No se pudo leer el archivo: ' + (e.message || e); E.progs = []; E.semanas = [] }
+    E.prog = E.progs.find(p => p.hoja === E.hoja) || null; A().render();
+  }
+  const alCambiar = async e => {
     const t = e.target;
     if (t.id === 'pdfile' && t.files[0]) { const f = t.files[0]; t.value = ''; abrir(f); return }
+    if (t.id === 'pdficha' && t.files[0]) {
+      const f = t.files[0]; t.value = '';
+      try { const { pl, T } = await subirFicha(new Uint8Array(await f.arrayBuffer()), f.name), c = cfg(), x = P().cruzarPlantilla(T, c.insumos.filter(i => !c.excluir.includes(i.area)));
+        c.plantilla = pl; await guardarCfg(c, x.faltan.length ? `Ficha guardada. Sin fila en ella: ${x.faltan.map(l => l.sku || l.desc).join(', ')}` : 'Ficha guardada: tiene todos los insumos de la lista') }
+      catch (err) { A().toast('No se pudo usar la ficha: ' + (err.message || err)) }
+      return;
+    }
     if (t.id === 'pdcfgimp' && t.files[0]) {
       const f = t.files[0]; t.value = '';
       try { const j = JSON.parse(await f.text()), c = P().limpiarConfig(j.pedido || j);
         if (P().vacia(c)) throw new Error('el archivo no trae productos ni insumos');
         if (!P().vacia(cfg()) && !confirm('Esto reemplaza la configuración actual del pedido. ¿Continuar?')) return;
-        await guardarCfg(c, `Configuración importada: ${c.productos.length} productos, ${c.recetas.length} líneas de receta y ${c.insumos.length} insumos`) }
+        c.plantilla = j.ficha && j.ficha.datos ? (await subirFicha(deB64(j.ficha.datos), String(j.ficha.nombre || ''))).pl : cfg().plantilla; // la ficha viaja dentro del archivo
+        if (await guardarCfg(c, `Configuración importada: ${c.productos.length} productos, ${c.recetas.length} líneas de receta y ${c.insumos.length} insumos`)) await releer() }
       catch (err) { A().toast('No se pudo importar: ' + (err.message || err)) }
       return;
     }
     const k = t.dataset && t.dataset.pd; if (!k) return;
-    if (k === 'hoja') { await elegirHoja(t.value); E.ajustes = {}; E.manual = {}; A().render() }
-    else if (k === 'manual' || k === 'ajuste') { const o = k === 'manual' ? E.manual : E.ajustes; if (t.value === '') delete o[t.dataset.id]; else o[t.dataset.id] = Math.max(0, Number(t.value) || 0); A().render() }
+    if (k === 'manual' || k === 'ajuste') { const o = k === 'manual' ? E.manual : E.ajustes; if (t.value === '') delete o[t.dataset.id]; else o[t.dataset.id] = Math.max(0, Number(t.value) || 0); A().render() }
     else if (k === 'todos') { E.todos = t.checked; A().render() }
     else if (k === 'grupo') cambiarCfg(c => { c.grupos[+t.dataset.i].usar = t.value }, 'Guardado');
-    else if (k === 'cel') cambiarCfg(c => { const f = t.dataset.f, x = c[t.dataset.t][+t.dataset.i]; if (x) x[f] = t.type === 'number' ? (t.value === '' ? (f === 'manual' ? null : 0) : Number(t.value)) : t.value }, 'Guardado');
+    else if (k === 'cel') cambiarCfg(c => { const f = t.dataset.f, x = c[t.dataset.t][+t.dataset.i]; if (x) x[f] = t.type === 'number' ? (t.value === '' ? (f === 'manual' ? null : 0) : Number(t.value)) : t.value }, 'Guardado', releer);
     else if (k === 'par') cambiarCfg(c => {
       const v = id => (document.getElementById(id) || {}).value;
-      c.sobrante = Math.max(0, Number(v('pd-sobrante')) || 0) / 100; c.descontarStock = !!(document.getElementById('pd-desc') || {}).checked; c.litrosTina = Math.max(0, Number(v('pd-litros')) || 0);
+      c.sobrante = Math.max(0, Number(v('pd-sobrante')) || 0) / 100; c.descontarStock = !!(document.getElementById('pd-desc') || {}).checked; c.litrosTina = Math.max(0, Number(v('pd-litros')) || 0); c.excluir = String(v('pd-excluir') || '').split(',');
       c.programa = { hoja: v('pd-hoja'), colCodigo: v('pd-cod'), desde: v('pd-desde'), hasta: v('pd-hasta'), celdaSemana: v('pd-semana') };
     }, 'Guardado', releer);
-  });
+  };
+  document.addEventListener('change', alCambiar);
   /* las tablas abiertas siguen abiertas al volver a dibujar la pantalla */
   document.addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.pdt) { if (d.open) E.abiertos.add(d.dataset.pdt); else E.abiertos.delete(d.dataset.pdt) } }, true);
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-pd]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
     const k = b.dataset.pd, a = A();
-    if (k === 'abrir') { e.preventDefault(); const f = document.getElementById(b.dataset.f); if (f) f.click() }
+    if (k === 'semana') { e.preventDefault(); elegirSemana(b.dataset.id); if (E.prog) await descargar(actual()) }
+    else if (k === 'otra') { e.preventDefault(); E.prog = null; E.hoja = ''; a.render(); const t = document.getElementById('pdsem'); if (t) t.focus() }
+    else if (k === 'abrir') { e.preventDefault(); const f = document.getElementById(b.dataset.f); if (!f) return;
+      /* si la pantalla se redibuja con el selector de archivos abierto, el campo sale de la página y su aviso no llega al documento */
+      f.addEventListener('change', ev => { if (!f.isConnected) alCambiar(ev) }, { once: true }); f.click() }
     else if (k === 'excel') { e.preventDefault(); if (E.prog) descargar(actual()) }
     else if (k === 'guardar') {
       e.preventDefault(); if (!E.prog) return; const p = actual();
-      if (!p.lineas.length) { a.toast('El pedido está vacío'); return }
+      if (!P().pedidas(p).length) { a.toast('El pedido está vacío'); return }
       await cambiarPedidos(L => P().agregarPedido(L, p), 'Pedido guardado en el historial');
     }
     else if (k === 'hrec' || k === 'hcon') {
@@ -540,12 +768,13 @@
       const falta = T.req.filter(f => !String(x[f] ?? '').trim());
       if (falta.length) { a.toast('Completa: ' + falta.map(f => T.cols.find(c => c[0] === f)[1]).join(', ')); return }
       if (t === 'insumos' && x.tipo === 'receta' && !x.sku) { a.toast('Un insumo de receta necesita su SKU'); return }
-      a.closeModal('#modal2'); cambiarCfg(c => { c[t].push(x) }, 'Fila agregada');
+      a.closeModal('#modal2'); cambiarCfg(c => { c[t].push(x) }, 'Fila agregada', releer);
     }
-    else if (k === 'fdel') { e.preventDefault(); cambiarCfg(c => { c[b.dataset.t].splice(+b.dataset.i, 1) }, 'Fila quitada') }
+    else if (k === 'fdel') { e.preventDefault(); cambiarCfg(c => { c[b.dataset.t].splice(+b.dataset.i, 1) }, 'Fila quitada', releer) }
+    else if (k === 'fichadel') { e.preventDefault(); if (confirm('¿Quitar la ficha? El pedido se generará con un formato parecido.')) cambiarCfg(c => { c.plantilla = null }, 'Ficha quitada') }
     else if (k === 'cfgexp') {
       e.preventDefault(); if (!a.dl) return;
-      try { await a.dl.save({ filename: 'Configuracion pedido de insumos.json', data: new Blob([JSON.stringify({ pedido: cfg() }, null, 1)], { type: 'application/json' }) }) } catch (err) { if (!err || err.code !== 'declined') a.toast('No se pudo descargar') }
+      try { const f = await ficha(); await a.dl.save({ filename: 'Configuracion pedido de insumos.json', data: new Blob([JSON.stringify({ pedido: { ...cfg(), plantilla: null }, ...(f ? { ficha: { nombre: cfg().plantilla.nombre, datos: aB64(f) } } : {}) }, null, 1)], { type: 'application/json' }) }) } catch (err) { if (!err || err.code !== 'declined') a.toast('No se pudo descargar') }
     }
   });
   window.XV = Object.assign(window.XV || {}, { pedido: vista });

@@ -1359,7 +1359,7 @@ document.addEventListener('click',e=>{
    },
    rowadd:()=>{sync();D[b.dataset.key].push({});drawEditor()},rowdel:()=>{sync();D[b.dataset.key].splice(+b.dataset.i,1);drawEditor()},
    pqadd:()=>{sync();D.pq.push({param:'',v:{}});drawEditor()},pqdel:()=>{sync();D.pq.splice(+b.dataset.i,1);drawEditor()},
-   padd:()=>{sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:''});EDUNDO=null;drawEditor();const n=D.pasos.length-1;setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);if(f)f.focus()},30)},pdel:()=>{sync();borrarPaso(+b.dataset.i);drawEditor()},
+   padd:()=>{sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:''});EDUNDO=null;drawEditor();const n=D.pasos.length-1;setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);const a=document.activeElement;if(f&&!(a&&a.closest('#ed [data-k]')))f.focus()/* si ya escribe en otro campo, no se le quita el foco */},30)},pdel:()=>{sync();borrarPaso(+b.dataset.i);drawEditor()},
    mv:()=>{sync();const i=+b.dataset.i,j=i+(+b.dataset.d);moverPaso(i,j);drawEditor();setTimeout(()=>{const x=document.querySelector(`#ep-${j} [data-act=mv][data-d="${b.dataset.d}"]:not([disabled])`)||document.querySelector(`#ep-${j} [data-k="pasos.${j}.accion"]`);if(x)x.focus()},30)},
    foto:()=>{sync();pickPhoto(b.dataset.i)},fotodel:()=>{sync();const t=b.dataset.i;if(t==='diag')D.diagrama='';else if(/^ax/.test(t))D.anexos[+t.slice(2)].foto='';else D.pasos[+t].foto='';drawEditor()},
    'ph-undo':()=>{PH.circles.pop();drawPh()},'ph-ok':savePhoto,
