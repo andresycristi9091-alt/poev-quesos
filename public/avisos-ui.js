@@ -23,6 +23,7 @@ function entrada(){const a=A(),S=a.S(),hoy=a.today(),me=(a.me&&a.me())||{},yo={n
   const G=window.GESTION,seguro=f=>{try{return f()}catch(e){console.error(e);return[]}};
   return{yo:yo.n,hoy,puedeAprobar:!!a.canAprob,puedeEditar:!!a.canW,exigencias,revision,
     mantencion:window.Mantencion?seguro(()=>window.Mantencion.agenda(S.maquinas||{},hoy)):[],
+    pedido:window.PEDIDO_UI?(()=>{try{return window.PEDIDO_UI.avisos()}catch(e){console.error(e);return null}})():null,
     riesgos:G?seguro(G.riesgos):[],kpis:G?seguro(G.kpis):[],
     registros:window.REGISTROS&&window.REGISTROS.lista?seguro(()=>window.REGISTROS.lista().filter(r=>!r.enCola)):[]}}
 let CACHE=null,CACHEt=0;
@@ -52,7 +53,7 @@ function vAvisos(){const L=lista(),V=new Set(vistos());
   const fila=x=>`<li class="${CLS[x.k]}">${V.has(x.id)?'':'<span class="chip warn">Nuevo</span> '}<a href="${h(x.href)}"><b>${h(x.t)}</b></a>${x.d?` <span class="sm mut">· ${h(x.d)}</span>`:''}</li>`;
   const nuevos=L.filter(x=>!V.has(x.id)).length;
   return`<div class="pgh"><h1>${h(tr('Avisos'))}</h1>${nuevos?'<button data-av="vistos">Marcar todo como visto</button>':''}</div>
-  <p class="mut">Lo que te toca atender: capacitaciones y lecturas, vistos buenos y aprobaciones, mantención, riesgos, KPI y registros no conformes.</p>
+  <p class="mut">Lo que te toca atender: pedido de insumos, capacitaciones y lecturas, vistos buenos y aprobaciones, mantención, riesgos, KPI y registros no conformes.</p>
   <section class="card">${L.length?`<ul class="tl avl">${L.map(fila).join('')}</ul>`:'<p class="mut">No tienes avisos. Todo al día.</p>'}</section>
   <section class="card"><h2 style="margin-top:0">Avisarme en este equipo</h2>${notifHtml()}
    <p class="sm mut">Los avisos por correo aún no están disponibles. <a href="#preferencias">Preferencias de este equipo</a></p></section>`}

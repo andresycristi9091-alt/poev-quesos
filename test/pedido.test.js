@@ -78,9 +78,14 @@ test('pedido: historial acotado y sin duplicados', () => {
   const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG)), r = P.calcular(prog, CFG);
   const p = P.resumen(prog, r, 'ana', '2026-12-21T10:00:00.000Z');
   assert.equal(p.semana, '7'); assert.equal(p.lineas.length, CFG.insumos.length, 'la planilla lleva toda la lista'); assert.ok(P.pedidas(p).every(l => l.cant > 0)); assert.equal(P.pedidas(p).length, 4);
-  let L = []; for (let i = 0; i < 45; i++) L = P.agregarPedido(L, { ...p, id: 'P' + i });
+  let L = []; for (let i = 0; i < 45; i++) L = P.agregarPedido(L, { ...p, semana: String(i), id: 'P' + i });
   assert.equal(L.length, P.MAX_PEDIDOS); assert.equal(L[0].id, 'P44');
-  assert.equal(P.agregarPedido(L, { ...p, id: 'P44' }).length, P.MAX_PEDIDOS);
+  assert.equal(P.agregarPedido(L, { ...p, semana: '44', id: 'P44' }).length, P.MAX_PEDIDOS);
+  // generar otra vez la misma semana actualiza su pedido; si ya se recibió, se conserva
+  const M = P.agregarPedido([{ ...p, id: 'A', tinas: 5 }], { ...p, id: 'B' }); assert.deepEqual(M.map(x => [x.id, x.tinas]), [['A', 11]]);
+  assert.equal(P.agregarPedido([{ ...p, id: 'A', tinas: 5, recibido: { ts: 'x' } }], { ...p, id: 'B' })[0].tinas, 5);
+  assert.equal(P.agregarPedido([{ ...p, id: 'A', tinas: 5 }], { ...p, id: 'B' }, { 'A:consumido': 'x' })[0].tinas, 5);
+  assert.equal(P.agregarPedido([{ ...p, id: 'A', anio: 2025 }], { ...p, id: 'B', anio: 2026 }).length, 2, 'la misma semana de otro año es otro pedido');
 });
 
 async function libro(hojas) {
@@ -243,4 +248,84 @@ test('ficha propia: la configuración guarda solo la referencia y el programa da
   assert.equal(P.leerPrograma(fechas([46385, 46378, 46379, 46380, 46381, 46382, 46383, 46384]), c, 'SEMANA 52').anio, 2026, 'el primer día mal fechado no estorba');
   assert.equal(P.leerPrograma(fechas([46383, 46384, 46385, 46386, 46387, 46388, 46389, 46390]), c, 'SEMANA 53').anio, 2026);
   assert.equal(P.leerPrograma(FILAS, c, 'SEMANA 7').anio, null);
+});
+
+/* ---------- automatización: el programa guardado dice qué toca ---------- */
+const serie = f => Date.parse(f + 'T00:00:00Z') / 864e5 + 25569;
+const semanaDe = (lunes, duro) => [[], [], [null, null, null, null, ...[0, 1, 2, 3, 4, 5, 6].map(i => serie(P.masDias(lunes, i)))], [null, 'QDUR_1', 'Queso duro', null, 0, duro], [null, 'NUEVO_9', 'Sin configurar', null, 0, 500]];
+const programa = (L, c = P.limpiarConfig(CFG)) => P.limpiarPrograma(JSON.parse(JSON.stringify({ archivo: 'x.xlsx', hojas: L.map(([hoja, lunes, kg]) => P.extraer(semanaDe(lunes, kg), c, hoja)) })));
+const progs = (L, c = P.limpiarConfig(CFG)) => programa(L, c).hojas.map(x => P.clasificar(x, c));
+const pedir = (pr, ts = '2026-12-10T10:00:00.000Z', aj = {}) => P.resumen(pr, P.calcular(pr, CFG, aj), 'ana', ts, { ajustes: aj, manual: {} });
+
+test('pedido: el programa guardado da lo mismo que leer el Excel, también con productos nuevos', () => {
+  const c = P.limpiarConfig(CFG), g = P.limpiarPrograma(JSON.parse(JSON.stringify({ hojas: [P.extraer(FILAS, c, 'SEMANA 7')] })));
+  assert.deepEqual(P.clasificar(g.hojas[0], c), P.leerPrograma(FILAS, c, 'SEMANA 7'));
+  const con = P.limpiarConfig({ ...CFG, productos: [...CFG.productos, { cod: 'NUEVO_9', kgTina: 100 }] });
+  const h = programa([['SEMANA 50', '2026-12-07', 3000]]).hojas[0];
+  assert.deepEqual(P.clasificar(h, c).otros, { NUEVO_9: 500 }); assert.equal(P.clasificar(h, con).kg.NUEVO_9, 500);
+  assert.deepEqual(P.limpiarPrograma(null).hojas, []);
+});
+
+test('pedido: lunes de cada semana del calendario', () => {
+  assert.equal(P.lunesDe(2026, 1), '2025-12-29'); assert.equal(P.lunesDe(2026, 52), '2026-12-21'); assert.equal(P.lunesDe(2026, 53), '2026-12-28'); assert.equal(P.lunesDe(2027, 1), '2027-01-04');
+  assert.equal(P.lunesDe(null, 3), null); assert.equal(P.lunesHoy('2026-12-27'), '2026-12-21'); assert.equal(P.lunesHoy('2026-12-21'), '2026-12-21');
+});
+
+test('pedido: panorama dice qué falta pedir, qué cambió y cuándo falta programa', () => {
+  const L = progs([['SEMANA 50', '2026-12-07', 3000], ['SEMANA 51', '2026-12-14', 4000], ['SEMANA 52', '2026-12-21', 5000]]), hoy = '2026-12-16';
+  let a = P.panorama(L, CFG, [], hoy);
+  assert.deepEqual(a.siguientes.map(x => [x.semana, x.esta, x.lunes, x.hojas.length]), [[51, true, '2026-12-14', 1], [52, false, '2026-12-21', 1]], 'lo pasado no se propone');
+  assert.equal(a.faltaPrograma, false); assert.deepEqual(a.porCerrar, []);
+  const p51 = pedir(L[1]), p52 = pedir(L[2]);
+  a = P.panorama(L, CFG, [p51], hoy); assert.deepEqual(a.siguientes.map(x => x.semana), [52]); assert.deepEqual(a.cambios, []);
+  a = P.panorama(L, CFG, [p52, p51], '2026-12-22'); assert.deepEqual(a.siguientes, []); assert.equal(a.faltaPrograma, true);
+  // el programa nuevo recorta la semana 52
+  const N = progs([['SEMANA 51', '2026-12-14', 4000], ['SEMANA 52', '2026-12-21', 3000]]);
+  const c = P.panorama(N, CFG, [p52, p51], hoy).cambios; assert.equal(c.length, 1);
+  assert.deepEqual([c[0].semana, c[0].tinasAntes, c[0].tinasAhora, c[0].recibido], [52, 5, 3, false]);
+  assert.deepEqual(c[0].insumos.map(x => [x.sku, x.antes, x.ahora]).find(x => x[0] === '200'), ['200', 10, 6]);
+  assert.deepEqual(P.panorama(N, CFG, [{ ...p52, aceptado: c[0].firma }, p51], hoy).cambios, [], 'dejarlo como está no vuelve a avisar');
+  assert.equal(P.panorama(progs([['SEMANA 52', '2026-12-21', 2000]]), CFG, [{ ...p52, aceptado: c[0].firma }], hoy).cambios.length, 1, 'otro cambio sí');
+  assert.deepEqual(P.panorama(N, CFG, [{ ...p52, consumido: { ts: 'x' } }, p51], hoy).cambios, []);
+  // un ajuste a mano no es un cambio del programa
+  assert.deepEqual(P.panorama(L, CFG, [pedir(L[2], undefined, { QDUR_1: 9 }), p51], hoy).cambios, []);
+  // dos versiones de la misma semana: se ofrecen las dos y solo se compara con la usada
+  const V = progs([['SEMANA 52', '2026-12-21', 5000], ['SEMANA 52 M', '2026-12-21', 7000]]);
+  assert.equal(P.panorama(V, CFG, [], hoy).siguientes[0].hojas.length, 2);
+  assert.deepEqual(P.panorama(V, CFG, [pedir(V[1])], hoy).cambios, []);
+  assert.equal(P.panorama([], CFG, [], hoy).faltaPrograma, false);
+  // cambio de año: 2026 tiene semana 53; si la planta la llama «1», es la 1 de 2027 y manda su fecha
+  const Y = P.panorama(progs([['SEMANA 53', '2026-12-28', 5000]]), CFG, [], '2026-12-22').siguientes[0]; assert.deepEqual([Y.semana, Y.anio, Y.lunes], [53, 2026, '2026-12-28']);
+  const Z = P.panorama(progs([['SEMANA 1', '2026-12-28', 5000]]), CFG, [], '2026-12-22').siguientes[0]; assert.deepEqual([Z.semana, Z.anio, Z.lunes], [1, 2027, '2026-12-28']);
+  // hoja copiada con las fechas de otra semana: vale el calendario
+  assert.deepEqual(P.panorama(progs([['SEMANA 51', '2026-12-14', 1000], ['SEMANA 52', '2026-12-14', 2000]]), CFG, [], hoy).siguientes.map(x => x.lunes), ['2026-12-14', '2026-12-21']);
+});
+
+test('pedido: cerrar la semana terminada mueve el inventario una vez y respeta los conteos', () => {
+  const L = progs([['SEMANA 50', '2026-12-07', 3000]]), p = pedir(L[0], '2026-12-01T10:00:00.000Z'), hoy = '2026-12-16';
+  assert.deepEqual(P.panorama(L, CFG, [p], hoy).porCerrar, [], 'sin inventario no se propone');
+  let I = P.aplicar({}, [{ tipo: 'conteo', sku: '200', cant: 100 }], 'ana', '2026-12-01T10:00:00.000Z');
+  const [x] = P.panorama(L, CFG, [p], hoy, I).porCerrar; assert.deepEqual([x.pedido.id, x.recibir, x.consumir, x.lunes], [p.id, true, true, '2026-12-07']);
+  const m = P.cierreDe(x, I); assert.ok(m.entra.some(y => y.sku === '200' && y.cant === 35)); assert.ok(m.sale.some(y => y.sku === '200' && y.cant === 6));
+  I = P.aplicar(I, m.entra, 'ana', '2026-12-16T10:00:00.000Z', p.id + ':recibido'); I = P.aplicar(I, m.sale, 'ana', '2026-12-16T10:00:00.000Z', p.id + ':consumido');
+  assert.equal(I.stock['200'].cant, 129); assert.deepEqual(P.panorama(L, CFG, [p], hoy, I).porCerrar, []);
+  const J = P.aplicar({}, [{ tipo: 'conteo', sku: '200', cant: 40 }], 'ana', '2026-12-15T10:00:00.000Z'), k = P.cierreDe(P.panorama(L, CFG, [p], hoy, J).porCerrar[0], J);
+  assert.ok(![...k.entra, ...k.sale].some(y => y.sku === '200'), 'contado después de la semana: ya está incluido'); assert.ok(k.entra.length);
+  assert.deepEqual(P.panorama(L, CFG, [p], '2026-12-10', I).porCerrar, [], 'la semana aún no termina');
+  assert.equal(P.limpiarConfig({}).cerrarSolo, false);
+});
+
+test('pedido: dos semanas pedidas en el mismo segundo no se pisan', () => {
+  const L = progs([['SEMANA 51', '2026-12-14', 4000], ['SEMANA 52', '2026-12-21', 5000]]);
+  const H = P.agregarPedido([pedir(L[0], '2026-12-10T10:00:00.120Z')], pedir(L[1], '2026-12-10T10:00:00.840Z'));
+  assert.deepEqual(H.map(x => x.semana), ['52', '51']); assert.equal(new Set(H.map(x => x.id)).size, 2);
+});
+
+test('pedido: avisos de lo que falta pedir', () => {
+  const { calcular } = require('../public/avisos'), L = progs([['SEMANA 51', '2026-12-14', 4000], ['SEMANA 52', '2026-12-21', 5000]]);
+  const av = (hoy, ped, ed = true) => calcular({ hoy, puedeEditar: ed, pedido: P.panorama(L, CFG, ped, hoy) }).map(x => x.t);
+  assert.deepEqual(av('2026-12-15', []), ['Falta pedir los insumos de la semana 51'], 'la siguiente se avisa desde el jueves');
+  assert.deepEqual(av('2026-12-17', [pedir(L[0])]), ['Falta pedir los insumos de la semana 52']);
+  assert.deepEqual(av('2026-12-24', [pedir(L[1])]), ['Subir el programa de producción actualizado']);
+  assert.deepEqual(av('2026-12-15', [], false), [], 'quien solo consulta no recibe estos avisos');
 });

@@ -1781,7 +1781,7 @@ a.cro{color:inherit;text-decoration:none}a.cro:hover{background:var(--soft)}
 .pdv .pdneg{color:var(--red)}
 .pdsems{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:8px}
 .pdsems button{display:grid;gap:2px;justify-items:start;text-align:left;padding:10px 12px;min-height:64px;align-content:start;white-space:normal}
-.pdsems .pdojo{color:var(--red)}
+.pdsems .pdojo{color:var(--red)}.pdsems .pdya{color:var(--ok)}
 .pdarch{overflow-wrap:anywhere}
 .pdsel{justify-content:space-between;margin:16px 0 8px}
 .pdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px 16px}

@@ -82,10 +82,12 @@ const GRUPO={asistente:'ayuda','api-claves':'admin',preferencias:'ayuda',aprobac
 /* destinos según permiso: [clave, href] */
 /* entradas que el rubro no usa (config/rubro.menuOcultar; p. ej. «Máquinas» en servicios). La pantalla sigue existiendo por su enlace */
 const oculto=k=>{const L=(A().S().config.rubro||{}).menuOcultar||[];return L.includes(k)||(k==='mantencion'&&L.includes('maquinas'))}; // sin equipos tampoco hay su mantención
+/* con el pedido de insumos configurado, es trabajo de todas las semanas: sube a «Trabajo diario» */
+const usaPedido=()=>!!(((A().S().config||{}).pedido||{}).insumos||[]).length&&!oculto('pedido');
 function destinos(){const a=A(),w=a.canW,ad=a.isAdmin,ap=a.canAprob,sv=equipo(),ver=L=>L.filter(([k])=>!oculto(k));
  return{
-  diario:[['inicio','#inicio'],['avisos','#avisos'],['espacio','#espacio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],...(w||ap?[['bandeja','#bandeja']]:[])],
-  lugar:ver([['procesos','#procesos'],['mapa','#mapa'],['maquinas','#maquinas'],['mantencion','#mantencion'],['registros','#registros'],['pedido','#pedido'],['manuales','#manuales']]),
+  diario:[['inicio','#inicio'],['avisos','#avisos'],...(usaPedido()?[['pedido','#pedido']]:[]),['espacio','#espacio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],...(w||ap?[['bandeja','#bandeja']]:[])],
+  lugar:ver([['procesos','#procesos'],['mapa','#mapa'],['maquinas','#maquinas'],['mantencion','#mantencion'],['registros','#registros'],...(usaPedido()?[]:[['pedido','#pedido']]),['manuales','#manuales']]),
   docs:ver([...(w||ap?[['tablero','#tablero']]:[]),['maestra','#maestra'],['fuentes','#fuentes'],...(ad?[['capacitacion','#capacitacion']]:[]),...(w||ap?[['indicadores','#indicadores'],['kpi','#kpi'],['riesgos','#riesgos']]:[])]),
   ayuda:[['guia','#guia'],['asistente','#asistente'],['preferencias','#preferencias']],
   admin:[['ajustes','#ajustes'],...(ad?[['aprobaciones','#aprobaciones'],['api-claves','#api-claves']]:[]),...(ap?[['auditoria','#auditoria']]:[]),['respaldo','#respaldo'],...(ad?[['sistema','#sistema']]:[]),...(w?[['borrar','#borrar']]:[])]}}
@@ -122,12 +124,14 @@ const plegado=()=>{try{return localStorage.getItem(PK)==='1'}catch(e){return fal
 
 function item(k,href,on,extra){const sv=(k==='supervision'||k==='mi-avance')&&equipo(),n=k==='pendientes'?nPend():k==='avisos'?nAv():sv?+sv[3]||0:0,nom=NOMBRE[k],que=sv?sv[4]:k==='avisos'?'nuevos':'por resolver';
  return`<li><a href="${esc(href)}" class="${on?'on':''}" ${on?'aria-current="page"':''} data-nom="${esc(nom)}" title="${esc(nom)}${n?` (${n})`:''}"><span class="li-ic">${IC[k]||''}</span><span class="li-t">${esc(nom)}</span>${n?`<span class="li-n" aria-label="${n} ${esc(que)}">${n>99?'99+':n}</span>`:''}${extra||''}</a></li>`}
-const gruposCerrados=new Set();
+/* lo que se usa de vez en cuando parte plegado; cada equipo recuerda cómo lo dejó */
+const GK='kairoth.lat.grupos';
+const gruposCerrados=new Set((()=>{try{const L=JSON.parse(localStorage.getItem(GK));if(Array.isArray(L))return L}catch(e){}return['docs','admin']})());
+let plegadoAqui=null; // el grupo de esta pantalla, si la persona lo plegó a mano
 function panel(r){const k=clave(r),D=destinos();
  const g=(id,t,L)=>{
   if(!L.length)return '';
-  if(L.some(([x])=>x===k))gruposCerrados.delete(id);
-  const expandido=!gruposCerrados.has(id);
+  const expandido=!gruposCerrados.has(id)||id!==plegadoAqui&&L.some(([x])=>x===k); // el grupo de la pantalla en que estás se muestra abierto
   return `<li class="lg"><h2 class="lg-t"><button type="button" data-nav="grupo" aria-expanded="${expandido}" aria-controls="lat-${id}">${esc(tr(t))}</button></h2>
    <ul id="lat-${id}">${L.map(([x,h])=>item(x,h,x===k)).join('')}</ul></li>`;
  };
@@ -174,7 +178,7 @@ function atajos(r){
  if(a.canW)lista.push(['capturar',hrefCapturar(r)]);
  return lista.filter(([x])=>!oculto(x)).map(([x,h])=>`<a href="${esc(h)}" ${x===k?'aria-current="page"':''}>${IC[x]}${esc(NOMBRE[x])}</a>`).join('');
 }
-function dibujar(r){if(ultimo!==r)menuEnDiagrama=false;ultimo=r;const lat=document.getElementById('lat'),bot=document.getElementById('bot'),tb=document.getElementById('tabs');
+function dibujar(r){if(ultimo!==r){menuEnDiagrama=false;plegadoAqui=null}ultimo=r;const lat=document.getElementById('lat'),bot=document.getElementById('bot'),tb=document.getElementById('tabs');
  const scroll=lat?.querySelector('.lat-g')?.scrollTop||0;
  if(lat)lat.innerHTML=panel(r);if(bot)bot.innerHTML=inferior(r);if(tb)tb.innerHTML=miga(r);
  const at=document.getElementById('atajos');if(at)at.innerHTML=atajos(r);
@@ -209,7 +213,8 @@ document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest
   else if(k==='vistas')b.setAttribute('aria-expanded',String(b.getAttribute('aria-expanded')!=='true'));
   else if(k==='grupo'){
    const id=b.getAttribute('aria-controls').slice(4),cerrar=b.getAttribute('aria-expanded')==='true';
-   if(cerrar)gruposCerrados.add(id);else gruposCerrados.delete(id);
+   if(cerrar){gruposCerrados.add(id);plegadoAqui=id}else{gruposCerrados.delete(id);if(plegadoAqui===id)plegadoAqui=null}
+   try{localStorage.setItem(GK,JSON.stringify([...gruposCerrados]))}catch(x){}
    b.setAttribute('aria-expanded',String(!cerrar));
    if(!cerrar)b.closest('.lg').scrollIntoView({block:'nearest'});
   }

@@ -102,13 +102,13 @@ test('Inicio muestra los requisitos del borrador y permite plegar el menú sin p
   const { page: p, ctx, errores } = await entrar(E, 'demo.admin', '#inicio');
   try {
     const administracion = p.locator('[aria-controls=lat-admin]');
-    assert.equal(await administracion.getAttribute('aria-expanded'), 'true');
-    await administracion.click();
-    assert.equal(await administracion.getAttribute('aria-expanded'), 'false');
+    assert.equal(await administracion.getAttribute('aria-expanded'), 'false', 'lo ocasional parte plegado');
     assert.equal(await p.isVisible('#lat-admin'), false);
     await administracion.click();
     assert.equal(await p.isVisible('#lat-admin'), true);
     assert.ok(await p.locator('#lat-admin').evaluate(el => el.getBoundingClientRect().bottom <= document.querySelector('.lat-pie').getBoundingClientRect().top));
+    await p.reload(); await p.waitForSelector('#lat-admin a');
+    assert.equal(await p.isVisible('#lat-admin'), true, 'el equipo recuerda cómo se dejó');
     await p.click('[aria-controls=lat-lugar]');
     assert.equal(await p.isVisible('#lat-lugar'), false);
     await p.click('.lat-pl');

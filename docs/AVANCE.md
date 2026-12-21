@@ -504,3 +504,10 @@ Rama `claude/serene-noether-npmvj1`. Detalle en [`docs/MOVIL.md`](MOVIL.md).
 - **Sin cambios** en el servidor, el esquema ni la CSP. El service worker pasa a `kairoth-v34` y guarda `/movil/`. `scripts/dev.js` sirve el `index.html` de una carpeta como lo hace Vercel. `npm run verificar` comprueba también los recursos de la app del celular.
 - **Pruebas:** `npm test` pasa 99 de 99. `npm run test:e2e` pasa 97 de 97, 3 de ellas nuevas en `test-e2e/movil.test.js`.
 - **Sin probar:** en un teléfono físico, Android o iPhone, ni en producción.
+
+## Pedido de insumos automático y menú más corto (21-12-2026)
+
+- **Nuevo:** el programa se guarda (`config/programa`), Inicio propone la semana sin pedir y un clic calcula, descarga la ficha y guarda el pedido. Se avisa si el programa cambia después de pedir y cuando falta el de la semana siguiente. Cierre de semana en el inventario con un botón, o solo si se activa.
+- **Corregido:** el identificador del pedido llegaba solo al segundo; dos semanas guardadas en el mismo segundo se pisaban.
+- **Menú:** «Control y seguimiento» y «Administración» parten plegados y se recuerda cómo se dejan.
+- **Sin cambios** en el servidor ni en el esquema. Service worker `kairoth-v57`.

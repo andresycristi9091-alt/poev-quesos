@@ -221,7 +221,7 @@ function avance(){const a=A(),L=a.poevs(),Act=a.activos(),cnt={};a.ESTADOS.forEa
 
 function vInicio(){CACHE=null;
   const a=A(),emp=a.EMP(),v=vistaActual(),L=a.activos(),E=a.etapas(),pr=pref();
-  const head=`<div class="pgh portada"><div><h1>Inicio</h1><p class="mut">${esc(emp.nombre||'Kairoth')}</p></div>${selector(v)}</div>`;
+  const head=`<div class="pgh portada"><div><h1>Inicio</h1><p class="mut">${esc(emp.nombre||'Kairoth')}</p></div>${selector(v)}</div>${window.PEDIDO_UI?a.safe(window.PEDIDO_UI.tarjeta):''}`;
   const demo=window.KDEMO?practica():'',extra=(window.XHOMES||[]).map(f=>a.safe(f)).join(''),otra=pr.contraida&&v==='documentar'&&L.length?'<p class="sm"><button class="sm" data-in="mostrar">Mostrar otra vez la bienvenida</button></p>':'';
   if(v==='consultar')return`${head}${consulta()}${demo}${guiaCard()}${E.length?avance():''}${extra?`<div class="dash">${extra}</div>`:''}`;
   if(v==='revisar')return`${head}${revision()}${demo}${guiaCard()}${L.length?indicadores()+avance():''}${admin()}`;
