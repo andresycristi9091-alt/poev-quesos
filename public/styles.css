@@ -1778,6 +1778,7 @@ a.cro{color:inherit;text-decoration:none}a.cro:hover{background:var(--soft)}
 .pdv tr.pdon td:nth-child(3) b{font-size:1.05rem}
 .pdv .pdq{width:7.5em;min-height:40px;text-align:right}
 .pdv details.pdaj{display:inline-block;margin-left:8px}.pdv details.pdaj summary{cursor:pointer;color:var(--mut)}
+.pdv .pdneg{color:var(--red)}
 .pdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px 16px}
 .pdgrid label{display:grid;gap:4px;font-weight:600;font-size:.9rem}
 .pdcfg td{padding:4px}.pdcfg input,.pdcfg select{min-width:5em;min-height:38px}

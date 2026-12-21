@@ -21,7 +21,7 @@
 - **Diagramas**: se dibujan solos, se ven en vertical u horizontal BPMN y se descargan en SVG, PNG, BPMN 2.0 (Bizagi, Camunda, bpmn.io) o en un ZIP. La revisión del modelo indica qué le falta a cada flujo.
 - **Máquinas**: una ficha por máquina que cruza sus manuales con lo observado en planta y genera el manual de operación final. Se anota rápido con texto o fotos; la app reconoce qué es cada cosa y a qué máquina va.
 - **App del celular (Kairoth Terreno, `/movil/`)**: se instala aparte en el teléfono para anotar en planta con una mano: foto, nota, proceso paso a paso con fotos o archivo. Guarda todo primero en el teléfono, también sin señal, y lo envía solo a «Por clasificar», donde se ordena en el PC. Ver [`docs/MOVIL.md`](docs/MOVIL.md).
-- **Pedido de insumos**: carga el programa semanal de producción en Excel y calcula el pedido por SKU con las recetas por tina (tinas por producto, sobrante y envases), con desglose, historial y descarga en Excel.
+- **Pedido de insumos**: carga el programa semanal de producción en Excel y calcula el pedido por SKU con las recetas por tina (tinas por producto, sobrante y envases), con desglose, historial y descarga en Excel. Lleva el inventario de esos insumos: tomas de inventario, recepción de pedidos, descuento del consumo y, si se activa, pedir solo lo que falta.
 - **Auditoría, respaldo y uso sin conexión**: todo cambio queda registrado; respaldo completo en ZIP; consulta en modo lectura si se corta la red.
 
 ## Estructura
