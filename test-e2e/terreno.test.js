@@ -29,7 +29,12 @@ test('anotar desde el documento y clasificar como pregunta, evidencia y paso', o
   const code = await page.evaluate(() => window.APP.activos().find(p => (p.estado || 'Borrador') === 'Borrador' && window.APP.editable(p)).codigo);
   await page.goto(E.url + '/#poev-' + code.toLowerCase()); await page.waitForTimeout(300);
   for (const t of ['¿Cuál es la temperatura máxima de la leche al recibir?', 'Foto de la placa del estanque', 'Tomar la muestra con el cucharón esterilizado']) {
-    await page.locator(`[data-tn=anotar][data-doc="${code}"]`).evaluate(b => b.click());
+    /* después de guardar la nota anterior la pantalla se vuelve a dibujar: si el clic cae en el botón que se acaba de
+       reemplazar no llega a la app, así que se repite hasta que se abra el cuadro */
+    for (let i = 0; i < 5 && !(await page.locator('#modal2 #trt').count()); i++) {
+      await page.locator(`[data-tn=anotar][data-doc="${code}"]`).evaluate(b => b.click());
+      await page.waitForSelector('#modal2 #trt', { timeout: 2000 }).catch(() => {});
+    }
     await anotar(page, t);
   }
   await page.goto(E.url + '/#notas'); await page.waitForSelector('.trl');
