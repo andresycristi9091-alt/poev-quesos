@@ -76,6 +76,14 @@ Una ficha por máquina (`#maquinas`), en cuatro pasos:
 - **Siguiente paso**: cada ficha indica qué conviene hacer ahora (manual, planta, cruce o manual final).
 - **Sacar información**: el manual, el informe del cruce, el diagrama en PNG, SVG o BPMN para Bizagi, la planilla de lo anotado para Excel y un resumen para copiar.
 
+## Pedido de insumos
+`#pedido` calcula el pedido semanal de insumos a partir del programa de producción en Excel.
+- **Pedido**: se carga el programa (.xlsx) y se elige la hoja; por defecto, la primera visible cuyo nombre calza con el patrón configurado (p. ej. `^SEM`). El archivo se lee en el equipo y no se sube. Para cada producto configurado se suman los kilos de los días (columnas configurables) y se calculan las tinas: kilos ÷ kilos por tina, hacia arriba. «Ajuste» reemplaza las tinas de un producto solo para ese pedido.
+- Cada insumo de tipo **Receta** suma tinas × cantidad por tina de todas las recetas que lo usan, aplica el sobrante (%) y se redondea hacia arriba al envase (p. ej. sacos de 25 kg). Bajo cada insumo se ve el desglose por producto. Los insumos **Manuales** (cuajo, sal, aseo…) traen la cantidad sugerida y se escriben a mano. También se puede ajustar a mano una cantidad calculada.
+- Avisos: productos del programa sin receta, códigos del programa que no están configurados, SKU que una receta usa y no están en la lista de insumos, y tinas ajustadas.
+- **Guardar pedido** lo deja en **Historial** (los últimos 40, con quién y cuándo). **Descargar Excel** entrega tres hojas: Pedido (área, ítem, SKU, descripción, cantidad, U.M.), Producción y Desglose.
+- **Configuración**: sobrante, litros por tina, cómo leer el programa (columna de códigos, columnas de kilos, celda de la semana, hoja por defecto), grupos de insumos intercambiables (la receta pide `@grupo` y el pedido usa el SKU elegido, p. ej. la cepa en uso), productos, recetas por tina e insumos del pedido en su orden. Se puede descargar e importar completa en un .json. La guardan quienes crean documentos; el lector solo consulta.
+
 ## Subir y armar
 Fotos, PDF, Word y notas (varios a la vez, hasta 4 MB cada uno; las fotos se reducen solas). Si aún no hay etapas lo dice en el mismo lugar y permite crearla sin salir: la etapa nueva queda elegida en lo que no tenía etapa y se conservan los archivos, el título y el tipo. Al elegir una etapa, la app arma un borrador con todas las secciones del manual y marca lo que falta como `[PENDIENTE DE VALIDACIÓN]`. No inventa datos ni usa IA externa.
 

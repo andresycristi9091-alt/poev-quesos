@@ -1772,3 +1772,13 @@ a.cro{color:inherit;text-decoration:none}a.cro:hover{background:var(--soft)}
 .as-form{display:flex;gap:10px;align-items:flex-end}.as-form textarea{flex:1;min-height:48px;max-height:180px;resize:vertical;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surf)}
 .as-form button{min-height:48px}
 @media(max-width:560px){.as-form{flex-direction:column;align-items:stretch}.as-t{max-width:100%}}
+/* Pedido de insumos (public/pedido.js) */
+.pdv .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pdv .pdarea{background:var(--soft);text-align:left;font-size:.82rem;letter-spacing:.02em}
+.pdv tr.pdon td:nth-child(3) b{font-size:1.05rem}
+.pdv .pdq{width:7.5em;min-height:40px;text-align:right}
+.pdv details.pdaj{display:inline-block;margin-left:8px}.pdv details.pdaj summary{cursor:pointer;color:var(--mut)}
+.pdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px 16px}
+.pdgrid label{display:grid;gap:4px;font-weight:600;font-size:.9rem}
+.pdcfg td{padding:4px}.pdcfg input,.pdcfg select{min-width:5em;min-height:38px}
+@media(max-width:560px){.pdv details.pdaj{display:block;margin:4px 0 0}}
