@@ -11,7 +11,7 @@
    Inventario en config/inventario: stock por SKU y sus movimientos (conteo = toma de inventario, entrada, salida). Un pedido
    guardado se puede recibir (suma al stock lo pedido) y descontar (resta el consumo calculado por receta); con «Descontar
    stock» activo, lo calculado por receta pide solo lo que falta sobre el stock.
-   El Excel se lee y se escribe aquí mismo con JSZip: nada sale del equipo hasta que se guarda el pedido.
+   El Excel se lee y se escribe aquí mismo con JSZip: el archivo no se sube; lo que se guarda es lo leído de cada semana.
    La lógica es pura (sirve a la app y a las pruebas); la pantalla está más abajo y solo corre en el navegador. */
 (function (root) {
   const cut = (s, n) => String(s == null ? '' : s).replace(/\u00a0/g, ' ').trim().slice(0, n);
@@ -52,7 +52,7 @@
     }).filter(x => x.sku || x.desc);
     const excluir = [...new Set((Array.isArray(c.excluir) ? c.excluir : typeof c.excluir === 'string' ? c.excluir.split(',') : EXCLUIR_DEF).map(x => cut(x, 60).toUpperCase()).filter(Boolean))];
     const pl = c.plantilla && typeof c.plantilla === 'object' && /^[A-Za-z0-9_.~-]{1,100}$/.test(String(c.plantilla.blob || '')) ? { blob: String(c.plantilla.blob), nombre: cut(c.plantilla.nombre, 120) } : null;
-    return { programa, excluir, plantilla: pl, litrosTina: Math.max(0, numero(c.litrosTina, 0)), sobrante: Math.min(5, Math.max(0, numero(c.sobrante, 0))), descontarStock: c.descontarStock === true, productos, grupos, recetas, insumos };
+    return { programa, excluir, plantilla: pl, litrosTina: Math.max(0, numero(c.litrosTina, 0)), sobrante: Math.min(5, Math.max(0, numero(c.sobrante, 0))), descontarStock: c.descontarStock === true, cerrarSolo: c.cerrarSolo === true, productos, grupos, recetas, insumos };
   }
   const vacia = c => !c.productos.length && !c.insumos.length;
 
@@ -96,26 +96,97 @@
   }
   /* filas: matriz de la hoja. Suma, por código de producto, los kilos de las columnas desde..hasta. «otros»: códigos con
      kilos que no están configurados (con número o guion bajo, para no confundirlos con títulos o siglas de la planilla). */
-  function leerPrograma(filas, cfg, hoja) {
-    const pg = cfg.programa, cc = colNum(pg.colCodigo), d = colNum(pg.desde), hst = colNum(pg.hasta);
-    const cods = new Set(cfg.productos.map(p => p.cod)), kg = {}, dias = {}, otros = {};
+  function leerPrograma(filas, cfg, hoja) { return clasificar(extraer(filas, cfg, hoja), cfg) }
+  /* lo leído de una hoja, sin depender de los productos configurados: así el programa se guarda una vez y sirve aunque
+     después cambien los productos. filas: {código: kilos por día}. */
+  function extraer(filas, cfg, hoja) {
+    const pg = cfg.programa, cc = colNum(pg.colCodigo), d = colNum(pg.desde), hst = colNum(pg.hasta), cod = {};
     for (const f of filas || []) {
       if (!f) continue;
-      const k = codigo(f[cc]); if (!k) continue;
+      const k = codigo(f[cc]); if (!k || /^TOTAL/.test(k)) continue;
       const D = []; for (let c = d; c <= hst; c++) D.push(typeof f[c] === 'number' ? f[c] : 0);
-      const t = D.reduce((a, x) => a + x, 0);
-      if (cods.has(k)) { kg[k] = (kg[k] || 0) + t; dias[k] = D.map((x, i) => x + ((dias[k] || [])[i] || 0)) }
-      else if (t > 0 && /^[A-Z][A-Z0-9_]{2,}$/.test(k) && /[\d_]/.test(k) && !/^TOTAL/.test(k)) otros[k] = (otros[k] || 0) + t;
+      if (D.some(x => x)) cod[k] = D.map((x, i) => x + ((cod[k] || [])[i] || 0));
     }
     const sc = celda(pg.celdaSemana), sv = sc && filas[sc.f] ? filas[sc.f][sc.c] : null;
     const enCelda = typeof sv === 'number' ? sv : sv ? cut(sv, 20) : null, deHoja = hoja ? semanaDeHoja(hoja) : null;
-    /* año: el del jueves de la fila de fechas (la semana 1 puede empezar en diciembre) */
-    let anio = null;
+    /* fecha: el lunes de la fila de fechas. Año: el que deja esa semana más cerca de la fecha (la 1 puede empezar en diciembre) */
+    const semana = deHoja ? deHoja.n : enCelda; let anio = null, fecha = null;
     for (const f of filas || []) {
       const F = []; for (let c = d + 1; f && c <= hst; c++) if (f[c] != null && f[c] !== '') F.push(f[c]); // el primer día no se mira: suele venir mal fechado
-      if (F.length > 4 && F.every((x, i) => typeof x === 'number' && x > 40000 && x < 60000 && (!i || x >= F[i - 1])) && F[F.length - 1] - F[0] < 31) { anio = new Date(Math.round((F[F.length >> 1] - 25569) * 864e5)).getUTCFullYear(); break }
+      if (F.length > 4 && F.every((x, i) => typeof x === 'number' && x > 40000 && x < 60000 && (!i || x >= F[i - 1])) && F[F.length - 1] - F[0] < 31) {
+        fecha = lunesHoy(fechaIso(Math.round((F[F.length >> 1] - 25569) * 864e5))); const y = +masDias(fecha, 3).slice(0, 4), lejos = a => Math.abs(Date.parse(lunesDe(a, +semana) || '') - Date.parse(fecha));
+        anio = [y - 1, y + 1].reduce((m, a) => lejos(a) < lejos(m) ? a : m, y); break }
     }
-    return { anio, semana: deHoja ? deHoja.n : enCelda, enCelda, hoja: hoja || '', kg, dias, otros };
+    return { anio, fecha, semana, enCelda, hoja: hoja || '', filas: cod };
+  }
+  function clasificar(x, cfg) {
+    const cods = new Set(cfg.productos.map(p => p.cod)), kg = {}, dias = {}, otros = {};
+    for (const [k, D] of Object.entries(x.filas || {})) {
+      const t = D.reduce((a, n) => a + n, 0);
+      if (cods.has(k)) { kg[k] = t; dias[k] = D }
+      else if (t > 0 && /^[A-Z][A-Z0-9_]{2,}$/.test(k) && /[\d_]/.test(k)) otros[k] = t;
+    }
+    return { anio: x.anio, fecha: x.fecha, semana: x.semana, enCelda: x.enCelda, hoja: x.hoja, kg, dias, otros };
+  }
+  /* el programa guardado (config/programa): lo leído de cada hoja, para no volver a cargar el Excel cada semana */
+  function limpiarPrograma(x) {
+    x = x && typeof x === 'object' ? x : {};
+    const hojas = (Array.isArray(x.hojas) ? x.hojas : []).slice(0, 120).map(g => {
+      const filas = {}; for (const [k, D] of Object.entries((g && g.filas) || {}).slice(0, 300)) if (Array.isArray(D)) filas[codigo(k)] = D.slice(0, 40).map(n => numero(n, 0));
+      return { hoja: cut(g && g.hoja, 60), semana: g && g.semana != null ? g.semana : null, anio: Number.isInteger(g && g.anio) ? g.anio : null, fecha: /^\d{4}-\d\d-\d\d$/.test(String(g && g.fecha)) ? g.fecha : null, enCelda: g && g.enCelda != null ? g.enCelda : null, filas };
+    }).filter(g => g.hoja);
+    return { archivo: cut(x.archivo, 160), ts: cut(x.ts, 40), por: cut(x.por, 80), columnas: cut(x.columnas, 120), hojas };
+  }
+
+  /* con qué hoja y columnas se leyó: si cambian en Configuración, hay que volver a subir el Excel */
+  const columnasDe = cfg => { const g = cfg.programa; return [g.hoja, g.colCodigo, g.desde, g.hasta, g.celdaSemana].join('|') };
+
+  /* ---------- calendario: las semanas son las del calendario (ISO: de lunes a domingo; la 1 es la del primer jueves) ---------- */
+  const DIA = 864e5, fechaIso = t => new Date(t).toISOString().slice(0, 10);
+  function lunesDe(anio, semana) {
+    if (!Number.isInteger(anio) || !(semana >= 1 && semana <= 53)) return null;
+    const e = Date.UTC(anio, 0, 4), l = e - ((new Date(e).getUTCDay() + 6) % 7) * DIA; return fechaIso(l + (semana - 1) * 7 * DIA);
+  }
+  const lunesHoy = hoy => { const t = Date.parse(String(hoy).slice(0, 10) + 'T00:00:00Z'); return fechaIso(t - ((new Date(t).getUTCDay() + 6) % 7) * DIA) };
+  const masDias = (f, n) => fechaIso(Date.parse(f + 'T00:00:00Z') + n * DIA);
+  /* los ajustes a mano con que se hizo un pedido (los antiguos no los traen: se deducen de las tinas) */
+  function ajustesDe(p) {
+    const a = {}; if (p && p.ajustes) return { ajustes: p.ajustes, manual: p.manual || {} };
+    for (const x of (p && p.prods) || []) if (x.tinas !== x.tinasCalc) a[x.cod] = x.tinas;
+    return { ajustes: a, manual: {} };
+  }
+  /* en qué cambió la necesidad de una semana desde que se pidió: tinas por producto y consumo por insumo */
+  function diferencias(prog, cfg, p) {
+    const aj = ajustesDe(p), n = calcular(prog, cfg, aj.ajustes, aj.manual), antes = Object.fromEntries((p.prods || []).map(x => [x.cod, x]));
+    const T = n.prods.filter(x => x.receta || antes[x.cod]).map(x => ({ nombre: x.nombre || x.cod, antes: (antes[x.cod] || {}).tinas || 0, ahora: x.tinas })).filter(x => x.antes !== x.ahora);
+    const suma = L => { const s = {}; for (const l of L) if (l.sku && l.neto != null) s[l.sku] = { desc: l.desc, um: l.um, n: r6(((s[l.sku] || {}).n || 0) + l.neto) }; return s };
+    const A = suma(p.lineas || []), B = suma(n.lineas);
+    const I = [...new Set([...Object.keys(A), ...Object.keys(B)])].map(sku => ({ sku, desc: (B[sku] || A[sku]).desc, um: (B[sku] || A[sku]).um, antes: (A[sku] || {}).n || 0, ahora: (B[sku] || {}).n || 0 })).filter(x => Math.abs(x.antes - x.ahora) > 1e-6);
+    const firma = cut(n.tinas + '|' + n.prods.filter(x => x.tinas).map(x => x.cod + ':' + x.tinas).join('|') + '|' + I.map(x => x.sku + ':' + x.ahora).join('|'), 2000);
+    return p.aceptado !== firma && (T.length || I.length) ? { firma, pedido: p, tinasAntes: p.tinas, tinasAhora: n.tinas, tinas: T, insumos: I } : null;
+  }
+  /* todo lo que la app necesita saber para decir qué toca, sin que nadie lo busque:
+     semanas (con fecha y su pedido), siguientes (las próximas sin pedir), cambios (lo pedido que ya no calza con el
+     programa), porCerrar (semanas terminadas que faltan en el inventario) y faltaPrograma (no trae semanas futuras). */
+  function panorama(progs, cfgIn, pedidos, hoy, invIn) {
+    const cfg = limpiarConfig(cfgIn), I = limpiarInventario(invIn), L0 = lunesHoy(hoy), anios = {};
+    for (const p of progs) if (p.anio) anios[p.anio] = (anios[p.anio] || 0) + 1;
+    const moda = +(Object.entries(anios).sort((a, b) => b[1] - a[1])[0] || [])[0] || +L0.slice(0, 4);
+    const lista = pedidos || [], hecho = (p, k) => !!(p[k] || I.aplicados[p.id + ':' + k]), de = (sem, anio) => lista.find(p => p.semana !== '' && String(p.semana) === String(sem) && (p.anio || moda) === anio);
+    /* cuándo es cada semana: la fecha de la hoja si calza con su número (a lo más 7 días) y no la repite otra semana (hoja copiada
+       con las fechas sin cambiar); si no, la del calendario */
+    const cuando = (p, anio) => { const c = lunesDe(anio, +p.semana); return c && p.fecha && Math.abs(Date.parse(p.fecha) - Date.parse(c)) <= 7 * DIA && !progs.some(q => q.fecha === p.fecha && q.semana !== p.semana) ? p.fecha : c };
+    const S = semanas(progs, cfg).map((x, i) => { const anio = progs[i].anio || moda; return { ...x, anio, lunes: cuando(progs[i], anio), pedido: x.semana == null ? null : de(x.semana, anio) || null } });
+    const abiertas = S.filter(x => !x.vacia && x.lunes && x.lunes >= L0), fechas = [...new Set(abiertas.filter(x => !x.pedido).map(x => x.lunes))].sort();
+    const siguientes = fechas.slice(0, 2).map(f => { const h = abiertas.filter(x => x.lunes === f); return { lunes: f, semana: h[0].semana, anio: h[0].anio, esta: f === L0, hojas: h } });
+    const cambios = [];
+    for (const x of abiertas) { const p = x.pedido; if (!p || hecho(p, 'consumido') || (p.hoja ? p.hoja !== x.hoja : x.versiones > 1)) continue;
+      const d = diferencias(progs[S.indexOf(x)], cfg, p); if (d) cambios.push({ ...d, hoja: x.hoja, semana: x.semana, recibido: hecho(p, 'recibido') }) }
+    const usa = cfg.descontarStock || cfg.cerrarSolo || Object.keys(I.stock).length > 0;
+    const porCerrar = !usa ? [] : lista.map(p => ({ p, lunes: p.lunes || lunesDe(p.anio || moda, +p.semana) })).filter(({ p, lunes }) => lunes && masDias(lunes, 7) <= L0 && masDias(lunes, 28) >= L0 && !(hecho(p, 'recibido') && hecho(p, 'consumido')))
+      .map(({ p, lunes }) => ({ pedido: p, lunes, recibir: !hecho(p, 'recibido'), consumir: !hecho(p, 'consumido') }));
+    const fin = S.filter(x => !x.vacia && x.lunes).sort((a, b) => a.lunes < b.lunes ? 1 : -1)[0] || null;
+    return { semanas: S, siguientes, cambios, porCerrar, ultima: fin, faltaPrograma: progs.length > 0 && !(fin && fin.lunes > L0) };
   }
   /* «SEMANA 52» → {n: 52, nota: ''}; «SEMANA 37 M» → {n: 37, nota: 'M'}; sin número entre 1 y 53, null */
   function semanaDeHoja(nombre) {
@@ -184,14 +255,21 @@
   }
 
   /* pedido guardado: toda la lista (la planilla lleva también lo que va en cero), más la producción, para el historial */
-  function resumen(prog, res, por, ts) {
-    return { id: 'P' + String(ts).replace(/\D/g, '').slice(0, 14), semana: prog && prog.semana != null ? String(prog.semana) : '', anio: (prog && prog.anio) || null, ts, por: cut(por, 80), tinas: res.tinas, litros: res.litros,
+  function resumen(prog, res, por, ts, extra) {
+    return { id: 'P' + String(ts).replace(/\D/g, '').slice(0, 17), semana: prog && prog.semana != null ? String(prog.semana) : '', anio: (prog && prog.anio) || null, hoja: (prog && prog.hoja) || '', lunes: (extra && extra.lunes) || null, ajustes: (extra && extra.ajustes) || {}, manual: (extra && extra.manual) || {}, ts, por: cut(por, 80), tinas: res.tinas, litros: res.litros,
       prods: res.prods.filter(p => p.tinas || p.kg).map(p => ({ cod: p.cod, nombre: p.nombre, kg: p.kg, tinas: p.tinas, tinasCalc: p.tinasCalc })),
       lineas: res.lineas.map(l => ({ area: l.area, item: l.item, sku: l.sku, desc: l.desc, cant: l.cant, um: l.um, origen: l.origen, neto: l.calculado ? l.neto : null,
         det: l.det.map(d => ({ nombre: d.nombre, tinas: d.tinas, cant: d.cant })) })) };
   }
   const pedidas = p => ((p && p.lineas) || []).filter(l => l.cant > 0);
-  const agregarPedido = (lista, p) => [p, ...(Array.isArray(lista) ? lista : []).filter(x => x && x.id !== p.id)].slice(0, MAX_PEDIDOS);
+  /* un pedido por semana: generar otra vez la ficha actualiza el que había. Si ya se recibió (o se descontó su consumo),
+     se conserva como estaba, porque el inventario se movió con esas cantidades. */
+  function agregarPedido(lista, p, aplicados) {
+    const L = (Array.isArray(lista) ? lista : []).filter(x => x && x.id), ap = aplicados || {};
+    const y = p.semana ? L.find(x => String(x.semana) === String(p.semana) && (x.anio || null) === (p.anio || null)) : null;
+    if (y && (y.recibido || y.consumido || ap[y.id + ':recibido'] || ap[y.id + ':consumido'])) return L;
+    return [y ? { ...p, id: y.id } : p, ...L.filter(x => x !== y && x.id !== p.id)].slice(0, MAX_PEDIDOS);
+  }
 
   /* ---------- Excel de salida (.xlsx) armado con JSZip ---------- */
   const xe = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
@@ -401,6 +479,12 @@
     const s = {}; for (const l of (p && p.lineas) || []) if (l.sku && l.neto > 0) s[l.sku] = r6((s[l.sku] || 0) + l.neto);
     return Object.entries(s).map(([sku, cant]) => ({ tipo: 'salida', sku, cant, ref: 'Consumo semana ' + ((p && p.semana) || '') }));
   }
+  /* cerrar una semana terminada: entra lo pedido y sale lo producido. Un conteo posterior ya incluye esos movimientos, así
+     que lo contado desde el lunes de esa semana no vuelve a sumar la entrega, y lo contado después de ella no se descuenta. */
+  function cierreDe(x, invIn) {
+    const conteo = {}; for (const m of limpiarInventario(invIn).movs) if (m.tipo === 'conteo' && !(conteo[m.sku] >= m.fecha)) conteo[m.sku] = m.fecha;
+    return { entra: x.recibir ? entradaDe(x.pedido).filter(m => !(conteo[m.sku] >= x.lunes)) : [], sale: x.consumir ? consumoDe(x.pedido).filter(m => !(conteo[m.sku] >= masDias(x.lunes, 7))) : [] };
+  }
   function hojasInventario(inv, cfg, empresa, hoy) {
     const I = limpiarInventario(inv), arts = articulos(cfg), extra = Object.keys(I.stock).filter(k => !arts.some(a => a.sku === k)).map(sku => ({ sku, desc: '', um: '', area: '' }));
     const st = [[`Inventario de insumos${empresa ? ' · ' + empresa : ''} · ${hoy || ''}`], [], ['Área', 'SKU SAP', 'Descripción', 'Stock', 'U.M.', 'Actualizado', 'Por']];
@@ -410,7 +494,7 @@
     return [{ nombre: 'Inventario', filas: st, anchos: [16, 11, 46, 11, 9, 17, 16], negritas: [0, 2] }, { nombre: 'Movimientos', filas: mv, anchos: [17, 10, 11, 10, 10, 10, 24, 16, 30], negritas: [0] }];
   }
 
-  const api = { TIPOS_MOV, MAX_MOVS, limpiarInventario, stockMapa, articulos, aplicar, entradaDe, consumoDe, hojasInventario, PROGRAMA_DEF, MAX_PEDIDOS, limpiarConfig, vacia, abrirLibro, hojasSemana, semanaDeHoja, semanas, pedidas, leerPrograma, colNum, colLetra, tinasDe, calcular, resumen, agregarPedido, aXlsx, hojasPedido, abrirPlantilla, cruzarPlantilla, ponerCelda, llenarPlantilla };
+  const api = { TIPOS_MOV, MAX_MOVS, limpiarInventario, stockMapa, articulos, aplicar, entradaDe, consumoDe, cierreDe, hojasInventario, PROGRAMA_DEF, MAX_PEDIDOS, limpiarConfig, vacia, abrirLibro, hojasSemana, semanaDeHoja, semanas, pedidas, leerPrograma, extraer, clasificar, limpiarPrograma, columnasDe, lunesDe, lunesHoy, masDias, ajustesDe, diferencias, panorama, colNum, colLetra, tinasDe, calcular, resumen, agregarPedido, aXlsx, hojasPedido, abrirPlantilla, cruzarPlantilla, ponerCelda, llenarPlantilla };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Pedido = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -424,11 +508,11 @@
   const inv = () => P().limpiarInventario((A().S().config || {}).inventario);
   const hayStock = () => Object.keys(inv().stock).length > 0;
   /* guardar el inventario sin pisar lo que otra persona guardó mientras tanto: se recalcula sobre el vigente */
-  async function guardarInv(movs, msg, op) {
+  async function guardarInv(movs, msg, op, callado) {
     const a = A(), ruta = 'config/inventario';
     for (let i = 0; i < 3; i++) {
       const nuevo = P().aplicar((a.S().config || {}).inventario, movs, a.yo ? a.yo() : '', new Date().toISOString(), op);
-      if (!nuevo) { a.toast('Esto ya se aplicó al inventario.'); return 'ya' }
+      if (!nuevo) { if (!callado) a.toast('Esto ya se aplicó al inventario.'); return 'ya' }
       const v = a.db && a.db.ver ? a.db.ver(ruta) : 0; // 0: el inventario aún no existe y se crea solo si nadie lo creó antes
       const r = await a.write(ruta, nuevo, false, { base: v, onConflict: () => 'otra' });
       if (r !== 'otra') { if (r && msg) a.toast(msg); if (r) a.render(); return r }
@@ -437,32 +521,72 @@
     a.toast('Otra persona está guardando el inventario. Espera un momento y vuelve a intentar.'); return false;
   }
   const marcarPedido = (id, campo) => { const a = A(); return cambiarPedidos(L => L.map(x => x.id === id ? { ...x, [campo]: { ts: new Date().toISOString(), por: a.yo ? a.yo() : '' } } : x)) };
-  /* lo cargado en esta sesión: no se guarda hasta «Guardar pedido» */
-  const E = { libro: null, progs: [], semanas: [], hoja: '', archivo: '', prog: null, ajustes: {}, manual: {}, leyendo: false, error: '', abiertos: new Set(['productos']) };
+  /* el programa se guarda para toda la empresa (config/programa). «mem» es el que solo vive en este equipo: quien no puede
+     guardar, o sin conexión. Lo demás es lo que se está mirando. */
+  const E = { mem: null, recien: false, hoja: '', prog: null, ajustes: {}, manual: {}, leyendo: false, error: '', ocupado: false, abiertos: new Set(['productos']) };
+  const MEMO = { k: [], v: null };
+  function datos() {
+    const a = A(), C = a.S().config || {}, k = [E.mem || C.programa, C.pedido, C.pedidos, C.inventario, a.today()];
+    if (MEMO.v && k.every((x, i) => x === MEMO.k[i])) return MEMO.v;
+    const c = cfg(), pr = P().limpiarPrograma(k[0]), progs = pr.hojas.map(x => P().clasificar(x, c));
+    MEMO.k = k; MEMO.v = { pr, progs, pan: P().panorama(progs, c, guardados(), a.today(), C.inventario), viejo: !!pr.hojas.length && pr.columnas !== P().columnasDe(c) };
+    return MEMO.v;
+  }
   const nombreArchivo = s => String(s || '').replace(/[^\p{L}\p{N} ._-]/gu, ' ').replace(/\s+/g, ' ').trim();
 
+  /* se sube una vez y queda para toda la empresa: las semanas siguientes ya no piden el archivo */
   async function abrir(file) {
-    if (!window.JSZip) { A().toast('No se pudo cargar el lector de Excel. Recarga la página.'); return }
-    if (!/\.xls[xm]$/i.test(file.name)) { E.error = 'El programa debe ser un Excel .xlsx (guárdalo como «Libro de Excel» si es .xls).'; A().render(); return }
-    E.leyendo = true; E.error = ''; A().render();
+    const a = A();
+    if (!window.JSZip) { a.toast('No se pudo cargar el lector de Excel. Recarga la página.'); return }
+    if (!/\.xls[xm]$/i.test(file.name)) { E.error = 'El programa debe ser un Excel .xlsx (guárdalo como «Libro de Excel» si es .xls).'; a.render(); return }
+    E.leyendo = true; E.error = ''; a.render();
     try {
-      const L = await P().abrirLibro(await window.JSZip.loadAsync(await file.arrayBuffer()));
-      E.libro = L; E.archivo = file.name; E.hoja = ''; E.prog = null; E.ajustes = {}; E.manual = {};
-      await leerSemanas();
-    } catch (e) { E.error = 'No se pudo leer el archivo: ' + (e.message || e); E.libro = null; E.prog = null; E.progs = []; E.semanas = [] }
-    E.leyendo = false; A().render();
+      const L = await P().abrirLibro(await window.JSZip.loadAsync(await file.arrayBuffer())), c = cfg(), hojas = [];
+      for (const n of P().hojasSemana(L.hojas, c.programa.hoja)) hojas.push(P().extraer(await L.hoja(n), c, n));
+      const pr = P().limpiarPrograma({ archivo: file.name, ts: new Date().toISOString(), por: a.yo ? a.yo() : '', columnas: P().columnasDe(c), hojas });
+      if (!P().semanas(pr.hojas.map(x => P().clasificar(x, c)), c).some(x => !x.vacia)) E.error = 'Ninguna hoja tiene kilos para los productos configurados. Revisa la columna de códigos y los productos en Configuración. Se conserva el programa anterior.';
+      else {
+        E.hoja = ''; E.prog = null; E.ajustes = {}; E.manual = {}; E.recien = true; E.mem = pr;
+        if (a.canW && await a.write('config/programa', pr, false)) { E.mem = null; const n = datos().pan.cambios.length; a.toast(n ? 'Programa guardado. Cambió algo que ya habías pedido: revísalo.' : 'Programa guardado: ya no hay que volver a subirlo cada semana') }
+      }
+    } catch (e) { E.error = 'No se pudo leer el archivo: ' + (e.message || e) }
+    E.leyendo = false; a.render();
     const t = document.getElementById('pdsem'); if (t) t.focus();
   }
-  /* todas las semanas del libro, para elegir una: ninguna se calcula por defecto */
-  async function leerSemanas() {
-    const c = cfg(), progs = [];
-    for (const n of P().hojasSemana(E.libro.hojas, c.programa.hoja)) progs.push(P().leerPrograma(await E.libro.hoja(n), c, n));
-    E.progs = progs; E.semanas = P().semanas(progs, c);
-    E.error = E.semanas.some(x => !x.vacia) ? '' : 'Ninguna hoja tiene kilos para los productos configurados. Revisa la columna de códigos y los productos en Configuración.';
+  /* abre el detalle de una semana, con los ajustes a mano del pedido que ya tenga */
+  function elegirSemana(hoja, foco) {
+    const D = datos(), x = D.pan.semanas.find(y => y.hoja === hoja), aj = P().ajustesDe(x && x.pedido);
+    E.hoja = hoja; E.prog = D.progs.find(p => p.hoja === hoja) || null; E.ajustes = { ...aj.ajustes }; E.manual = { ...aj.manual }; A().render();
+    const t = foco !== false && document.getElementById('pdsel'); if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'start' }) }
   }
-  function elegirSemana(hoja) {
-    E.hoja = hoja; E.prog = E.progs.find(p => p.hoja === hoja) || null; E.ajustes = {}; E.manual = {}; A().render();
-    const t = document.getElementById('pdsel'); if (t) { t.focus({ preventScroll: true }); t.scrollIntoView({ block: 'start' }) }
+  /* un clic: calcula, guarda en el historial (un pedido por semana) y descarga la ficha */
+  async function generar() {
+    const a = A(); if (!E.prog || E.ocupado) return;
+    const p = actual(); if (!P().pedidas(p).length) { a.toast('El pedido está vacío'); return }
+    E.ocupado = true;
+    try {
+      let nota = '';
+      if (a.canW && !E.mem) {
+        const ok = await cambiarPedidos(L => P().agregarPedido(L, p, inv().aplicados)), g = guardados().find(x => String(x.semana) === p.semana && (x.anio || null) === (p.anio || null) || x.id === p.id);
+        nota = !ok ? '. No quedó en el historial' : g && g.ts !== p.ts ? '. En el historial se conserva el pedido ya recibido' : ' y guardada en el historial';
+      }
+      await descargar(p, nota);
+    } finally { E.ocupado = false }
+  }
+  /* pone al día el inventario de una semana terminada; repetirlo no mueve nada dos veces */
+  async function cerrarSemana(x) {
+    const m = P().cierreDe(x, (A().S().config || {}).inventario), id = x.pedido.id;
+    if (x.recibir && !await guardarInv(m.entra, '', id + ':recibido', true)) return false;
+    if (x.consumir && !await guardarInv(m.sale, '', id + ':consumido', true)) return false;
+    return cambiarPedidos(L => L.map(p => p.id === id ? { ...p, ...Object.fromEntries([['recibido', x.recibir], ['consumido', x.consumir]].filter(c => c[1]).map(([c]) => [c, { ts: new Date().toISOString(), por: A().yo ? A().yo() : '' }])) } : p), `Semana ${x.pedido.semana} cerrada: inventario al día`);
+  }
+  /* con «Cerrar solas las semanas terminadas», se hace al abrir la app (una vez por carga y por semana) */
+  const CERRADAS = new Set();
+  async function cerrarSolas() {
+    const a = A(); if (!a || !a.S || !a.canW || E.ocupado || E.mem || !cfg().cerrarSolo) return;
+    const L = datos().pan.porCerrar.filter(x => !CERRADAS.has(x.pedido.id)).sort((x, y) => x.lunes < y.lunes ? -1 : 1);
+    if (!L.length) return; E.ocupado = true;
+    try { for (const x of L) { CERRADAS.add(x.pedido.id); if (!await cerrarSemana(x)) break } } finally { E.ocupado = false }
   }
   /* el historial se cambia sobre la lista vigente y con control de versión: dos personas que guardan a la vez no se pisan */
   async function cambiarPedidos(fn, msg) {
@@ -508,18 +632,18 @@
   }
   const aB64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 8192) s += String.fromCharCode(...u8.subarray(i, i + 8192)); return btoa(s) };
   const deB64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-  async function descargar(p) {
+  async function descargar(p, nota) {
     const a = A(); if (!a.dl || !window.JSZip) { a.toast('La descarga no está disponible en este equipo'); return }
     const emp = ((a.S().config || {}).empresa || {}).nombre || '';
     try {
       const f = await ficha(), x = f ? await P().llenarPlantilla(window.JSZip, f, p) : { data: await P().aXlsx(window.JSZip, P().hojasPedido(p, emp, await logoPng())), faltan: [] };
       await a.dl.save({ filename: nombreArchivo(['Insumos_semana', p.semana || p.ts.slice(0, 10), p.anio].filter(Boolean).join('_')) + '.xlsx', data: new Blob([x.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }) });
       if (x.faltan.length) a.modal('Falta agregar en la ficha', `<p>La ficha se generó, pero estos insumos no tienen fila en tu Excel. Agrégalos a mano o sube una ficha que los tenga:</p><ul>${x.faltan.map(l => `<li>${h(l.sku)} ${h(l.desc)}: <b>${fmt(l.cant)} ${h(l.um)}</b></li>`).join('')}</ul>`, '', '#modal2');
-      else a.toast(`Ficha de insumos${p.semana ? ' de la semana ' + p.semana : ''} generada`);
+      else a.toast(`Ficha de insumos${p.semana ? ' de la semana ' + p.semana : ''} generada${nota || ''}`);
     }
     catch (e) { if (!e || e.code !== 'declined') a.toast('No se pudo descargar: ' + (e && e.message || e)) }
   }
-  const actual = () => P().resumen(E.prog, P().calcular(E.prog, cfg(), E.ajustes, E.manual, P().stockMapa((A().S().config || {}).inventario)), A().yo ? A().yo() : '', new Date().toISOString());
+  const actual = () => P().resumen(E.prog, P().calcular(E.prog, cfg(), E.ajustes, E.manual, P().stockMapa((A().S().config || {}).inventario)), A().yo ? A().yo() : '', new Date().toISOString(), { ajustes: { ...E.ajustes }, manual: { ...E.manual }, lunes: (datos().pan.semanas.find(x => x.hoja === E.hoja) || {}).lunes });
 
   /* --- pestaña Pedido --- */
   const nomSemana = x => (x.semana != null ? 'Semana ' + x.semana : x.hoja) + (x.nota ? ' ' + x.nota : '');
@@ -531,15 +655,55 @@
     if (x.enCelda != null && x.semana != null && String(x.enCelda) !== String(x.semana)) av.push(`Dentro de la hoja «${x.hoja.trim()}» dice semana ${x.enCelda}. Se usa la del nombre de la hoja: ${x.semana}.`);
     return av;
   }
-  function elegir() {
-    const L = E.semanas, n = new Set(L.map(x => x.semana ?? x.hoja)).size;
-    return `<section class="card"><h2 style="margin-top:0" id="pdsem" tabindex="-1">2. ¿De qué semana quieres hacer el pedido?</h2>
+  const dia = f => { const [y, m, d] = String(f).split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(window.Region ? Region.idioma() : 'es-CL', { day: 'numeric', month: 'long', timeZone: 'UTC' }) };
+  const rango = l => `del ${dia(l)} al ${dia(P().masDias(l, 6))}`;
+  const listaAv = av => av.length ? `<p class="rec" role="note">${av.map(h).join('<br>')}</p>` : '';
+  /* la próxima semana sin pedir, con un botón por versión del programa. «ver»: enlace al detalle (en Inicio no va) */
+  function proximo(x, ver) {
+    const w = A().canW, varias = x.hojas.length > 1;
+    return `<p class="eyebrow" style="margin:0">${x.esta ? 'Falta el pedido de esta semana' : 'Siguiente pedido de insumos'}</p><h2 id="pdprox">Semana ${h(x.semana)} <span class="sm mut">${h(rango(x.lunes))}</span></h2>
+     ${varias ? `<p class="sm">El programa trae ${x.hojas.length} versiones de esta semana: elige la que vale.</p>` : ''}
+     ${x.hojas.map(y => `<p style="margin:.2em 0 .6em">${varias ? `<b>${h(y.hoja.trim())}</b>: ` : ''}${fmt(y.tinas)} tinas · ${fmt(y.kg)} kg de queso${y.igualA.length ? ` · <span class="pc">idéntica a la semana ${h(y.igualA.join(', '))}: puede faltar actualizarla</span>` : ''}</p>
+      <div class="row"><button class="p" data-pd="semana" data-id="${h(y.hoja)}">Generar pedido${varias ? ' con esta' : ` de la semana ${h(x.semana)}`}</button>${ver ? `<button data-pd="detalle" data-id="${h(y.hoja)}">Revisar antes</button>` : ''}</div>`).join('')}
+     <p class="sm mut" style="margin:10px 0 0">Calcula los insumos y descarga la ficha en Excel${w && !E.mem ? '; el pedido queda guardado' : ''}.</p>`;
+  }
+  function cambio(d) {
+    const w = A().canW, T = d.tinas.slice(0, 6).map(x => `${h(x.nombre)} ${fmt(x.antes)} → ${fmt(x.ahora)}`).join(' · ') + (d.tinas.length > 6 ? ` y ${d.tinas.length - 6} más` : '');
+    return `<section class="card"><h2 style="margin-top:0">La semana ${h(d.semana)} cambió después de pedirla</h2>
+     <p>${d.tinasAntes !== d.tinasAhora ? `Se pidió para <b>${fmt(d.tinasAntes)}</b> tinas y ahora son <b>${fmt(d.tinasAhora)}</b>.` : d.tinas.length ? 'El total de tinas es el mismo, pero cambió la mezcla de productos.' : 'Cambiaron las recetas o los insumos.'}${T ? ` ${T}.` : ''}</p>
+     ${d.insumos.length ? `<details><summary>Consumo que cambia (${d.insumos.length} ${d.insumos.length === 1 ? 'insumo' : 'insumos'})</summary><div class="tw"><table class="cqt"><thead><tr><th scope="col">Insumo</th><th scope="col" class="num">Pedido</th><th scope="col" class="num">Ahora</th><th scope="col" class="num">Diferencia</th></tr></thead><tbody>${d.insumos.map(x => `<tr><td>${h(x.sku)} ${h(x.desc)}</td><td class="num">${fmt(x.antes)}</td><td class="num">${fmt(x.ahora)}</td><td class="num"><b>${x.ahora > x.antes ? '+' : '−'}${fmt(Math.abs(x.ahora - x.antes))}</b> ${h(x.um)}</td></tr>`).join('')}</tbody></table></div></details>` : ''}
+     ${d.recibido ? '<p class="sm">Este pedido ya se recibió: pide solo la diferencia.</p>' : ''}
+     ${w ? `<div class="row" style="margin-top:10px">${d.recibido ? '' : `<button class="p" data-pd="semana" data-id="${h(d.hoja)}">Actualizar el pedido</button>`}<button data-pd="igual" data-id="${h(d.pedido.id)}">Dejarlo como está</button></div>` : ''}</section>`;
+  }
+  const cierre = x => `<section class="card"><h2 style="margin-top:0">La semana ${h(x.pedido.semana)} terminó: pon al día el inventario</h2><p class="sm">${[x.recibir ? 'suma lo pedido' : '', x.consumir ? 'descuenta lo producido según las recetas' : ''].filter(Boolean).join(' y ').replace(/^./, c => c.toUpperCase())}. Si llegó o se produjo otra cosa, corrígelo con un conteo.</p>
+     <div class="row"><button class="p" data-pd="cerrar" data-id="${h(x.pedido.id)}">Cerrar la semana ${h(x.pedido.semana)}</button></div></section>`;
+  function elegir(D, abierto) {
+    const L = D.pan.semanas, n = new Set(L.map(x => x.semana ?? x.hoja)).size;
+    return `<details class="card" data-pdt="semanas" ${abierto || E.abiertos.has('semanas') ? 'open' : ''}><summary><b id="pdsem" tabindex="-1">¿De qué semana quieres hacer el pedido?</b> <span class="sm mut">(${n})</span></summary>
      <p class="sm mut">El Excel trae ${n} ${n === 1 ? 'semana' : 'semanas'}${L.length > n ? ` en ${L.length} hojas (algunas tienen más de una versión)` : ''}. Haz clic en la semana y se genera la ficha de insumos en Excel.</p>
-     <div class="pdsems">${L.map(x => `<button data-pd="semana" data-id="${h(x.hoja)}" ${x.vacia ? 'disabled' : ''}><b>${h(nomSemana(x))}</b><span class="sm">${x.vacia ? 'Sin producción de queso' : `${fmt(x.tinas)} tinas · ${fmt(x.kg)} kg`}</span>${x.igualA.length ? `<span class="sm pdojo">Igual a la ${h(x.igualA.join(', '))}</span>` : ''}</button>`).join('')}</div></section>`;
+     <div class="pdsems">${L.map(x => `<button data-pd="semana" data-id="${h(x.hoja)}" ${x.vacia ? 'disabled' : ''}><b>${h(nomSemana(x))}</b><span class="sm">${x.vacia ? 'Sin producción de queso' : `${fmt(x.tinas)} tinas · ${fmt(x.kg)} kg`}</span>${x.pedido ? '<span class="sm pdya">Pedida</span>' : ''}${x.igualA.length ? `<span class="sm pdojo">Igual a la ${h(x.igualA.join(', '))}</span>` : ''}</button>`).join('')}</div></details>`;
+  }
+  function tPrograma(D) {
+    const pr = D.pr, hay = pr.hojas.length > 0, ult = D.pan.ultima;
+    return `<section class="card"><h2 style="margin-top:0">Programa de producción</h2>
+     ${E.leyendo ? '<p role="status" class="mut">Leyendo el programa…</p>' : hay ? `<p class="pdarch" style="margin:0 0 4px"><b>${h(pr.archivo)}</b></p><p class="sm mut" style="margin-top:0">Subido el ${h(pr.ts.slice(0, 16).replace('T', ' '))}${pr.por ? ' por ' + h(pr.por) : ''}.${E.mem ? ' Solo en este equipo: no quedó guardado.' : ''}</p>` : '<p class="mut">Súbelo una vez: queda guardado y las semanas siguientes ya no lo piden.</p>'}
+     ${D.viejo ? '<p class="rec" role="note">Cambiaron las columnas u hojas con que se lee el programa: vuelve a subir el Excel.</p>' : ''}
+     ${hay && D.pan.faltaPrograma && !E.leyendo ? `<p class="rec" role="note">${ult ? `El programa llega hasta la semana ${h(ult.semana)}` : 'El programa no trae semanas con fecha'}. Sube el Excel actualizado para pedir lo que sigue.</p>` : ''}
+     <div class="row"><button class="${hay && !D.pan.faltaPrograma ? '' : 'p'}" data-pd="abrir" data-f="pdfile">${hay ? 'Subir programa actualizado' : 'Cargar programa (.xlsx)'}</button><input id="pdfile" type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
+     ${E.error ? `<p class="pc" role="alert">${h(E.error)}</p>` : ''}</section>`;
+  }
+  /* la portada del pedido: lo que toca hacer, y nada más que confirmar */
+  function tResumen() {
+    const D = datos(), S = D.pan.siguientes, w = A().canW;
+    if (!D.progs.length || E.leyendo) return tPrograma(D);
+    const listo = !S.length && D.pan.ultima && D.pan.ultima.pedido, alDia = listo && !D.pan.cambios.length;
+    return `${S.length ? `<section class="card nxt" aria-labelledby="pdprox">${proximo(S[0], true)}${S[1] ? `<p class="sm" style="margin:8px 0 0">Después: semana ${h(S[1].semana)}, ${h(rango(S[1].lunes))}${S[1].hojas.length === 1 ? ` · <button class="lnk" data-pd="semana" data-id="${h(S[1].hojas[0].hoja)}">Generarla también</button>` : ''}</p>` : ''}</section>` : alDia ? `<section class="card"><p style="margin:0"><b>Al día:</b> ya están pedidos los insumos hasta la semana ${h(D.pan.ultima.semana)}.</p></section>` : ''}
+     ${D.pan.cambios.map(cambio).join('')}${w ? D.pan.porCerrar.map(cierre).join('') : ''}${elegir(D, E.recien || !S.length && !listo)}${tPrograma(D)}`;
   }
   function tPedido() {
+    if (!E.prog) return tResumen();
     const a = A(), c = cfg(), r = P().calcular(E.prog, c, E.ajustes, E.manual, P().stockMapa((a.S().config || {}).inventario)), conSt = c.descontarStock || hayStock(), pide = r.lineas.filter(l => l.cant > 0);
-    const sem = E.semanas.find(x => x.hoja === E.hoja), av = avisosSemana(sem);
+    const sem = datos().pan.semanas.find(x => x.hoja === E.hoja), av = avisosSemana(sem);
     if (r.sinReceta.length) av.push('Sin formulación cargada (no entran al cálculo): ' + r.sinReceta.join(', ') + '.');
     if (r.noConfigurados.length) av.push('En el programa pero no configurados: ' + r.noConfigurados.join(', ') + '.');
     if (r.sinGrupo.length) av.push('Las recetas usan grupos que no existen (no se calcularon): ' + r.sinGrupo.join(', ') + '. Corrígelos en Configuración.');
@@ -554,29 +718,25 @@
       const inp = a.canW ? `<input type="number" min="0" step="any" inputmode="decimal" class="pdq" id="pdm-${h(l.id)}" data-pd="manual" data-id="${h(l.id)}" value="${E.manual[l.id] ?? (l.calculado ? '' : l.cant || '')}" placeholder="${h(val || '0')}" aria-label="Cantidad de ${h(l.desc)}">` : fmt(l.cant);
       return `${cab}<tr class="${l.cant > 0 ? 'pdon' : ''}"><td class="sm mut">${h(l.sku || '—')}</td><td>${h(l.desc)}${det}</td><td class="num">${l.calculado ? `<b>${fmt(l.cant)}</b>${a.canW ? `<details class="pdaj"><summary class="sm">Ajustar</summary>${inp}</details>` : ''}` : inp}</td><td>${h(l.um)}</td>${conSt ? `<td class="num sm">${l.sku ? fmt(l.stock) : ''}</td>` : ''}</tr>`;
     }).join('');
-    return `<section class="card"><h2 style="margin-top:0">1. Programa de producción</h2>
-     <div class="row"><button class="${E.prog ? '' : 'p'}" data-pd="abrir" data-f="pdfile">${E.prog ? 'Cargar otro programa' : 'Cargar programa (.xlsx)'}</button><input id="pdfile" type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden></div>
-     ${E.leyendo ? '<p role="status" class="mut">Leyendo el programa…</p>' : E.archivo ? `<p class="sm mut pdarch">${h(E.archivo)}</p>` : '<p class="sm mut">Se lee en este equipo: el archivo no se sube.</p>'}
-     ${E.error ? `<p class="pc" role="alert">${h(E.error)}</p>` : ''}</section>
-    ${!E.prog ? (E.semanas.length && !E.leyendo ? elegir() : '<div class="empty">Carga el programa semanal en Excel. Después eliges la semana del pedido.</div>') : `<div class="row pdsel" id="pdsel" tabindex="-1"><h2 style="margin:0">Pedido de la ${h(sem ? nomSemana(sem).toLowerCase() : 'semana')}</h2><button data-pd="otra">Elegir otra semana</button></div>
+    const boton = '<button class="p" data-pd="excel">Generar ficha (Excel)</button>';
+    return `<div class="row pdsel" id="pdsel" tabindex="-1"><h2 style="margin:0">Pedido de la ${h(sem ? nomSemana(sem).toLowerCase() : 'semana')}</h2><div class="row">${boton}<button data-pd="otra">Volver a las semanas</button></div></div>
     <div class="kpis kpis-s"><div class="card"><span>Semana</span><b>${h(E.prog.semana ?? '—')}</b></div><div class="card"><span>Tinas</span><b>${fmt(r.tinas)}</b></div>${c.litrosTina ? `<div class="card"><span>Litros</span><b>${fmt(r.litros)}</b></div>` : ''}<div class="card"><span>Insumos a pedir</span><b>${pide.length}</b></div></div>
-    ${av.length ? `<p class="rec" role="note">${av.map(h).join('<br>')}</p>` : ''}
-    <section class="card"><h2 style="margin-top:0">3. Tinas por producto</h2><p class="sm mut">Kilos de la semana ÷ kilos por tina, hacia arriba. Escribe otro número en «Ajuste» para usarlo en vez del calculado.</p>
+    ${listaAv(av)}
+    <section class="card"><h2 style="margin-top:0">Tinas por producto</h2><p class="sm mut">Kilos de la semana ÷ kilos por tina, hacia arriba. Escribe otro número en «Ajuste» para usarlo en vez del calculado.</p>
      <div class="tw"><table class="cqt"><caption class="sr">Tinas por producto</caption><thead><tr><th scope="col">Producto</th><th scope="col" class="num">Kg semana</th><th scope="col" class="num">Kg por tina</th><th scope="col" class="num">Tinas</th><th scope="col" class="num">Ajuste</th><th scope="col" class="num">Usadas</th></tr></thead><tbody>
      ${r.prods.filter(p => p.kg || p.ajustado).map(p => `<tr><th scope="row">${h(p.nombre || p.cod)} <span class="sm mut">${h(p.cod)}</span>${p.receta ? '' : ' <span class="chip">Sin receta</span>'}</th><td class="num">${fmt(p.kg)}</td><td class="num">${fmt(p.kgTina)}</td><td class="num">${p.tinasCalc}</td>
       <td class="num">${a.canW ? `<input type="number" min="0" step="1" class="pdq" id="pdt-${h(p.cod)}" data-pd="ajuste" data-id="${h(p.cod)}" value="${E.ajustes[p.cod] ?? ''}" aria-label="Ajuste de tinas de ${h(p.nombre || p.cod)}">` : ''}</td><td class="num"><b>${p.tinas}</b></td></tr>`).join('')}
      <tr><th scope="row">Total</th><td class="num">${fmt(r.prods.reduce((s, p) => s + p.kg, 0))}</td><td></td><td class="num">${r.prods.filter(p => p.receta).reduce((s, p) => s + p.tinasCalc, 0)}</td><td></td><td class="num"><b>${r.tinas}</b></td></tr></tbody></table></div></section>
-    <section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">4. Pedido de insumos</h2>
-      <div class="row">${a.canW ? '<button class="p" data-pd="guardar">Guardar pedido</button>' : ''}<button data-pd="excel">Generar ficha (Excel)</button></div></div>
+    <section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Insumos</h2>${boton}</div>
      <label class="ck"><input type="checkbox" data-pd="todos" ${E.todos ? 'checked' : ''}> Mostrar también lo calculado en cero</label>
      <div class="tw"><table class="cqt pdt"><caption class="sr">Pedido de insumos</caption><thead><tr><th scope="col">SKU</th><th scope="col">Descripción</th><th scope="col" class="num">Cantidad</th><th scope="col">U.M.</th>${conSt ? '<th scope="col" class="num">Stock</th>' : ''}</tr></thead><tbody>${filas}</tbody></table></div>
-     <p class="sm mut">${c.sobrante ? `Sobrante aplicado: ${fmt(c.sobrante * 100)} %.` : 'Sin sobrante: tinas × formulación.'} Solo se redondea lo que tiene envase configurado (por ejemplo, sacos de 25 kg).${c.excluir.length ? ` No se piden las áreas: ${h(c.excluir.join(', ').toLowerCase())}.` : ''}${c.descontarStock ? ' A lo calculado por receta se le descuenta el stock del inventario.' : hayStock() ? ' El stock se muestra como referencia; para descontarlo, actívalo en Configuración.' : ''} Las cantidades escritas a mano valen solo para este pedido: después de cambiarlas, genera la ficha otra vez.</p></section>`}`;
+     <p class="sm mut">${c.sobrante ? `Sobrante aplicado: ${fmt(c.sobrante * 100)} %.` : 'Sin sobrante: tinas × formulación.'} Solo se redondea lo que tiene envase configurado (por ejemplo, sacos de 25 kg).${c.excluir.length ? ` No se piden las áreas: ${h(c.excluir.join(', ').toLowerCase())}.` : ''}${c.descontarStock ? ' A lo calculado por receta se le descuenta el stock del inventario.' : hayStock() ? ' El stock se muestra como referencia; para descontarlo, actívalo en Configuración.' : ''} Las cantidades escritas a mano valen solo para este pedido: después de cambiarlas, genera la ficha otra vez${a.canW && !E.mem ? ' y el pedido guardado se actualiza' : ''}.</p></section>`;
   }
 
   /* --- pestaña Historial --- */
   function tHistorial() {
     const ap = inv().aplicados, L = guardados().map(p => ({ ...p, recibido: p.recibido || (ap[p.id + ':recibido'] ? { ts: ap[p.id + ':recibido'] } : null), consumido: p.consumido || (ap[p.id + ':consumido'] ? { ts: ap[p.id + ':consumido'] } : null) }));
-    if (!L.length) return '<div class="empty">Aún no hay pedidos guardados. Al guardar uno queda aquí, con quién lo hizo y cuándo.</div>';
+    if (!L.length) return '<div class="empty">Aún no hay pedidos. Al generar la ficha de una semana, el pedido queda aquí, con quién lo hizo y cuándo.</div>';
     return `<ul class="tl">${L.map(p => `<li><b>Semana ${h(p.semana || '—')}</b> · ${h(String(p.ts || '').slice(0, 16).replace('T', ' '))} · ${h(p.por || '')} · ${fmt(p.tinas)} tinas · ${P().pedidas(p).length} insumos
       ${p.recibido ? ` <span class="chip okc">Recibido ${h(String(p.recibido.ts || '').slice(0, 10))}</span>` : ''}${p.consumido ? ` <span class="chip">Consumo descontado ${h(String(p.consumido.ts || '').slice(0, 10))}</span>` : ''}
       <div class="row"><button class="sm" data-pd="hver" data-id="${h(p.id)}">Ver</button><button class="sm" data-pd="hxls" data-id="${h(p.id)}">Descargar Excel</button>${A().canW ? `${p.recibido ? '' : `<button class="sm" data-pd="hrec" data-id="${h(p.id)}">Recibir: sumar al inventario</button>`}${p.consumido ? '' : `<button class="sm" data-pd="hcon" data-id="${h(p.id)}">Producido: descontar consumo</button>`}<button class="sm x" data-pd="hdel" data-id="${h(p.id)}">Quitar</button>` : ''}</div></li>`).join('')}</ul>`;
@@ -647,6 +807,7 @@
     return `<section class="card"><h2 style="margin-top:0">Cálculo y lectura del programa</h2><div class="pdgrid">
       ${campo('pd-sobrante', 'Sobrante (%)', Math.round(c.sobrante * 1000) / 10, 'type="number" min="0" step="any" inputmode="decimal"')}
       <label class="ck" style="align-self:end"><input type="checkbox" id="pd-desc" data-pd="par" ${c.descontarStock ? 'checked' : ''} ${w ? '' : 'disabled'}> Descontar el stock del inventario en lo calculado</label>
+      <label class="ck" style="align-self:end"><input type="checkbox" id="pd-cerrar" data-pd="par" ${c.cerrarSolo ? 'checked' : ''} ${w ? '' : 'disabled'}> Cerrar solas las semanas terminadas (suma lo pedido y descuenta lo producido)</label>
       ${campo('pd-litros', 'Litros por tina (0 = no mostrar)', c.litrosTina, 'type="number" min="0" step="any" inputmode="decimal"')}
       ${campo('pd-excluir', 'Áreas que no se piden (separadas por coma)', c.excluir.join(', '))}
       ${campo('pd-hoja', 'Hojas que son semanas (empiezan con…, expresión regular)', pg.hoja)}
@@ -667,7 +828,7 @@
     const c = cfg(), tab = (q && q.get('ver')) || (P().vacia(c) ? 'config' : 'pedido');
     const T = [['pedido', 'Pedido'], ['inventario', 'Inventario'], ['historial', `Historial (${guardados().length})`], ['config', 'Configuración']];
     return `<div class="pgh"><h1>Pedido de insumos</h1></div>
-     <p class="mut">Carga el programa semanal de producción, elige la semana y obtén el pedido de insumos por SKU, calculado con las recetas por tina. Lleva también el inventario de esos insumos.</p>
+     <p class="mut">Del programa de producción sale el pedido de cada semana, en la ficha de la planta.</p>
      <div class="seg" role="tablist">${T.map(([k, t]) => `<a class="btn sm${k === tab ? ' on' : ''}" role="tab" aria-selected="${k === tab}" href="#pedido${k === 'pedido' ? '' : '?ver=' + k}">${h(t)}</a>`).join('')}</div>
      ${P().vacia(c) && tab !== 'config' ? '<p class="rec" role="note">Primero configura los productos, recetas e insumos (o importa la configuración).</p>' : ''}
      <div class="pdv">${tab === 'historial' ? tHistorial() : tab === 'inventario' ? tInventario() : tab === 'config' ? (P().vacia(c) ? `<p class="rec" role="note">Aún no hay configuración. Importa el archivo .json de tu planta o agrega los productos, recetas e insumos a mano.</p>` : '') + tConfig() : tPedido()}</div>`;
@@ -676,12 +837,8 @@
   /* --- eventos --- */
   let espera = null;
   function cambiarCfg(fn, msg, despues) { const c = cfg(); fn(c); clearTimeout(espera); espera = setTimeout(async () => { if (await guardarCfg(c, msg) && despues) await despues() }, 0) }
-  /* con otra configuración, el programa ya cargado se vuelve a leer (sigue elegida la misma semana) */
-  async function releer() {
-    if (!E.libro) return;
-    try { await leerSemanas() } catch (e) { E.error = 'No se pudo leer el archivo: ' + (e.message || e); E.progs = []; E.semanas = [] }
-    E.prog = E.progs.find(p => p.hoja === E.hoja) || null; A().render();
-  }
+  /* con otra configuración, la semana abierta se vuelve a leer del programa guardado */
+  function releer() { if (E.prog) E.prog = datos().progs.find(p => p.hoja === E.hoja) || null; A().render() }
   const alCambiar = async e => {
     const t = e.target;
     if (t.id === 'pdfile' && t.files[0]) { const f = t.files[0]; t.value = ''; abrir(f); return }
@@ -709,27 +866,25 @@
     else if (k === 'cel') cambiarCfg(c => { const f = t.dataset.f, x = c[t.dataset.t][+t.dataset.i]; if (x) x[f] = t.type === 'number' ? (t.value === '' ? (f === 'manual' ? null : 0) : Number(t.value)) : t.value }, 'Guardado', releer);
     else if (k === 'par') cambiarCfg(c => {
       const v = id => (document.getElementById(id) || {}).value;
-      c.sobrante = Math.max(0, Number(v('pd-sobrante')) || 0) / 100; c.descontarStock = !!(document.getElementById('pd-desc') || {}).checked; c.litrosTina = Math.max(0, Number(v('pd-litros')) || 0); c.excluir = String(v('pd-excluir') || '').split(',');
+      c.sobrante = Math.max(0, Number(v('pd-sobrante')) || 0) / 100; c.descontarStock = !!(document.getElementById('pd-desc') || {}).checked; c.cerrarSolo = !!(document.getElementById('pd-cerrar') || {}).checked; c.litrosTina = Math.max(0, Number(v('pd-litros')) || 0); c.excluir = String(v('pd-excluir') || '').split(',');
       c.programa = { hoja: v('pd-hoja'), colCodigo: v('pd-cod'), desde: v('pd-desde'), hasta: v('pd-hasta'), celdaSemana: v('pd-semana') };
     }, 'Guardado', releer);
   };
   document.addEventListener('change', alCambiar);
   /* las tablas abiertas siguen abiertas al volver a dibujar la pantalla */
-  document.addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.pdt) { if (d.open) E.abiertos.add(d.dataset.pdt); else E.abiertos.delete(d.dataset.pdt) } }, true);
+  document.addEventListener('toggle', e => { const d = e.target; if (d && d.dataset && d.dataset.pdt) { if (d.open) E.abiertos.add(d.dataset.pdt); else { E.abiertos.delete(d.dataset.pdt); if (d.dataset.pdt === 'semanas') E.recien = false } } }, true);
   document.addEventListener('click', async e => {
     const b = e.target.closest('[data-pd]'); if (!b || b.tagName === 'INPUT' || b.tagName === 'SELECT') return;
     const k = b.dataset.pd, a = A();
-    if (k === 'semana') { e.preventDefault(); elegirSemana(b.dataset.id); if (E.prog) await descargar(actual()) }
+    if (k === 'semana') { e.preventDefault(); if (E.ocupado) return; const aqui = a.cur() === 'pedido'; elegirSemana(b.dataset.id, aqui); await generar(); if (!aqui) { E.prog = null; E.hoja = ''; a.render() } }
+    else if (k === 'detalle') { e.preventDefault(); elegirSemana(b.dataset.id) }
     else if (k === 'otra') { e.preventDefault(); E.prog = null; E.hoja = ''; a.render(); const t = document.getElementById('pdsem'); if (t) t.focus() }
     else if (k === 'abrir') { e.preventDefault(); const f = document.getElementById(b.dataset.f); if (!f) return;
       /* si la pantalla se redibuja con el selector de archivos abierto, el campo sale de la página y su aviso no llega al documento */
       f.addEventListener('change', ev => { if (!f.isConnected) alCambiar(ev) }, { once: true }); f.click() }
-    else if (k === 'excel') { e.preventDefault(); if (E.prog) descargar(actual()) }
-    else if (k === 'guardar') {
-      e.preventDefault(); if (!E.prog) return; const p = actual();
-      if (!P().pedidas(p).length) { a.toast('El pedido está vacío'); return }
-      await cambiarPedidos(L => P().agregarPedido(L, p), 'Pedido guardado en el historial');
-    }
+    else if (k === 'excel') { e.preventDefault(); await generar() }
+    else if (k === 'igual') { e.preventDefault(); const d = datos().pan.cambios.find(x => x.pedido.id === b.dataset.id); if (d) await cambiarPedidos(L => L.map(x => x.id === d.pedido.id ? { ...x, aceptado: d.firma } : x), 'Se mantiene el pedido como estaba') }
+    else if (k === 'cerrar') { e.preventDefault(); const x = datos().pan.porCerrar.find(y => y.pedido.id === b.dataset.id); if (!x || E.ocupado) return; E.ocupado = true; try { await cerrarSemana(x) } finally { E.ocupado = false } }
     else if (k === 'hrec' || k === 'hcon') {
       e.preventDefault(); const p = guardados().find(x => x.id === b.dataset.id); if (!p) return;
       const movs = k === 'hrec' ? P().entradaDe(p) : P().consumoDe(p);
@@ -777,5 +932,20 @@
       try { const f = await ficha(); await a.dl.save({ filename: 'Configuracion pedido de insumos.json', data: new Blob([JSON.stringify({ pedido: { ...cfg(), plantilla: null }, ...(f ? { ficha: { nombre: cfg().plantilla.nombre, datos: aB64(f) } } : {}) }, null, 1)], { type: 'application/json' }) }) } catch (err) { if (!err || err.code !== 'declined') a.toast('No se pudo descargar') }
     }
   });
+  /* Inicio: lo del pedido que espera algo, con el mismo botón. Sin nada pendiente no se muestra */
+  function tarjeta() {
+    const a = A(), c = cfg(); if (!a.canW || P().vacia(c)) return '';
+    const D = datos(), S = D.pan.siguientes, ul = [], ir = t => `<a href="#pedido">${t}</a>`;
+    for (const x of D.pan.cambios) ul.push(`La semana ${h(x.semana)} cambió después de pedirla (${fmt(x.tinasAntes)} → ${fmt(x.tinasAhora)} tinas): ${ir('revisar')}`);
+    for (const x of D.pan.porCerrar) ul.push(`La semana ${h(x.pedido.semana)} terminó: ${ir('poner al día el inventario')}`);
+    if (!D.progs.length) ul.push(`Para pedir los insumos falta el programa de producción: ${ir('subirlo')}`);
+    else if (D.pan.faltaPrograma && !S.length) ul.push(`El programa llega hasta la semana ${h((D.pan.ultima || {}).semana ?? '—')}: ${ir('subir el actualizado')}`);
+    if (!S.length && !ul.length) return '';
+    return `<section class="card${S.length ? ' nxt' : ''}" aria-label="Pedido de insumos">${S.length ? proximo(S[0], false) : '<h2 style="margin-top:0">Pedido de insumos</h2>'}${ul.length ? `<ul class="sm" style="margin:10px 0 0;padding-left:20px">${ul.map(x => `<li>${x}</li>`).join('')}</ul>` : ''}</section>`;
+  }
+  /* para los avisos: solo lo que hay que atender */
+  const avisos = () => { const a = A(); return !a.canW || P().vacia(cfg()) ? null : datos().pan };
+  setInterval(() => { cerrarSolas().catch(e => console.error(e)) }, 20e3);
+  window.PEDIDO_UI = { tarjeta, avisos, cerrarSolas };
   window.XV = Object.assign(window.XV || {}, { pedido: vista });
 })();

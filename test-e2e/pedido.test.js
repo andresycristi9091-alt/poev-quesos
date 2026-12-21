@@ -28,15 +28,18 @@ test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hay
     const xlsx = Buffer.from(await P.aXlsx(JSZip, [{ nombre: 'proyeccion', filas: [] }, { nombre: 'SEMANA 8', filas: FILAS }, { nombre: 'SEMANA 7', filas: FILAS }, { nombre: 'SEMANA 6', filas: [[], []] }]));
     await page.setInputFiles('#pdfile', { name: 'Programa.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
     await page.waitForSelector('.pdsems');
+    await page.waitForSelector('text=Programa guardado');
     assert.match(await texto(page, '#main'), /El Excel trae 3 semanas/);
     assert.equal(await page.locator('.pdt').count(), 0, 'no calcula nada hasta elegir la semana');
     const sem = n => page.locator('.pdsems button', { hasText: 'Semana ' + n });
     assert.ok(await sem(6).isDisabled(), 'sin producción no se puede elegir');
     assert.match(await sem(7).innerText(), /11 tinas[\s\S]*Igual a la 8/);
-    await sem(8).click(); await page.waitForSelector('.pdt');
+    await Promise.all([page.waitForEvent('download'), sem(8).click()]); await page.waitForSelector('.pdt');
+    await page.waitForSelector('text=guardada en el historial');
     assert.match(await texto(page, '.rec'), /idéntico al de la semana 7/);
     assert.match(await texto(page, '.rec'), /dice semana 7\. Se usa la del nombre de la hoja: 8/);
-    await page.click('[data-pd=otra]'); await sem(7).click(); await page.waitForSelector('.pdt');
+    await page.click('[data-pd=otra]'); assert.match(await sem(8).innerText(), /Pedida/); await Promise.all([page.waitForEvent('download'), sem(7).click()]); await page.waitForSelector('.pdt');
+    await page.waitForFunction(() => window.APP.S().config.pedidos.lista.length === 2);
     const k = await texto(page, '.kpis');
     assert.match(k, /Semana 7/); assert.match(k, /Tinas 11/); assert.match(k, /Litros 110\.000/);
     const fila = d => page.locator('.pdt tr', { hasText: d }).first();
@@ -46,20 +49,20 @@ test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hay
     await page.waitForFunction(() => /Tinas\s*13/.test(document.querySelector('.kpis').innerText));
     assert.match(await fila('Cultivo B').innerText(), /23/);
     assert.match(await texto(page, '.rec'), /Queso duro 10 \(programa 8\)/);
-    const [baja] = await Promise.all([page.waitForEvent('download'), page.click('[data-pd=excel]')]);
+    const [baja] = await Promise.all([page.waitForEvent('download'), page.locator('[data-pd=excel]').first().click()]);
     assert.equal(baja.suggestedFilename(), 'Insumos_semana_7.xlsx');
     const pla = await (await P.abrirLibro(await JSZip.loadAsync(require('node:fs').readFileSync(await baja.path())))).hoja('semanal');
     assert.deepEqual([pla[8][2], pla[8][4]], [7, 13]); assert.deepEqual(pla[11].slice(3), ['101 Cultivo B', 23, 'UND']);
-    await page.click('[data-pd=guardar]');
-    await page.waitForSelector('text=Pedido guardado');
+    // generar otra vez actualiza el pedido de la semana, no lo repite
+    await page.waitForFunction(() => { const L = window.APP.S().config.pedidos.lista; return L.length === 2 && L[0].tinas === 13 });
     await page.goto(E.url + '/#pedido?ver=historial');
     assert.match(await texto(page, '.pdv'), /Semana 7 .* 13 tinas · 3 insumos/);
     // inventario: recibir el pedido suma, el consumo resta y el conteo corrige
     page.on('dialog', d => d.accept());
-    await page.click('[data-pd=hrec]');
+    await page.locator('[data-pd=hrec]').first().click();
     await page.waitForSelector('text=Pedido recibido');
     await page.waitForSelector('.chip.okc');
-    await page.click('[data-pd=hcon]');
+    await page.locator('[data-pd=hcon]').first().click();
     await page.waitForSelector('text=Consumo descontado del inventario');
     await page.goto(E.url + '/#pedido?ver=inventario');
     const stock = async d => (await page.locator('.pdt tr', { hasText: d }).first().innerText()).replace(/\s+/g, ' ');
@@ -72,11 +75,12 @@ test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hay
     // con «Descontar stock» el pedido pide solo lo que falta
     await page.goto(E.url + '/#pedido?ver=config');
     await page.check('#pd-desc'); await page.waitForFunction(() => window.APP.S().config.pedido.descontarStock);
-    await page.goto(E.url + '/#pedido');
+    await page.goto(E.url + '/#pedido'); await page.waitForSelector('.pdt'); await page.click('[data-pd=otra]');
     const [sel] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-pd=abrir]')]);
     await page.evaluate(() => window.APP.render()); // la pantalla se redibuja con el selector abierto
     await sel.setFiles({ name: 'Programa.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
-    await sem(7).click(); await page.waitForSelector('.pdt');
+    await page.waitForSelector('.pdsems'); await sem(7).click(); await page.waitForSelector('text=se conserva el pedido ya recibido');
+    await page.fill('#pdt-QDUR_1', ''); await page.locator('#pdt-QDUR_1').dispatchEvent('change');
     assert.equal((await fila('Sal de calcio').locator('td').nth(2).innerText()).split('\n')[0].trim(), '0', '22 kg de consumo con 40 en bodega: no se pide');
     assert.match(await fila('Sal de calcio').innerText(), /40/, 'muestra el stock');
     assert.deepEqual(errores, []);
@@ -113,6 +117,48 @@ test('pedido de insumos: con la ficha de la planta, un clic en la semana la gene
     assert.deepEqual([b[2][2], b[2][4], b[2][5]], [7, 11, 110000]);
     assert.deepEqual([5, 6, 7, 8, 9].map(i => b[i][4] ?? null), [null, 19, 25, 0, 1]);
     assert.match(await texto(page, '#modal2'), /700 Sin fila: 2 KG/, 'lo que no cabe en la ficha se avisa');
+    assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});
+
+test('pedido de insumos: el programa queda guardado; Inicio pide la semana con un clic y avisa si cambia', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar(), XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  try {
+    const { page, errores } = await entrar(E, 'demo.editor', '#pedido?ver=config');
+    await page.setInputFiles('#pdcfgimp', { name: 'pedido.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(CFG)) });
+    await page.waitForSelector('text=Configuración importada');
+    await page.goto(E.url + '/#inicio'); await page.waitForSelector('text=falta el programa de producción');
+    // la semana que viene, según el calendario de hoy
+    const hoy = await page.evaluate(() => window.APP.today()), lunes = P.masDias(P.lunesHoy(hoy), 7), jue = new Date(P.masDias(lunes, 3) + 'T00:00:00Z');
+    const sem = Math.ceil(((jue - Date.UTC(jue.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7), anio = jue.getUTCFullYear(), s0 = Date.parse(lunes) / 864e5 + 25569;
+    const libro = async kg => ({ name: 'Programa.xlsx', mimeType: XLSX, buffer: Buffer.from(await P.aXlsx(JSZip, [{ nombre: 'SEMANA ' + sem, filas: [[], [], [null, null, null, null, ...[0, 1, 2, 3, 4, 5, 6].map(i => s0 + i)], [null, 'QDUR_1', 'Queso duro', null, 0, kg]] }])) });
+    await page.goto(E.url + '/#pedido'); await page.setInputFiles('#pdfile', await libro(5000));
+    await page.waitForSelector('text=Programa guardado');
+    // otra sesión: no hay que volver a subirlo; un clic en Inicio genera, descarga y guarda
+    await page.goto(E.url + '/#inicio'); await page.reload(); await page.waitForSelector('text=Siguiente pedido de insumos');
+    const [baja] = await Promise.all([page.waitForEvent('download'), page.click('#main [data-pd=semana]')]);
+    assert.equal(baja.suggestedFilename(), `Insumos_semana_${sem}_${anio}.xlsx`);
+    await page.waitForFunction(() => (window.APP.S().config.pedidos || { lista: [] }).lista.length === 1);
+    await page.waitForFunction(() => !/Siguiente pedido de insumos/.test(document.querySelector('#main').innerText));
+    // llega un programa nuevo con menos producción
+    await page.goto(E.url + '/#pedido'); await page.waitForSelector('text=Al día');
+    await page.setInputFiles('#pdfile', await libro(3000));
+    await page.waitForSelector(`text=La semana ${sem} cambió después de pedirla`);
+    assert.match(await texto(page, '#main'), /Se pidió para 5 tinas y ahora son 3/);
+    await page.goto(E.url + '/#avisos'); await page.evaluate(() => new Promise(r => setTimeout(r, 3100))); await page.evaluate(() => window.APP.render());
+    assert.match(await texto(page, '#main'), new RegExp(`La semana ${sem} cambió después de pedir`));
+    await page.goto(E.url + '/#pedido');
+    await Promise.all([page.waitForEvent('download'), page.locator('section', { hasText: 'cambió después' }).locator('[data-pd=semana]').click()]);
+    await page.waitForFunction(() => { const L = window.APP.S().config.pedidos.lista; return L.length === 1 && L[0].tinas === 3 });
+    await page.click('[data-pd=otra]'); assert.doesNotMatch(await texto(page, '#main'), /cambió después/);
+    // semana terminada: con la opción activa, el inventario se pone al día solo y una sola vez
+    await page.evaluate(async l => { const a = window.APP, C = a.S().config, p = C.pedidos.lista[0];
+      const m = window.Pedido.masDias(l, -14); let an, se; for (let i = 1; i < 54; i++) for (const z of [p.anio - 1, p.anio]) if (window.Pedido.lunesDe(z, i) === m) { an = z; se = i }
+      await a.write('config/pedidos', { lista: [{ ...p, id: 'PVIEJO', lunes: m, anio: an, semana: String(se) }, p] }, false);
+      await a.write('config/pedido', { ...C.pedido, cerrarSolo: true }, false) }, lunes);
+    await page.evaluate(async () => { await window.PEDIDO_UI.cerrarSolas(); await window.PEDIDO_UI.cerrarSolas() });
+    const I = await page.evaluate(() => window.APP.S().config.inventario);
+    assert.equal(I.stock['200'].cant, 19, '25 recibidos − 6 usados'); assert.equal(I.movs.filter(m => m.sku === '200').length, 2);
     assert.deepEqual(errores, []);
   } finally { await E.cerrar() }
 });

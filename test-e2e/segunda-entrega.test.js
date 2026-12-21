@@ -20,6 +20,7 @@ test('escritorio: lateral de 224 px, se pliega a 64 px y lo recuerda al recargar
   assert.equal(await mide(page, 224), 224);
   assert.equal(await visible(page, '#bot'), false, 'sin barra inferior en escritorio');
   assert.equal(await visible(page, '#mnu'), false, 'sin botón Menú en escritorio');
+  await page.click('[aria-controls=lat-admin]'); // parte plegado: es lo que se usa de vez en cuando
   const lat = await texto(page, '#lat');
   for (const s of ['Capturar', 'Inicio', 'Pendientes', 'Procesos', 'Máquinas', 'Documentos', 'Configuración', 'Auditoría', 'Respaldo', 'Estado del sistema', 'Gestión de datos'])
     assert.ok(lat.includes(s), 'falta ' + s);
