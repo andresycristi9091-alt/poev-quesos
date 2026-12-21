@@ -45,6 +45,31 @@ test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hay
   } finally { await E.cerrar() }
 });
 
+test('pedido de insumos: agregar filas desde Configuración', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar();
+  try {
+    const { page, errores } = await entrar(E, 'demo.editor', '#pedido?ver=config');
+    await page.click('[data-pd=fadd][data-t=productos]');
+    await page.click('[data-pd=fok]');
+    await page.waitForSelector('text=Completa: Código');
+    await page.fill('#pdn-cod', 'qnuevo_1'); await page.fill('#pdn-nombre', 'Queso nuevo'); await page.fill('#pdn-kgTina', '1200');
+    await page.click('[data-pd=fok]');
+    await page.waitForSelector('text=Fila agregada');
+    await page.waitForFunction(() => (window.APP.S().config.pedido || {}).productos?.some(p => p.cod === 'QNUEVO_1' && p.kgTina === 1200));
+    await page.locator('details', { hasText: 'Insumos del pedido' }).locator('summary').click();
+    await page.click('[data-pd=fadd][data-t=insumos]');
+    await page.fill('#pdn-desc', 'Sal'); await page.fill('#pdn-sku', '900'); await page.selectOption('#pdn-tipo', 'receta');
+    await page.click('[data-pd=fok]');
+    await page.waitForFunction(() => (window.APP.S().config.pedido || {}).insumos?.some(x => x.sku === '900' && x.tipo === 'receta'));
+    await page.locator('details', { hasText: 'Recetas por tina' }).locator('summary').click();
+    await page.click('[data-pd=fadd][data-t=recetas]');
+    await page.fill('#pdn-prod', 'QNUEVO_1'); await page.fill('#pdn-insumo', '900'); await page.fill('#pdn-cant', '2');
+    await page.click('[data-pd=fok]');
+    await page.waitForFunction(() => (window.APP.S().config.pedido || {}).recetas?.some(r => r.prod === 'QNUEVO_1' && r.insumo === '900' && r.cant === 2));
+    assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});
+
 test('pedido de insumos: el lector consulta pero no cambia la configuración', { skip: !hayNavegador && 'sin Playwright' }, async () => {
   const E = await preparar();
   try {

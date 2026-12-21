@@ -122,3 +122,10 @@ test('pedido: hojas del Excel de salida', () => {
   assert.equal(H[0].filas.length, 5 + p.lineas.length);
   assert.equal(H[2].filas.length, 1 + p.lineas.reduce((s, l) => s + l.det.length, 0));
 });
+
+test('pedido: un grupo que no existe se avisa en vez de perder el insumo en silencio', () => {
+  const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG));
+  const r = P.calcular(prog, { ...CFG, recetas: [...CFG.recetas, { prod: 'QDUR_1', insumo: '@CULTX', cant: 1 }] });
+  assert.deepEqual(r.sinGrupo, ['@CULTX']);
+  assert.deepEqual(P.calcular(prog, CFG).sinGrupo, []);
+});
