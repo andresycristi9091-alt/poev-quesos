@@ -1,0 +1,124 @@
+/* Pedido de insumos (public/pedido.js): lectura del programa en Excel, tinas, recetas, envases y Excel de salida.
+   Datos ficticios. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const JSZip = require('../public/vendor/jszip-3.10.1.min.js');
+const P = require('../public/pedido');
+
+const CFG = {
+  programa: { hoja: '^SEM', colCodigo: 'B', desde: 'E', hasta: 'L', celdaSemana: 'H2' }, litrosTina: 10000, sobrante: 0,
+  productos: [{ cod: 'QDUR_1', nombre: 'Queso duro', kgTina: 1000 }, { cod: 'qbla_2', nombre: 'Queso blando', kgTina: 1400 }, { cod: 'FRESCO_9', nombre: 'Fresco', kgTina: 0 }],
+  grupos: [{ id: 'CULT', nombre: 'Cultivo base', opciones: ['100', '101'], usar: '101' }],
+  recetas: [{ prod: 'QDUR_1', insumo: '@CULT', cant: 2 }, { prod: 'QDUR_1', insumo: '200', cant: 2 }, { prod: 'QBLA_2', insumo: '@CULT', cant: 1 }, { prod: 'QBLA_2', insumo: '200', cant: 2 }, { prod: 'QBLA_2', insumo: '300', cant: 0.5 }],
+  insumos: [
+    { id: 'a', area: 'Queseria', sku: '100', desc: 'Cultivo A', um: 'und', tipo: 'receta' },
+    { id: 'b', area: 'QUESERIA', sku: '101', desc: 'Cultivo B', um: 'UND', tipo: 'receta' },
+    { id: 'c', area: 'QUESERIA', sku: '200', desc: 'Sal de calcio', um: 'KG', tipo: 'receta', envase: 25 },
+    { id: 'd', area: 'QUESERIA', sku: '400', desc: 'Cuajo', um: 'BIDON', tipo: 'manual', manual: 1 },
+    { id: 'e', area: 'OTRA', sku: '200', desc: 'Sal de calcio (otra área)', um: 'KG', tipo: 'receta', manual: 10 }
+  ]
+};
+/* hoja del programa como la de la planta: código en B, días en E..L, semana en H2 */
+const FILAS = [[], [null, 'PLANTA', 'PROGRAMA', null, null, null, null, 7], [], [null, 'ABC', 'fechas', null, 46000, 46001, 46002],
+  [null, 'QDUR_1', 'Queso duro', null, 0, 3000, 4500, 0, 0, 0, 0, 0, 999], [null, 'QBLA_2 ', 'Queso blando', null, 1400, 1450, '', 0], [null, 'QBLA_2', 'repetido', null, 0, 0, 0, 0, 0, 0, 0, 100],
+  [null, 'FRESCO_9', 'Fresco', null, 500], [null, 'NUEVO_7', 'No configurado', null, 0, 20], [null, 'TOTAL_KG', 'Total', null, 5000]];
+
+test('pedido: limpiar la configuración', () => {
+  const c = P.limpiarConfig(CFG);
+  assert.equal(c.productos[1].cod, 'QBLA_2', 'códigos en mayúscula');
+  assert.equal(c.grupos[0].usar, '101');
+  assert.equal(P.limpiarConfig({ grupos: [{ id: 'g', opciones: ['1', '2'], usar: '9' }] }).grupos[0].usar, '1', 'opción inexistente: la primera');
+  assert.equal(c.insumos[0].area, 'QUESERIA');
+  assert.equal(c.insumos[0].envase, 1);
+  assert.equal(c.insumos[3].manual, 1);
+  assert.equal(c.insumos[0].manual, null);
+  assert.deepEqual(P.limpiarConfig({ programa: { colCodigo: 'zz9', desde: 'c' } }).programa, { ...P.PROGRAMA_DEF, desde: 'C' });
+  assert.ok(P.vacia(P.limpiarConfig(null)));
+  assert.equal(P.limpiarConfig({ sobrante: 99 }).sobrante, 5);
+});
+
+test('pedido: leer el programa suma los días por código y encuentra la semana', () => {
+  const p = P.leerPrograma(FILAS, P.limpiarConfig(CFG));
+  assert.equal(p.semana, 7);
+  assert.equal(p.kg.QDUR_1, 7500, 'la columna M queda fuera del rango E..L');
+  assert.equal(p.kg.QBLA_2, 2950, 'filas repetidas se suman; el código se compara sin espacios');
+  assert.deepEqual(p.dias.QBLA_2.slice(0, 3), [1400, 1450, 0]);
+  assert.deepEqual(Object.keys(p.otros), ['NUEVO_7'], 'ni siglas, ni fechas, ni totales');
+  assert.equal(P.colNum('AA'), 26); assert.equal(P.colLetra(26), 'AA'); assert.equal(P.colLetra(0), 'A');
+});
+
+test('pedido: tinas, recetas, grupos, envases y lo manual', () => {
+  const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG));
+  const r = P.calcular(prog, CFG);
+  const t = Object.fromEntries(r.prods.map(p => [p.cod, p.tinas]));
+  assert.deepEqual(t, { QDUR_1: 8, QBLA_2: 3, FRESCO_9: 0 }, '7500/1000 → 8; 2950/1400 → 3 (hacia arriba)');
+  assert.equal(r.tinas, 11); assert.equal(r.litros, 110000);
+  assert.deepEqual(r.sinReceta, ['Fresco']);
+  const L = Object.fromEntries(r.lineas.map(l => [l.id, l]));
+  assert.equal(L.a.cant, 0, 'la opción no elegida del grupo no se pide');
+  assert.equal(L.b.cant, 8 * 2 + 3, 'el grupo usa el SKU elegido');
+  assert.equal(L.c.neto, 8 * 2 + 3 * 2); assert.equal(L.c.cant, 25, '22 kg → un envase de 25');
+  assert.deepEqual(L.c.det.map(d => [d.cod, d.tinas, d.cant]), [['QDUR_1', 8, 16], ['QBLA_2', 3, 6]]);
+  assert.equal(L.d.cant, 1); assert.equal(L.d.origen, 'Manual');
+  assert.equal(L.e.calculado, false, 'el mismo SKU en otra área no vuelve a sumar la receta');
+  assert.equal(L.e.cant, 10);
+  assert.deepEqual(r.sinLinea, ['300'], 'la receta pide un SKU que no está en la lista');
+  const s = P.calcular(prog, { ...CFG, sobrante: 0.1 });
+  assert.equal(s.lineas.find(l => l.id === 'b').cant, 21, '19 × 1,1 = 20,9 → 21');
+  const aj = P.calcular(prog, CFG, { QDUR_1: 10 }, { d: 3, b: 5 });
+  assert.equal(aj.prods[0].tinas, 10); assert.ok(aj.prods[0].ajustado);
+  assert.equal(aj.lineas.find(l => l.id === 'c').neto, 26);
+  assert.equal(aj.lineas.find(l => l.id === 'b').cant, 5); assert.equal(aj.lineas.find(l => l.id === 'b').origen, 'Ajuste manual');
+  assert.equal(aj.lineas.find(l => l.id === 'd').cant, 3);
+  assert.equal(P.calcular(null, CFG).tinas, 0, 'sin programa no se calcula nada');
+});
+
+test('pedido: historial acotado y sin duplicados', () => {
+  const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG)), r = P.calcular(prog, CFG);
+  const p = P.resumen(prog, r, 'ana', '2026-12-21T10:00:00.000Z');
+  assert.equal(p.semana, '7'); assert.ok(p.lineas.every(l => l.cant > 0));
+  let L = []; for (let i = 0; i < 45; i++) L = P.agregarPedido(L, { ...p, id: 'P' + i });
+  assert.equal(L.length, P.MAX_PEDIDOS); assert.equal(L[0].id, 'P44');
+  assert.equal(P.agregarPedido(L, { ...p, id: 'P44' }).length, P.MAX_PEDIDOS);
+});
+
+async function libro(hojas) {
+  const z = await JSZip.loadAsync(await P.aXlsx(JSZip, hojas));
+  return P.abrirLibro(z);
+}
+test('pedido: el Excel que se escribe se vuelve a leer igual', async () => {
+  const L = await libro([{ nombre: 'SEMANA 7', filas: FILAS }, { nombre: 'Otra <&>', filas: [['á "ñ"', 1.5, true]] }]);
+  assert.deepEqual(L.hojas.map(h => h.nombre), ['SEMANA 7', 'Otra <&>']);
+  const f = await L.hoja('SEMANA 7');
+  assert.equal(f[4][1], 'QDUR_1'); assert.equal(f[4][6], 4500); assert.equal(f[1][7], 7);
+  assert.deepEqual((await L.hoja('Otra <&>'))[0].slice(0, 2), ['á "ñ"', 1.5]);
+  assert.equal(P.hojaPorDefecto(L.hojas, '^SEM'), 'SEMANA 7');
+  await assert.rejects(L.hoja('No existe'));
+});
+
+test('pedido: lee cadenas compartidas, hojas ocultas y valores de fórmulas', async () => {
+  const z = new JSZip();
+  z.file('xl/workbook.xml', '<workbook xmlns:r="r"><sheets><sheet name="proyeccion" sheetId="1" state="hidden" r:id="rId1"/><sheet name="SEMANA 9" sheetId="2" r:id="rId2"/></sheets></workbook>');
+  z.file('xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="/xl/worksheets/sheet2.xml"/></Relationships>');
+  z.file('xl/sharedStrings.xml', '<sst><si><t>QDUR_1</t></si><si><r><t>Queso </t></r><r><t xml:space="preserve">duro</t></r><rPh><t>x</t></rPh></si></sst>');
+  z.file('xl/worksheets/sheet1.xml', '<worksheet><sheetData/></worksheet>');
+  z.file('xl/worksheets/sheet2.xml', '<worksheet><sheetData><row r="2"><c r="H2"><v>9</v></c></row><row r="5"><c r="B5" t="s"><v>0</v></c><c r="C5" t="s"><v>1</v></c><c r="E5"><f>1000+500</f><v>1500</v></c><c r="F5" t="e"><v>#REF!</v></c><c r="G5" s="3"/><c r="I5" t="str"><f>A1</f><v>a&amp;b</v></c></row></sheetData></worksheet>');
+  const L = await P.abrirLibro(z);
+  assert.deepEqual(L.hojas, [{ nombre: 'proyeccion', oculta: true }, { nombre: 'SEMANA 9', oculta: false }]);
+  assert.equal(P.hojaPorDefecto(L.hojas, '^XX'), 'SEMANA 9', 'sin coincidencia: la primera visible');
+  const f = await L.hoja('SEMANA 9');
+  assert.deepEqual([f[4][1], f[4][2], f[4][4], f[4][5], f[4][8]], ['QDUR_1', 'Queso duro', 1500, undefined, 'a&b']);
+  const p = P.leerPrograma(f, P.limpiarConfig(CFG));
+  assert.equal(p.semana, 9); assert.equal(p.kg.QDUR_1, 1500);
+  await assert.rejects(P.abrirLibro(new JSZip()), /no es un Excel/);
+});
+
+test('pedido: hojas del Excel de salida', () => {
+  const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG)), p = P.resumen(prog, P.calcular(prog, CFG), 'ana', '2026-12-21T10:00:00.000Z');
+  const H = P.hojasPedido(p, 'Planta Demo');
+  assert.deepEqual(H.map(h => h.nombre), ['Pedido', 'Produccion', 'Desglose']);
+  assert.match(H[0].filas[0][0], /Planta Demo · Semana 7/);
+  assert.deepEqual(H[0].filas[4], ['Área', 'Ítem', 'SKU SAP', 'Descripción', 'Cantidad', 'U.M.', 'Origen']);
+  assert.equal(H[0].filas.length, 5 + p.lineas.length);
+  assert.equal(H[2].filas.length, 1 + p.lineas.reduce((s, l) => s + l.det.length, 0));
+});

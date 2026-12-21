@@ -1,0 +1,57 @@
+/* Pedido de insumos en el navegador: importar la configuración, cargar el programa en Excel, ajustar tinas y cantidades,
+   guardar en el historial y descargar el Excel. Datos ficticios. */
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const JSZip = require('../public/vendor/jszip-3.10.1.min.js');
+const P = require('../public/pedido');
+const { preparar, entrar, texto, hayNavegador } = require('./_navegador');
+
+const CFG = { pedido: {
+  programa: { hoja: '^SEM', colCodigo: 'B', desde: 'E', hasta: 'L', celdaSemana: 'H2' }, litrosTina: 10000,
+  productos: [{ cod: 'QDUR_1', nombre: 'Queso duro', kgTina: 1000 }, { cod: 'QBLA_2', nombre: 'Queso blando', kgTina: 1400 }],
+  grupos: [{ id: 'CULT', nombre: 'Cultivo base', opciones: ['100', '101'], usar: '101' }],
+  recetas: [{ prod: 'QDUR_1', insumo: '@CULT', cant: 2 }, { prod: 'QDUR_1', insumo: '200', cant: 2 }, { prod: 'QBLA_2', insumo: '@CULT', cant: 1 }, { prod: 'QBLA_2', insumo: '200', cant: 2 }],
+  insumos: [{ id: 'a', area: 'QUESERIA', sku: '101', desc: 'Cultivo B', um: 'UND', tipo: 'receta' }, { id: 'b', area: 'QUESERIA', sku: '200', desc: 'Sal de calcio', um: 'KG', tipo: 'receta', envase: 25 },
+    { id: 'c', area: 'QUESERIA', sku: '400', desc: 'Cuajo', um: 'BIDON', tipo: 'manual', manual: 1 }]
+} };
+const FILAS = [[], [null, 'PLANTA', null, null, null, null, null, 7], [], [null, 'QDUR_1', 'Queso duro', null, 0, 3000, 4500], [null, 'QBLA_2', 'Queso blando', null, 1400, 1450]];
+
+test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar();
+  try {
+    const { page, errores } = await entrar(E, 'demo.editor', '#pedido');
+    assert.match(await texto(page, '#main'), /Aún no hay configuración/, 'sin configuración abre Configuración');
+    await page.setInputFiles('#pdcfgimp', { name: 'pedido.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(CFG)) });
+    await page.waitForSelector('text=Configuración importada');
+    await page.goto(E.url + '/#pedido');
+    const xlsx = Buffer.from(await P.aXlsx(JSZip, [{ nombre: 'proyeccion', filas: [] }, { nombre: 'SEMANA 7', filas: FILAS }]));
+    await page.setInputFiles('#pdfile', { name: 'Programa.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
+    await page.waitForSelector('.pdt');
+    assert.equal(await page.locator('select[data-pd=hoja]').inputValue(), 'SEMANA 7', 'elige la hoja de la semana');
+    const k = await texto(page, '.kpis');
+    assert.match(k, /Semana 7/); assert.match(k, /Tinas 11/); assert.match(k, /Litros 110\.000/);
+    const fila = d => page.locator('.pdt tr', { hasText: d }).first();
+    assert.match(await fila('Cultivo B').innerText(), /19/);
+    assert.match(await fila('Sal de calcio').innerText(), /25/, '22 kg → un saco de 25');
+    await page.fill('#pdt-QDUR_1', '10'); await page.locator('#pdt-QDUR_1').dispatchEvent('change');
+    await page.waitForFunction(() => /Tinas\s*13/.test(document.querySelector('.kpis').innerText));
+    assert.match(await fila('Cultivo B').innerText(), /23/);
+    assert.match(await texto(page, '.rec'), /Queso duro 10 \(programa 8\)/);
+    await page.click('[data-pd=guardar]');
+    await page.waitForSelector('text=Pedido guardado');
+    await page.goto(E.url + '/#pedido?ver=historial');
+    assert.match(await texto(page, '.pdv'), /Semana 7 .* 13 tinas · 3 insumos/);
+    assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});
+
+test('pedido de insumos: el lector consulta pero no cambia la configuración', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar();
+  try {
+    const { page, errores } = await entrar(E, 'demo.lector', '#pedido?ver=config');
+    assert.equal(await page.locator('#pdcfgimp').count(), 0);
+    assert.equal(await page.locator('[data-pd=fadd]').count(), 0);
+    assert.ok(await page.locator('a[href="#pedido"]').count() > 0, 'en el menú');
+    assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});
