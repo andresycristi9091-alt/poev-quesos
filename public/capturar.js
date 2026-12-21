@@ -29,13 +29,13 @@ function vCapturar(){const a=A(),S=a.S(),c=ctx();
  if(!a.canW)return`<h1>Capturar</h1><div class="empty">Tu usuario es de consulta: no puede agregar fotos, notas ni archivos. Pide al supervisor permiso de creador de documentos.</div>`;
  const M=maquinas(),mq=c.maq?S.maquinas[c.maq]:null,et=c.et?S.etapas[c.et]:null;
  const volver=mq?`<a href="#maquina-${enc(c.maq)}">← ${esc(mq.nombre||c.maq)}</a>`:et?`<a href="#proceso-${enc(c.et)}">← Etapa ${esc(c.et)} · ${esc(et.nombre||'')}</a>`:'';
- const para=mq?`Máquina seleccionada · <b>${esc(mq.nombre||c.maq)}</b>`:et?`Etapa seleccionada · <b>${esc(c.et)} · ${esc(et.nombre||'')}</b>`:'Elige una máquina o etapa si la conoces. Puedes clasificar las notas después';
+ const para=mq?`Máquina seleccionada · <b>${esc(mq.nombre||c.maq)}</b>`:et?`Etapa seleccionada · <b>${esc(c.et)} · ${esc(et.nombre||'')}</b>`:'Asignar máquina o etapa <span class="mut">(opcional)</span>';
  const optM=`<option value="">${M.length?'Sin máquina':'Sin máquinas registradas'}</option>${M.map(m=>`<option value="${esc(m.id)}" ${m.id===c.maq?'selected':''}>${esc(m.nombre||m.id)}</option>`).join('')}`;
  const optE=`<option value="">Sin etapa</option>${a.etapas().map(e=>`<option value="${esc(e.id)}" ${e.id===c.et?'selected':''}>${esc(e.id+' · '+e.nombre)}</option>`).join('')}${window.ETAPA?ETAPA.opcion():''}`;
  const L=[
-  opcion({id:'foto',t:'Foto',d:'Registra un paso, una placa, una alarma o un cartel.',fmt:'Cámara o galería (JPG, PNG y otros). Se reducen solas.',orig:mq?`La foto, en la ficha de ${esc(mq.nombre||c.maq)}.`:'La foto, por ordenar o en la máquina que la app reconozca.',ia:'No se envía.',
+  opcion({id:'foto',t:'Foto',d:'Fotografía un paso, una placa o un aviso.',fmt:'Cámara o galería (JPG, PNG y otros). Se reducen solas.',orig:mq?`La foto, en la ficha de ${esc(mq.nombre||c.maq)}.`:'La foto, por ordenar o en la máquina que la app reconozca.',ia:'No se envía.',
    btn:`<button class="p" data-mq="anotar" data-id="${esc(c.maq)}" data-foto="1" id="cp-go">Sacar o elegir foto</button>`}),
-  opcion({id:'nota',t:'Nota',d:'Escribe o dicta una observación por línea. Revisa los datos antes de guardar.',fmt:'Texto libre.',orig:et&&!mq?`El texto, como fuente de la etapa ${esc(c.et)}.`:mq?`El texto, en la ficha de ${esc(mq.nombre||c.maq)}.`:'El texto, por ordenar.',ia:'No se envía.',
+  opcion({id:'nota',t:'Nota',d:'Escribe o dicta una observación por línea.',fmt:'Texto libre.',orig:et&&!mq?`El texto, como fuente de la etapa ${esc(c.et)}.`:mq?`El texto, en la ficha de ${esc(mq.nombre||c.maq)}.`:'El texto, por ordenar.',ia:'No se envía.',
    btn:et&&!mq?`<button data-xa="note" data-et="${esc(c.et)}">Escribir una nota</button>`:`<button data-mq="anotar" data-id="${esc(c.maq)}">Escribir una nota</button>`}),
   mq?opcion({id:'manual',t:'Manual de la máquina',d:'PDF, Word o texto del fabricante. Se cruza con lo observado en planta para armar el manual de operación.',fmt:'PDF, Word, TXT, MD y CSV. Hasta 4 MB por archivo.',orig:'El archivo original, como fuente de la máquina. Nunca se edita.',ia:'No se envía: el texto se lee en este equipo.',
    btn:`<button data-mq="pick" data-id="${esc(c.maq)}">Elegir archivo</button><a class="btn" href="#maquina-${enc(c.maq)}">Ver la ficha</a>`})
@@ -44,20 +44,22 @@ function vCapturar(){const a=A(),S=a.S(),c=ctx();
   opcion({id:'analizar',t:'Analizar procedimientos',d:'Extrae pasos, responsables, tiempos y un diagrama con referencias al original.',fmt:'Word, PDF, Excel, CSV, texto o fotos. Hasta 4 MB.',orig:'El original y lo que se leyó de él, para revisarlo al lado del modelo.',ia:'Solo si tu organización la habilitó y marcas «Usar IA externa» en esa carga. Si no, se analiza con reglas.',
    btn:'<a class="btn" href="#analizar">Analizar procedimientos</a>'})];
  const n=porOrdenar();
- return`${volver?`<p class="sm">${volver}</p>`:''}<div class="pgh"><div><h1>Capturar</h1><p class="mut" style="margin:0">Elige qué quieres registrar.</p></div></div>
- <section class="card cpx" aria-labelledby="cpx-h"><h2 id="cpx-h" class="sr">Para qué es</h2><p style="margin:0 0 8px">${para}.</p>
-  <div class="cpx-s"><label>Máquina<select ${M.length?'':'disabled'} id="cp-m" aria-describedby="cpx-h">${optM}</select></label><label>Etapa<select id="cp-e">${optE}</select></label></div>${M.length?'':'<a class="sm ux-link" href="#maquinas">Agregar la primera máquina</a>'}</section>
- <section class="card cpcel" aria-labelledby="cpcel-h"><div class="cpcel-t"><h2 id="cpcel-h" style="margin:0 0 4px">En el celular, usa Kairoth Terreno</h2>
-  <p class="mut" style="margin:0 0 8px">Una app para anotar en planta con una mano: foto, nota, proceso paso a paso o archivo. Funciona sin señal y lo enviado llega a <a href="#notas">Por clasificar</a>, donde lo ordenas aquí.</p>
-  <p class="sm" style="margin:0">Escanea el código con el celular o abre <a href="/movil/" target="_blank" rel="noopener"><b>${esc(location.host)}/movil/</b></a> e instálala con «Agregar a inicio».</p></div><div id="cp-qr" class="cpcel-qr" aria-hidden="true"></div></section>
+ return`${volver?`<p class="sm">${volver}</p>`:''}<div class="pgh cp-titulo"><div><h1>Capturar</h1><p class="mut">Puedes clasificar las notas después.</p></div>
+ <a href="#notas" class="btn">${NAVEG.icono('bandeja')}Por clasificar</a></div>
+ <details class="card cpx" ${mq||et?'open':''}><summary>${NAVEG.icono('procesos')}<span>${para}</span></summary>
+  <div class="cpx-s"><label>Máquina<select ${M.length?'':'disabled'} id="cp-m">${optM}</select></label><label>Etapa<select id="cp-e">${optE}</select></label></div>${M.length?'':'<a class="sm ux-link" href="#maquinas">Agregar la primera máquina</a>'}</details>
  <ul class="cpos">${L.join('')}</ul>
+ <section class="card cpcel" aria-labelledby="cpcel-h"><div class="cpcel-t"><h2 id="cpcel-h" style="margin:0 0 4px">En el celular, usa Kairoth Terreno</h2>
+  <p class="mut">Registra fotos, notas, procesos y archivos incluso sin señal. Al volver a conectarte, los verás en «Por clasificar».</p>
+  <a class="btn sm" href="/movil/" target="_blank" rel="noopener">Abrir Kairoth Terreno ${NAVEG.icono('flecha')}</a>
+  <span class="sm">Instálala con «Agregar a inicio».</span></div><div id="cp-qr" class="cpcel-qr" aria-hidden="true"></div></section>
  <section class="card cpm" aria-labelledby="cpm-h"><div class="row" style="justify-content:space-between"><h2 id="cpm-h" style="margin:0">Anotar en una máquina</h2><a href="#maquinas">Ver todas las máquinas</a></div>
   ${M.length?`<div class="row" style="margin-top:10px">${M.slice(0,8).map(m=>`<button class="sm" data-mq="anotar" data-id="${esc(m.id)}">${esc(m.nombre||m.id)}</button>`).join('')}</div>`:'<p class="mut" style="margin:8px 0 0">Aún no hay máquinas. <a href="#maquinas">Agregar una máquina</a>: solo pide el nombre.</p>'}
   ${n?`<p class="sm" style="margin:10px 0 0"><b>${n} ${n===1?'anotación por ordenar':'anotaciones por ordenar'}.</b> <a href="#maquinas">Ordenarlas</a></p>`:''}</section>`}
 
 /* el contexto viaja en la dirección: al cambiarlo se reemplaza (no llena el historial) */
 document.addEventListener('change',e=>{const t=e.target;if(t.id!=='cp-m'&&t.id!=='cp-e')return;const c=ctx();
- if(t.id==='cp-m'){c.maq=t.value;const m=(A().S().maquinas||{})[t.value];if(m&&m.etapa&&(A().S().etapas||{})[m.etapa])c.et=m.etapa}else c.et=t.value;A().rutaReemplazar(ruta(c));A().render();const s=document.getElementById(t.id);if(s)s.focus()});
+ if(t.id==='cp-m'){c.maq=t.value;const m=(A().S().maquinas||{})[t.value];if(m&&m.etapa&&(A().S().etapas||{})[m.etapa])c.et=m.etapa}else c.et=t.value;A().rutaReemplazar(ruta(c));A().render();const s=document.getElementById(t.id);if(s){s.closest('.cpx').open=true;s.focus()}});
 document.addEventListener('kairoth:etapa-creada',e=>{if(A().cur()!=='capturar'||!e.detail)return;const c=ctx();c.et=e.detail.id;A().rutaReemplazar(ruta(c));setTimeout(()=>A().render(),0)});
 
 const prevAfter=window.XAFTER;

@@ -11,7 +11,18 @@ const TEMAS=[['Empresa',[['empresa','Empresa y formato','Nombre, logo, firmantes
  ['Documentos',[['tipos','Tipos de documento','Siglas y nombres que forman el código'],['estructura','Secciones','Qué secciones tiene cada tipo y en qué orden'],['plantillas','Plantillas','Responsables y EPP con que parte cada documento']]],
  ['Datos',[['tablas','Tablas y columnas','Columnas de parámetros, controles, fallas y otras tablas'],['campos','Campos de fichas','Campos extra de productos, etapas y fuentes']]]];
 const FT=[['','Texto corto'],['ta','Texto largo'],['num','Número'],['date','Fecha'],['chk','Sí / No'],['opt','Lista de opciones'],['sel','Origen (Autorizado / Observado)'],['src','Fuente (F-001…)']];
-const GEN=[['canalConsulta','Canal de consulta cuando no hay procedimiento vigente (ej.: «Llamar a jefatura de turno, anexo 214»)'],['inicioFlujo','Entrada del mapa de procesos'],['finFlujo','Salida del mapa de procesos'],['maxPasos','Máximo de pasos por documento','num'],['maxPalabras','Máximo de palabras por acción','num'],['fichaPasos','Pasos en la ficha rápida','num'],['revisionMeses','Revisión periódica de documentos aprobados (cada cuántos meses)','num'],['avisoRevision','Avisar la revisión con cuántos días de anticipación','num'],['separarFunciones','Separar funciones: quien elabora o valida un documento no puede aprobarlo (lo exige el servidor)','chk']];
+const LIMITES=[
+ ['Mapa de procesos','procesos',[
+   ['inicioFlujo','Entrada del proceso'],['finFlujo','Salida del proceso']]],
+ ['Límites de contenido','manuales',[
+   ['maxPasos','Pasos por documento','num'],['maxPalabras','Palabras por acción','num'],['fichaPasos','Pasos en la ficha rápida','num']]],
+ ['Revisión y aprobación','aprobado',[
+   ['revisionMeses','Revisar cada (meses)','num'],['avisoRevision','Avisar con anticipación (días)','num'],
+   ['separarFunciones','Impedir que quien elabora o valida un documento también lo apruebe','chk']]],
+ ['Consulta en terreno','guia',[
+   ['canalConsulta','A quién acudir si no hay un procedimiento vigente','', 'Ej. Llamar a la jefatura de turno, anexo 214']]]
+];
+const GEN=LIMITES.flatMap(([, ,campos])=>campos);
 const CAMPOS_K=[['producto','Ficha de producto'],['etapa','Ficha de etapa (proceso)'],['fuente','Ficha de fuente']];
 const NEW={tipos:()=>({id:'',nombre:''}),secs:()=>({id:'',t:'Nueva sección',tabla:'',ayuda:''}),cols:()=>({k:'',l:'',t:'',w:2,o:'',e:''}),responsables:()=>({rol:'',resp:''}),epp:()=>({item:'',obl:false}),secciones:()=>({t:'',items:''}),ejemplos:()=>({no:'',si:''}),conflictos:()=>({s:'',q:''}),vocab:()=>({t:'',no:'',d:''})};
 const C={tab:'general',key:'',d:null,dirty:false,abiertas:new WeakSet()};
@@ -57,8 +68,13 @@ const save=(l='Guardar cambios')=>A().isAdmin?`<div class="row savebar">${estado
 function colFields(kind){const a=A();return(r)=>[{k:'l',l:'Nombre visible'},r._old?{k:'k',l:'Clave interna',t:'ro'}:{k:'k',l:'Clave interna (opcional)',ph:'se genera sola'},{k:'t',l:'Tipo de dato',t:'sel',o:FT},{k:'o',l:'Opciones (si es lista): A|B|C',ph:'Sí|No'},...(kind==='tabla'?[{k:'w',l:'Ancho relativo (1–10)',t:'num'}]:[]),...(kind==='producto'?[{k:'e',l:'Etapa donde se usa (para el diagrama)',t:'sel',o:[['','(ninguna)'],...a.etapas().map(e=>[e.id,e.id+' · '+e.nombre])]}]:[])]}
 
 /* ---------- vistas por tab ---------- */
-function tGeneral(){return`<p class="mut">Mapa de procesos, límites de los documentos y revisión periódica. Si dejas un campo vacío se usa el valor de fábrica.</p>
- <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:4px 14px">${GEN.map(([k,l,t])=>cell('g.'+k,D().g[k],{k,l,t:t||''})).join('')}</div>${save()}`}
+function tGeneral(){
+ const g=D().g;
+ return `<p class="mut sm">Si dejas un campo vacío, se usará su valor predeterminado.</p>
+ ${LIMITES.map(([titulo,icono,campos])=>`<fieldset class="cfg-grupo" ${A().isAdmin?'':'disabled'}>
+   <legend>${NAVEG.icono(icono)}${titulo}</legend><div>
+   ${campos.map(([k,l,t,ph])=>cell('g.'+k,g[k],{k,l,t,ph})).join('')}
+   </div></fieldset>`).join('')}${save()}`}
 function tTipos(){const used={};A().poevs().forEach(p=>used[p.tipo||'POEV']=(used[p.tipo||'POEV']||0)+1);
  return`<p class="mut">Los tipos forman el código de cada documento (TIPO-ETAPA-001) y cada tipo puede tener su propia lista de secciones. La sigla de un tipo que ya tiene documentos no se cambia aquí: cambia el código del documento desde su editor.</p>
  ${rows('tipos',r=>[r.id&&(D().old||[]).includes(r.id)&&used[r.id]?{k:'id',l:`Sigla (${used[r.id]} doc.)`,t:'ro'}:{k:'id',l:'Sigla (mayúsculas, sin espacios)',ph:'POEV'},{k:'nombre',l:'Nombre completo'}],'Agregar tipo')}${save()}`}
@@ -98,7 +114,7 @@ function vAjustes(){
  if(!C.dirty)C.d=null;
  const b={organizacion:tOrg,rubro:tRubro,general:tGeneral,empresa:()=>window.XV.empresa(true),tipos:tTipos,estructura:tEstructura,tablas:tTablas,campos:tCampos,plantillas:tPlant}[C.tab]||tGeneral;
  const act=TEMAS.flatMap(([,L])=>L).find(x=>x[0]===C.tab)||TEMAS[0][1][1];
- return`<p class="sm"><a href="#mas">← Más</a></p><h1>Configuración</h1>${A().isAdmin?'':'<p class="rec" role="note">Solo el <b>supervisor</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
+ return`<div class="pgh"><h1>Configuración</h1><a class="sm" href="#mas">Ver menú completo</a></div>${A().isAdmin?'':'<p class="rec" role="note">Solo el <b>supervisor</b> puede cambiar la configuración (es la misma para todos los usuarios). Aquí ves los valores vigentes.</p>'}
  <div class="cfgl"><nav class="cfgx" aria-label="Temas de configuración">${TEMAS.map(([t,L])=>`<div class="cfgg"><b class="cfgh">${esc(t)}</b>${L.map(([k,l,d])=>`<button type="button" data-ct="${k}" class="${C.tab===k?'on':''}" ${C.tab===k?'aria-current="page"':''}><span>${esc(l)}</span><small>${esc(d)}</small></button>`).join('')}</div>`).join('')}
   <div class="cfgg"><b class="cfgh">Más</b><a href="#multirubro">Catálogos y rubros</a><a href="#respaldo">Respaldo de la configuración</a></div></nav>
  <div class="cfgm"><div class="cfgsel"><label for="cfgsel">Ajuste</label><select id="cfgsel">${TEMAS.map(([t,L])=>`<optgroup label="${esc(t)}">${L.map(([k,l])=>`<option value="${k}" ${C.tab===k?'selected':''}>${esc(l)}</option>`).join('')}</optgroup>`).join('')}</select><p class="sm"><a href="#multirubro">Catálogos y rubros</a> · <a href="#respaldo">Respaldo de la configuración</a></p></div>
