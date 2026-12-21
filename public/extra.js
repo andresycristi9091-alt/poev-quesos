@@ -46,7 +46,7 @@ function XAFTER(r,m){
  if(H)m.insertAdjacentHTML('afterbegin',`<aside id="pista" class="intro" popover aria-label="Ayuda de esta pantalla">
    <button type="button" class="cerrar-pista" popovertarget="pista" popovertargetaction="hide" aria-label="Cerrar ayuda">${NAVEG.icono('cerrar')}</button>
    <b>Ayuda de esta pantalla</b><p>${esc(H)}</p>
-   <div class="row"><a href="#guia">Ayuda y guía</a><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></div></aside>`);
+   <div class="row"><a href="#guia">Ayuda y guía</a><a href="${esc(window.ASISTENTE?window.ASISTENTE.href(r):'#asistente')}">Preguntar al asistente</a><button class="helpbtn" data-xa="help-off" title="Se vuelven a mostrar en Mi cuenta → Preferencias">Ocultar ayudas</button></div></aside>`);
  const T={inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',notas:'Notas de terreno',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',subir:'Subir material',buscar:'Buscar',manuales:'Documentos',productos:'Productos',mas:'Más',fuentes:'Fuentes',guia:'Ayuda y guía',respaldo:'Respaldo',procesos:'Procesos',maquinas:'Máquinas',diagramas:'Diagramas',sipoc:'SIPOC',ajustes:'Configuración'};
  document.title=(T[r]||(r.startsWith('poev-')?r.slice(5).toUpperCase():r.startsWith('proceso-')?'Proceso '+decodeURIComponent(r.slice(8)):r.startsWith('maquina-')?'Máquina':'Kairoth'))+' · Kairoth';
 }

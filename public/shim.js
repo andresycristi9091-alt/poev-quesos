@@ -223,7 +223,7 @@ function cambioObligatorio(){return new Promise(res=>{
     catch(x){er.textContent=x.message;bt.disabled=false}};
 })}
 
-async function salir(){saliendo=true;clearTimeout(saveT);try{sessionStorage.removeItem('kairoth.demo')}catch(e){}try{await post('/api/auth',{action:'logout'})}catch(e){}try{if(navigator.credentials&&navigator.credentials.preventSilentAccess)await navigator.credentials.preventSilentAccess()}catch(e){}await IDB.clear();try{localStorage.removeItem('poev.me');sessionStorage.removeItem('poev.me')}catch(e){}location.reload()}
+async function salir(){saliendo=true;clearTimeout(saveT);try{sessionStorage.removeItem('kairoth.demo')}catch(e){}try{await post('/api/auth',{action:'logout'})}catch(e){}try{if(navigator.credentials&&navigator.credentials.preventSilentAccess)await navigator.credentials.preventSilentAccess()}catch(e){}await IDB.clear();try{localStorage.removeItem('poev.me');sessionStorage.removeItem('poev.me');for(const k of Object.keys(sessionStorage))if(k.startsWith('kairoth.asistente'))sessionStorage.removeItem(k)}catch(e){}location.reload()}
 
 /* ---------- Mi cuenta ---------- */
 function userMenu(){

@@ -4,7 +4,8 @@
   "functions": {
     "api/supervision.js": { "includeFiles": "{paquetes,migrations}/**" },
     "api/multirubro.js": { "includeFiles": "{paquetes,migrations}/**", "maxDuration": 120 },
-    "api/supersuite/ordenes.js": { "includeFiles": "{paquetes,migrations}/**" }
+    "api/supersuite/ordenes.js": { "includeFiles": "{paquetes,migrations}/**" },
+    "api/asistente.js": { "includeFiles": "{docs/*.md,README.md}", "maxDuration": 45 }
   },
   "rewrites": [
     { "source": "/_blob/:e/:id", "destination": "/api/blob?id=:id&e=:e" },

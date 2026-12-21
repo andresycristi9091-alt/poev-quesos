@@ -84,9 +84,10 @@ function pintar(){
   SEL=Math.min(SEL,Math.max(0,total-1));
   q.removeAttribute('aria-activedescendant');
   q.setAttribute('aria-expanded',String(!!total));
-  if(!total){el.innerHTML=hay?`<p role="status" class="mut" style="margin:10px 2px">Sin resultados para «${esc(Q)}».</p>`:ayuda;return}
+  const preguntar=hay&&Q.trim().length>=3?`<p class="sm" style="margin:10px 2px 0"><a href="#asistente?q=${enc(Q.trim())}" data-gall>¿No sabes cómo hacerlo? Pregúntale al asistente</a></p>`:'';
+  if(!total){el.innerHTML=hay?`<p role="status" class="mut" style="margin:10px 2px">Sin resultados para «${esc(Q)}».</p>${preguntar}`:ayuda;return}
   const opciones=hay?grupos(R,12,SEL,true):R.map((x,i)=>item(x,i,SEL,true)).join('');
-  el.innerHTML=`${hay?'':ayuda+'<h3 class="gsh">Fijados y recientes</h3>'}<div id="gs-lista" role="listbox" aria-label="Resultados">${opciones}</div>${hay?`<p class="sm" style="margin:10px 2px 0"><a href="#buscar?q=${enc(Q)}" data-gall>Ver todos los resultados con filtros</a></p>`:''}`;
+  el.innerHTML=`${hay?'':ayuda+'<h3 class="gsh">Fijados y recientes</h3>'}<div id="gs-lista" role="listbox" aria-label="Resultados">${opciones}</div>${hay?`<p class="sm" style="margin:10px 2px 0"><a href="#buscar?q=${enc(Q)}" data-gall>Ver todos los resultados con filtros</a></p>${preguntar}`:''}`;
   const s=el.querySelector('.gsi.on');
   if(s){q.setAttribute('aria-activedescendant',s.id);s.scrollIntoView({block:'nearest'})}
 }
