@@ -80,6 +80,7 @@ const FCSS=`
 .pv-p .ds .kc,.pv-p .ds .kr,.pv-p .ds .kn{display:block;font-size:8.5px;margin-top:1px;padding:0 3px;border-radius:2px}.pv-p .ds .kc{background:#fff3c4}.pv-p .ds .kn{color:#a8101f;border:1px dashed #e7a1a9}.pv-p .ds .kr{background:#fde4e6;color:#7a0d18}
 .pv-p .dr{padding:2px 4px;min-height:16px;font-size:9.5px}
 .pv-p.vac .im{background:#fafafa}
+.pv-pc{display:flex;flex-wrap:wrap;gap:2px 14px;padding:3px 6px;font-size:9.5px;font-weight:700;background:#fff8dc;border-bottom:1px solid var(--b)}
 .pv-a td{height:26px}.pv-a .fm{font-size:8.5px;color:#333}
 .pv-f{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:2px 6px;font-size:8.5px;color:#444}
 .pv .mt{color:#555;font-size:9.5px;font-style:italic;padding:2px 6px;margin:0}
@@ -134,6 +135,7 @@ async function eppInline(list){const ks=new Set();for(const p of list)(A().ficha
 function fichaSheet(p,src,qr){
  const a=A(),E=a.EMP(),all=p.pasos||[],n=Math.min(12,all.length),F=p.firmas||{},fa=F.aprobo||{},f=a.fichaParts(p),pil=p.pilares||{};
  const cl=(t,k)=>{t=String(t||'').trim();return t.length>k?t.slice(0,k-1)+'…':t},v=t=>t?a.pc(t):'<span class="vc">–</span>';
+ const pcr=(p.parametros||[]).filter(x=>x&&x.critico&&x.param).map(x=>`${x.param}: ${x.objetivo||''}${x.rango?' ('+x.rango+')':''}${x.accion?' → si no: '+x.accion:''}`);
  const bloques=Math.max(1,Math.ceil(n/6)),K=bloques>1?{a:80,p:60,c:50,s:80}:{a:130,p:150,c:90,s:140};
  // datos del encabezado: lo que el documento ya tiene, sin inventar
  const obj=String((a.sx(p,'objetivo')||{}).t||'').trim();
@@ -148,7 +150,7 @@ function fichaSheet(p,src,qr){
  const paso=(s,i)=>{if(!s)return`<div class="pv-p vac"><div class="gl">Paso ${i+1}:</div><div class="im"></div><div class="gl">Descripción:</div><div class="ds"></div><div class="gl">Doc. Relacionado: (POE, POES, LUP, Otro)</div><div class="dr"></div></div>`;
   const q=a.partes(s),min=String(s.min??'').trim();
   return`<div class="pv-p"><div class="gl">Paso ${i+1}:</div><div class="im">${s.foto?`<img src="${src(s.foto)}" alt="Paso ${i+1}">`:'Falta foto'}${min?`<span class="mn">${esc(min)} [min]</span>`:''}</div>
-  <div class="gl">Descripción:</div><div class="ds">${badges(s.sim)}<b>${a.pc(cl(s.accion,K.a))}</b>${s.punto?`<span class="kp">${a.pc(cl(s.punto,K.p))}</span>`:''}${q.crit?`<span class="kc">★ ${a.pc(cl(q.crit,K.c))}</span>`:''}${q.riesgo?`<span class="kr">⚠ ${a.pc(cl(q.riesgo,K.c))}</span>`:''}${s.sino?`<span class="kn">Si no: ${a.pc(cl(s.sino,K.s))} → ${esc(a.destino(s,i,all.length))}</span>`:''}</div>
+  <div class="gl">Descripción:</div><div class="ds">${badges(s.sim)}<b>${a.pc(cl(s.accion,K.a))}</b>${q.crit?`<span class="kc">★ ${a.pc(cl(q.crit,K.c))}</span>`:''}${q.riesgo?`<span class="kr">⚠ ${a.pc(cl(q.riesgo,K.c))}</span>`:''}${s.sino?`<span class="kn">Si no: ${a.pc(cl(s.sino,K.s))} → ${esc(a.destino(s,i,all.length))}</span>`:''}${s.punto?`<span class="kp">${a.pc(cl(s.punto,K.p))}</span>`:''}</div>
   <div class="gl">Doc. Relacionado: (POE, POES, LUP, Otro)</div><div class="dr">${esc(String(s.doc||s.fuente||'').trim())}</div></div>`};
  const bloque=b=>`<div class="pv-bk"><div class="sec">PASO A PASO</div><div class="pv-ps">${[0,1,2,3,4,5].map(j=>{const i=b*6+j;return paso(i<n?all[i]:null,i)}).join('')}</div></div>`;
  const firma=(k,l)=>{const x=F[k]||{},el=k==='aprobo'&&isAprob(p)&&(fa.usr||p.aprobacion);return`<td class="lb">${l}- Nombre:</td><td>${esc(x.n||'')}${x.c?`<span class="fm"> · ${esc(x.c)}</span>`:''}</td><td class="lb">Firma:</td><td class="fm">${el?'Firma electrónica · '+esc(a.fmtD(p.fechaAprob||x.f)||''):''}</td>`};
@@ -163,6 +165,7 @@ function fichaSheet(p,src,qr){
  <table class="pv-e"><tr><td class="rj">ELEMENTOS DE PROTECCIÓN PERSONAL (EPP) Y DISPOSITIVOS DE BLOQUEO</td><td class="vd">HERRAMIENTAS/EQUIPOS DE TRABAJO</td></tr><tr><td class="ct">${epp}</td><td class="ct">${tools}</td></tr></table>
  ${Array.from({length:bloques},(_,b)=>bloque(b)).join('')}
  ${all.length>n?`<p class="mt">La hoja muestra ${n} de ${all.length} pasos: sobre 12 pasos conviene dividir el documento en dos.</p>`:''}
+ ${pcr.length?`<div class="sec">PARÁMETROS CRÍTICOS</div><div class="pv-pc">${pcr.slice(0,6).map(t=>`<span><span class="sb b1">★</span>${a.pc(t)}</span>`).join('')}${pcr.length>6?`<span class="vc">+${pcr.length-6} más en el documento</span>`:''}</div>`:''}
  <div class="sec">APROBACIONES</div>
  <table class="pv-a"><colgroup><col style="width:15%"><col style="width:17%"><col style="width:5%"><col style="width:13%"><col style="width:15%"><col style="width:17%"><col style="width:5%"><col style="width:13%"></colgroup>
  <tr>${firma('reviso','Especialista que revisa')}${firma('ssoma','Aprobación SSOMA')}</tr><tr>${firma('aprobo','Responsable del área')}${firma('q','Aprobación Q')}</tr></table>
@@ -202,7 +205,12 @@ body{font-family:"Segoe UI",Arial,sans-serif}
 .cov .bt{margin-top:auto;font-size:10px;color:#6b7782;border-top:1px solid #c9d0d6;padding-top:8px}
 .wm{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:0}.wm span{transform:rotate(-32deg);font:900 120px Arial,sans-serif;color:rgba(196,22,42,.07);letter-spacing:.05em}
 .fxpg{break-before:page;page:ficha}
-.pg.ls .pv{height:192mm}.pg.ls .pv-bk{flex:1}.pg.ls .pv-ps{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}.pg.ls .pv-p{min-height:0}.pg.ls .pv-p .im{flex:1;min-height:0;aspect-ratio:auto}.pg.ls .pv-p .im img{position:absolute;inset:0}.pg.ls .pv-p .ds{flex:none;height:19mm;min-height:0}.pg.ls .pv-p .dr{flex:none;height:5mm;min-height:0;overflow:hidden}.pg.ls .pv>table,.pg.ls .pv>.sec,.pg.ls .pv-f,.pg.ls .fx-st,.pg.ls .pv-bk>.sec{flex:none}
+.pg.ls .pv{height:192mm;font-size:8px}.pg.ls .pv-bk{flex:1}.pg.ls .pv-ps{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}.pg.ls .pv-p{min-height:0}.pg.ls .pv-p .im{flex:1;min-height:0;aspect-ratio:auto}.pg.ls .pv-p .im img{position:absolute;inset:0}.pg.ls .pv-p .ds{flex:none;height:13mm;min-height:0;padding:1px 3px}.pg.ls .pv-p .dr{flex:none;height:4mm;min-height:0;overflow:hidden;font-size:8px;padding:0 3px}.pg.ls .pv>table,.pg.ls .pv>.sec,.pg.ls .pv-f,.pg.ls .pv-pc,.pg.ls .fx-st,.pg.ls .pv-bk>.sec{flex:none}
+.pg.ls .pv-h td{height:44px}.pg.ls .pv-h .t b{font-size:22px}.pg.ls .pv-h .t span{font-size:10.5px;margin-top:2px}.pg.ls .pv-h .l img{max-height:40px}.pg.ls .pv .qr{width:54px;font-size:6px}.pg.ls .pv .qr svg{width:48px;height:48px}.pg.ls .pv-reg{font-size:10px}.pg.ls .pv-reg b{font-size:11px}.pg.ls .pv-reg small{font-size:8px}
+.pg.ls .pv-i td{height:13px;padding:1px 4px}.pg.ls .pv-i .ck{font-size:9px}.pg.ls .pv .sec,.pg.ls .pv-e .rj,.pg.ls .pv-e .vd{font-size:8px;padding:0 4px}.pg.ls .fx-st{font-size:8.5px;padding:1px}
+.pg.ls .pv-e .ct{height:auto;padding:1px 4px}.pg.ls .pv-ic{font-size:7.5px;margin:1px 6px 1px 0}.pg.ls .pv-ic img{width:28px;height:28px}.pg.ls .pv-tl{font-size:8px;margin:1px 8px 1px 0}
+.pg.ls .pv-p .gl{font-size:7.5px;padding:0 3px}.pg.ls .pv-p .ds .kp{font-size:7.5px}.pg.ls .pv-p .ds .kc,.pg.ls .pv-p .ds .kr,.pg.ls .pv-p .ds .kn{font-size:7px;margin-top:1px}.pg.ls .pv-p .mn{font-size:8.5px;padding:1px 6px;min-width:44px;right:3px;bottom:3px}.pg.ls .pv .sb{width:12px;height:12px;font-size:7.5px}
+.pg.ls .pv-pc{font-size:8px;padding:1px 6px}.pg.ls .pv-a td{height:18px;padding:1px 4px}.pg.ls .pv-f{font-size:7px;padding:1px 6px}.pg.ls .pv .mt{font-size:8px;padding:1px 6px}
 @media print{html,body{background:#fff}.bar{display:none}.pg,.pg.ls{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}.cov{min-height:265mm}.brk{break-before:page}}
 `;
 function openWin(){const w=window.open('','_blank');if(w){try{w.document.write('<p style="font:16px system-ui,sans-serif;padding:24px">Preparando el documento…</p>')}catch(e){}}return w}
