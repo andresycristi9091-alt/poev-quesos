@@ -39,34 +39,52 @@ const FCSS=`
 .stp{display:grid;grid-template-columns:40% 1fr;gap:12px;border:1px solid var(--l);border-radius:8px;padding:8px;break-inside:avoid;page-break-inside:avoid;background:#fff}
 .stp .im{position:relative;aspect-ratio:4/3;background:#eef1f3;border-radius:6px;overflow:hidden;display:grid;place-items:center;color:#8a96a0;font-size:11px}
 .stp .im img{width:100%;height:100%;object-fit:cover;display:block}
-.stp .n,.fx-p .n{position:absolute;top:6px;left:6px;width:30px;height:30px;border-radius:50%;background:var(--ac);color:#1d1600;font-weight:900;display:grid;place-items:center;border:2px solid #fff;font-size:14px;box-shadow:0 1px 4px #0004}
+.stp .n{position:absolute;top:6px;left:6px;width:30px;height:30px;border-radius:50%;background:var(--ac);color:#1d1600;font-weight:900;display:grid;place-items:center;border:2px solid #fff;font-size:14px;box-shadow:0 1px 4px #0004}
 .stp .ac{font-size:15px;font-weight:800;line-height:1.25;margin-bottom:6px}
 .stp .pk{font-size:12px;background:#f4f6f8;border-left:3px solid var(--ac);padding:5px 8px;border-radius:0 4px 4px 0;margin-bottom:6px}
-.stp small,.fx-bx h4 small{display:block;font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--m);text-transform:uppercase}
+.stp small{display:block;font-size:9px;font-weight:800;letter-spacing:.08em;color:var(--m);text-transform:uppercase}
 .stp .ct{font-size:12px;margin-bottom:6px}.stp .og{font-size:10px;color:var(--m)}
 .stp .sbl{display:flex;align-items:center;gap:6px;font-weight:700;font-size:11.5px}.stp .sbl i{color:var(--m);font-style:normal}
 .stp .ck,.stp .rk,.stp .nk{font-size:12px;padding:5px 8px;border-radius:0 4px 4px 0;margin-bottom:6px}.stp .ck{background:#fff8dc;border-left:3px solid #f2b705}.stp .rk{background:#fdecee;border-left:3px solid #c4162a}.stp .nk{background:#fff;border:1px dashed #c4162a;border-left:3px solid #c4162a}
-/* ficha de estación */
-.fx{border:2px solid var(--br);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;background:#fff}
-.fx-h{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:14px;align-items:center;background:var(--br);color:#fff;padding:10px 14px}
-.fx-h .lg{background:#fff;border-radius:6px;padding:4px 8px;min-height:46px;min-width:70px;display:grid;place-items:center}.fx-h .lg img{max-height:40px;max-width:120px}.fx-h .lg .nl{padding:4px 6px;font-size:9px}
-.fx-h .tt small{color:var(--ac);font-weight:800;letter-spacing:.1em;font-size:10.5px;display:block}.fx-h .tt b{display:block;font-size:19px;line-height:1.15}.fx-h .tt span{font-size:11px;color:#c9d4dc}
-.fx-h .cd{font-size:10.5px;text-align:right;line-height:1.45;color:#c9d4dc}.fx-h .cd b{font-size:14px;color:#fff;display:block}
-.fx-h .qr{background:#fff;padding:4px;border-radius:6px;width:74px;text-align:center;color:#14202b;font-size:7.5px;line-height:1.1;font-weight:700}.fx-h .qr svg{width:66px;height:66px;display:block}
+/* hoja POEV (formato Procedimiento Operacional Estándar Visual) */
 .fx-st{background:#c4162a;color:#fff;text-align:center;font-weight:800;font-size:11px;padding:3px;letter-spacing:.12em}
-.fx-ps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:10px}.fx-ps.c4{grid-template-columns:repeat(4,minmax(0,1fr))}.fx-ps.c5{grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
-.fx-p .kc,.fx-p .kr,.fx-p .kn{display:block;font-weight:600;font-size:10px;margin-top:3px;line-height:1.25;padding:2px 5px;border-radius:4px}.fx-p .kc{background:#fff3c4;color:#3d2e00}.fx-p .kr{background:#fde4e6;color:#7a0d18}.fx-p .kn{color:#a8101f;border:1px dashed #e7a1a9}
-.fx-p{border:1px solid var(--l);border-radius:8px;overflow:hidden;background:#fff;position:relative;break-inside:avoid}
-.fx-p .im{aspect-ratio:4/3;background:#eef1f3;display:grid;place-items:center;color:#8a96a0;font-size:11px}.fx-p .im img{width:100%;height:100%;object-fit:cover;display:block}
-.fx-p p{margin:0;padding:6px 8px 7px;font-weight:700;font-size:12.5px;line-height:1.25}
-.fx-p .kp{display:block;font-weight:400;font-size:10.5px;color:var(--m);margin-top:2px}
-.fx-bx{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:2px solid var(--br)}
-.fx-bx>div{padding:8px 12px;font-size:11.5px}.fx-bx ul{margin:4px 0 0;padding-left:16px}.fx-bx li{margin:2px 0}
-.fx-bx h4{margin:0;font-size:12px;display:flex;align-items:center;gap:6px}.fx-bx h4 small{display:inline}
-.fx-b1{background:#fff6d6}.fx-b2{background:#fde4e6}.fx-b3{background:#e3ecfb}
-.fx-f{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 14px;padding:5px 12px;font-size:9.5px;color:var(--m);border-top:1px solid var(--l);background:#fafbfc}
-.fx .mt{color:var(--m);font-size:11px;font-style:italic}
-@media screen and (max-width:760px){.fx-h{grid-template-columns:minmax(0,1fr) auto}.fx-h .lg,.fx-h .cd{display:none}.fx-ps,.fx-ps.c4,.fx-ps.c5{grid-template-columns:repeat(2,minmax(0,1fr))}.fx-bx{grid-template-columns:minmax(0,1fr)}.stp{grid-template-columns:minmax(0,1fr)}}
+.pv{--g:#d9d9d9;--b:#000;border:1.5px solid var(--b);display:flex;flex-direction:column;background:#fff;color:#000;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:10px;line-height:1.2}
+.pv table{width:100%;border-collapse:collapse;table-layout:fixed}
+.pv td{border:1px solid var(--b);padding:2px 5px;vertical-align:middle;overflow-wrap:anywhere}
+.pv .lb{font-weight:700}
+.pv .sec td,.pv .sec{background:#808080;color:#fff;font-weight:700;text-align:center;font-size:9.5px;letter-spacing:.04em;padding:1px 4px}
+.pv-h td{height:62px}
+.pv-h .l{width:20%;text-align:center}.pv-h .l img{max-height:52px;max-width:100%;display:inline-block}.pv-h .l .nl{padding:8px 10px}
+.pv-h .t{text-align:center}.pv-h .t b{display:block;font-size:26px;line-height:1;letter-spacing:.02em}.pv-h .t span{display:block;font-size:12.5px;font-weight:700;margin-top:4px}
+.pv-h .r{width:27%}
+.pv-reg{display:flex;align-items:center;justify-content:center;gap:8px;text-align:center;font-size:12px}.pv-reg b{display:block;font-size:13px;margin-top:2px}.pv-reg small{display:block;font-size:9.5px;color:#333}
+.pv .qr{background:#fff;padding:2px;width:68px;text-align:center;color:#000;font-size:7px;line-height:1.1;font-weight:700;flex:none}.pv .qr svg{width:62px;height:62px;display:block;margin:0 auto}
+.pv-i td{height:17px}.pv-i .ck{text-align:center;font-weight:800;font-size:11px}
+.pv-i .pi{text-align:center;font-weight:700}
+.pv-e .rj{background:#c00000;color:#fff;font-weight:700;text-align:center;font-size:9.5px;padding:1px 4px}
+.pv-e .vd{background:#92d050;color:#fff;font-weight:700;text-align:center;font-size:9.5px;padding:1px 4px}
+.pv-e .ct{height:40px;vertical-align:middle}
+.pv-ic{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0;font-weight:700;font-size:9.5px;vertical-align:middle}
+.pv-ic i{width:26px;height:26px;border-radius:50%;background:#0a6ebd;display:grid;place-items:center;flex:none}.pv-ic i svg{width:16px;height:16px;display:block}
+.pv-tl{display:inline-block;margin:2px 10px 2px 0;font-weight:700;font-size:9.5px}.pv-tl:before{content:"■ ";color:#92d050}
+.pv .vc{color:#666;font-style:italic;font-weight:400}
+.pv-bk{display:flex;flex-direction:column;min-height:0}
+.pv-ps{display:grid;grid-template-columns:repeat(6,minmax(0,1fr))}
+.pv-p{display:flex;flex-direction:column;border-right:1px solid var(--b);border-bottom:1px solid var(--b);min-width:0;break-inside:avoid}.pv-p:nth-child(6n){border-right:0}
+.pv-p .gl{background:var(--g);font-weight:700;font-size:9.5px;padding:1px 4px;border-bottom:1px solid var(--b)}
+.pv-p .im{position:relative;aspect-ratio:4/3;background:#fff;display:grid;place-items:center;color:#9aa3aa;font-size:10px;border-bottom:1px solid var(--b);overflow:hidden}
+.pv-p .im img{width:100%;height:100%;object-fit:cover;display:block}
+.pv-p .mn{position:absolute;right:5px;bottom:5px;background:#92d050;color:#fff;font-weight:700;font-size:10px;padding:2px 7px;min-width:52px;text-align:center}
+.pv-p .ds{padding:2px 4px;border-bottom:1px solid var(--b);min-height:44px;overflow:hidden}
+.pv-p .ds b{font-weight:700}.pv-p .ds .kp{display:block;font-size:9px;margin-top:1px}
+.pv-p .ds .kc,.pv-p .ds .kr{display:block;font-size:8.5px;margin-top:1px;padding:0 3px;border-radius:2px}.pv-p .ds .kc{background:#fff3c4}.pv-p .ds .kr{background:#fde4e6;color:#7a0d18}
+.pv-p .dr{padding:2px 4px;min-height:16px;font-size:9.5px}
+.pv-p.vac .im{background:#fafafa}
+.pv-a td{height:26px}.pv-a .fm{font-size:8.5px;color:#333}
+.pv-f{display:flex;flex-wrap:wrap;justify-content:space-between;gap:2px 12px;padding:2px 6px;font-size:8.5px;color:#444}
+.pv .mt{color:#555;font-size:9.5px;font-style:italic;padding:2px 6px;margin:0}
+.pv .sb{width:15px;height:15px;font-size:9px;margin-right:1px}
+@media screen and (max-width:760px){.pv-h,.pv-h tbody,.pv-h tr,.pv-i,.pv-i tbody,.pv-a,.pv-a tbody{display:block}.pv-h td,.pv-h .r{display:block;width:auto;height:auto}.pv-h .l{display:none}.pv-h .t b{font-size:20px}.pv-i colgroup,.pv-a colgroup{display:none}.pv-i tr,.pv-a tr{display:flex;flex-wrap:wrap}.pv-i td,.pv-a td{height:auto;min-height:20px}.pv-i td:first-child{flex:0 0 38%}.pv-i td:nth-child(2){flex:1 1 62%}.pv-i td.pi{flex:1 1 100%}.pv-i td.ck{flex:0 0 24px;display:grid;place-items:center}.pv-i td.lb:not(:first-child){flex:1 1 22%}.pv-a td:nth-child(4n+1){flex:0 0 42%}.pv-a td:nth-child(4n+2){flex:1 1 50%}.pv-a td:nth-child(4n+3){flex:0 0 18%}.pv-a td:nth-child(4n){flex:1 1 70%}.pv-ps{grid-template-columns:repeat(2,minmax(0,1fr))}.pv-p:nth-child(6n){border-right:1px solid var(--b)}.pv-p:nth-child(2n){border-right:0}.stp{grid-template-columns:minmax(0,1fr)}}
 `;
 const st=document.createElement('style');st.id='pro-css';st.textContent=FCSS;document.head.appendChild(st);
 
@@ -104,27 +122,45 @@ function rBlocks(B,src){const a=A();return B.map(b=>{
 const srcLive=id=>A().img(id);
 const srcMap=m=>id=>m[id]||A().img(id);
 
-/* ---------- ficha de estación (una hoja A4 horizontal) ---------- */
+/* ---------- hoja POEV: formato «Procedimiento Operacional Estándar Visual» (una hoja A4 horizontal) ---------- */
+const PILARES=[['SSOMA','SSOMA (Seguridad, Salud Ocupacional, Medio Ambiente)'],['GE','GE (Gestión del Desempeño)'],['Q','Q (Aseguramiento de Calidad)'],['CO','CO (Continuidad Operacional)'],['DP','DP (Desarrollo de Personas)']];
+const ICO_EPP='<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6Z"/></svg>';
 function fichaSheet(p,src,qr){
- const a=A(),E=a.EMP(),all=p.pasos||[],n=Math.min(12,all.length),ps=all.slice(0,n),f=a.fichaParts(p),fa=(p.firmas||{}).aprobo||{};
- const cols=n<=6?'':n<=8||n>10?'c4':'c5',cl=(t,k)=>{t=String(t||'');return t.length>k?t.slice(0,k-1)+'…':t};
- // críticos: los parámetros con su rango y qué hacer; si no hay, los ★ de los pasos con su criterio
- const pcr=(p.parametros||[]).filter(x=>x.critico).map(x=>`${x.param}: ${x.objetivo||''}${x.rango?' ('+x.rango+')':''}${x.accion?' → si no: '+x.accion:''}`);
- const crit=pcr.length?pcr:all.map((s,i)=>[s,i]).filter(([s])=>(s.sim||'').includes('★')).map(([s,i])=>`Paso ${i+1}: ${a.partes(s).crit||s.accion}`);
- // con muchos pasos la tarjeta se achica: textos más cortos y la foto conserva su espacio
- const K=n>8?{c:55,s:45,p:70}:n>6?{c:65,s:55,p:90}:{c:80,s:70,p:120};
- const extras=s=>{const q=a.partes(s);return[q.crit,q.riesgo,s.sino].filter(Boolean).length};
- const tarjeta=(s,i)=>{const q=a.partes(s);return`${q.crit?`<span class="kc">★ ${a.pc(cl(q.crit,K.c))}</span>`:''}${q.riesgo?`<span class="kr">⚠ ${a.pc(cl(q.riesgo,K.c))}</span>`:''}${s.sino?`<span class="kn">Si no: ${a.pc(cl(s.sino,K.s))} → ${esc(a.destino(s,i,all.length))}</span>`:''}`};
- const li=x=>x.length?'<ul>'+x.slice(0,6).map(t=>'<li>'+a.pc(t)+'</li>').join('')+'</ul>'+(x.length>6?`<span class="mt">+${x.length-6} más en el documento</span>`:''):'<p class="mt">Sin datos todavía.</p>';
- return `<div class="sheet fx"><div class="fx-h"><div class="lg">${logoTag(src)}</div><div class="tt"><small>FICHA DE ESTACIÓN</small><b>${esc(p.titulo)}</b><span>${esc(p.etapa)} · ${esc(a.etName(p.etapa))}${(p.productos||[]).length?' · '+(p.productos||[]).map(a.qName).map(esc).join(', '):''}</span></div>
- <div class="cd"><b>${esc(p.codigo)}</b>Versión v${esc(p.version||0)}<br>${esc(p.estado||'Borrador')}</div>${qr==='ph'?`<div data-qr="${esc(trainURL(p.codigo))}"></div>`:qr?`<div class="qr">${qr}Escanea: paso a paso</div>`:''}</div>
+ const a=A(),E=a.EMP(),all=p.pasos||[],n=Math.min(12,all.length),F=p.firmas||{},fa=F.aprobo||{},f=a.fichaParts(p),pil=p.pilares||{};
+ const cl=(t,k)=>{t=String(t||'').trim();return t.length>k?t.slice(0,k-1)+'…':t},v=t=>t?a.pc(t):'<span class="vc">–</span>';
+ const bloques=Math.max(1,Math.ceil(n/6)),K=bloques>1?{a:80,p:60,c:50}:{a:130,p:150,c:90};
+ // datos del encabezado: lo que el documento ya tiene, sin inventar
+ const obj=String((a.sx(p,'objetivo')||{}).t||'').trim();
+ const desc=`<b>${esc(p.titulo||'(sin título)')}</b>${obj?' · '+a.pc(cl(obj,180)):''}`;
+ const equipo=String(p.equipo||'').trim()||[...new Set(['elaboro','valido','reviso'].map(k=>String((F[k]||{}).n||'').trim()).filter(Boolean))].join(', ');
+ const area=[p.etapa?esc(p.etapa)+' · '+esc(a.etName(p.etapa)):'',(p.productos||[]).map(a.qName).map(esc).join(', ')].filter(Boolean).join(' · ');
+ const fecha=a.fmtD(isAprob(p)?(p.fechaAprob||fa.f||p.actualizado):p.actualizado);
+ const X=k=>`<td class="ck">${pil[k]?'X':''}</td>`,P=k=>esc(PILARES.find(x=>x[0]===k)[1]);
+ const herr=(p.equipos||[]).filter(e=>e&&e.item&&!/insumo|qu[ií]mic/i.test(e.tipo||'')).map(e=>e.item+(e.espec?' ('+e.espec+')':''));
+ const epp=f.epp.length?f.epp.map(t=>`<span class="pv-ic"><i>${ICO_EPP}</i>${a.pc(t)}</span>`).join(''):'<span class="vc">Sin EPP obligatorio registrado.</span>';
+ const tools=herr.length?herr.slice(0,10).map(t=>`<span class="pv-tl">${a.pc(t)}</span>`).join('')+(herr.length>10?`<span class="vc">+${herr.length-10} más en el documento</span>`:''):'<span class="vc">Sin herramientas registradas.</span>';
+ const paso=(s,i)=>{if(!s)return`<div class="pv-p vac"><div class="gl">Paso ${i+1}:</div><div class="im"></div><div class="gl">Descripción:</div><div class="ds"></div><div class="gl">Doc. Relacionado: (POE, POES, LUP, Otro)</div><div class="dr"></div></div>`;
+  const q=a.partes(s),min=String(s.min??'').trim();
+  return`<div class="pv-p"><div class="gl">Paso ${i+1}:</div><div class="im">${s.foto?`<img src="${src(s.foto)}" alt="Paso ${i+1}">`:'Falta foto'}${min?`<span class="mn">${esc(min)} [min]</span>`:''}</div>
+  <div class="gl">Descripción:</div><div class="ds">${badges(s.sim)}<b>${a.pc(cl(s.accion,K.a))}</b>${s.punto?`<span class="kp">${a.pc(cl(s.punto,K.p))}</span>`:''}${q.crit?`<span class="kc">★ ${a.pc(cl(q.crit,K.c))}</span>`:''}${q.riesgo?`<span class="kr">⚠ ${a.pc(cl(q.riesgo,K.c))}</span>`:''}</div>
+  <div class="gl">Doc. Relacionado: (POE, POES, LUP, Otro)</div><div class="dr">${esc(String(s.doc||s.fuente||'').trim())}</div></div>`};
+ const bloque=b=>`<div class="pv-bk"><div class="sec">PASO A PASO</div><div class="pv-ps">${[0,1,2,3,4,5].map(j=>{const i=b*6+j;return paso(i<n?all[i]:null,i)}).join('')}</div></div>`;
+ const firma=(k,l)=>{const x=F[k]||{},el=k==='aprobo'&&isAprob(p)&&(fa.usr||p.aprobacion);return`<td class="lb">${l}- Nombre:</td><td>${esc(x.n||'')}${x.c?`<span class="fm"> · ${esc(x.c)}</span>`:''}</td><td class="lb">Firma:</td><td class="fm">${el?'Firma electrónica · '+esc(a.fmtD(p.fechaAprob||x.f)||''):''}</td>`};
+ const reg=`<div class="pv-reg"><div>N° Registro:<b>${esc(p.codigo)}</b><small>Versión v${esc(p.version||0)} · ${esc(p.estado||'Borrador')}</small></div>${qr==='ph'?`<div data-qr="${esc(trainURL(p.codigo))}"></div>`:qr?`<div class="qr">${qr}Escanea: paso a paso</div>`:''}</div>`;
+ return `<div class="sheet pv"><table class="pv-h"><tr><td class="l">${logoTag(src)}</td><td class="t"><b>POEV</b><span>PROCEDIMIENTO OPERACIONAL ESTÁNDAR VISUAL</span></td><td class="r">${reg}</td></tr></table>
  ${isAprob(p)?'':`<div class="fx-st">${p.estado==='Obsoleto'?'OBSOLETO · NO USAR':'BORRADOR · NO VIGENTE HASTA SU APROBACIÓN'}</div>`}
- <div class="fx-ps ${cols}">${ps.map((s,i)=>`<div class="fx-p"><div class="im">${s.foto?`<img src="${src(s.foto)}" alt="Paso ${i+1}">`:'Falta foto'}</div><b class="n">${i+1}</b><p>${badges(s.sim)} ${a.pc(s.accion)}${s.punto&&(n<=8||extras(s)<2)?`<span class="kp">${a.pc(cl(s.punto,K.p))}</span>`:''}${tarjeta(s,i)}</p></div>`).join('')||'<p class="mt" style="padding:8px">Sin pasos todavía.</p>'}</div>
- ${all.length>n?`<p class="mt" style="margin:0 12px 8px">La ficha muestra ${n} de ${all.length} pasos: sobre 12 pasos conviene dividir el documento en dos.</p>`:''}
- <div class="fx-bx"><div class="fx-b1"><h4><span class="sb b1">★</span>PUNTOS CRÍTICOS</h4>${li(crit)}${f.fuera&&!pcr.some(x=>x.includes('→ si no:'))?`<p style="margin:4px 0 0"><b>Si está fuera de rango:</b> ${a.pc(f.fuera.accion)}</p>`:''}</div>
- <div class="fx-b2"><h4><span class="sb b2">⚠</span>SEGURIDAD</h4>${li(f.seg)}<p style="margin:4px 0 0"><b>EPP obligatorio:</b> ${f.epp.map(esc).join(' · ')||'–'}</p></div>
- <div class="fx-b3"><h4><span class="sb b3">✋</span>PUNTOS CLAVE Y ERRORES</h4>${li(f.cla)}</div></div>
- <div class="fx-f"><span>${esc(E.nombre)} · ${esc(p.codigo)} v${esc(p.version||0)}</span><span>${isAprob(p)?['Aprobó: '+esc(fa.n||'—'),(p.fechaAprob||fa.f)?a.fmtD(p.fechaAprob||fa.f):''].filter(Boolean).join(' · '):'Pendiente de aprobación'}</span><span>${esc(E.pie)}</span></div></div>`;
+ <table class="pv-i"><colgroup><col style="width:17%"><col style="width:25%"><col style="width:2.6%"><col style="width:16.8%"><col style="width:2.6%"><col style="width:16.8%"><col style="width:2.6%"><col style="width:16.6%"></colgroup>
+ <tr><td class="lb">Descripción del POEV:</td><td colspan="7">${desc}</td></tr>
+ <tr><td class="lb">Miembros del equipo:</td><td>${v(equipo)}</td><td colspan="6" class="pi">Pilar TPM asociado (Seleccione con una [X]):</td></tr>
+ <tr><td class="lb">Área/Línea/Equipo específico:</td><td>${area||'<span class="vc">–</span>'}</td>${X('SSOMA')}<td class="lb" colspan="3">${P('SSOMA')}</td>${X('GE')}<td class="lb">${P('GE')}</td></tr>
+ <tr><td class="lb">Fecha:</td><td>${esc(fecha||'–')}</td>${X('Q')}<td class="lb">${P('Q')}</td>${X('CO')}<td class="lb">${P('CO')}</td>${X('DP')}<td class="lb">${P('DP')}</td></tr></table>
+ <table class="pv-e"><tr><td class="rj">ELEMENTOS DE PROTECCIÓN PERSONAL (EPP) Y DISPOSITIVOS DE BLOQUEO</td><td class="vd">HERRAMIENTAS/EQUIPOS DE TRABAJO</td></tr><tr><td class="ct">${epp}</td><td class="ct">${tools}</td></tr></table>
+ ${Array.from({length:bloques},(_,b)=>bloque(b)).join('')}
+ ${all.length>n?`<p class="mt">La hoja muestra ${n} de ${all.length} pasos: sobre 12 pasos conviene dividir el documento en dos.</p>`:''}
+ <div class="sec">APROBACIONES</div>
+ <table class="pv-a"><colgroup><col style="width:15%"><col style="width:17%"><col style="width:5%"><col style="width:13%"><col style="width:15%"><col style="width:17%"><col style="width:5%"><col style="width:13%"></colgroup>
+ <tr>${firma('reviso','Especialista que revisa')}${firma('ssoma','Aprobación SSOMA')}</tr><tr>${firma('aprobo','Responsable del área')}${firma('q','Aprobación Q')}</tr></table>
+ <div class="pv-f"><span>${esc(E.nombre)} · ${esc(p.codigo)} v${esc(p.version||0)}</span><span>${esc(E.pie||'')}</span></div></div>`;
 }
 
 /* ---------- QR (librería liviana, se carga solo al usarla) ---------- */
@@ -160,7 +196,7 @@ body{font-family:"Segoe UI",Arial,sans-serif}
 .cov .bt{margin-top:auto;font-size:10px;color:#6b7782;border-top:1px solid #c9d0d6;padding-top:8px}
 .wm{position:fixed;inset:0;display:grid;place-items:center;pointer-events:none;z-index:0}.wm span{transform:rotate(-32deg);font:900 120px Arial,sans-serif;color:rgba(196,22,42,.07);letter-spacing:.05em}
 .fxpg{break-before:page;page:ficha}
-.pg.ls .fx{height:192mm}.pg.ls .fx-ps{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}.pg.ls .fx-p{display:flex;flex-direction:column;min-height:0}.pg.ls .fx-p .im{flex:1;min-height:42%;aspect-ratio:auto}.pg.ls .fx-p .im img{position:absolute;inset:0}.pg.ls .fx-p .im{position:relative}.pg.ls .fx-bx,.pg.ls .fx-h,.pg.ls .fx-f{flex:none}
+.pg.ls .pv{height:192mm}.pg.ls .pv-bk{flex:1}.pg.ls .pv-ps{flex:1;min-height:0;grid-auto-rows:minmax(0,1fr)}.pg.ls .pv-p{min-height:0}.pg.ls .pv-p .im{flex:1;min-height:0;aspect-ratio:auto}.pg.ls .pv-p .im img{position:absolute;inset:0}.pg.ls .pv-p .ds{flex:none;height:15mm;min-height:0}.pg.ls .pv-p .dr{flex:none;height:5mm;min-height:0;overflow:hidden}.pg.ls .pv>table,.pg.ls .pv>.sec,.pg.ls .pv-f,.pg.ls .fx-st,.pg.ls .pv-bk>.sec{flex:none}
 @media print{html,body{background:#fff}.bar{display:none}.pg,.pg.ls{width:auto;min-height:0;margin:0;padding:0;box-shadow:none}.cov{min-height:265mm}.brk{break-before:page}}
 `;
 function openWin(){const w=window.open('','_blank');if(w){try{w.document.write('<p style="font:16px system-ui,sans-serif;padding:24px">Preparando el documento…</p>')}catch(e){}}return w}
