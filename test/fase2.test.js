@@ -395,3 +395,21 @@ test('archivos fuera de Postgres: con S3 configurado los bytes van al bucket (pe
   assert.deepEqual([est.body.archivos.n, est.body.archivos.externos, est.body.archivos.almacenamiento], [1, 1, 'externo']);
   assert.ok(pedidos.every(x => /^(PUT|GET|DELETE) \/kairoth-prueba\/datos\/fa\//.test(x)));
 });
+
+test('borrados: con la estructura al día un arranque no vuelve a crear los disparadores; si falta uno, se repone', async t => {
+  const { db, sql } = await montar();
+  t.after(() => db.close());
+  const { L } = cargarApi();
+  await L.ensure();
+  const oid = async () => (await sql`select oid::text o from pg_trigger where tgname = 'docs_tombstone_del'`).map(x => x.o);
+  const antes = await oid();
+  assert.equal(antes.length, 1);
+  await L.ensureTombstones();
+  assert.deepEqual(await oid(), antes, 'sin cambios: no se toca «docs» (borrar y crear el disparador lo bloquea entero)');
+  await sql`drop trigger docs_tombstone_del on docs`;
+  await L.ensureTombstones();
+  assert.equal((await oid()).length, 1, 'se repone el disparador que faltaba');
+  await sql`insert into docs(emp, col, id, data) values('principal', 'maquinas', 'MQ-T', '{}'::jsonb)`;
+  await sql`delete from docs where emp = 'principal' and col = 'maquinas' and id = 'MQ-T'`;
+  assert.equal((await sql`select count(*)::int n from tombstones where col = 'maquinas' and id = 'MQ-T'`)[0].n, 1, 'y el borrado queda anotado');
+});

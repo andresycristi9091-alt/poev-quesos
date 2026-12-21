@@ -391,8 +391,22 @@ function urlBase(req) {
    Un disparador anota cada documento borrado, o que cambió de código, sea cual sea la ruta que lo hizo. Las marcas viven
    TOMBSTONE_DIAS días; un cliente más atrasado que eso (o que sincronizó antes de que existieran) recarga todo. */
 const TOMBSTONE_DIAS = 60;
+/* Versión de la estructura (tabla, función y disparadores). Súbela si cambias algo de esa estructura: así se vuelve a
+   crear una sola vez. Con la versión al día no se toca la estructura: borrar y volver a crear los disparadores en cada
+   arranque en frío bloquea «docs» por completo, y un borrado en curso (que tiene «docs» y quiere escribir en
+   «tombstones») chocaba con ese arranque (bloqueo cruzado, 40P01). */
+const TOMBSTONE_V = 1;
 async function ensureTombstones() {
+  const [x] = await sql`select (select v from kairoth_meta where k = 'tombstones_v') v,
+    (select count(*)::int from pg_trigger where tgrelid = 'docs'::regclass and not tgisinternal and tgname in ('docs_tombstone_del', 'docs_tombstone_mov')) n`;
+  if (!(x && Number(x.v) === TOMBSTONE_V && x.n === 2 && await existeTabla('tombstones'))) await crearTombstones();
+  await sql`delete from tombstones where at < now() - make_interval(days => ${TOMBSTONE_DIAS})`;
+}
+const existeTabla = async t => { const [r] = await sql`select to_regclass(${t}) is not null e`; return !!(r && r.e); };
+async function crearTombstones() {
   await sql.transaction([
+    /* dos arranques a la vez: el segundo espera al primero en vez de cruzarse con él */
+    sql`select pg_advisory_xact_lock(hashtext('kairoth_tombstones'))`,
     sql`create table if not exists tombstones(emp text not null, col text not null, id text not null, at timestamptz not null default clock_timestamp(), primary key(emp, col, id))`,
     sql`create index if not exists tombstones_emp_at on tombstones(emp, at)`,
     sql`create or replace function kairoth_tombstone() returns trigger language plpgsql as $f$
@@ -406,7 +420,7 @@ async function ensureTombstones() {
     sql`drop trigger if exists docs_tombstone_mov on docs`,
     sql`create trigger docs_tombstone_mov after update of col, id on docs for each row when (old.col is distinct from new.col or old.id is distinct from new.id) execute function kairoth_tombstone()`,
     sql`insert into kairoth_meta(k, v) values('tombstones_desde', to_jsonb(floor(extract(epoch from clock_timestamp())*1000)::bigint)) on conflict(k) do nothing`,
-    sql`delete from tombstones where at < now() - make_interval(days => ${TOMBSTONE_DIAS})`
+    sql`insert into kairoth_meta(k, v) values('tombstones_v', to_jsonb(${TOMBSTONE_V}::int)) on conflict(k) do update set v = excluded.v, at = now()`
   ]);
 }
 let tombDesde = null;
@@ -505,4 +519,4 @@ function fail(res, e) {
 }
 function nocache(res) { res.setHeader('Cache-Control', 'no-store'); }
 
-module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, puede, Permisos, alcanceDe, conEmpresa, setSession, renovar, clearSession, okCorreo, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
+module.exports = { origenAjeno, tipoReal, DAYS, HOURS_SHORT, MAX_ACCESOS, PLANES, cupoDe, TOMBSTONE_DIAS, tombstonesDesde, ensureTombstones, PRINCIPAL, EN_LINEA_S, claveDebil, okName, sql, ensure, ensureMultirubro, me, puede, Permisos, alcanceDe, conEmpresa, setSession, renovar, clearSession, okCorreo, forget, hashPw, checkPw, canWrite, canApprove, isAdmin, isSupervisor, presencia, lugar, body, audit, fail, ip, frenar, region, olvidarRegion, Region, nocache, ROLES, sha256, nuevoEnlace, urlBase, accesos, fichaEmpresa };
