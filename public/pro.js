@@ -64,8 +64,8 @@ const FCSS=`
 .pv-e .rj{background:#c00000;color:#fff;font-weight:700;text-align:center;font-size:9.5px;padding:1px 4px}
 .pv-e .vd{background:#92d050;color:#fff;font-weight:700;text-align:center;font-size:9.5px;padding:1px 4px}
 .pv-e .ct{height:40px;vertical-align:middle}
-.pv-ic{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0;font-weight:700;font-size:9.5px;vertical-align:middle}
-.pv-ic i{width:26px;height:26px;border-radius:50%;background:#0a6ebd;display:grid;place-items:center;flex:none}.pv-ic i svg{width:16px;height:16px;display:block}
+.pv-ic{display:inline-flex;flex-direction:column;align-items:center;gap:2px;margin:2px 8px 2px 0;max-width:96px;text-align:center;font-weight:700;font-size:9px;line-height:1.1;vertical-align:top}
+.pv-ic span{display:flex;gap:2px;justify-content:center}.pv-ic img{width:38px;height:38px;display:block}
 .pv-tl{display:inline-block;margin:2px 10px 2px 0;font-weight:700;font-size:9.5px}.pv-tl:before{content:"■ ";color:#92d050}
 .pv .vc{color:#666;font-style:italic;font-weight:400}
 .pv-bk{display:flex;flex-direction:column;min-height:0}
@@ -124,7 +124,13 @@ const srcMap=m=>id=>m[id]||A().img(id);
 
 /* ---------- hoja POEV: formato «Procedimiento Operacional Estándar Visual» (una hoja A4 horizontal) ---------- */
 const PILARES=[['SSOMA','SSOMA (Seguridad, Salud Ocupacional, Medio Ambiente)'],['GE','GE (Gestión del Desempeño)'],['Q','Q (Aseguramiento de Calidad)'],['CO','CO (Continuidad Operacional)'],['DP','DP (Desarrollo de Personas)']];
-const ICO_EPP='<svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6Z"/></svg>';
+/* íconos de EPP del formato POEV de la empresa (public/epp): se eligen por el nombre del elemento */
+const EPP_ICO=[['pechera-calor',/(pechera|delantal).*(calor|t[eé]rmic|temperatura)|(calor|t[eé]rmic|temperatura).*(pechera|delantal)/],['pechera-quimicos',/pechera|delantal/],['auditiva',/auditiv|o[ií]do|tap[oó]n|fono|ruido/],['casco',/casco/],['careta',/careta|soldar|facial/],['lentes',/lente|gafa|antiparra|ocular|\bojos?\b/],['mascarilla',/respirador|filtro|cartucho|gases|vapores/],['cofia',/cofia|gorro|malla|cabello|pelo/],['cubrebocas',/mascarilla|cubreboca|tapaboca|barbijo|nariz/],['guantes',/guante/],['calzado',/bota|calzado|zapat/],['bata',/bata|uniforme|overol|ropa|delantal/],['arnes',/arn[eé]s|altura/],['faja',/faja|lumbar/],['atencion',/bloqueo|loto|candado|tarjeta|energ[ií]a/]];
+const eppKeys=t=>{const x=String(t||'').toLowerCase(),o=[];for(const [k,r] of EPP_ICO)if(r.test(x)&&!o.includes(k)&&!(k==='pechera-quimicos'&&o.includes('pechera-calor'))&&!(k==='bata'&&o.some(y=>y.startsWith('pechera'))))o.push(k);return o.length?o.slice(0,3):['equipo']};
+const EPPD={};/* versiones en línea (data:) para la ventana de impresión y el archivo descargado */
+const eppSrc=k=>EPPD[k]||'/epp/'+k+'.png';
+async function eppInline(list){const ks=new Set();for(const p of list)(A().fichaParts(p).epp||[]).forEach(t=>eppKeys(t).forEach(k=>ks.add(k)));
+ await Promise.all([...ks].filter(k=>!EPPD[k]).map(async k=>{try{const b=await (await fetch('/epp/'+k+'.png')).blob();EPPD[k]=await new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(b)})}catch(e){}}))}
 function fichaSheet(p,src,qr){
  const a=A(),E=a.EMP(),all=p.pasos||[],n=Math.min(12,all.length),F=p.firmas||{},fa=F.aprobo||{},f=a.fichaParts(p),pil=p.pilares||{};
  const cl=(t,k)=>{t=String(t||'').trim();return t.length>k?t.slice(0,k-1)+'…':t},v=t=>t?a.pc(t):'<span class="vc">–</span>';
@@ -137,7 +143,7 @@ function fichaSheet(p,src,qr){
  const fecha=a.fmtD(isAprob(p)?(p.fechaAprob||fa.f||p.actualizado):p.actualizado);
  const X=k=>`<td class="ck">${pil[k]?'X':''}</td>`,P=k=>esc(PILARES.find(x=>x[0]===k)[1]);
  const herr=(p.equipos||[]).filter(e=>e&&e.item&&!/insumo|qu[ií]mic/i.test(e.tipo||'')).map(e=>e.item+(e.espec?' ('+e.espec+')':''));
- const epp=f.epp.length?f.epp.map(t=>`<span class="pv-ic"><i>${ICO_EPP}</i>${a.pc(t)}</span>`).join(''):'<span class="vc">Sin EPP obligatorio registrado.</span>';
+ const epp=f.epp.length?f.epp.map(t=>`<span class="pv-ic"><span>${eppKeys(t).map(k=>`<img src="${eppSrc(k)}" alt="">`).join('')}</span>${a.pc(t)}</span>`).join(''):'<span class="vc">Sin EPP obligatorio registrado.</span>';
  const tools=herr.length?herr.slice(0,10).map(t=>`<span class="pv-tl">${a.pc(t)}</span>`).join('')+(herr.length>10?`<span class="vc">+${herr.length-10} más en el documento</span>`:''):'<span class="vc">Sin herramientas registradas.</span>';
  const paso=(s,i)=>{if(!s)return`<div class="pv-p vac"><div class="gl">Paso ${i+1}:</div><div class="im"></div><div class="gl">Descripción:</div><div class="ds"></div><div class="gl">Doc. Relacionado: (POE, POES, LUP, Otro)</div><div class="dr"></div></div>`;
   const q=a.partes(s),min=String(s.min??'').trim();
@@ -226,7 +232,7 @@ function coverHTML(p,src){
 async function docPDF(code){
  const a=A(),w=openWin(),p={...a.S().poev[code],codigo:code};a.toast('Preparando el documento…');
  try{
-  const m=await imgsFor([p]),src=srcMap(m),qr=await qrSVG(trainURL(code)),E=a.EMP();
+  const m=await imgsFor([p]),src=srcMap(m),qr=await qrSVG(trainURL(code)),E=a.EMP();await eppInline([p]);
   const wm=isAprob(p)?'':`<div class="wm"><span>${p.estado==='Obsoleto'?'OBSOLETO':'BORRADOR'}</span></div>`;
   const inner=`${wm}<div class="pg">${coverHTML(p,src)}</div><div class="pg brk"><table class="lay"><thead><tr><td>${docHead(p,src)}</td></tr></thead><tbody><tr><td><div class="sheet">${rBlocks(a.model(p),src)}</div></td></tr></tbody><tfoot><tr><td><div class="ft"><span>${esc(E.nombre)} · ${esc(code)} v${esc(p.version||0)} · ${esc(p.estado||'Borrador')}</span><span>${esc(E.pie)}</span></div></td></tr></tfoot></table></div>
   <div class="pg ls fxpg">${fichaSheet(p,src,qr)}</div>`;
@@ -236,7 +242,7 @@ async function docPDF(code){
 async function fichas(codes){
  const a=A(),S=a.S(),L=codes.map(c=>S.poev[c]?{...S.poev[c],codigo:c}:null).filter(Boolean);if(!L.length){a.toast('No hay documentos para imprimir');return}
  const w=openWin();a.toast(`Preparando ${L.length} ficha${L.length>1?'s':''}…`);
- try{const m=await imgsFor(L),src=srcMap(m);const qrs=await Promise.all(L.map(p=>qrSVG(trainURL(p.codigo))));
+ try{const m=await imgsFor(L),src=srcMap(m);await eppInline(L);const qrs=await Promise.all(L.map(p=>qrSVG(trainURL(p.codigo))));
   const inner=L.map((p,i)=>`<div class="pg ls ${i?'fxpg':''}" style="${i?'':'page:ficha'}">${fichaSheet(p,src,qrs[i])}</div>`).join('');
   await deliver(w,(L.length>1?'Fichas_de_estacion_':'Ficha_'+L[0].codigo+'_')+a.today()+'.html',shell(L.length>1?'Fichas de estación':'Ficha '+L[0].codigo,inner,'Hoja A4 horizontal, una ficha por página. Plastifícala y colócala en la estación; el código QR abre el paso a paso en el celular.'));
  }catch(e){if(w)w.close();a.toast('No se pudo preparar: '+(e.message||e))}
