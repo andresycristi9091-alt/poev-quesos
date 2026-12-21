@@ -3,7 +3,7 @@ self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>c.addAll(
 // Este trabajador gestiona únicamente los recursos de la aplicación.
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(keys => Promise.all(keys
-    .filter(k => /^kairoth-v55\d+$/.test(k) && k !== V)
+    .filter(k => /^kairoth-v\d+$/.test(k) && k !== V)
     .map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 const archivos = new Set(SHELL), PAGINAS = new Set(['/', '/movil/']);

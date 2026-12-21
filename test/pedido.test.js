@@ -160,3 +160,10 @@ test('inventario: el pedido descuenta el stock y se recibe o consume desde el hi
   assert.deepEqual(H[0].filas.find(f => f[1] === '200').slice(1, 5), ['200', 'Sal de calcio', 35, 'KG']);
   assert.equal(H[1].filas.length, 3);
 });
+
+test('pedido: un grupo que no existe se avisa en vez de perder el insumo en silencio', () => {
+  const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG));
+  const r = P.calcular(prog, { ...CFG, recetas: [...CFG.recetas, { prod: 'QDUR_1', insumo: '@CULTX', cant: 1 }] });
+  assert.deepEqual(r.sinGrupo, ['@CULTX']);
+  assert.deepEqual(P.calcular(prog, CFG).sinGrupo, []);
+});
