@@ -41,6 +41,54 @@ test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hay
     await page.waitForSelector('text=Pedido guardado');
     await page.goto(E.url + '/#pedido?ver=historial');
     assert.match(await texto(page, '.pdv'), /Semana 7 .* 13 tinas · 3 insumos/);
+    // inventario: recibir el pedido suma, el consumo resta y el conteo corrige
+    page.on('dialog', d => d.accept());
+    await page.click('[data-pd=hrec]');
+    await page.waitForSelector('text=Pedido recibido');
+    await page.waitForSelector('.chip.okc');
+    await page.click('[data-pd=hcon]');
+    await page.waitForSelector('text=Consumo descontado del inventario');
+    await page.goto(E.url + '/#pedido?ver=inventario');
+    const stock = async d => (await page.locator('.pdt tr', { hasText: d }).first().innerText()).replace(/\s+/g, ' ');
+    assert.match(await stock('Cultivo B'), /Cultivo B .* 0 UND/, '23 recibidos − 23 consumidos');
+    assert.match(await stock('Sal de calcio'), /Sal de calcio .* 24 KG/, '50 recibidos (2 sacos) − 26 consumidos');
+    await page.fill('#pdi-200', '40'); await page.click('[data-pd=iconteo]');
+    await page.waitForSelector('text=Conteo guardado');
+    assert.match(await stock('Sal de calcio'), /40 KG/);
+    assert.match(await texto(page, '.pdv'), /Conteo .*200/);
+    // con «Descontar stock» el pedido pide solo lo que falta
+    await page.goto(E.url + '/#pedido?ver=config');
+    await page.check('#pd-desc'); await page.waitForSelector('text=Guardado');
+    await page.goto(E.url + '/#pedido');
+    await page.setInputFiles('#pdfile', { name: 'Programa.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
+    await page.waitForSelector('.pdt');
+    assert.equal((await fila('Sal de calcio').locator('td').nth(2).innerText()).split('\n')[0].trim(), '0', '22 kg de consumo con 40 en bodega: no se pide');
+    assert.match(await fila('Sal de calcio').innerText(), /40/, 'muestra el stock');
+    assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});
+
+test('pedido de insumos: agregar filas desde Configuración', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar();
+  try {
+    const { page, errores } = await entrar(E, 'demo.editor', '#pedido?ver=config');
+    await page.click('[data-pd=fadd][data-t=productos]');
+    await page.click('[data-pd=fok]');
+    await page.waitForSelector('text=Completa: Código');
+    await page.fill('#pdn-cod', 'qnuevo_1'); await page.fill('#pdn-nombre', 'Queso nuevo'); await page.fill('#pdn-kgTina', '1200');
+    await page.click('[data-pd=fok]');
+    await page.waitForSelector('text=Fila agregada');
+    await page.waitForFunction(() => (window.APP.S().config.pedido || {}).productos?.some(p => p.cod === 'QNUEVO_1' && p.kgTina === 1200));
+    await page.locator('details', { hasText: 'Insumos del pedido' }).locator('summary').click();
+    await page.click('[data-pd=fadd][data-t=insumos]');
+    await page.fill('#pdn-desc', 'Sal'); await page.fill('#pdn-sku', '900'); await page.selectOption('#pdn-tipo', 'receta');
+    await page.click('[data-pd=fok]');
+    await page.waitForFunction(() => (window.APP.S().config.pedido || {}).insumos?.some(x => x.sku === '900' && x.tipo === 'receta'));
+    await page.locator('details', { hasText: 'Recetas por tina' }).locator('summary').click();
+    await page.click('[data-pd=fadd][data-t=recetas]');
+    await page.fill('#pdn-prod', 'QNUEVO_1'); await page.fill('#pdn-insumo', '900'); await page.fill('#pdn-cant', '2');
+    await page.click('[data-pd=fok]');
+    await page.waitForFunction(() => (window.APP.S().config.pedido || {}).recetas?.some(r => r.prod === 'QNUEVO_1' && r.insumo === '900' && r.cant === 2));
     assert.deepEqual(errores, []);
   } finally { await E.cerrar() }
 });

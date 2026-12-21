@@ -122,3 +122,52 @@ test('pedido: hojas del Excel de salida', () => {
   assert.equal(H[0].filas.length, 5 + p.lineas.length);
   assert.equal(H[2].filas.length, 1 + p.lineas.reduce((s, l) => s + l.det.length, 0));
 });
+
+test('inventario: conteo, entradas, salidas y saldo', () => {
+  let I = P.aplicar(null, [{ tipo: 'conteo', sku: '200', cant: 30 }, { tipo: 'conteo', sku: '101', cant: 4 }, { tipo: 'raro', sku: '101', cant: 1 }, { tipo: 'entrada', sku: '', cant: 1 }], 'ana', '2026-12-21T10:00:00.000Z');
+  assert.deepEqual(P.stockMapa(I), { 200: 30, 101: 4 }, 'tipos desconocidos o sin SKU no cuentan');
+  I = P.aplicar(I, [{ tipo: 'entrada', sku: '200', cant: 25 }, { tipo: 'salida', sku: '101', cant: 6.5, nota: 'merma' }], 'luis', '2026-12-22T08:00:00.000Z');
+  assert.deepEqual(P.stockMapa(I), { 200: 55, 101: -2.5 }, 'el saldo puede quedar negativo y se ve');
+  assert.equal(I.movs.length, 4); assert.equal(I.movs[0].tipo, 'salida', 'lo último primero');
+  assert.deepEqual([I.movs[0].antes, I.movs[0].saldo, I.movs[0].por, I.movs[0].nota], [4, -2.5, 'luis', 'merma']);
+  I = P.aplicar(I, [{ tipo: 'conteo', sku: '101', cant: 3 }], 'ana', '2026-12-23T08:00:00.000Z');
+  assert.equal(P.stockMapa(I)['101'], 3, 'el conteo deja el stock igual a lo contado');
+  let J = null; for (let i = 0; i < P.MAX_MOVS + 10; i++) J = P.aplicar(J, [{ tipo: 'entrada', sku: 'x', cant: 1 }], 'a', 't' + i);
+  assert.equal(J.movs.length, P.MAX_MOVS); assert.equal(P.stockMapa(J).x, P.MAX_MOVS + 10, 'el stock no depende del largo del historial');
+  assert.deepEqual(P.articulos(CFG).map(x => x.sku), ['100', '101', '200', '400'], 'un artículo por SKU');
+  const R1 = P.aplicar(I, [{ tipo: 'entrada', sku: '101', cant: 5 }], 'ana', '2026-12-24T08:00:00.000Z', 'P1:recibido');
+  assert.equal(P.stockMapa(R1)['101'], 8); assert.ok(R1.aplicados['P1:recibido']);
+  assert.equal(P.aplicar(R1, [{ tipo: 'entrada', sku: '101', cant: 5 }], 'luis', '2026-12-24T09:00:00.000Z', 'P1:recibido'), null, 'la misma operación no se aplica dos veces');
+  assert.ok(P.limpiarInventario(R1).aplicados['P1:recibido'], 'se conserva al guardar');
+});
+
+test('inventario: el pedido descuenta el stock y se recibe o consume desde el historial', () => {
+  const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG)), stock = { 101: 10, 200: 5, 400: 3 };
+  const sin = P.calcular(prog, CFG, null, null, stock);
+  assert.equal(sin.lineas.find(l => l.id === 'b').cant, 19, 'sin activar, el stock solo se muestra');
+  assert.equal(sin.lineas.find(l => l.id === 'b').stock, 10);
+  const con = P.calcular(prog, { ...CFG, descontarStock: true }, null, null, stock);
+  const L = Object.fromEntries(con.lineas.map(l => [l.id, l]));
+  assert.equal(L.b.cant, 9, '19 − 10'); assert.equal(L.b.origen, 'Receta − stock');
+  assert.equal(L.c.cant, 25, '22 − 5 = 17 → un envase de 25');
+  assert.equal(L.d.cant, 1, 'lo manual no se descuenta');
+  assert.equal(P.calcular(prog, { ...CFG, descontarStock: true }, null, null, { 101: 50 }).lineas.find(l => l.id === 'b').cant, 0, 'con stock suficiente no se pide');
+  assert.equal(P.calcular(prog, { ...CFG, descontarStock: true }, null, null, { 101: -4 }).lineas.find(l => l.id === 'b').cant, 19, 'un saldo negativo no aumenta el pedido');
+  const p = P.resumen(prog, P.calcular(prog, { ...CFG, descontarStock: true }, null, null, { 101: 50 }), 'ana', '2026-12-21T10:00:00.000Z');
+  const b = p.lineas.find(l => l.sku === '101');
+  assert.deepEqual([b.cant, b.neto], [0, 19], 'lo cubierto por stock queda en el pedido para descontar su consumo');
+  assert.deepEqual(P.entradaDe(p).map(m => [m.sku, m.cant]), [['200', 35], ['400', 1]], 'suma las líneas del mismo SKU (25 de receta + 10 de otra área)');
+  assert.deepEqual(P.consumoDe(p).map(m => [m.sku, m.cant]), [['101', 19], ['200', 22]]);
+  assert.match(P.consumoDe(p)[0].ref, /semana 7/);
+  const H = P.hojasInventario(P.aplicar(null, P.entradaDe(p), 'ana', '2026-12-21T10:00:00.000Z'), CFG, 'Planta Demo', '2026-12-21');
+  assert.deepEqual(H.map(h => h.nombre), ['Inventario', 'Movimientos']);
+  assert.deepEqual(H[0].filas.find(f => f[1] === '200').slice(1, 5), ['200', 'Sal de calcio', 35, 'KG']);
+  assert.equal(H[1].filas.length, 3);
+});
+
+test('pedido: un grupo que no existe se avisa en vez de perder el insumo en silencio', () => {
+  const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG));
+  const r = P.calcular(prog, { ...CFG, recetas: [...CFG.recetas, { prod: 'QDUR_1', insumo: '@CULTX', cant: 1 }] });
+  assert.deepEqual(r.sinGrupo, ['@CULTX']);
+  assert.deepEqual(P.calcular(prog, CFG).sinGrupo, []);
+});
