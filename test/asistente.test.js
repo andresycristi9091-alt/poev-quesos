@@ -89,6 +89,18 @@ test('respaldo entre proveedores: si Gemini agota su cuota responde Groq; si amb
   assert.equal(caido.motivo, 'sin-respuesta');
 });
 
+test('clave rechazada: se guarda el motivo del proveedor y la app sabe que hay que revisar la clave', async () => {
+  const registro = [];
+  const r = await As.responder({ pregunta: '¿Cómo creo un usuario?', env: { GEMINI_API_KEY: 'g' },
+    registrar: async (...x) => registro.push(x),
+    fetcher: async () => respuesta(403, { error: { code: 403, message: 'la clave de prueba g no sirve', status: 'PERMISSION_DENIED', details: [{ reason: 'API_KEY_SERVICE_BLOCKED' }] } }) });
+  assert.equal(r.modo, 'local');
+  assert.equal(r.clave, 'rechazada');
+  assert.deepEqual(registro.map(x => x[3]), ['403:API_KEY_SERVICE_BLOCKED'], 'solo el código, no el mensaje');
+  const cuota = await As.responder({ pregunta: '¿Cómo creo un usuario?', env: { GEMINI_API_KEY: 'g' }, fetcher: async () => respuesta(429, {}) });
+  assert.equal(cuota.clave, undefined, 'sin cuota no es culpa de la clave');
+});
+
 test('pregunta: se recorta y un modelo inválido en la configuración no se usa', async () => {
   let cuerpo;
   await As.responder({ pregunta: 'x'.repeat(2000), env: { GEMINI_API_KEY: 'g' }, fetcher: async (u, o) => { cuerpo = JSON.parse(o.body); return gemini('ok'); } });
