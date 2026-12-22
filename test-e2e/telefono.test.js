@@ -76,6 +76,23 @@ test('en el teléfono la cabecera dice dónde se está y vuelve un nivel', opc, 
   } finally { await ctx.close() }
 });
 
+test('volver desde «Ingresar nuevo proceso» lo cancela, igual que el enlace de la página', opc, async () => {
+  const { page, ctx } = await entrar(E, 'demo.admin', '#inicio', TEL);
+  try {
+    await ir(page, 'procesos'); await ir(page, 'nuevo-proceso');
+    await page.fill('#wn', 'Prensa nueva');
+    await page.selectOption('[data-w=etapa]', { index: 1 });
+    await page.click('[data-pa=wnext]');
+    await page.waitForSelector('.wdocs');
+    await page.click('#vol');
+    await page.waitForFunction(() => APP.cur() === 'procesos');
+    await page.goBack();
+    await page.waitForFunction(() => APP.cur() === 'inicio');
+    await ir(page, 'nuevo-proceso');
+    assert.equal(await page.inputValue('#wn'), '', 'empieza de cero, no en el paso que quedó abandonado');
+  } finally { await ctx.close() }
+});
+
 /* Chromium manda la petición de cierre (tecla Escape aquí, gesto o botón «atrás» en Android) al CloseWatcher. La tecla se le
    oculta a la app desde antes de que cargue, para comprobar solo ese camino. */
 test('«atrás» de Android cierra el menú, la búsqueda y los diálogos sin salir de la pantalla', opc, async () => {

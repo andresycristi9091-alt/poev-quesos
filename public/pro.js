@@ -503,7 +503,7 @@ async function empOk(){const a=A(),d={...(a.S().config.empresa||{})};['nombre','
 
 /* ================= eventos ================= */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pa]');if(!b)return;const k=b.dataset.pa,a=A();
- const M={wcancel:()=>{const o=(W&&W.origen)||'#puesta';W=null;location.hash=o},wnext:()=>{if(!wErr()){W.step++;a.render();scrollTo(0,0)}},wprev:()=>{W.step--;a.render()},wcreate:wCreate,
+ const M={wcancel:()=>{if(!W)return;const o=W.origen||'#puesta';W=null;if(!window.NAVEG?.deshacer(o))location.hash=o},wnext:()=>{if(!wErr()){W.step++;a.render();scrollTo(0,0)}},wprev:()=>{W.step--;a.render()},wcreate:wCreate,
   wadd:()=>{W.docs.push({tipo:a.val('wnt')||'POEV',k:'x',t:'',on:true,ed:true,tit:''});a.render();const l=document.querySelectorAll('[data-wt]');l[l.length-1]?.focus()},wdel:()=>{W.docs.splice(+b.dataset.i,1);a.render()},
   adddoc:()=>addDocToProc(b.dataset.id),'adddoc-ok':()=>addDocOk(b.dataset.id),fichas:()=>fichas(docsOf(b.dataset.id).map(p=>p.codigo)),
   'dup-ok':()=>dupOk(b.dataset.c),logo:pickLogo,'logo-del':()=>{LOGO='';a.render()},'emp-ok':empOk,

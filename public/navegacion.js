@@ -239,12 +239,12 @@ function dibujar(r){document.body.dataset.ruta=r.split('-')[0];if(ultimo!==r){me
 /* ---------- cabecera del teléfono ----------
    «Volver» usa el destino que ya ofrece la pantalla en su enlace «← …», así cada módulo sigue decidiendo a dónde vuelve y
    con qué filtros; ese enlace no se repite en la página. Cuando el título sale de la vista pasa a la cabecera. */
-let vigia=null;
+let vigia=null,enlace=null;
 function cabecera(r,m){
  const top=document.querySelector('header.top'),vol=document.getElementById('vol'),tit=document.getElementById('tit');
  if(!top||!vol||!tit)return;
  const h1=m.querySelector('h1');
- const enlace=[...m.querySelectorAll('p a[href^="#"]')].find(a=>/^\s*←/.test(a.textContent)&&(!h1||a.compareDocumentPosition(h1)&4));
+ enlace=[...m.querySelectorAll('p a[href^="#"]')].find(a=>/^\s*←/.test(a.textContent)&&(!h1||a.compareDocumentPosition(h1)&4));
  let destino='',nombre='';
  if(enlace){
   destino=enlace.getAttribute('href');nombre=enlace.textContent.replace(/^\s*←\s*/,'').trim();
@@ -269,11 +269,15 @@ function cabecera(r,m){
  }
 }
 /* Si la pantalla anterior es justo el destino, «volver» deshace ese paso: así el botón atrás del teléfono no da vueltas. */
+function deshacer(href){
+ const N=window.navigation,antes=N?.entries&&N.currentEntry?N.entries()[N.currentEntry.index-1]:null;
+ if(!antes?.sameDocument||!antes.url||(new URL(antes.url).hash||'#inicio')!==href)return false;
+ history.back();return true;
+}
 function volver(e){
- const N=window.navigation,href=e.currentTarget.getAttribute('href');
- const antes=N?.entries&&N.currentEntry?N.entries()[N.currentEntry.index-1]:null;
- if(!antes?.sameDocument||!antes.url||(new URL(antes.url).hash||'#inicio')!==href)return;
- e.preventDefault();history.back();
+ /* el enlace de la pantalla puede hacer algo más que llevar a otra (cancelar el ingreso de un proceso): se usa ese mismo */
+ if(enlace?.isConnected&&Object.keys(enlace.dataset).length){e.preventDefault();enlace.click()}
+ else if(deshacer(e.currentTarget.getAttribute('href')))e.preventDefault();
 }
 document.addEventListener('DOMContentLoaded',()=>{
  document.getElementById('vol')?.addEventListener('click',volver);
@@ -379,5 +383,5 @@ function inicioModulo(tipo,titulo,descripcion,acciones,pasos){
  return `<section class="k-entrada" aria-labelledby="k-iniciar"><div class="k-copia"><span class="k-label">${IC[tipo]} ${NOMBRE[tipo]}</span><h2 id="k-iniciar">${titulo}</h2><p>${descripcion}</p><div class="ux-opciones">${acciones}</div></div>${plano(tipo)}</section>
  <section class="k-ruta"><h2>Cómo funciona</h2><ol>${pasos.map(([t,d],i)=>`<li><b aria-hidden="true">0${i+1}</b><div><h3>${t}</h3><p>${d}</p></div></li>`).join('')}</ol></section>`;
 }
-window.NAVEG={inicioModulo,secciones,oculto,icono:k=>IC[k]||'',dibujar,cabecera,clave,hrefCapturar,abrir,cerrar,vigilar,NOMBRE};
+window.NAVEG={inicioModulo,secciones,oculto,icono:k=>IC[k]||'',dibujar,cabecera,deshacer,clave,hrefCapturar,abrir,cerrar,vigilar,NOMBRE};
 })();
