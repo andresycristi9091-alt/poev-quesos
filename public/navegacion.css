@@ -248,6 +248,6 @@ nav.bot{display:none}
 }
 @media(prefers-reduced-motion:reduce){nav.lat,body.lat-open nav.lat,.tit>*,nav.bot b{transition:none}}
 /* capacitación en planta y revisión pública: sin navegación */
-body:is(.tm,.sv-only) :is(nav.lat,#mnu,nav.bot,#atajos,.vol){display:none!important}
+body:is(.tm,.sv-only) :is(nav.lat,#mnu,nav.bot,#atajos,.vol,#gsb,#tabs){display:none!important}
 @media(min-width:1200px){body:is(.tm,.sv-only){padding-left:0}body:is(.tm,.sv-only) header.top{margin-left:0}}
 @media print{header.top,nav.lat,nav.bot,#atajos{display:none!important}}

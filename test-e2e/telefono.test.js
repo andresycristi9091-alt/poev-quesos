@@ -4,7 +4,8 @@
    - «atrás» de Android cierra lo que está abierto encima antes de cambiar de pantalla;
    - los avisos se muestran por el service worker, que es la única vía que Android acepta;
    - la página para instalarla explica los pasos y entrega el archivo de Android;
-   - los formularios en diálogo ordenan sus campos en columnas y no roban el foco. */
+   - los formularios en diálogo ordenan sus campos en columnas y no roban el foco;
+   - si el servidor no responde, se ve el motivo y cómo seguir, sin barras vacías. */
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { preparar, entrar, texto, hayNavegador } = require('./_navegador');
@@ -179,5 +180,19 @@ test('Terreno: el ingreso muestra su ícono y no dice «Todo enviado» antes de 
     await page.goto(E.url + '/movil/'); await page.waitForSelector('#mv-u');
     assert.equal((await page.textContent('#mv-red')).trim(), '');
     assert.ok(await page.evaluate(() => { const i = document.querySelector('.mv-card img, form img, main img'); return i && i.complete && i.naturalWidth > 0 }));
+    assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none', 'el contenido recibe el foco sin dibujar un marco');
   } finally { await ctx.close() }
+});
+
+test('si el servidor no responde, dice el motivo y deja reintentar, sin barras vacías', opc, async () => {
+  for (const vista of [TEL, { viewport: { width: 1440, height: 900 } }]) {
+    const ctx = await E.nav.newContext({ ...vista, serviceWorkers: 'block' }), page = await ctx.newPage(), cae = '**/api/auth*';
+    try {
+      await page.route(cae, r => r.fulfill({ status: 503, contentType: 'application/json', body: '{"error":"El servidor no responde. Inténtalo en unos minutos."}' }));
+      await page.goto(E.url + '/'); await page.waitForSelector('main h1:has-text("No se pudo abrir la plataforma")');
+      assert.match(await texto(page, 'main'), /El servidor no responde/);
+      assert.deepEqual(await page.evaluate(() => ['#bot', '#lat', '#atajos', '#gsb', '#mnu', '#vol'].filter(s => document.querySelector(s)?.getClientRects().length)), [], 'nada que no sirva sin sesión');
+      await page.unroute(cae); await page.click('main button:has-text("Reintentar")'); await page.waitForSelector('#lgn');
+    } finally { await ctx.close() }
+  }
 });

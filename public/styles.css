@@ -125,6 +125,8 @@ legend{font-weight:700;padding:0 6px}
 @keyframes entra{from{opacity:0;translate:0 8px}}
 canvas.an{width:100%;height:auto;touch-action:none;border-radius:12px;background:#000;display:block}
 .empty{padding:34px 20px;text-align:center;color:var(--mut);background:var(--surf);border:1px dashed var(--line2);border-radius:var(--r)}
+/* la plataforma no pudo abrir: solo el motivo y cómo seguir */
+.caida{max-width:460px;margin:min(12vh,110px) auto 0;padding:28px 24px;text-align:center}.caida img{border-radius:16px}.caida h1{font-size:1.4rem;margin:14px 0 8px}.caida p:last-child{margin:18px 0 0}
 @media(max-width:600px){table{font-size:.88rem}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack tr+tr{border-top:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 12px;padding-inline-start:8.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}
   /* tabla sin encabezado: la celda no lleva etiqueta y usa todo el ancho */
   .stack td[data-l=""]{padding-inline-start:12px;text-align:start}.stack td[data-l=""]::before{content:none}
@@ -757,7 +759,6 @@ dialog#sv::backdrop{background:#091837a6}
 #sv .sv-chat{max-height:52dvh;overflow:auto}
 #sv .sv-qr{background:white;padding:12px;width:184px}
 #sv .sv-qr svg{width:100%;display:block}
-body.sv-only #tabs,body.sv-only #bot,body.sv-only #gsb{display:none}
 body.sv-only #usr{margin-left:auto}
 @media(max-width:780px){#sv .sv-grid{grid-template-columns:1fr}#sv .sv-head{padding:10px}#sv .sv-head strong{width:100%}}
 /* ---------- Supervisión, tablero y observaciones (public/supervision.js) ----------

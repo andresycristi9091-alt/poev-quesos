@@ -39,6 +39,7 @@ De los 54 que siguen bajo 44 px, 29 son enlaces de 38 a 42 px de alto. Los otros
 | En tema oscuro algunos botones no se distinguían del fondo | Colores propios para el tema oscuro, comprobados |
 | La cabecera se salía del ancho en tablet | Reordenada. El buscador conserva su tamaño |
 | En el teléfono se cortaba la matriz de riesgos | Se ajusta al ancho |
+| Si el servidor no respondía, quedaban una barra vacía y un buscador que no funcionaba | Solo el motivo y «Reintentar» |
 
 ### Navegación
 - **Teléfono**: cabecera con el nombre de la pantalla y una flecha para volver a la lista con sus filtros; barra inferior con cinco accesos; el menú sube desde abajo con todas las secciones, el buscador y la cuenta.

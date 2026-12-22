@@ -536,7 +536,7 @@ const PERM_ROL=Permisos.BASE; // public/permisos.js: lo mismo que decide el serv
 const tiene=k=>!!ME&&(Array.isArray(ME.permisos)?ME.permisos:(PERM_ROL[ME.role]||[])).includes(k);
 window.claude={async use(n){
   if(!ready)ready=arranque();
-  try{await ready}catch(e){const m=document.getElementById('main');if(m)m.innerHTML='<div class="card"><h2>No se pudo abrir la plataforma</h2><p>'+esc(e.message)+'</p><p><button class="p">Reintentar</button></p></div>';const b=m&&m.querySelector('button');if(b)b.addEventListener('click',()=>location.reload());throw e}
+  try{await ready}catch(e){const m=document.getElementById('main');document.body.classList.add('sv-only');if(m)m.innerHTML='<section class="card caida" role="alert"><img src="/icons/icon-192.png" alt="" width="64" height="64"><h1>No se pudo abrir la plataforma</h1><p>'+esc(e.message)+'</p><p><button class="p">Reintentar</button></p></section>';const b=m&&m.querySelector('button');if(b)b.addEventListener('click',()=>location.reload());throw e}
   if(n==='db')return db;
   if(n==='assets')return !tiene('archivos.subir')||OFF?null:assets;
   if(n==='downloads')return dl;

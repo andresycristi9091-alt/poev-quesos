@@ -11,7 +11,7 @@ body{margin:0;font:16px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,san
 a{color:inherit}
 h1{font-size:1.35rem;margin:0;font-weight:800;letter-spacing:-.01em}
 button,input,select,textarea{font:inherit;color:inherit}
-:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}#app:focus-visible{outline:0}
 
 .mv-top{position:sticky;top:0;z-index:5;display:flex;align-items:center;justify-content:space-between;gap:10px;
   padding:calc(8px + env(safe-area-inset-top)) max(14px,env(safe-area-inset-right)) 8px max(14px,env(safe-area-inset-left));
@@ -127,8 +127,9 @@ input:focus,select:focus,textarea:focus{border-color:var(--gold);outline:0;box-s
 .mv-arch b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .mv-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:50px;padding:0 18px;border-radius:14px;border:1.5px solid var(--line);background:var(--surf);font-weight:700;cursor:pointer;text-decoration:none;font-size:1rem}
-.mv-btn.p{background:var(--navy);color:#fff;border-color:var(--navy)}
-@media (prefers-color-scheme:dark){.mv-btn.p{background:var(--gold);color:var(--navy);border-color:var(--gold)}}
+.mv-btn.p{background:var(--gold);color:var(--navy);border-color:#eeb548}
+/* en el inicio el dorado es de «Foto»; retomar un borrador va en azul */
+.mv-sigue .mv-btn.p{background:light-dark(#0e1e3c,#dfe7f7);color:light-dark(#fff,#0e1e3c);border-color:transparent}
 .mv-btn.x{color:var(--red)}
 .mv-btn:disabled{opacity:.45;cursor:default}
 .mv-ancho{width:100%;border-style:dashed}
