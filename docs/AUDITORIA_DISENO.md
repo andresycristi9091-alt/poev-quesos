@@ -48,7 +48,7 @@ De los 54 que siguen bajo 44 px, 29 son enlaces de 38 a 42 px de alto. Los otros
 
 ### Sistema visual
 - Una sola escala de letra, espacios, bordes y sombras. Todo lo que se despliega usa el mismo signo.
-- **El dorado marca la acción principal** y aparece una sola vez por pantalla. Dentro de los menús las opciones son neutras.
+- **El dorado marca la acción principal**: el botón Capturar del menú y una sola acción en el contenido de cada pantalla. Dentro de los menús las opciones son neutras.
 - Los estados llevan siempre su nombre, nunca solo color. Las barras de avance usan colores distinguibles con daltonismo, comprobados con un validador.
 - Íconos dibujados en vez de emojis, que cada teléfono mostraba distinto.
 - Una tipografía variable reemplaza cuatro archivos.

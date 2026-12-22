@@ -31,6 +31,11 @@ button.p{background:var(--y);color:var(--yi);border-color:#eeb548;font-weight:70
 button.d{background:var(--steel);color:#fff;border-color:var(--steel)}button.d:hover{background:light-dark(var(--navy2),#384c84);border-color:transparent}
 button.x{background:transparent;color:var(--red);border-color:transparent}button.x:hover{background:var(--bad-s)}
 button:disabled{opacity:.5;cursor:not-allowed}
+/* el dorado es para una sola acción: la que se puede hacer ahora */
+button.p:disabled,button.p:disabled:hover{background:var(--soft);color:var(--mut);border-color:var(--line);opacity:1}
+/* en Subir material: elegir archivos → subirlos → armar el borrador */
+:is(main:has(.nxt .p) .start .p,main:has([data-xa=upload],[data-xa=gen]:enabled) [data-xa=pick],main:has([data-xa=upload]) [data-xa=gen]:enabled){background:var(--surf);color:var(--ink);border-color:var(--line2);font-weight:600}
+:is(main:has(.nxt .p) .start .p,main:has([data-xa=upload],[data-xa=gen]:enabled) [data-xa=pick],main:has([data-xa=upload]) [data-xa=gen]:enabled):hover{background:var(--soft)}
 :focus-visible{outline:3px solid var(--blue);outline-offset:2px;border-radius:6px}
 input,select,textarea{background:var(--surf);border:1px solid var(--line2);border-radius:var(--r3);padding:10px 14px;width:100%;min-height:46px;transition:border-color .15s,box-shadow .15s}
 input:focus,select:focus,textarea:focus{border-color:var(--blue)}::placeholder{color:var(--mut);opacity:.85;text-transform:none}
