@@ -44,6 +44,7 @@ public/              App (HTML, JS y CSS sin compilar)
   revisiones.js      Reglas de la revisión con observaciones, responsables, plazos y métricas (compartidas con el servidor)
   ajustes.js         Configuración
   borrar.js          Borrar datos y estado del sistema
+  doc-simple.js      Documentos en pocos pasos: crear con la lista de pasos, varias fotos juntas, lo que falta por tarea
   pedido.js          Pedido de insumos: lee el programa en Excel (JSZip), calcula tinas y recetas, y escribe el Excel del pedido
   maquinas.js        Fichas de máquinas: manuales, observación en planta, cruce y manual final
   cruce.js           Lógica del cruce manual ↔ planta y del reconocimiento de anotaciones (sin interfaz)

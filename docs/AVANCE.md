@@ -3,6 +3,13 @@
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
 Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
+## Documentos en pocos pasos (22-12-2026)
+
+- **Motivo:** crear un documento obligaba a pasar por un editor de 7 pantallas, y la ficha listaba más de 20 requisitos uno por uno.
+- **Qué cambia:** un formulario crea el documento con sus pasos; pasos y fotos se suman en lote desde la ficha; lo que falta se agrupa por tarea; se confirman varios pasos juntos; el supervisor puede elegir qué secciones se exigen. Menos botones, filtros y vistas a la primera mirada: siguen a un toque. Código en `public/doc-simple.js`.
+- **Qué no cambia:** servidor, base de datos, reglas de aprobación, firmas, versiones y plantilla de fábrica (nada pasa a opcional sin que lo decida el supervisor).
+- **Pruebas:** `test/doc-simple.test.js` y `test-e2e/doc-simple.test.js`. Falta probarlo en un teléfono físico y con usuarios.
+
 ## Estado al cierre de la fase 2 (17-12-2026)
 
 - **Rama:** `claude/gracious-ptolemy-u880kf`, reiniciada desde `main` después de fusionar la fase 1 luego rebasada sobre el `main` que durante la fase 2 recibió Multirubro (#17, #18) y el aviso de publicación de Vercel (#14), y por último fusionada con `main` para incluir #20 (respaldos de Multirubro). La fase 2 no cambia el servidor (`api/`) ni el esquema de base de datos (no agrega migraciones). Se fusionó en `main` (pull request #21, commit `aeb599a`).

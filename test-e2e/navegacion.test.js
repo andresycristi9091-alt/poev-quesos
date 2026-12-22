@@ -33,6 +33,7 @@ test('Etapas conserva búsqueda y estado al volver y al recargar', opc, async ()
 
 test('Documentos actualiza el enlace al tablero y recupera los filtros desde la ficha', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'demo.editor', '#manuales');
+  await page.click('#fbox > summary'); // los filtros parten plegados
   await page.selectOption('#fe', 'REC');
   await page.fill('#fq', 'leche');
   assert.equal(await texto(page, '#doc-cuenta'), '1 documento');

@@ -89,7 +89,7 @@ test('indicadores: definición, muestra, período y «Sin datos suficientes»; e
   await page.evaluate(() => localStorage.setItem('poev.edmodo', 'completo'));
   await page.click('[data-act=nuevo]'); await page.waitForSelector('#nd-f');
   await page.selectOption('#nd-e', { index: 1 }); await page.fill('#nd-ti', 'Medición del primer avance de prueba');
-  await page.click('#nd-f button[type=submit]'); await page.waitForSelector('#eg-pasos');
+  await page.click('#nd-ed'); await page.waitForSelector('#eg-pasos');
   if (!(await page.locator('#eg-pasos[open]').count())) await page.click('#eg-pasos > summary');
   await page.click('#ed [data-act=padd]');
   await page.fill('#ed [data-k="pasos.0.accion"]', 'Registrar el lote');

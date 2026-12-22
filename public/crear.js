@@ -112,13 +112,13 @@ function rapido(){const a=A(),E=a.etapas();C.idc=C.idc||a.rid()+a.rid();
  ${E.length?`<label for="rqe">¿En qué etapa del proceso ocurre? *</label><select id="rqe" required aria-describedby="rq-ayuda"><option value="">Elegir etapa…</option>${E.map(e=>`<option value="${esc(e.id)}">${esc(e.id+' · '+e.nombre)}</option>`).join('')}<option value="+">Es una etapa nueva…</option></select>`:''}
  <div id="rqnw" ${E.length?'hidden':''}><label for="rqn">${E.length?'Nombre de la etapa nueva *':'¿En qué etapa del proceso ocurre? *'}</label><input id="rqn" ${E.length?'':'required'} aria-describedby="rq-ayuda" autocomplete="off" placeholder="Ej.: Recepción"></div>
  <p class="sm mut" id="rq-ayuda">La etapa agrupa operaciones relacionadas. Por ejemplo, ${esc(T('ej.etapa'))}.</p>
- <label for="rqp">¿Qué se hace primero? (opcional)</label><input id="rqp" autocomplete="off" placeholder="Ej.: ${esc(T('ej.primero'))}">
- <p class="sm mut">Empieza con un verbo y usa menos de 15 palabras. Si no lo sabes todavía, déjalo en blanco.</p>`,
+ <label for="rqp">¿Qué pasos tiene? (opcional, uno por línea)</label><textarea id="rqp" rows="4" placeholder="Ej.: ${esc(T('ej.primero'))}"></textarea>
+ <p class="sm mut">Empieza cada paso con un verbo. Si no los sabes todavía, déjalo en blanco.</p>`,
  '<button class="p" data-cr="rapido-ok">Guardar borrador</button>');
  foco('#rqt')}
 function codigoEtapa(nombre){const E=A().S().etapas||{},base=nz(nombre).toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,3)||'ETA';let c=base,i=1;while(E[c])c=base.slice(0,3)+(++i);return c}
 async function rapidoOk(){const a=A();if(C.busy)return;
- const tit=a.val('rqt').trim(),sel=$('#rqe')?a.val('rqe'):'+',nn=(a.val('rqn')||'').trim(),p1=a.val('rqp').trim();
+ const tit=a.val('rqt').trim(),sel=$('#rqe')?a.val('rqe'):'+',nn=(a.val('rqn')||'').trim(),pasos=window.DOCS.pasosDe(a.val('rqp'));
  if(!tit){a.toast('Escribe qué operación quieres documentar');foco('#rqt');return}
  if(!sel){a.toast('Elige la etapa');foco('#rqe');return}
  if(sel==='+'&&!nn){a.toast('Escribe el nombre de la etapa');foco('#rqn');return}
@@ -130,14 +130,7 @@ async function rapidoOk(){const a=A();if(C.busy)return;
    if(ya)et=ya.id;
    else{et=codigoEtapa(nn);const ord=Math.max(0,...Object.values(a.S().etapas||{}).map(e=>+e.orden||0))+1;
     if(!await a.write('etapas/'+et,{nombre:nn,tipo:'principal',orden:ord,lev:'En levantamiento',actividades:[]},false,{base:0}))return;a.EVT('etapa_nueva',{id:et,nombre:nn})}}
-  const d={...a.blankDoc(et,'POEV'),titulo:tit,idc:C.idc,actualizado:a.today()};
-  if(p1)d.pasos=[{accion:p1,punto:'',origen:Origen.OBS}];
-  const P=a.parecidosA(d);
-  if(P.length){const r=await a.avisoParecidos(d,P);if(r!=='otro'){if(r==='existente')a.closeModal();return}}
-  const code=await a.crearDoc(a.codigoNuevo(et,'POEV',P),d);if(!code)return;
-  C.idc='';a.closeModal();a.EVT('doc_nuevo',{codigo:code,...d});
-  a.toast(`Guardado ${code} como borrador. Sigue con ${p1?'el paso 2':'el primer paso'} cuando quieras.`);
-  location.hash='poev-'+code.toLowerCase();
+  if(await window.DOCS.crear({tipo:'POEV',etapa:et,titulo:tit,pasos,idc:C.idc}))C.idc='';
  }catch(e){a.toast('No se pudo guardar: '+(e&&e.message||e))}
  finally{C.busy=false;const b2=$('[data-cr=rapido-ok]');if(b2)b2.disabled=false}
 }
@@ -158,7 +151,7 @@ document.addEventListener('click',e=>{
  e.preventDefault();
  const ir=(hs,pend)=>{a.closeModal();C.pend=pend||null;if(location.hash.slice(1)===hs)a.render();else location.hash=hs};
  ({abrir,doc:elegirEtapa,'doc-et':()=>docsEtapa(b.dataset.e),
-  'doc-nuevo':()=>{a.closeModal();window.__etapaNueva=b.dataset.e;a.openEditor()},
+  'doc-nuevo':()=>{window.__etapaNueva=b.dataset.e;a.nuevoDoc()},
   cont:()=>{a.closeModal();location.hash='poev-'+b.dataset.c.toLowerCase();setTimeout(()=>a.openEditor(b.dataset.c),60)},
   linea:()=>ir('nuevo-proceso'),maq:()=>ir('maquinas','maquina'),etapa:()=>ir('procesos','etapa'),
   mat:material,'mat-doc':elegirDoc,'mat-nuevo':()=>ir('subir'),'mat-elegir':()=>adjuntar(b.dataset.c),
