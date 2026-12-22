@@ -25,6 +25,7 @@
 - **App del teléfono**: todo Kairoth instalado en Android o iPhone, a pantalla completa y con los mismos permisos. Se instala desde *Menú → App del teléfono* o con el archivo de Android ([`android/`](android/README.md)).
 - **App para anotar en planta (Kairoth Terreno, `/movil/`)**: se instala aparte en el teléfono para anotar en planta con una mano: foto, nota, proceso paso a paso con fotos o archivo. Guarda todo primero en el teléfono, también sin señal, y lo envía solo a «Por clasificar», donde se ordena en el PC. Ver [`docs/MOVIL.md`](docs/MOVIL.md).
 - **Pedido de insumos**: guarda el programa semanal de producción en Excel, propone la semana que falta pedir (en Inicio, con un clic) y avisa si el programa cambia después; calcula el pedido por SKU con las recetas por tina (tinas por producto, sobrante y envases), con desglose, historial y descarga en Excel. Antes de pedir contrasta el programa, las recetas, el Libro de Producto y lo que se pide, y dice qué no cuadra. Lleva el inventario de esos insumos: tomas de inventario, recepción de pedidos, descuento del consumo y, si se activa, pedir solo lo que falta.
+- **Detenciones**: se escriben las horas de llenado y fin de moldeado de cada producción y sale la planilla diaria de detenciones por tina (aclarado, CIP, esperas y fallas), con lo que falta por revisar. Se copia de una vez para el Excel de la planta y se imprime.
 - **Auditoría, respaldo y uso sin conexión**: todo cambio queda registrado; respaldo completo en ZIP; consulta en modo lectura si se corta la red.
 
 ## Estructura
@@ -51,6 +52,7 @@ public/              App (HTML, JS y CSS sin compilar)
   doc-simple.js      Documentos en pocos pasos: crear con la lista de pasos, varias fotos juntas, lo que falta por tarea
   proceso-simple.js  Procesos en pocos pasos: varias etapas de una vez, actividades como lista y qué falta de cada etapa
   pedido.js          Pedido de insumos: lee el programa en Excel (JSZip), calcula tinas y recetas, y escribe el Excel del pedido
+  detenciones.js     Detenciones diarias por tina: de las horas de producción a la planilla, la copia para el Excel y la impresión
   maquinas.js        Fichas de máquinas: manuales, observación en planta, cruce y manual final
   cruce.js           Lógica del cruce manual ↔ planta y del reconocimiento de anotaciones (sin interfaz)
   buscar.js          Búsqueda global

@@ -3,6 +3,13 @@
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
 Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
+## Detenciones diarias (22-12-2026)
+
+- **Motivo:** la misma hora se escribía en la ficha, en producciones diarias, en la planilla de detenciones y en el Excel.
+- **Qué cambia:** pantalla nueva `#detenciones` (`public/detenciones.js`): de las horas de producción sale la planilla, lista para copiar al Excel o imprimir.
+- **Qué no cambia:** servidor, base de datos y permisos. Los códigos, productos y equipos de cada planta se importan en Configuración; no van en el código.
+- **Pruebas:** `test/detenciones.test.js` y `test-e2e/detenciones.test.js`, con datos ficticios. Falta probar el pegado en Excel de escritorio y con usuarios.
+
 ## Pedido de insumos: solo recetas, envases y remanentes (22-12-2026)
 
 - **Motivo:** las cantidades fijas venían de una ficha que ya tenía descontada la bodega; al descontar otra vez el inventario, el pedido no era confiable. Y lo que sobra de un bidón o saco abierto no se podía anotar.

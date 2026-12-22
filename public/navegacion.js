@@ -57,6 +57,7 @@ const IC={
  kpi:SVG('<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'),
  registros:SVG('<path d="M9 5h10M9 12h10M9 19h10"/><path d="m3 5 1.5 1.5L7 4M3 12l1.5 1.5L7 11M3 19l1.5 1.5L7 18"/>'),
  pedido:SVG('<path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/>'),
+ detenciones:SVG('<circle cx="12" cy="13" r="8"/><path d="M10 10.5v5M14 10.5v5M9 2h6"/>'),
  mantencion:SVG('<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/>'),
  maquinas:SVG('<path d="M2 20V9l6 4V9l6 4V4h6v16z"/><path d="M6 17h2M11 17h2M16 17h2"/>'),
  manuales:SVG('<path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/><path d="M9 12h6M9 16h6"/>'),
@@ -95,7 +96,7 @@ function clave(r){
  return r||'inicio'}
 const tr=s=>window.I18N?window.I18N.t(s):s;
 /* los nombres pasan por el idioma elegido en este equipo (idioma.js) */
-const NOMBRE=new Proxy({asistente:'Asistente',avisos:'Avisos',preferencias:'Preferencias','api-claves':'API pública',aprobaciones:'Flujos de aprobación',mapa:'Mapa de procesos',riesgos:'Matriz de riesgos',kpi:'KPI y metas',registros:'Registros en terreno',mantencion:'Mantención',pedido:'Pedido de insumos',espacio:'Mi espacio',inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',procesos:'Procesos',get maquinas(){return T('Equipos')},manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',instalar:'App del teléfono',diagramas:'Diagramas de flujo',sipoc:'Tabla SIPOC',get productos(){return T('Productos')},puesta:'Puesta en marcha',analizar:'Procedimientos importados',notas:'Notas de terreno',subir:'Subir material',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'},{get:(o,k)=>tr(Reflect.get(o,k))});
+const NOMBRE=new Proxy({asistente:'Asistente',avisos:'Avisos',preferencias:'Preferencias','api-claves':'API pública',aprobaciones:'Flujos de aprobación',mapa:'Mapa de procesos',riesgos:'Matriz de riesgos',kpi:'KPI y metas',registros:'Registros en terreno',mantencion:'Mantención',pedido:'Pedido de insumos',detenciones:'Detenciones',espacio:'Mi espacio',inicio:'Inicio',indicadores:'Indicadores',capacitacion:'Capacitación',consulta:'Consulta por código',bandeja:'Bandeja de trabajo',pendientes:'Pendientes',procesos:'Procesos',get maquinas(){return T('Equipos')},manuales:'Documentos',capturar:'Capturar',maestra:'Lista maestra',fuentes:'Fuentes',guia:'Ayuda y guía',supervision:'Supervisión','mi-avance':'Mi trabajo',tablero:'Tablero',buscar:'Buscar',instalar:'App del teléfono',diagramas:'Diagramas de flujo',sipoc:'Tabla SIPOC',get productos(){return T('Productos')},puesta:'Puesta en marcha',analizar:'Procedimientos importados',notas:'Notas de terreno',subir:'Subir material',ajustes:'Configuración',auditoria:'Auditoría',respaldo:'Respaldo',sistema:'Estado del sistema',borrar:'Gestión de datos',mas:'Menú'},{get:(o,k)=>tr(Reflect.get(o,k))});
 /* grupo al que pertenece cada destino, para la ruta de la cabecera */
 const GRUPO={asistente:'ayuda','api-claves':'admin',preferencias:'ayuda',instalar:'ayuda',aprobaciones:'admin',kpi:'manuales',riesgos:'manuales',capacitacion:'manuales',consulta:'manuales',maestra:'manuales',fuentes:'manuales',tablero:'manuales',guia:'ayuda',ajustes:'admin',auditoria:'admin',respaldo:'admin',sistema:'admin',borrar:'admin'};
 
@@ -104,10 +105,12 @@ const GRUPO={asistente:'ayuda','api-claves':'admin',preferencias:'ayuda',instala
 const oculto=k=>{const L=(A().S().config.rubro||{}).menuOcultar||[];return L.includes(k)||(k==='mantencion'&&L.includes('maquinas'))}; // sin equipos tampoco hay su mantención
 /* con el pedido de insumos configurado, es trabajo de todas las semanas: sube a «Trabajo diario» */
 const usaPedido=()=>!!(((A().S().config||{}).pedido||{}).insumos||[]).length&&!oculto('pedido');
+/* las detenciones diarias, igual: configuradas son trabajo de todos los días */
+const usaDetenciones=()=>!!(((A().S().config||{}).detenciones||{}).productos||[]).length&&!oculto('detenciones');
 function destinos(){const a=A(),w=a.canW,ad=a.isAdmin,ap=a.canAprob,sv=equipo(),ver=L=>L.filter(([k])=>!oculto(k));
  return{
-  diario:[['inicio','#inicio'],['avisos','#avisos'],...(usaPedido()?[['pedido','#pedido']]:[]),['espacio','#espacio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],...(w||ap?[['bandeja','#bandeja']]:[])],
-  lugar:ver([['procesos','#procesos'],['mapa','#mapa'],['maquinas','#maquinas'],['mantencion','#mantencion'],['registros','#registros'],...(usaPedido()?[]:[['pedido','#pedido']]),['manuales','#manuales']]),
+  diario:[['inicio','#inicio'],['avisos','#avisos'],...(usaPedido()?[['pedido','#pedido']]:[]),...(usaDetenciones()?[['detenciones','#detenciones']]:[]),['espacio','#espacio'],...(sv?[[sv[0],'#'+sv[0]]]:[]),['pendientes','#pendientes'],...(w||ap?[['bandeja','#bandeja']]:[])],
+  lugar:ver([['procesos','#procesos'],['mapa','#mapa'],['maquinas','#maquinas'],['mantencion','#mantencion'],['registros','#registros'],...(usaPedido()?[]:[['pedido','#pedido']]),...(usaDetenciones()||!w?[]:[['detenciones','#detenciones']]),['manuales','#manuales']]),
   docs:ver([...(w||ap?[['tablero','#tablero']]:[]),['maestra','#maestra'],['fuentes','#fuentes'],...(ad?[['capacitacion','#capacitacion']]:[]),...(w||ap?[['indicadores','#indicadores'],['kpi','#kpi'],['riesgos','#riesgos']]:[])]),
   ayuda:[['guia','#guia'],['asistente','#asistente'],['preferencias','#preferencias'],['instalar','#instalar']],
   admin:[['ajustes','#ajustes'],...(ad?[['aprobaciones','#aprobaciones'],['api-claves','#api-claves']]:[]),...(ap?[['auditoria','#auditoria']]:[]),['respaldo','#respaldo'],...(ad?[['sistema','#sistema']]:[]),...(w?[['borrar','#borrar']]:[])]}}
