@@ -7,7 +7,7 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
 
 - **Motivo:** llevar todo el sistema a un mismo nivel de diseño, que se vea bien en cualquier equipo, y tener en el teléfono una app con todo (Kairoth Terreno solo captura).
 - **Qué cambia:** auditoría de las 43 pantallas con medidas antes y después, en [`AUDITORIA_DISENO.md`](AUDITORIA_DISENO.md); navegación propia para teléfono, tablet y computador; formularios, tablas y colores; Kairoth instalable en Android y iPhone, con archivo de Android firmado (`android/`).
-- **Errores corregidos:** el cursor que saltaba al primer campo y juntaba dos respuestas; los avisos que nunca llegaban en Android; «atrás» de Android que cerraba la pantalla con un formulario abierto. El primero también explicaba las fallas intermitentes de `test-e2e/proceso-simple.test.js`.
+- **Errores corregidos:** el cursor que saltaba al primer campo y juntaba dos respuestas; los avisos que nunca llegaban en Android; «atrás» de Android que cerraba la pantalla con un formulario abierto; el aviso de versión nueva, que en el teléfono salía cortado, no llegaba a una pantalla abierta por primera vez y aparecía de más justo después de publicar. El primero también explicaba las fallas intermitentes de `test-e2e/proceso-simple.test.js`.
 - **Qué no cambia:** servidor, base de datos, permisos, reglas de aprobación y documentos impresos.
 - **Pruebas:** `test/app-telefono.test.js` y `test-e2e/telefono.test.js`, más las que ya existían. Falta probarlo en un Android y un iPhone físicos, y con usuarios.
 

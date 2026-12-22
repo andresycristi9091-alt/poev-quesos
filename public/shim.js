@@ -548,10 +548,15 @@ fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
 /* versión nueva: el service worker se actualiza solo; se avisa para recargar (útil en tablets que quedan abiertas todo el turno) */
 const APPV='2026.12.22';
 if('serviceWorker'in navigator)addEventListener('load',()=>{
-  const had=!!navigator.serviceWorker.controller;let last=Date.now(),shown=false;
+  let last=Date.now(),shown=false;
+  /* con qué versión se abrió esta página: la publicada (la red va primero) o, sin conexión, la última guardada en el equipo */
+  const num=t=>Math.max(0,...[...t.matchAll(/kairoth-v(\d+)/g)].map(m=>+m[1])),guardada=async()=>num(String(await caches.keys()));
+  const abierta=fetch('/sw.js').then(r=>r.text()).then(t=>num(t)||guardada()).catch(guardada).catch(()=>0);
   navigator.serviceWorker.register('/sw.js').then(r=>{const up=()=>{if(Date.now()-last<6e5)return;last=Date.now();r.update().catch(()=>{})};setInterval(up,36e5);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()})}).catch(()=>{});
-  navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!had||shown)return;shown=true;
-    const d=document.createElement('div');d.id='upd';d.setAttribute('role','status');d.innerHTML='<span>Hay una versión nueva de la app.</span><button type="button" class="p">Actualizar</button><button type="button" aria-label="Cerrar aviso">✕</button>';
+  navigator.serviceWorker.addEventListener('controllerchange',async()=>{
+    /* primera instalación, o página que ya se cargó con lo nuevo: no hay nada que actualizar */
+    if(await guardada()<=await abierta||shown)return;shown=true;
+    const d=document.createElement('div');d.id='upd';d.setAttribute('role','status');d.innerHTML='<span>Hay una versión nueva.</span><button type="button" class="p">Actualizar</button><button type="button" aria-label="Cerrar aviso">✕</button>';
     d.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.classList.contains('p'))location.reload();else d.remove()});document.body.append(d)});
 });
 /* errores de la app: se informan al servidor (máx. 5 distintos por carga) para que el administrador los vea en Auditoría */

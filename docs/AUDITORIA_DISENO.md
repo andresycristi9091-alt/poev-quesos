@@ -40,6 +40,7 @@ De los 54 que siguen bajo 44 px, 29 son enlaces de 38 a 42 px de alto. Los otros
 | La cabecera se salía del ancho en tablet | Reordenada. El buscador conserva su tamaño |
 | En el teléfono se cortaba la matriz de riesgos | Se ajusta al ancho |
 | Si el servidor no respondía, quedaban una barra vacía y un buscador que no funcionaba | Solo el motivo y «Reintentar» |
+| El aviso de versión nueva salía cortado en el teléfono, no llegaba a una pantalla abierta por primera vez y aparecía de más justo después de publicar | Se lee completo y avisa solo a la pantalla que quedó atrás |
 
 ### Navegación
 - **Teléfono**: cabecera con el nombre de la pantalla y una flecha para volver a la lista con sus filtros; barra inferior con cinco accesos; el menú sube desde abajo con todas las secciones, el buscador y la cuenta.

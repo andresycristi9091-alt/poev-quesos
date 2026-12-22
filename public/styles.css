@@ -300,7 +300,7 @@ details.card>summary{min-height:28px}
 .tw{overflow-x:auto}
 .mtab{font-size:.88rem}.mtab td,.mtab th{vertical-align:top}.mtab th{white-space:nowrap}
 .chip.okc{background:var(--ok-s);color:var(--ok-t)}.chip.warnc{background:var(--bor-s);color:var(--bor-t)}
-#netst{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 14px);z-index:97;background:var(--steel);color:#fff;padding:8px 16px;border-radius:99px;font-size:.88rem;font-weight:700;box-shadow:var(--sh);max-width:calc(100% - 24px);text-align:center}
+#netst{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 14px);z-index:97;background:var(--steel);color:#fff;padding:8px 16px;border-radius:20px;font-size:.88rem;font-weight:700;box-shadow:var(--sh);width:max-content;max-width:calc(100% - 24px);text-align:center}
 #netst.off{background:#7a2b00}
 @media print{#netst{display:none}}
 .filt select,.filt input[type=date]{width:auto;flex:0 1 190px;min-width:140px}
@@ -321,8 +321,8 @@ details.card>summary{min-height:28px}
 .gsi.on{outline:2px solid var(--blue);outline-offset:-2px}
 .gsf{color:var(--mut);overflow-wrap:anywhere}
 .gsi mark{background:light-dark(#ffe5ad,#5a4718);color:inherit;border-radius:3px;padding:0 1px}
-#upd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 16px);z-index:60;display:flex;align-items:center;gap:10px;background:var(--steel);color:#fff;padding:8px 8px 8px 16px;border-radius:14px;box-shadow:0 10px 30px #0005;max-width:calc(100% - 24px)}
-#upd button{min-height:40px}#upd button:not(.p){background:transparent;color:#fff;border-color:#fff5}
+#upd{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 16px);z-index:60;display:flex;align-items:center;gap:8px;background:var(--steel);color:#fff;padding:8px 8px 8px 14px;border-radius:14px;box-shadow:0 10px 30px #0005;width:max-content;max-width:calc(100% - 24px)}
+#upd button{min-height:44px;flex:none}#upd button:not(.p){background:transparent;color:#fff;border-color:#fff5}
 
 
 /* borrar */

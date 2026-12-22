@@ -3,10 +3,12 @@
    - ninguna pantalla se sale del ancho, de 320 px a 1920 px y con el teléfono acostado;
    - «atrás» de Android cierra lo que está abierto encima antes de cambiar de pantalla;
    - los avisos se muestran por el service worker, que es la única vía que Android acepta;
+   - al publicar una versión, se avisa a la pantalla que quedó atrás y no a la que ya se abrió con lo nuevo;
    - la página para instalarla explica los pasos y entrega el archivo de Android;
    - los formularios en diálogo ordenan sus campos en columnas y no roban el foco;
    - si el servidor no responde, se ve el motivo y cómo seguir, sin barras vacías. */
 const test = require('node:test');
+const http = require('node:http');
 const assert = require('node:assert/strict');
 const { preparar, entrar, texto, hayNavegador } = require('./_navegador');
 const opc = { skip: hayNavegador ? false : 'Requiere Playwright' };
@@ -199,6 +201,33 @@ test('Terreno: el ingreso muestra su ícono y no dice «Todo enviado» antes de 
     assert.ok(await page.evaluate(() => { const i = document.querySelector('.mv-card img, form img, main img'); return i && i.complete && i.naturalWidth > 0 }));
     assert.equal(await page.evaluate(() => getComputedStyle(document.activeElement).outlineStyle), 'none', 'el contenido recibe el foco sin dibujar un marco');
   } finally { await ctx.close() }
+});
+
+test('al publicar una versión se avisa a la pantalla que quedó atrás, no a la que ya se abrió con lo nuevo', opc, async () => {
+  let version = 'kairoth-v900001';
+  /* el mismo servidor, con la versión publicada que se indique */
+  const sitio = http.createServer((q, r) => q.pipe(http.request(E.url + q.url, { method: q.method, headers: q.headers }, x => {
+    if (q.url !== '/sw.js') { r.writeHead(x.statusCode, x.headers); x.pipe(r); return }
+    const partes = []; x.on('data', d => partes.push(d));
+    x.on('end', () => { r.writeHead(200, { 'content-type': 'text/javascript', 'cache-control': 'no-cache' }); r.end(String(Buffer.concat(partes)).replace(/kairoth-v\d+/, version)) });
+  })));
+  await new Promise(ok => sitio.listen(0, ok));
+  const url = 'http://localhost:' + sitio.address().port;
+  const cambios = (page, n) => page.waitForFunction(k => window.cambios >= k, n, { timeout: 20000 });
+  const contar = () => navigator.serviceWorker.addEventListener('controllerchange', () => { window.cambios = (window.cambios || 0) + 1 });
+  const { page, ctx } = await entrar({ url, nav: { newContext: async o => { const c = await E.nav.newContext(o); await c.addInitScript(contar); return c } } }, 'demo.admin', '#inicio', TEL);
+  try {
+    await cambios(page, 1);
+    assert.equal(await page.locator('#upd').count(), 0, 'la primera instalación no es una versión nueva');
+    version = 'kairoth-v900002';
+    const nueva = await ctx.newPage(); await nueva.goto(url + '/#inicio');
+    await cambios(nueva, 1); await cambios(page, 2);
+    await page.waitForSelector('#upd', { timeout: 5000 });
+    assert.equal(await nueva.locator('#upd').count(), 0, 'la que se abrió con lo nuevo no tiene nada que actualizar');
+    assert.equal(await page.locator('#upd button.p').evaluate(b => b.scrollWidth <= b.clientWidth), true, '«Actualizar» se lee completo');
+    await page.click('#upd button.p');
+    await page.waitForFunction(() => !document.querySelector('#upd') && document.querySelector('main h1'));
+  } finally { await ctx.close(); sitio.closeAllConnections(); await new Promise(ok => sitio.close(ok)) }
 });
 
 test('si el servidor no responde, dice el motivo y deja reintentar, sin barras vacías', opc, async () => {
