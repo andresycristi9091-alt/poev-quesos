@@ -3,6 +3,14 @@
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
 Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
+## Pedido de insumos: solo recetas, envases y remanentes (22-12-2026)
+
+- **Motivo:** las cantidades fijas venían de una ficha que ya tenía descontada la bodega; al descontar otra vez el inventario, el pedido no era confiable. Y lo que sobra de un bidón o saco abierto no se podía anotar.
+- **Qué cambia:** opción «Pedir solo lo que sale de las recetas»; conteo de envases cerrados y lo abierto; balance de cada insumo (necesita, hay, se pide, quedará). Código en `public/pedido.js` (`desglose`, `deEnvases`, `disponible`).
+- **Corregido:** al pedir una semana con la anterior sin cerrar, se descontaba un stock que la anterior todavía iba a usar.
+- **Qué no cambia:** servidor, base de datos y la ficha propia de Excel. Sin activar la opción, las cantidades fijas se piden como antes.
+- **Pruebas:** `test/pedido.test.js` y `test-e2e/pedido.test.js`, con datos ficticios. Falta probarlo en un teléfono físico y con usuarios.
+
 ## Diseño completo y app del teléfono (22-12-2026)
 
 - **Motivo:** llevar todo el sistema a un mismo nivel de diseño, que se vea bien en cualquier equipo, y tener en el teléfono una app con todo (Kairoth Terreno solo captura).

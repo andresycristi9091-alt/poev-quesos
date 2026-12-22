@@ -280,3 +280,33 @@ test('pedido de insumos: la revisión del cruce contrasta programa, recetas y Li
     assert.deepEqual(errores, []);
   } finally { await E.cerrar() }
 });
+
+test('pedido de insumos: solo recetas, envases con remanente y balance', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar(), XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', q = CFG.pedido;
+  const cfg = { pedido: { ...q, descontarStock: true, soloRecetas: true, recetas: [...q.recetas, { prod: 'QDUR_1', insumo: '400', cant: 2.375 }],
+    insumos: [...q.insumos.slice(0, 2), { id: 'c', area: 'QUESERIA', sku: '400', desc: 'Cuajo', um: 'BIDON', tipo: 'receta', umReceta: 'L', contenido: 20 }, { id: 's', area: 'SALADERO', sku: '500', desc: 'Sal', um: 'PALLET', tipo: 'manual', manual: 1 }] } };
+  try {
+    const { page, errores } = await entrar(E, 'demo.editor', '#pedido?ver=config');
+    await page.setInputFiles('#pdcfgimp', { name: 'pedido.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(cfg)) });
+    await page.waitForSelector('text=Configuración importada'); assert.ok(await page.isChecked('#pd-solo'));
+    await page.goto(E.url + '/#pedido');
+    await page.setInputFiles('#pdfile', { name: 'Programa.xlsx', mimeType: XLSX, buffer: Buffer.from(await P.aXlsx(JSZip, [{ nombre: 'SEMANA 7', filas: FILAS }])) });
+    await page.waitForSelector('.pdsems button'); await Promise.all([page.waitForEvent('download'), page.locator('.pdsems button').first().click()]); await page.waitForSelector('.pdbar');
+    const fila = d => page.locator('.pdt tr', { hasText: d }).first(), t = async d => (await fila(d).innerText()).replace(/\s+/g, ' ');
+    assert.match(await t('Cuajo'), /Necesita 19 L · hay 0 L · se pide 20 L · quedará 1 L/); assert.equal(await page.inputValue('#pdm-c'), '1');
+    assert.equal(await page.inputValue('#pdm-s'), '0'); assert.match(await texto(page, '#pdrev'), /no tiene receta y no va en el pedido: Sal \(guía: 1 PALLET\)/);
+    // toma de inventario: 1 bidón cerrado y 3,5 L en uno abierto
+    await page.goto(E.url + '/#pedido?ver=inventario'); await page.fill('#pde-400', '1'); await page.fill('#pdi-400', '3.5'); await page.click('[data-pd=iconteo]'); await page.waitForSelector('text=Conteo guardado');
+    assert.match(await t('Cuajo'), /1 BIDON \+ 3,5 L en uno abierto .* 1,175 BIDON/); assert.match(await texto(page, '.pdv'), /1 cerrados \+ 3,5 L en abiertos/);
+    await page.selectOption('#pdmsku', '400'); await page.selectOption('#pdmtipo', 'salida'); await page.selectOption('#pdmen', 'suelto'); await page.fill('#pdmcant', '2.5'); await page.click('[data-pd=imov]'); await page.waitForSelector('text=Movimiento registrado');
+    assert.match(await t('Cuajo'), /1 BIDON \+ 1 L en uno abierto/);
+    if (process.env.FOTOS) await page.screenshot({ path: process.env.FOTOS + '/inv.png', fullPage: true });
+    await page.setViewportSize({ width: 390, height: 844 }); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cabe en el celular');
+    if (process.env.FOTOS) await page.screenshot({ path: process.env.FOTOS + '/inv-m.png', fullPage: true });
+    await page.goto(E.url + '/#pedido'); await page.waitForSelector('.pdbar');
+    assert.match(await t('Cuajo'), /hay 21 L \(1 BIDON \+ 1 L en uno abierto\) · se pide 0 L · quedará 2 L/); assert.equal(await page.inputValue('#pdm-c'), '0');
+    if (process.env.FOTOS) await page.screenshot({ path: process.env.FOTOS + '/ped-m.png', fullPage: true });
+    await page.setViewportSize({ width: 1280, height: 900 }); if (process.env.FOTOS) await page.screenshot({ path: process.env.FOTOS + '/ped.png', fullPage: true });
+    assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});
