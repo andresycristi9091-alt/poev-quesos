@@ -29,11 +29,11 @@ test('Procesos en móvil permite cambiar de vista y filtrar desde el resumen sin
   const { page: p, ctx, errores } = await entrar(E, 'demo.admin', '#procesos', movil);
   try {
     const mas = p.locator('.vistas-doc [data-nav=vistas]');
-    const diagrama = p.locator('.vistas-doc a[href="#diagramas"]');
-    assert.equal(await diagrama.isVisible(), false);
+    const sipoc = p.locator('.vistas-doc a[href="#sipoc"]');
+    assert.equal(await sipoc.isVisible(), false);
     await mas.click();
-    assert.equal(await diagrama.isVisible(), true);
-    await diagrama.press('Escape');
+    assert.equal(await sipoc.isVisible(), true);
+    await sipoc.press('Escape');
     assert.equal(await mas.getAttribute('aria-expanded'), 'false');
     assert.ok(await mas.evaluate(el => el === document.activeElement));
     await p.fill('#lista-q', 'recepcion');

@@ -13,22 +13,24 @@ const efields=()=>{const c=(A().S().config.campos||{}).etapa;return Array.isArra
 const enc=encodeURIComponent;
 
 /* ---------- lista de procesos ---------- */
+let ORDENAR=false; // «Ordenar»: muestra las flechas y el estado de cada etapa para cambiarlos en la lista
 function vProcesos(){
- const a=A(),E=a.etapas(),st=window.FLOW?FLOW.stats():{done:0,total:E.length,final:false},pct=st.total?Math.round(st.done/st.total*100):0,act=a.activos();
+ const a=A(),ORD=ORDENAR&&a.canW,E=a.etapas(),st=window.FLOW?FLOW.stats():{done:0,total:E.length,final:false},pct=st.total?Math.round(st.done/st.total*100):0,act=a.activos();
  const cnt={};LEVS.forEach(l=>cnt[l]=E.filter(e=>levE(e)===l).length);
  const row=(e,i,arr)=>{const ds=act.filter(p=>p.etapa===e.id),ap=ds.filter(p=>p.estado==='Aprobado').length,na=(e.actividades||[]).filter(x=>x.desc).length;
-  return`<tr data-buscar="${esc([e.id,e.nombre,e.resp,e.descripcion].join(' '))}" data-estado="${esc(levE(e))}"><td style="white-space:nowrap">${a.canW?`<button class="sm" data-pa="up" data-orden="${i?'':'limite'}" data-id="${esc(e.id)}" ${i?'':'disabled'} aria-label="Subir ${esc(e.id)}">↑</button><button class="sm" data-pa="down" data-orden="${i<arr.length-1?'':'limite'}" data-id="${esc(e.id)}" ${i<arr.length-1?'':'disabled'} aria-label="Bajar ${esc(e.id)}">↓</button>`:esc(e.orden)}</td><td><a href="#proceso-${enc(e.id)}"><b>${esc(e.id)}</b> · ${esc(e.nombre||'')}</a>${e.descripcion?`<div class="sm mut">${esc(e.descripcion)}</div>`:''}</td><td>${a.canW?`<select data-pl="${esc(e.id)}" aria-label="Estado del levantamiento de ${esc(e.id)}" style="min-width:170px">${LEVS.map(l=>`<option ${levE(e)===l?'selected':''}>${l}</option>`).join('')}</select>`:levChip(levE(e))}</td><td>${na||'<span class="mut">–</span>'}</td><td>${ds.length?`<a href="${A().rutaDocsEtapa(e.id)}" aria-label="Ver los ${ds.length} documentos de ${esc(e.nombre||e.id)}">${ds.length} · ${ap} aprob.</a>`:'<span class="mut">–</span>'}</td><td>${esc(e.resp||'')}</td></tr>`};
- const tb=(list,t)=>list.length?`<section class="grupo-etapas"><h2>${t}</h2><div class="scroll"><table class="stack"><thead><tr><th>Orden</th><th>Etapa</th><th>Levantamiento</th><th>Actividades</th><th>Documentos</th><th>Responsable</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div></section>`:'';
+  return`<tr data-buscar="${esc([e.id,e.nombre,e.resp,e.descripcion].join(' '))}" data-estado="${esc(levE(e))}"><td class="ord" style="white-space:nowrap">${ORD?`<button class="sm" data-pa="up" data-orden="${i?'':'limite'}" data-id="${esc(e.id)}" ${i?'':'disabled'} aria-label="Subir ${esc(e.id)}">↑</button><button class="sm" data-pa="down" data-orden="${i<arr.length-1?'':'limite'}" data-id="${esc(e.id)}" ${i<arr.length-1?'':'disabled'} aria-label="Bajar ${esc(e.id)}">↓</button>`:''}</td><td><a href="#proceso-${enc(e.id)}"><b>${esc(e.id)}</b> · ${esc(e.nombre||'')}</a>${e.descripcion||e.resp?`<div class="sm mut">${esc([e.descripcion,e.resp?'Responsable: '+e.resp:''].filter(Boolean).join(' · '))}</div>`:''}</td><td>${ORD?`<select data-pl="${esc(e.id)}" aria-label="Estado del levantamiento de ${esc(e.id)}" style="min-width:170px">${LEVS.map(l=>`<option ${levE(e)===l?'selected':''}>${l}</option>`).join('')}</select>`:levChip(levE(e))}</td><td>${na||'<span class="mut">–</span>'}</td><td>${ds.length?`<a href="${A().rutaDocsEtapa(e.id)}" aria-label="Ver los ${ds.length} documentos de ${esc(e.nombre||e.id)}">${ds.length} · ${ap} aprob.</a>`:'<span class="mut">–</span>'}</td><td>${window.PROCS.celda(e,ds.length)}</td></tr>`};
+ const tb=(list,t)=>list.length?`<section class="grupo-etapas${ORD?' ordenando':''}"><h2>${t}</h2><div class="scroll"><table class="stack"><thead><tr><th class="ord">Orden</th><th>Etapa</th><th>Levantamiento</th><th>Actividades</th><th>Documentos</th><th>Qué sigue</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div></section>`:'';
  const puesta=window.XV&&XV.puesta;
  const n=Object.keys((a.S().config.procesos||{}).items||{}).length;
  const enlace=(id,ic,nom)=>`<a href="#${id}">${NAVEG.icono(ic)}${nom}</a>`;
  return`<div class="pgh procesos-h"><h1>Procesos</h1>
- ${a.canW&&E.length?`<div class="row">${puesta?'<a class="btn" href="#nuevo-proceso">Ingresar nuevo proceso</a>':''}<button class="p" data-pa="nueva">+ Nueva etapa</button></div>`:''}</div>
- <nav class="vistas-doc" aria-label="Vistas de procesos" data-vista="procesos">
+ ${a.canW&&E.length?`<div class="row">${E.length>1?`<button data-pa="ordenar" aria-pressed="${ORD}">${ORD?'Listo':'Ordenar'}</button>`:''}<button class="p" data-px="nuevas">+ Agregar etapas</button></div>`:''}</div>
+ <nav class="vistas-doc vistas-corta" aria-label="Vistas de procesos" data-vista="procesos">
    <a href="#procesos" aria-current="page">${NAVEG.icono('procesos')}Etapas</a>
-   ${puesta?enlace('puesta','pendientes','Hojas de ruta'+(n?' ('+n+')':'')):''}
+   ${enlace('diagramas','tablero','Diagramas de flujo')}${puesta&&n?enlace('puesta','pendientes','Hojas de ruta ('+n+')'):''}
    <button type="button" data-nav="vistas" aria-expanded="false" aria-label="Más vistas de procesos">Más</button>
-   ${enlace('diagramas','tablero','Diagramas de flujo')}${enlace('sipoc','maestra','SIPOC')}${enlace('productos','maquinas',esc(T('Productos')))}
+   ${a.canW&&puesta&&E.length?enlace('nuevo-proceso','subir','Ingresar nuevo proceso'):''}${puesta&&!n?enlace('puesta','pendientes','Hojas de ruta'):''}
+   ${enlace('sipoc','maestra','SIPOC')}${enlace('productos','maquinas',esc(T('Productos')))}
    ${enlace('analizar','analizar','Procedimientos importados')}
  </nav>
  ${E.length?`
@@ -38,10 +40,10 @@ function vProcesos(){
 </div>
  ${a.buscadorLista('Etapa, código o responsable',LEVS)}
  ${tb(E.filter(e=>!isApoyo(e)),'Etapas principales')}${tb(E.filter(isApoyo),'Procesos de apoyo')}`:
- a.canW?NAVEG.inicioModulo('procesos','Define la primera etapa',
- 'Divide el proceso en partes fáciles de reconocer. Por ejemplo, en recepción se comprueba el estado de los materiales.',
- `<button class="p" data-pa="nueva">+ Nueva etapa</button>${puesta?'<a class="btn" href="#nuevo-proceso">Ingresar nuevo proceso</a>':''}`,
- [['Define el alcance','Indica dónde comienza y termina la etapa.'],['Ordena las actividades','Registra qué se hace, en qué orden y quién lo hace.'],['Comprueba el flujo','Abre Diagramas de flujo para revisar la secuencia.']]):
+ a.canW?NAVEG.inicioModulo('procesos','Escribe las etapas de tu proceso',
+ 'Una por línea, en el orden en que ocurren. El código y el orden se ponen solos.',
+ `<button class="p" data-px="nuevas">+ Agregar etapas</button>${puesta?'<a class="btn" href="#nuevo-proceso">Ingresar nuevo proceso</a>':''}`,
+ [['Agrega las etapas','Los tramos grandes del proceso, como recepción o envasado.'],['Escribe las actividades','Qué se hace en cada etapa, una por línea.'],['Revisa el flujo','Los diagramas se dibujan solos.']]):
  '<div class="empty">Aún no hay etapas. El equipo de edición puede añadir la primera.</div>'}`;
 }
 
@@ -58,30 +60,32 @@ function sinEtapa(id){const a=A(),r=a.ready||{};
 function vProceso(id){
  const a=A(),e=(a.S().etapas||{})[id];if(!e)return sinEtapa(id);
  const E={id,...e},ds=a.activos().filter(p=>p.etapa===id),acts=(e.actividades||[]).filter(x=>x.desc),Q=a.productos().filter(q=>(q.etapas||[]).includes(id));
- const box=(t,v)=>`<div class="card sp"><b>${t}</b>${lines(v).length?'<ul>'+lines(v).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':`<p class="mut sm">Sin datos. <span class="pc">${esc(a.PC)}</span></p>`}</div>`;
+ const box=(t,v)=>`<div class="card sp"><b>${t}</b>${lines(v).length?'<ul>'+lines(v).map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<p class="mut sm">Sin datos</p>'}</div>`;
  const all=a.etapas(),sig=Array.isArray(e.sig)?e.sig.map(x=>x+' · '+a.etName(x)).join(', ')||'Fin del flujo':(()=>{const P=all.filter(x=>!isApoyo(x)),i=P.findIndex(x=>x.id===id);return isApoyo(E)?'No aplica (proceso de apoyo)':P[i+1]?P[i+1].id+' · '+P[i+1].nombre+' (automático, por orden)':'Fin del flujo (automático)'})();
- const TT=window.FLOW?FLOW.TACT:[];
+ const TT=window.FLOW?FLOW.TACT:[],hayS=['proveedores','entradas','salidas','clientes'].some(k=>lines(e[k]).length);
  const migas=window.Mapa?window.Mapa.ruta((a.S().config||{}).mapa||{},a.S().etapas||{},id):[],subs=Object.entries(a.S().etapas||{}).filter(([k,x])=>k!==id&&x&&x.padre===id);
  return`<p class="sm"><a href="${esc(a.volverLista('procesos'))}">← Procesos</a>${migas.length>1?` · <a href="#mapa">Mapa</a> › ${migas.slice(0,-1).map(m=>m.k==='macro'?esc(m.nombre):`<a href="#proceso-${enc(m.id)}">${esc(m.id)}</a>`).join(' › ')}`:''}</p>${subs.length?`<p class="sm">Subprocesos: ${subs.map(([k,x])=>`<a href="#proceso-${enc(k)}">${esc(k)} · ${esc(x.nombre||'')}</a>`).join(', ')}</p>`:''}
  <div class="row" style="justify-content:space-between"><div><div class="row"><b>${esc(id)}</b>${levChip(levE(E))}<span class="chip">${isApoyo(E)?'Proceso de apoyo':'Etapa principal'} · orden ${esc(e.orden)}</span></div><h1 style="margin-top:6px">${esc(e.nombre||id)}</h1><p class="mut" style="margin:0">${esc(e.descripcion||'')}</p></div>
- <div class="row">${a.canW?`<button class="p" data-pa="editar" data-id="${esc(id)}">Editar todo</button><button data-pa="nuevodoc" data-id="${esc(id)}">+ Documento de esta etapa</button><button data-tn="anotar" data-etapa="${esc(id)}">Anotar en terreno</button><button class="x" data-pa="borrar" data-id="${esc(id)}">Borrar etapa</button>`:''}</div></div>
- ${a.canW?`<div class="row" style="margin:12px 0"><label for="plv" style="margin:0">Estado del levantamiento</label><select id="plv" data-pl="${esc(id)}" style="width:auto">${LEVS.map(l=>`<option ${levE(E)===l?'selected':''}>${l}</option>`).join('')}</select></div>`:''}
- <section><h2>Datos del levantamiento</h2>${a.tbl(['Dato','Valor'],[['Responsable del proceso',esc(e.resp)],['Entrevistados / participantes',esc(e.participantes)],['Fecha de levantamiento',a.fmtD(e.fechaLev)],['Siguiente etapa',esc(sig)],['Equipos',esc(lines(e.equipos).join(', '))],['Riesgos y observaciones',esc(e.obs)],['Productos que pasan por aquí',Q.map(q=>esc(q.nombre)).join(', ')||'<span class="mut">Todos (sin flujo propio definido)</span>'],...efields().map(f=>[esc(f.l),esc(a.fieldShow(f,(e.extra||{})[f.k]))])].filter(r=>r[1]!==undefined))}</section>
- <section><h2>SIPOC</h2><div class="sipocg">${box('Proveedores',e.proveedores)}${box('Entradas',e.entradas)}<div class="card sp" style="background:var(--steel);color:#fff"><b>Proceso</b><p style="margin:6px 0 0">${esc(e.nombre||id)}</p><p class="sm" style="color:#cfd8df">${acts.length} actividades</p></div>${box('Salidas',e.salidas)}${box('Clientes',e.clientes)}</div></section>
- <section><h2>Actividades (${acts.length})</h2>${acts.length?a.tbl(['N°','Tipo','Actividad','Responsable','Tiempo','★ / ⚠','Si «No»'],acts.map((x,i)=>[String(i+1),esc((TT.find(t=>t[0]===x.tipo)||TT[0]||[])[1]||''),esc(x.desc),esc(x.resp),x.tiempo?esc(x.tiempo)+' min':'',(x.pcc?'★':'')+(x.riesgo?' ⚠':''),x.tipo==='dec'?esc([x.no,x.vuelve?'vuelve a la actividad '+x.vuelve:''].filter(Boolean).join(' · ')):''])):`<div class="empty">Sin actividades todavía. ${a.canW?'Toca «Editar todo» y agrégalas en orden: el diagrama se dibuja solo.':''}</div>`}</section>
+ <div class="row">${a.canW?`<button data-px="doc" data-id="${esc(id)}">+ Documento de esta etapa</button>
+ <details class="ds-vistas px-mas"><summary>Más acciones</summary><div class="px-mm"><button data-pa="editar" data-id="${esc(id)}">Editar ficha completa</button><button data-tn="anotar" data-etapa="${esc(id)}">Anotar en terreno</button><label for="plv">Estado del levantamiento</label><select id="plv" data-pl="${esc(id)}">${LEVS.map(l=>`<option ${levE(E)===l?'selected':''}>${l}</option>`).join('')}</select><button class="x" data-pa="borrar" data-id="${esc(id)}">Borrar etapa</button></div></details>`:''}</div></div>
+ ${window.PROCS.panel(E,ds.length)}
+ <section><div class="row px-h"><h2>Actividades (${acts.length})</h2>${a.canW&&acts.length?`<button class="sm" data-px="act" data-id="${esc(id)}">Editar lista</button><button class="sm" data-pa="editar" data-id="${esc(id)}">Quién, tiempo y ★</button>`:''}</div>${acts.length?a.tbl(['N°','Tipo','Actividad','Responsable','Tiempo','★ / ⚠','Si «No»'],acts.map((x,i)=>[String(i+1),esc((TT.find(t=>t[0]===x.tipo)||TT[0]||[])[1]||''),esc(x.desc),esc(x.resp),x.tiempo?esc(x.tiempo)+' min':'',(x.pcc?'★':'')+(x.riesgo?' ⚠':''),x.tipo==='dec'?esc([x.no,x.vuelve?'vuelve a la actividad '+x.vuelve:''].filter(Boolean).join(' · ')):''])):`<div class="empty">Sin actividades todavía. ${a.canW?'Escríbelas en orden, una por línea: el diagrama se dibuja solo.':''}</div>`}</section>
  ${acts.length&&window.FLOW?`<section><h2 style="margin:0">Diagrama de flujo de la etapa</h2>${FLOW.viewer?FLOW.viewer(()=>FLOW.etapaModel(E),'Etapa_'+id):`<div class="flowbox">${a.safe(FLOW.etapaSVG,E)}</div>`}</section>`:''}
  <section><h2>Documentos de la etapa (${ds.length})</h2>${ds.length?`<p class="sm"><a href="${a.rutaDocsEtapa(id)}">Ver documentos de la etapa en la lista, con filtros</a></p>`:''}${ds.length?'<div class="grid">'+ds.map(p=>`<a class="card" href="#poev-${esc(p.codigo.toLowerCase())}"><b>${esc(p.codigo)}</b> <span class="chip st-${esc((p.estado||'Borrador').split(' ')[0])}">${esc(p.estado||'Borrador')}</span><div style="font-weight:700;margin-top:4px">${esc(p.titulo)}</div></a>`).join('')+'</div>':'<p class="mut">Sin documentos todavía.</p>'}</section>
+ <section><div class="row px-h"><h2>Datos de la etapa</h2>${a.canW?`<button class="sm" data-px="datos" data-id="${esc(id)}">Editar datos</button>`:''}</div>${a.tbl(['Dato','Valor'],[['Responsable del proceso',esc(e.resp)],['Entrevistados / participantes',esc(e.participantes)],['Fecha de levantamiento',a.fmtD(e.fechaLev)],['Siguiente etapa',esc(sig)],['Equipos',esc(lines(e.equipos).join(', '))],['Riesgos y observaciones',esc(e.obs)],['Productos que pasan por aquí',Q.map(q=>esc(q.nombre)).join(', ')||'<span class="mut">Todos (sin flujo propio definido)</span>'],...efields().map(f=>[esc(f.l),esc(a.fieldShow(f,(e.extra||{})[f.k]))])].filter(r=>r[1]!==undefined&&r[1]!==''))}
+ ${hayS?`<h3>Entradas y salidas (SIPOC)</h3><div class="sipocg">${box('Proveedores',e.proveedores)}${box('Entradas',e.entradas)}<div class="card sp" style="background:var(--steel);color:#fff"><b>Proceso</b><p style="margin:6px 0 0">${esc(e.nombre||id)}</p><p class="sm" style="color:#cfd8df">${acts.length} actividades</p></div>${box('Salidas',e.salidas)}${box('Clientes',e.clientes)}</div>`:''}</section>
 `;
 }
 
 /* ---------- formulario completo de la etapa ---------- */
-let ED=null,EDid=null;
+let ED=null,EDid=null,EDbase,EDlev;
 const setp=(o,p,v)=>{const k=p.split('.');let x=o;for(let i=0;i<k.length-1;i++){const n=/^\d+$/.test(k[i])?+k[i]:k[i];if(x[n]==null)x[n]=/^\d+$/.test(k[i+1])?[]:{};x=x[n]}x[/^\d+$/.test(k.at(-1))?+k.at(-1):k.at(-1)]=v};
 function sync(){if(!ED)return;document.querySelectorAll('#ped [data-pk]').forEach(el=>setp(ED,el.dataset.pk,el.type==='checkbox'?el.checked:el.value));
  const auto=$('#ped [data-psauto]');if(auto){if(auto.checked)delete ED.sig;else ED.sig=[...document.querySelectorAll('#ped [data-psig]')].filter(x=>x.checked).map(x=>x.dataset.psig)}}
 function openForm(id){
  const a=A(),E=a.S().etapas||{};EDid=id||null;
  ED=id?structuredClone({...E[id],id}):{id:'',nombre:'',descripcion:'',orden:Math.max(0,...Object.values(E).map(x=>+x.orden||0))+1,tipo:'principal',lev:'Por levantar',actividades:[]};
+ EDbase=id&&a.db&&a.db.ver?a.db.ver('etapas/'+id):0;EDlev=levE(ED);
  ED.newId=ED.id;CODED=!!id;ABIERTOS=new Set(id&&(ED.actividades||[]).length?['act']:[]);if(!Array.isArray(ED.actividades))ED.actividades=[];if(!ED.tipo)ED.tipo=isApoyo({...ED,id:ED.id})?'apoyo':'principal';
  a.modal(id?'Editar etapa '+id:'Nueva etapa','<div id="ped"></div>','<button class="p" data-pa="guardar">'+(id?'Guardar':'Crear etapa')+'</button>');draw();
  if(!id)setTimeout(()=>{const n=document.getElementById(pid('nombre'));if(n)n.focus()},40);
@@ -126,9 +130,14 @@ async function save(){
  if(!/^[A-Z0-9]{2,6}$/.test(nid))return mal('El código debe tener de 2 a 6 letras o números, sin espacios','newId');
  if(nid!==old&&E[nid])return mal('Ya existe la etapa '+nid+' · '+(E[nid].nombre||'')+'. Elige otro código','newId');
  const d={...ED};delete d.id;delete d.newId;d.orden=+d.orden||0;d.actividades=(d.actividades||[]).filter(x=>Object.entries(x).some(([k,v])=>k!=='tipo'&&typeof v==='string'&&v.trim()));
+ // el primer dato escrito pasa la etapa a «En levantamiento», salvo que la persona haya elegido otro estado
+ if(levE(d)===EDlev)d.lev=window.PROCS.levAuto(d);
  const wasLev=old?levE(E[old]):'',becomes=['Levantado','Validado'].includes(levE(d))&&!['Levantado','Validado'].includes(wasLev);
  document.querySelectorAll('[data-pa=guardar]').forEach(b=>b.disabled=true);
- if(!await a.write('etapas/'+nid,d)){document.querySelectorAll('[data-pa=guardar]').forEach(b=>b.disabled=false);return}
+ // si otra persona la guardó o usó ese código mientras tanto, no se pisa: lo escrito sigue en el formulario
+ const r=await a.write('etapas/'+nid,d,false,{base:old===nid?EDbase:0,onConflict:()=>'otro'});
+ if(r!==true){document.querySelectorAll('[data-pa=guardar]').forEach(b=>b.disabled=false);
+  if(r==='otro')old===nid?a.toast('Otra persona guardó esta etapa mientras la editabas. No se guardó; copia lo que escribiste y vuelve a abrirla.'):mal('Ese código ya está en uso. Elige otro','newId');return}
  if(old&&nid!==old)await renameRefs(old,nid);
  a.closeModal();ED=null;a.toast('Etapa '+nid+' guardada');
  if(!old)a.EVT('etapa_nueva',{id:nid,...d});
@@ -175,10 +184,10 @@ async function delOk(id){
  for(const [c,e] of Object.entries(a.S().etapas))if(Array.isArray(e.sig)&&e.sig.includes(id))await a.write('etapas/'+c,{sig:e.sig.filter(x=>x!==id)},true);
  if(await a.del('etapas/'+id)){a.closeModal();a.toast('Etapa '+id+' borrada');location.hash='procesos'}
 }
-function vSipoc(){const a=A(),hay=a.etapas().length;
+function vSipoc(){const a=A(),hay=a.etapas().length,conD=e=>['proveedores','entradas','salidas','clientes'].some(k=>lines(e[k]).length)||(e.actividades||[]).some(x=>x.desc),con=a.etapas().filter(conD),sin=a.etapas().filter(e=>!conD(e));
  /* sin etapas, la tabla vacía (solo encabezados) se reemplaza por el paso que falta */
  if(!hay)return`<p class="sm"><a href="${esc(a.volverLista('procesos'))}">← Procesos</a></p><div class="pgh"><h1>Tabla SIPOC</h1></div>${window.FLOW?FLOW.sipocQue():''}<div class="card lib0"><h2>Aún no hay etapas</h2><p>La tabla se arma sola con lo que completas en la ficha de cada etapa.</p>${a.canW?'<button class="p" data-etapa-nueva>+ Crear etapa</button>':'<p class="sm mut">Pide a quien edita en tu empresa que cree las etapas del proceso.</p>'}</div>`;
- return`<p class="sm"><a href="${esc(a.volverLista('procesos'))}">← Procesos</a></p><div class="pgh"><h1>Tabla SIPOC</h1><button data-pa="sipoc-csv">Descargar CSV</button></div><p class="mut">Se arma sola con lo que completas en la ficha de cada etapa. Toca una etapa en Procesos para editarla.</p>${window.FLOW?FLOW.sipocQue()+FLOW.sipocHTML():''}`}
+ return`<p class="sm"><a href="${esc(a.volverLista('procesos'))}">← Procesos</a></p><div class="pgh"><h1>Tabla SIPOC</h1><button data-pa="sipoc-csv">Descargar CSV</button></div><p class="mut">Se arma sola con lo que completas en la ficha de cada etapa. </p>${window.FLOW?FLOW.sipocQue()+(con.length?FLOW.sipocHTML(con):''):''}${sin.length?`<section class="card"><b>Etapas sin datos todavía</b><div class="row" style="margin-top:8px">${sin.map(e=>a.canW?`<button class="sm" data-px="datos" data-id="${esc(e.id)}">${esc(e.id+' · '+(e.nombre||''))}</button>`:`<span class="chip">${esc(e.id+' · '+(e.nombre||''))}</span>`).join('')}</div></section>`:''}`}
 async function sipocCSV(){const a=A(),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[['Código','Etapa','Tipo','Levantamiento','Proveedores','Entradas','Actividades','Salidas','Clientes','Responsable'].map(q).join(';'),...a.etapas().map(e=>[e.id,e.nombre,isApoyo(e)?'Apoyo':'Principal',levE(e),lines(e.proveedores).join(' | '),lines(e.entradas).join(' | '),(e.actividades||[]).filter(x=>x.desc).map((x,i)=>(i+1)+'. '+x.desc).join(' | '),lines(e.salidas).join(' | '),lines(e.clientes).join(' | '),e.resp].map(q).join(';'))];
  try{await a.dl.save({filename:'SIPOC_'+a.today()+'.csv',data:'﻿'+L.join('\r\n')})}catch(e){if(!e||e.code!=='declined')a.toast(e.message)}}
 
@@ -190,12 +199,12 @@ function home(){const a=A(),E=a.etapas();if(!E.length)return'';const st=window.F
 document.addEventListener('click',async ev=>{
  const b=ev.target.closest('[data-pa]');if(!b)return;const k=b.dataset.pa,id=b.dataset.id;
  if(k==='nueva')return openForm(null);
+ if(k==='ordenar'){ORDENAR=!ORDENAR;A().render();const o=document.querySelector('[data-pa=ordenar]');if(o)o.focus();return}
  if(k==='editar')return openForm(id);
  if(k==='guardar')return save();
  if(k==='up'||k==='down')return move(id,k==='up'?-1:1);
  if(k==='borrar')return delForm(id);
  if(k==='borrar-ok')return delOk(id);
- if(k==='nuevodoc'){location.hash='manuales';setTimeout(()=>{const n=document.querySelector('[data-act=nuevo]');window.__etapaNueva=id;if(n)n.click()},60);return}
  if(k==='sipoc-csv')return sipocCSV();
  if(k==='aadd'){sync();ED.actividades.push({tipo:b.dataset.t||'act',desc:''});draw();const r=document.querySelectorAll('#ped [data-pk$=".desc"]');if(r.length)r[r.length-1].focus();return}
  if(k==='adel'){sync();ED.actividades.splice(+b.dataset.i,1);draw();return}

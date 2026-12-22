@@ -3,6 +3,14 @@
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
 Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
+## Procesos en pocos pasos (22-12-2026)
+
+- **Motivo:** las etapas se creaban de a una con un formulario largo, las actividades fila por fila, y la ficha vacía mostraba tablas en blanco sin decir qué hacer.
+- **Qué cambia:** varias etapas de una vez; actividades como lista; responsable, entradas y salidas en un cuadro; «Qué sigue» en la lista y «Qué falta» en la ficha; documento con las actividades como pasos. Flechas, estados y acciones poco usadas siguen a un toque. Código en `public/proceso-simple.js`.
+- **También:** guardar una etapa ya no pisa lo que otra persona guardó mientras tanto.
+- **Qué no cambia:** servidor, base de datos, campos de la etapa, permisos y diagramas.
+- **Pruebas:** `test/proceso-simple.test.js` y `test-e2e/proceso-simple.test.js`. Falta probarlo en un teléfono físico y con usuarios.
+
 ## Documentos en pocos pasos (22-12-2026)
 
 - **Motivo:** crear un documento obligaba a pasar por un editor de 7 pantallas, y la ficha listaba más de 20 requisitos uno por uno.

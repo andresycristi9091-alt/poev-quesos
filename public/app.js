@@ -763,14 +763,14 @@ function blankDoc(et,tipo){const g=G(),pl=plant(),d={tipo:tipo||'POEV',titulo:''
 /* Nuevo documento: nombre, etapa y, si se quiere, los pasos escritos de una vez. «Guardar» lo deja creado sin pasar por el
    editor; «Seguir en el editor» abre el editor con lo mismo. La etapa se puede crear ahí mismo (public/etapa-rapida.js). */
 let ND={};
-function nuevoDoc(){
+function nuevoDoc(o={}){
   const E=etapas(),et=window.__etapaNueva||F.etapa||(E.length===1?E[0].id:''),sinEt=!E.length,tp=F.tipo||'POEV';window.__etapaNueva='';
   ND={idc:rid()+rid(),inicio:new Date().toISOString()};
   modal('Nuevo documento',`<form id="nd-f" novalidate>
-  <label for="nd-ti">¿Qué operación vas a documentar? <span aria-hidden="true">*</span></label><input id="nd-ti" required aria-required="true" autocomplete="off" placeholder="Ej.: Cambio de bobina en la envasadora">
+  <label for="nd-ti">¿Qué operación vas a documentar? <span aria-hidden="true">*</span></label><input id="nd-ti" required aria-required="true" autocomplete="off" placeholder="Ej.: Cambio de bobina en la envasadora" value="${h(o.titulo||'')}">
   ${sinEt?`<div class="er-aviso" id="nd-sinet" role="note"><p><b>Aún no hay etapas.</b> Crea una para ubicar el documento. Lo que ya escribiste se conserva.</p><button type="button" class="p" data-etapa-nueva data-para="#nd-e">+ Crear etapa</button></div>`:''}
   <label for="nd-e">¿En qué etapa ocurre? <span aria-hidden="true">*</span></label><select id="nd-e" required aria-required="true"${sinEt?' aria-describedby="nd-sinet"':''}><option value="">${sinEt?'Aún no hay etapas':'Elegir etapa…'}</option>${E.map(x=>`<option value="${h(x.id)}" ${et===x.id?'selected':''}>${h(x.id+' · '+x.nombre)}</option>`).join('')}${window.ETAPA?ETAPA.opcion():''}</select>
-  <label for="nd-ps">Pasos <span class="mut">(opcional, uno por línea)</span></label><textarea id="nd-ps" rows="5" placeholder="Abrir la válvula de entrada&#10;Encender el agitador"></textarea>
+  <label for="nd-ps">Pasos <span class="mut">(opcional, uno por línea)</span></label><textarea id="nd-ps" rows="5" placeholder="Abrir la válvula de entrada&#10;Encender el agitador">${h(o.pasos||'')}</textarea>
   <details class="sm nd-tipo" ${tp!=='POEV'?'open':''}><summary>Cambiar el tipo de documento</summary><label for="nd-t">Tipo de documento</label><select id="nd-t">${tiposL().map(([c,n])=>`<option value="${h(c)}" ${c===tp?'selected':''}>${h(n)}</option>`).join('')}</select></details>
   <p class="sm mut" id="nd-cod" aria-live="polite"></p><p class="pc sm" id="nd-err" role="alert"></p>
   <div class="row"><button class="p" type="submit">Guardar</button><button type="button" id="nd-ed">Seguir en el editor</button><button type="button" data-act="cerrar" data-m="#modal">Cancelar</button></div>
