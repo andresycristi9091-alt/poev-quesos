@@ -12,7 +12,7 @@ const D={
     'Auditoría':'Audit trail','Respaldo':'Backup','Estado del sistema':'System status','Gestión de datos':'Data management','Menú':'Menu','Capturar':'Capture',
     'Consulta por código':'Look up by code','Buscar':'Search','Avisos':'Notices','Preferencias':'Preferences','API pública':'Public API',
     'Trabajo diario':'Daily work','Control y seguimiento':'Control and follow-up','Administración':'Administration','Plegar menú':'Collapse menu','Mostrar nombres':'Show labels',
-    'Lugar de trabajo':'Workplace','Planta':'Plant','Ayuda y app':'Help and app','App del teléfono':'Phone app','Asistente':'Assistant','Mi cuenta':'My account','Volver':'Back','Pedido de insumos':'Supply order'},
+    'Lugar de trabajo':'Workplace','Planta':'Plant','Ayuda y app':'Help and app','App del teléfono':'Phone app','Asistente':'Assistant','Mi cuenta':'My account','Volver':'Back','Pedido de insumos':'Supply order','Detenciones':'Downtime'},
   pt:{'Inicio':'Início','Mi espacio':'Meu espaço','Pendientes':'Pendências','Bandeja de trabajo':'Caixa de trabalho','Supervisión':'Supervisão','Mi trabajo':'Meu trabalho',
     'Procesos':'Processos','Mapa de procesos':'Mapa de processos','Equipos':'Equipamentos','Máquinas':'Máquinas','Mantención':'Manutenção','Registros en terreno':'Registros em campo',
     'Documentos':'Documentos','Tablero':'Painel','Lista maestra':'Lista mestra','Fuentes':'Fontes','Capacitación':'Treinamento','Indicadores':'Indicadores',
@@ -20,7 +20,7 @@ const D={
     'Auditoría':'Auditoria','Respaldo':'Backup','Estado del sistema':'Status do sistema','Gestión de datos':'Gestão de dados','Menú':'Menu','Capturar':'Capturar',
     'Consulta por código':'Consulta por código','Buscar':'Buscar','Avisos':'Avisos','Preferencias':'Preferências','API pública':'API pública',
     'Trabajo diario':'Trabalho diário','Control y seguimiento':'Controle e acompanhamento','Administración':'Administração','Plegar menú':'Recolher menu','Mostrar nombres':'Mostrar nomes',
-    'Lugar de trabajo':'Local de trabalho','Planta':'Planta','Ayuda y app':'Ajuda e app','App del teléfono':'App do celular','Asistente':'Assistente','Mi cuenta':'Minha conta','Volver':'Voltar','Pedido de insumos':'Pedido de insumos'}};
+    'Lugar de trabajo':'Local de trabalho','Planta':'Planta','Ayuda y app':'Ajuda e app','App del teléfono':'App do celular','Asistente':'Assistente','Mi cuenta':'Minha conta','Volver':'Voltar','Pedido de insumos':'Pedido de insumos','Detenciones':'Paradas'}};
 const K='kairoth.idioma';
 const base=l=>String(l||'').slice(0,2).toLowerCase();
 const valido=l=>IDIOMAS.some(([k])=>k===l);

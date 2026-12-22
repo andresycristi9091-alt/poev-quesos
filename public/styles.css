@@ -1667,6 +1667,15 @@ body:has(.pdbar) :is(.toast,#netst,#upd){bottom:calc(var(--bot) + 92px)}/* los a
 .pdgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));align-items:end;gap:10px 16px}
 .pdgrid label:not(.ck){display:grid;gap:4px;font-weight:600;font-size:.9rem}
 .pdcfg td{padding:4px}.pdcfg input:not([type=checkbox]),.pdcfg select{min-width:5em;min-height:38px}
+/* Detenciones diarias (public/detenciones.js) */
+.dtdia{margin:14px 0 4px;gap:8px 10px}.dtdia button{min-width:46px;font-size:1.2rem}.dtdia input{width:auto}
+.dtt td{padding:4px;vertical-align:top}.dtt :is(input,select){min-height:44px;padding:6px 10px}.dthora{width:5.4em;text-align:center;font-weight:700;font-variant-numeric:tabular-nums}.dthora[aria-invalid]{border-color:var(--red);box-shadow:0 0 0 2px var(--red)}
+.dtt .dtn{width:4em}.dtt td:nth-child(2) select{min-width:6.4em}.dtt .dtkg{width:5.6em}.dtt .dtmq{width:5em}.dtt .dtpr select{min-width:9.5em}.dtt .dtlav{min-width:12em}.dtlav span{display:block;margin-top:2px}.dtt .dtx button{min-width:44px}
+.dtc{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:end;padding:10px 0;border-top:1px solid var(--line)}.dtc>b{flex:1 1 190px;align-self:center}.dtc>b span{display:block;font-weight:400}:is(.dtc,.dtf) label:not(.ck){display:grid;gap:4px}:is(.dtc,.dtf) label:not(.ck)>span{font-size:.82rem;font-weight:600;color:var(--mut)}
+.dtf{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:end;padding:12px 0;border-top:1px solid var(--line)}.dtf fieldset{border:0;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 14px;flex:1 1 100%}.dtf legend{font-size:.82rem;font-weight:600;color:var(--mut);padding:0}.dtf .dtg{flex:1 1 190px}
+.dtp{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:18px}.dtp>div{overflow-x:auto}.dtp table{width:100%;font-size:.88rem}.dtp :is(td,th){padding:5px 6px}.dtp td{font-variant-numeric:tabular-nums;height:44px;overflow-wrap:break-word}.dtp td:nth-child(-n+2){white-space:nowrap}.dtp td select{min-height:38px;width:4.7em;padding:4px 6px;font-size:.92rem}.dtp .dtoj td:first-child{box-shadow:inset 4px 0 var(--e-bor)}
+@media(max-width:760px){.dtt,.dtt tbody{display:block}.dtt thead{display:none}.dtt tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 10px;padding:12px 0;border-top:1px solid var(--line)}.dtt td{display:grid;gap:3px;border:0;padding:0}.dtt td:before{content:attr(data-l);font-size:.78rem;font-weight:600;color:var(--mut)}.dtt td :is(input,select),.dtt .dtpr select{width:100%;min-width:0}.dtt .dtlav{min-width:0}.dtt .dtx{grid-column:2;justify-items:end}.dtt .dtx:before{content:none}.dtt :is(.dtn,.dtkg,.dtmq,.dthora){width:100%}.dtt td,.dtt tr:nth-child(even) td{background:none}}
+@media(max-width:560px){.pdbar.dtbar{grid-template-columns:minmax(0,1fr)}.dtbar .sm{display:inline}.dtbar .row{display:grid;grid-template-columns:auto minmax(0,1fr)}}
 /* documentos en pocos pasos (doc-simple.js) */
 .ds-tareas{display:grid;grid-template-columns:1fr auto;gap:0;margin:4px 0 12px}
 .ds-t{border-top:1px solid var(--line);min-width:0}

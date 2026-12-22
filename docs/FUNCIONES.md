@@ -93,6 +93,17 @@ Una ficha por máquina (`#maquinas`), en cuatro pasos:
 - **Siguiente paso**: cada ficha indica qué conviene hacer ahora (manual, planta, cruce o manual final).
 - **Sacar información**: el manual, el informe del cruce, el diagrama en PNG, SVG o BPMN para Bizagi, la planilla de lo anotado para Excel y un resumen para copiar.
 
+## Detenciones
+`#detenciones` arma la planilla diaria de detenciones a partir de las producciones del día.
+
+- **Ingreso rápido**: solo se escriben las horas, con cuatro números (`0735`). El cursor pasa solo al fin de moldeado y a la fila siguiente; número, tina, producto, kilos y quesero vienen propuestos. Después de medianoche se escribe la hora normal (`0043`). Se guarda solo.
+- **Cálculo**: el hueco entre dos producciones de una tina es una detención. Corto: 501 Aclarado y 601. Largo o fin de jornada: 501 CIP final hasta su término y 507; si es muy largo, 302 y 507 al final. El tramo de las 00:00 sale del día anterior. Los tiempos se cambian en Configuración.
+- **Término del CIP**: se pide solo donde hace falta. Sin ese dato se usa el tiempo habitual y queda avisado. Una tina puede esperar además el lavado de líneas.
+- **Fallas y otras detenciones** (606, 504, 502…): le quitan su tiempo a la espera, no al lavado.
+- **Revisión**: horas cruzadas, duraciones raras, números repetidos y datos que faltan. En la planilla se puede cambiar el código de una espera.
+- **Salida**: «Copiar para Excel» lleva producciones y detenciones en un solo bloque a la hoja «Kairoth» del Excel de la planta, que las registra con su macro. «Pegar sin la macro» copia por partes. También se imprime.
+- **Datos**: `config/detenciones` y un documento por día (`config/detenciones-AAAA-MM-DD`). Si dos personas anotan el mismo día, se juntan los cambios.
+
 ## Pedido de insumos
 `#pedido` calcula el pedido semanal de insumos a partir del programa de producción en Excel.
 - **El programa se sube una vez** y queda guardado para toda la empresa (`config/programa`: los kilos por código y día de cada hoja, no el archivo). Solo se vuelve a subir cuando cambia. Si cambian las columnas de lectura en Configuración, se pide subirlo otra vez.
