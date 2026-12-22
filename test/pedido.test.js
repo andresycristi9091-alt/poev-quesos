@@ -128,7 +128,7 @@ test('pedido: hojas del Excel de salida', () => {
   assert.deepEqual(v[3].slice(3), ['Queso duro', 8]); assert.deepEqual(v[4].slice(3), ['Queso blando', 3]);
   assert.deepEqual(v[10].slice(1), ['AREA', 'ITEM', 'DESCRIPCION', 'Cantidad', 'U.M.']);
   assert.deepEqual(v.slice(11).map(f => [f[1], f[3], f[4], f[5]]), [['QUESERIA', '100 Cultivo A', 0, 'UND'], ['', '101 Cultivo B', 19, 'UND'], ['', '200 Sal de calcio', 25, 'KG'], ['', '400 Cuajo', 1, 'BIDON'], ['OTRA', '200 Sal de calcio (otra área)', 10, 'KG']]);
-  assert.deepEqual(H[2].filas.filter(f => f[0] === '200').map(f => [f[2], f[4]]), [['Queso duro', 16], ['Queso blando', 6], ['PEDIDO', 25], ['PEDIDO', 10]], 'consumo exacto y lo que se pide');
+  assert.deepEqual(H[2].filas.filter(f => f[0] === '200').map(f => [f[2], f[4]]), [['Queso duro', 16], ['Queso blando', 6], ['PEDIDO', 25], ['QUEDARÁ', 3], ['PEDIDO', 10]], 'consumo exacto y lo que se pide');
 });
 
 test('pedido: la planilla con logo y decimales es un Excel válido', async () => {
@@ -429,4 +429,47 @@ test('pedido: receta en litros y pedido en bidones; lo fijo avisa si no alcanza'
   const aviso = (c, man) => revisar(conControl(), c, {}, man).find(x => x.id === 'consumo'); // 3 tinas: 0,9 L
   assert.equal(aviso(cuajo({ contenido: 1 })), undefined, '1 bidón de 1 L alcanza'); assert.match(aviso(cuajo({ contenido: 0.5 })).texto, /la semana usa 0.9 L y se piden 1 BIDON \(0.5 L\)/);
   assert.equal(aviso(cuajo({})), undefined, 'si no se sabe cuánto trae, no se inventa'); assert.match(aviso(cuajo({}), { d: 0 }).texto, /no se pide\. Revisa que haya en bodega/);
+});
+
+/* --- solo recetas, envases con remanente y stock al empezar la semana --- */
+const ENV = { ...CFG, descontarStock: true, soloRecetas: true, recetas: [...CFG.recetas, { prod: 'QDUR_1', insumo: '400', cant: 1.5 }, { prod: 'QBLA_2', insumo: '400', cant: 7 / 3 }],
+  insumos: [...CFG.insumos.filter(x => x.id !== 'd' && x.id !== 'e'), { id: 'd', area: 'QUESERIA', sku: '400', desc: 'Cuajo', um: 'BIDON', tipo: 'receta', umReceta: 'L', contenido: 20 }, { id: 's', area: 'SALADERO', sku: '500', desc: 'Sal', um: 'PALLET', tipo: 'manual', manual: 1 }] };
+
+test('pedido: necesita 19 L y el bidón trae 20: se pide uno y queda 1 L', () => {
+  const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG)), linea = (st, id = 'd') => P.calcular(prog, ENV, null, null, st).lineas.find(l => l.id === id);
+  const a = linea({}); assert.deepEqual([a.consumo, a.cant, a.queda], [19, 1, 0.05]);
+  assert.equal(P.textoDesglose(P.desglose(a, a.queda)), '1 L en uno abierto');
+  const b = linea({ 400: 0.2 }); assert.deepEqual([b.cant, b.hay, b.queda], [1, 0.2, 0.25], 'con 4 L abiertos faltan 15: un bidón y quedan 5');
+  assert.equal(linea({ 400: 0.95 }).cant, 0, 'con 19 L justos no se pide');
+  assert.equal(P.calcular(prog, { ...ENV, insumos: ENV.insumos.map(x => x.id === 'd' ? { ...x, contenido: 12 } : x) }, null, null, { 400: P.deEnvases({ um: 'BIDON', umReceta: 'L', contenido: 12 }, 1, 7) }).lineas.find(l => l.id === 'd').cant, 0, 'los decimales periódicos no piden un envase de más');
+  const des = P.hojasPedido(P.resumen(prog, P.calcular(prog, ENV, null, null, { 400: 0.2 }), 'ana', '2026-12-21T10:00:00.000Z'), 'X')[2].filas.filter(f => f[0] === '400').map(f => [f[2], f[4]]);
+  assert.deepEqual(des.slice(-3), [['EN BODEGA', 0.2], ['PEDIDO', 1], ['QUEDARÁ', 0.25]]);
+});
+
+test('pedido: solo recetas deja las cantidades fijas como guía y lo avisa', () => {
+  const prog = P.leerPrograma(FILAS, P.limpiarConfig(CFG)), r = P.calcular(prog, ENV), s = r.lineas.find(l => l.id === 's');
+  assert.deepEqual([s.cant, s.guia], [0, 1]);
+  assert.match(P.revisar(prog, ENV, r).find(x => x.id === 'guia').texto, /Sal \(guía: 1 PALLET\)/);
+  const m = P.calcular(prog, ENV, null, { s: 2 }); assert.equal(m.lineas.find(l => l.id === 's').cant, 2); assert.equal(P.revisar(prog, ENV, m).find(x => x.id === 'guia'), undefined);
+  assert.equal(P.calcular(prog, { ...ENV, soloRecetas: false }).lineas.find(l => l.id === 's').cant, 1, 'apagado, como antes');
+});
+
+test('inventario: envases cerrados y remanente', () => {
+  const bidon = { um: 'BIDON', umReceta: 'L', contenido: 20 }, saco = { um: 'KG', envase: 25 };
+  assert.equal(P.deEnvases(bidon, 2, 3.5), 2.175); assert.equal(P.textoDesglose(P.desglose(bidon, 2.175)), '2 BIDON + 3,5 L en uno abierto');
+  assert.equal(P.deEnvases(saco, 1, 15), 40); assert.equal(P.textoDesglose(P.desglose(saco, 40)), '1 de 25 KG + 15 KG en uno abierto');
+  assert.equal(P.textoDesglose(P.desglose(saco, 50)), '2 de 25 KG'); assert.equal(P.textoDesglose(P.desglose(bidon, 0)), '0 L');
+  assert.equal(P.desglose({ um: 'UND', envase: 1 }, 3), null); assert.equal(P.desglose(bidon, -1), null);
+  const t = { um: 'BIDON', umReceta: 'L', contenido: 3 }; assert.deepEqual([P.desglose(t, P.deEnvases(t, 2, 1)).n, P.desglose(t, P.deEnvases(t, 2, 1)).suelto], [2, 1]);
+});
+
+test('inventario: dos semanas seguidas no descuentan el mismo stock', () => {
+  const cuenta = (sku, cant, ts) => P.aplicar(null, [{ tipo: 'conteo', sku, cant }], 'ana', ts), p = { id: 'P1', semana: '51', anio: 2026, lunes: '2026-12-14', lineas: [{ sku: '101', cant: 5, neto: 19 }, { sku: '200', cant: 25, neto: 22 }] };
+  const inv = cuenta('101', 20, '2026-12-11T10:00:00.000Z'), d = P.disponible(inv, [p], '2026-12-21');
+  assert.deepEqual(d, { stock: { 101: 6 }, semanas: ['51'] }, '20 + 5 − 19; lo que nunca se contó no se supone');
+  assert.equal(P.disponible(inv, [p], '2027-01-25', '2026-12-15').stock['101'], 6, 'pidiendo con más de cuatro semanas de anticipación, la semana en curso igual cuenta');
+  assert.equal(P.disponible(inv, [p], '2027-01-25', '2027-01-20').stock['101'], 20, 'una semana vieja que ya no se propone cerrar no se supone');
+  assert.equal(P.disponible(inv, [p], '2026-12-14').stock['101'], 20, 'su propia semana no se cuenta');
+  assert.equal(P.disponible(inv, [{ ...p, recibido: {}, consumido: {} }], '2026-12-21').stock['101'], 20, 'cerrada: el stock ya lo trae');
+  assert.equal(P.disponible(cuenta('101', 20, '2026-12-21T07:00:00.000Z'), [p], '2026-12-21').stock['101'], 20, 'contado después: ya incluye esa semana');
 });

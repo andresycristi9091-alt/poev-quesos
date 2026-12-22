@@ -10,7 +10,10 @@
    programa). Los pedidos guardados van en config/pedidos (los últimos 40).
    Inventario en config/inventario: stock por SKU y sus movimientos (conteo = toma de inventario, entrada, salida). Un pedido
    guardado se puede recibir (suma al stock lo pedido) y descontar (resta el consumo calculado por receta); con «Descontar
-   stock» activo, lo calculado por receta pide solo lo que falta sobre el stock.
+   stock» activo, lo calculado por receta pide solo lo que falta sobre el stock que habrá al empezar esa semana.
+   El stock se guarda en la unidad del pedido, con decimales (1,2 bidones); se cuenta y se muestra como envases cerrados
+   más lo abierto (1 BIDON + 4 L) cuando se sabe cuánto trae el envase.
+   Con «Pedir solo lo que sale de las recetas», las cantidades fijas no se piden: quedan como guía a la vista.
    El Excel se lee y se escribe aquí mismo con JSZip: el archivo no se sube; lo que se guarda es lo leído de cada semana.
    La lógica es pura (sirve a la app y a las pruebas); la pantalla está más abajo y solo corre en el navegador. */
 (function (root) {
@@ -54,7 +57,7 @@
     }).filter(x => x.sku || x.desc);
     const excluir = [...new Set((Array.isArray(c.excluir) ? c.excluir : typeof c.excluir === 'string' ? c.excluir.split(',') : EXCLUIR_DEF).map(x => cut(x, 60).toUpperCase()).filter(Boolean))];
     const pl = c.plantilla && typeof c.plantilla === 'object' && /^[A-Za-z0-9_.~-]{1,100}$/.test(String(c.plantilla.blob || '')) ? { blob: String(c.plantilla.blob), nombre: cut(c.plantilla.nombre, 120) } : null;
-    return { programa, excluir, plantilla: pl, litrosTina: Math.max(0, numero(c.litrosTina, 0)), sobrante: Math.min(5, Math.max(0, numero(c.sobrante, 0))), descontarStock: c.descontarStock === true, cerrarSolo: c.cerrarSolo === true, productos, grupos, recetas, insumos };
+    return { programa, excluir, plantilla: pl, litrosTina: Math.max(0, numero(c.litrosTina, 0)), sobrante: Math.min(5, Math.max(0, numero(c.sobrante, 0))), descontarStock: c.descontarStock === true, soloRecetas: c.soloRecetas === true, cerrarSolo: c.cerrarSolo === true, productos, grupos, recetas, insumos };
   }
   const vacia = c => !c.productos.length && !c.insumos.length;
 
@@ -270,13 +273,15 @@
         usado.add(x.sku);
         const consumo = r6(neto[x.sku] || 0), n = r6(consumo / (x.contenido || 1)), env = x.envase, st = r6(stock[x.sku] || 0);
         const falta = n > 0 ? Math.max(0, n * f - (cfg.descontarStock ? Math.max(0, st) : 0)) : 0;
-        const calc = falta > 1e-9 ? r6(env > 0 ? Math.ceil(falta / env - 1e-9) * env : falta) : 0; // envase 0: la cantidad exacta
-        return { ...x, calculado: true, neto: n, consumo, stock: st, cant: m ?? calc, origen: m != null ? 'Ajuste manual' : cfg.descontarStock && st > 0 && n > 0 ? 'Receta − stock' : 'Receta', det: det[x.sku] || [] };
+        const calc = falta > 1e-5 ? r6(env > 0 ? Math.ceil(falta / env - 1e-5) * env : falta) : 0; // envase 0: la cantidad exacta. El margen es por los decimales del stock: 19 L de un bidón de 12 son 1,583333
+        const cant = m ?? calc, hay = cfg.descontarStock ? Math.max(0, st) : 0;
+        return { ...x, calculado: true, neto: n, consumo, stock: st, hay, necesita: r6(n * f), queda: r6(hay + cant - n), cant, origen: m != null ? 'Ajuste manual' : cfg.descontarStock && st > 0 && n > 0 ? 'Receta − stock' : 'Receta', det: det[x.sku] || [] };
       }
       const fuera = !!x.solo && !codigos(x.solo).some(k => produce.has(k)); // esta semana no se produce lo que lo usa
       /* con receta pero de cantidad fija (un bidón dura varias semanas): se informa cuánto usa la semana y no se calcula el pedido */
       const usa = x.tipo !== 'receta' && x.sku && !fijo.has(x.sku) && neto[x.sku] > 0 && !cfg.insumos.some(y => y.sku === x.sku && y.tipo === 'receta' && !cfg.excluir.includes(y.area)); if (usa) fijo.add(x.sku);
-      return { ...x, calculado: false, fuera, neto: null, consumo: usa ? r6(neto[x.sku]) : 0, stock: r6(stock[x.sku] || 0), cant: m ?? (fuera ? 0 : x.manual ?? 0), origen: 'Manual', det: usa ? det[x.sku] : [] };
+      const fija = fuera ? 0 : x.manual ?? 0;
+      return { ...x, calculado: false, fuera, guia: cfg.soloRecetas && m == null ? fija : 0, neto: null, consumo: usa ? r6(neto[x.sku]) : 0, stock: r6(stock[x.sku] || 0), cant: m ?? (cfg.soloRecetas ? 0 : fija), origen: 'Manual', det: usa ? det[x.sku] : [] };
     });
     const sinLinea = Object.keys(neto).filter(s => neto[s] > 0 && !usado.has(s) && !fijo.has(s)); // la receta pide un SKU que no está en la lista de insumos
     const tinas = prods.filter(p => p.receta).reduce((a, p) => a + p.tinas, 0);
@@ -332,6 +337,8 @@
       if (l.contenido > 0 || um === l.um ? (l.cant + hay) * (l.contenido || 1) >= l.consumo : l.cant + hay > 0) continue; // alcanza, o no se sabe cuánto trae el envase
       pon('ojo', 'consumo', l.cant > 0 ? `${l.desc}: la semana usa ${nf(l.consumo)} ${um} y se piden ${nf(l.cant)} ${l.um}${l.contenido ? ` (${nf(l.cant * l.contenido)} ${um})` : ''}.` : `${l.desc}: la semana usa ${nf(l.consumo)} ${um} y no se pide. Revisa que haya en bodega.`);
     }
+    const guia = res.lineas.filter(l => l.guia > 0);
+    if (guia.length) pon('ojo', 'guia', `${guia.length === 1 ? 'Este insumo no tiene receta y no va' : 'Estos insumos no tienen receta y no van'} en el pedido: ${y(guia.map(l => `${l.desc} (guía: ${nf(l.guia)} ${l.um})`))}. Mira la bodega y escribe la cantidad de lo que falte.`);
     const orden = { error: 0, ojo: 1, info: 2, ok: 3 }; return R.sort((a, b) => orden[a.nivel] - orden[b.nivel]);
   }
 
@@ -382,6 +389,7 @@
     return { id: 'P' + String(ts).replace(/\D/g, '').slice(0, 17), semana: prog && prog.semana != null ? String(prog.semana) : '', anio: (prog && prog.anio) || null, hoja: (prog && prog.hoja) || '', lunes: (extra && extra.lunes) || null, ajustes: (extra && extra.ajustes) || {}, manual: (extra && extra.manual) || {}, ts, por: cut(por, 80), tinas: res.tinas, litros: res.litros,
       prods: res.prods.filter(p => p.tinas || p.kg).map(p => ({ cod: p.cod, nombre: p.nombre, kg: p.kg, tinas: p.tinas, tinasCalc: p.tinasCalc })),
       lineas: res.lineas.map(l => ({ area: l.area, item: l.item, sku: l.sku, desc: l.desc, cant: l.cant, um: l.um, origen: l.origen, neto: l.calculado ? l.neto : null,
+        ...(l.calculado && l.neto > 0 ? { hay: l.hay, queda: l.queda, envase: l.envase, contenido: l.contenido, umReceta: l.umReceta } : {}),
         ...(l.umReceta && l.det.length ? { umDet: l.umReceta } : {}), det: l.det.map(d => ({ nombre: d.nombre, tinas: d.tinas, cant: d.cant })) })) };
   }
   const pedidas = p => ((p && p.lineas) || []).filter(l => l.cant > 0);
@@ -546,7 +554,9 @@
     const des = [['SKU SAP', 'Insumo', 'Producto', 'Tinas', 'Consumo', 'U.M.', 'Origen']];
     for (const l of p.lineas) {
       for (const d of l.det || []) des.push([l.sku, l.desc, d.nombre, d.tinas, d.cant, l.umDet || l.um]);
+      if (l.hay > 0) des.push([l.sku, l.desc, 'EN BODEGA', '', l.hay, l.um, textoDesglose(desglose(l, l.hay))]);
       if ((l.det || []).length || l.cant > 0) des.push([l.sku, l.desc, 'PEDIDO', '', l.cant, l.um, l.origen === 'Manual' ? 'Cantidad fija (no sale de la formulación)' : l.origen]);
+      if (l.queda > 0) des.push([l.sku, l.desc, 'QUEDARÁ', '', l.queda, l.um, textoDesglose(desglose(l, l.queda))]);
     }
     return [planilla(p, empresa, logo),
       { nombre: 'Produccion', filas: pro, anchos: [18, 30, 12, 20, 13], negritas: [0] },
@@ -574,8 +584,42 @@
   /* artículos del inventario: un SKU por fila, en el orden de la lista de insumos */
   function articulos(cfgIn) {
     const vistos = new Set(), L = [];
-    for (const x of limpiarConfig(cfgIn).insumos) if (x.sku && !vistos.has(x.sku)) { vistos.add(x.sku); L.push({ sku: x.sku, desc: x.desc, um: x.um, area: x.area }) }
+    for (const x of limpiarConfig(cfgIn).insumos) if (x.sku && !vistos.has(x.sku)) { vistos.add(x.sku); L.push({ sku: x.sku, desc: x.desc, um: x.um, area: x.area, envase: x.envase, contenido: x.contenido, umReceta: x.umReceta }) }
     return L;
+  }
+  /* cómo viene un insumo: cuánto trae el envase, en qué se mide lo suelto y cuántas unidades del pedido es cada cosa.
+     null: no se sabe, o se cuenta por unidad */
+  function envaseDe(x) {
+    if (!x) return null;
+    if (x.contenido > 0) return { por: x.contenido, um: x.umReceta || x.um, nombre: x.um, factor: 1 / x.contenido };
+    return x.envase > 1 ? { por: x.envase, um: x.um, nombre: '', factor: 1 } : null;
+  }
+  /* 1,2 BIDON de 20 L → 1 envase y 4 L abiertos */
+  function desglose(x, cant) {
+    const e = envaseDe(x); if (!e || !(cant >= 0)) return null;
+    const total = Math.round(cant / e.factor * 1e4) / 1e4, n = Math.floor(total / e.por + 1e-6);
+    return { n, suelto: Math.max(0, Math.round((total - n * e.por) * 1e4) / 1e4), total, ...e };
+  }
+  function textoDesglose(d, nf) {
+    if (!d) return ''; nf = nf || (n => String(n).replace('.', ','));
+    const L = []; if (d.n) L.push(d.nombre ? `${nf(d.n)} ${d.nombre}` : `${nf(d.n)} de ${nf(d.por)} ${d.um}`); if (d.suelto || !d.n) L.push(`${nf(d.suelto)} ${d.um}${d.suelto ? ' en uno abierto' : ''}`);
+    return L.join(' + ');
+  }
+  /* lo contado (envases cerrados y lo suelto) en la unidad del pedido */
+  const deEnvases = (x, n, suelto) => { const e = envaseDe(x); return e ? r6(((n || 0) * e.por + (suelto || 0)) * e.factor) : r6((n || 0) + (suelto || 0)) };
+  /* stock que habrá al empezar la semana del lunes «lunes»: el de hoy, más lo pedido que falta recibir y menos lo que usarán
+     las semanas anteriores que aún no se cierran. Sin esto, dos semanas seguidas descontarían el mismo stock.
+     Solo toca los SKU con stock registrado y respeta los conteos, igual que el cierre de semana. */
+  function disponible(invIn, pedidos, lunes, hoy) {
+    const I = limpiarInventario(invIn), stock = stockMapa(I), semanas = []; if (!lunes) return { stock, semanas };
+    const desde = masDias(lunesHoy(hoy || lunes), -28); // las mismas semanas que se proponen para cerrar (panorama), contadas desde hoy y no desde la semana que se pide
+    for (const p of pedidos || []) {
+      const l = p.lunes || lunesDe(p.anio || +String(lunes).slice(0, 4), +p.semana); if (!l || l >= lunes || l < desde) continue;
+      const falta = k => !(p[k] || I.aplicados[p.id + ':' + k]), m = cierreDe({ pedido: p, lunes: l, recibir: falta('recibido'), consumir: falta('consumido') }, I); let toca = false;
+      for (const x of [...m.entra, ...m.sale]) if (x.sku in stock) { stock[x.sku] = r6(stock[x.sku] + (x.tipo === 'entrada' ? x.cant : -x.cant)); toca = true }
+      if (toca) semanas.push(String(p.semana));
+    }
+    return { stock, semanas };
   }
   /* aplica movimientos [{tipo, sku, cant, ref, nota}] a nombre de «por» en el instante «ts»; devuelve el inventario nuevo */
   /* op: identificador de la operación (p. ej. «P123:recibido»); si ya se aplicó, devuelve null y no cambia nada */
@@ -611,14 +655,14 @@
   }
   function hojasInventario(inv, cfg, empresa, hoy) {
     const I = limpiarInventario(inv), arts = articulos(cfg), extra = Object.keys(I.stock).filter(k => !arts.some(a => a.sku === k)).map(sku => ({ sku, desc: '', um: '', area: '' }));
-    const st = [[`Inventario de insumos${empresa ? ' · ' + empresa : ''} · ${hoy || ''}`], [], ['Área', 'SKU SAP', 'Descripción', 'Stock', 'U.M.', 'Actualizado', 'Por']];
-    for (const a of [...arts, ...extra]) { const x = I.stock[a.sku]; st.push([a.area, a.sku, a.desc, x ? x.cant : 0, a.um, x ? x.ts.slice(0, 16).replace('T', ' ') : '', x ? x.por : '']) }
+    const st = [[`Inventario de insumos${empresa ? ' · ' + empresa : ''} · ${hoy || ''}`], [], ['Área', 'SKU SAP', 'Descripción', 'Stock', 'U.M.', 'Actualizado', 'Por', 'Envases y remanente']];
+    for (const a of [...arts, ...extra]) { const x = I.stock[a.sku]; st.push([a.area, a.sku, a.desc, x ? x.cant : 0, a.um, x ? x.ts.slice(0, 16).replace('T', ' ') : '', x ? x.por : '', x ? textoDesglose(desglose(a, x.cant)) : '']) }
     const mv = [['Fecha', 'Tipo', 'SKU SAP', 'Cantidad', 'Antes', 'Saldo', 'Referencia', 'Por', 'Nota']];
     for (const m of I.movs) mv.push([m.ts.slice(0, 16).replace('T', ' '), TIPOS_MOV[m.tipo], m.sku, m.cant, m.antes, m.saldo, m.ref, m.por, m.nota]);
-    return [{ nombre: 'Inventario', filas: st, anchos: [16, 11, 46, 11, 9, 17, 16], negritas: [0, 2] }, { nombre: 'Movimientos', filas: mv, anchos: [17, 10, 11, 10, 10, 10, 24, 16, 30], negritas: [0] }];
+    return [{ nombre: 'Inventario', filas: st, anchos: [16, 11, 46, 11, 9, 17, 16, 34], negritas: [0, 2] }, { nombre: 'Movimientos', filas: mv, anchos: [17, 10, 11, 10, 10, 10, 24, 16, 30], negritas: [0] }];
   }
 
-  const api = { TIPOS_MOV, MAX_MOVS, limpiarInventario, stockMapa, articulos, aplicar, entradaDe, consumoDe, cierreDe, hojasInventario, PROGRAMA_DEF, MAX_PEDIDOS, limpiarConfig, vacia, abrirLibro, hojasSemana, semanaDeHoja, semanas, pedidas, leerPrograma, extraer, clasificar, limpiarPrograma, columnasDe, lunesDe, lunesHoy, masDias, ajustesDe, diferencias, panorama, colNum, colLetra, tinasDe, antesDe, recortes, revisar, cambiosDe, mismoPedido, compararFicha, igualarFicha, calcular, resumen, agregarPedido, aXlsx, hojasPedido, abrirPlantilla, cruzarPlantilla, ponerCelda, llenarPlantilla };
+  const api = { envaseDe, desglose, textoDesglose, deEnvases, disponible, TIPOS_MOV, MAX_MOVS, limpiarInventario, stockMapa, articulos, aplicar, entradaDe, consumoDe, cierreDe, hojasInventario, PROGRAMA_DEF, MAX_PEDIDOS, limpiarConfig, vacia, abrirLibro, hojasSemana, semanaDeHoja, semanas, pedidas, leerPrograma, extraer, clasificar, limpiarPrograma, columnasDe, lunesDe, lunesHoy, masDias, ajustesDe, diferencias, panorama, colNum, colLetra, tinasDe, antesDe, recortes, revisar, cambiosDe, mismoPedido, compararFicha, igualarFicha, calcular, resumen, agregarPedido, aXlsx, hojasPedido, abrirPlantilla, cruzarPlantilla, ponerCelda, llenarPlantilla };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Pedido = api;
 })(typeof window !== 'undefined' ? window : globalThis);
 
@@ -656,7 +700,9 @@
     MEMO.k = k; MEMO.v = { pr, progs, pan: P().panorama(progs, c, guardados(), a.today(), C.inventario), viejo: !!pr.hojas.length && pr.columnas !== P().columnasDe(c) };
     return MEMO.v;
   }
-  const stock = () => P().stockMapa((A().S().config || {}).inventario);
+  const dispo = hoja => P().disponible((A().S().config || {}).inventario, guardados(), (datos().pan.semanas.find(x => x.hoja === hoja) || {}).lunes, A().today());
+  const stock = hoja => dispo(hoja || E.hoja).stock;
+  const desg = (x, n) => P().textoDesglose(P().desglose(x, n), fmt);
   const cuando = ts => window.Region ? Region.fmt(ts, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : String(ts || '').slice(0, 16).replace('T', ' ');
   /* dibuja otra vez sin perder el foco. Con el dedo o el botón del mouse apretado se espera a que lo suelte: si la pantalla
      cambia entre medio, el clic en «Generar» justo después de escribir un número se perdería. */
@@ -810,11 +856,11 @@
   /* la revisión de una semana, con sus ajustes a mano */
   function revisionDe(hoja, r) {
     const g = datos().progs.find(p => p.hoja === hoja), aj = E.prog && E.hoja === hoja ? E : E.borr[hoja] || {}; if (!g) return [];
-    return P().revisar(g, cfg(), r || P().calcular(g, cfg(), aj.ajustes, aj.manual, stock()), fmt);
+    return P().revisar(g, cfg(), r || P().calcular(g, cfg(), aj.ajustes, aj.manual, stock(hoja)), fmt);
   }
   function avisoRevision(hoja) {
-    const R = revisionDe(hoja), malo = R.filter(x => x.nivel === 'error'), n = R.filter(x => x.nivel === 'ojo').length;
-    return malo.length ? `<p class="pdcut"><b>No cuadra:</b> ${malo.map(x => h(x.texto)).join('<br>')}</p>` : n ? `<p class="sm">${n === 1 ? 'Hay 1 punto' : `Hay ${n} puntos`} por confirmar: están en «Revisar o ajustar».</p>` : '';
+    const R = revisionDe(hoja), malo = R.filter(x => x.nivel === 'error'), guia = R.find(x => x.id === 'guia'), n = R.filter(x => x.nivel === 'ojo' && x !== guia).length;
+    return (guia ? `<p class="pdcut">${h(guia.texto)}</p>` : '') + (malo.length ? `<p class="pdcut"><b>No cuadra:</b> ${malo.map(x => h(x.texto)).join('<br>')}</p>` : n ? `<p class="sm">${n === 1 ? 'Hay 1 punto' : `Hay ${n} puntos`} por confirmar: están en «Revisar o ajustar».</p>` : '');
   }
   function tRevision(R) {
     const w = A().canW, por = n => R.filter(x => x.nivel === n), malo = por('error'), ojo = por('ojo'), bien = [...por('ok'), ...por('info')]; if (!R.length) return '';
@@ -896,6 +942,12 @@
     const t = l.det.map(d => `${h(d.nombre)}: ${d.tinas} × ${fmt(d.porTina)} = ${fmt(d.cant)}`), ex = !l.calculado ? `${fija ? fija + ' ' : ''}La semana usa ${fmt(l.consumo)} ${um}.` : l.origen !== 'Ajuste manual' && l.cant !== l.consumo ? `Se usan ${fmt(l.consumo)} ${um}${l.contenido ? `; cada ${h(l.um)} trae ${fmt(l.contenido)} ${um}` : l.cant > l.neto && l.envase > 1 ? `; se pide en envases de ${fmt(l.envase)}` : ''}.` : '';
     return l.det.length < 3 ? `${t.join(' · ')}${ex ? '. ' + ex : ''}` : `${ex} <details class="pdaj" data-pdt="c-${h(l.id)}" ${E.abiertos.has('c-' + l.id) ? 'open' : ''}><summary>Lo usan ${l.det.length} quesos: ver cálculo</summary>${t.join('<br>')}</details>`;
   }
+  /* necesita, hay, se pide y quedará, en la unidad de la receta: con envases, lo que sobra queda abierto para la semana siguiente */
+  function balance(l) {
+    if (!l.calculado || !(l.neto > 0) || !(l.hay > 0 || P().envaseDe(l) || l.queda)) return '';
+    const k = l.contenido || 1, um = h(l.umReceta && l.contenido ? l.umReceta : l.um), n = v => `${fmt(v * k)} ${um}`, con = v => { const t = v > 0 && desg(l, v); return t && t !== `${fmt(v * k)} ${l.um}` ? ` (${h(t)})` : '' };
+    return `<div class="sm pdbal">Necesita <b>${n(l.necesita)}</b>${cfg().descontarStock ? ` · hay <b>${n(l.hay)}</b>${con(l.hay)}` : ''} · se pide <b>${n(l.cant)}</b> · ${l.queda < 0 ? `<b class="pdneg">faltarán ${n(-l.queda)}</b>` : `quedará <b>${n(l.queda)}</b>${con(l.queda)}`}</div>`;
+  }
   const tDif = (L, a, b) => `<div class="tw"><table class="cqt"><thead><tr><th scope="col">Insumo</th><th scope="col" class="num">${a}</th><th scope="col" class="num">${b}</th></tr></thead><tbody>${L.map(x => `<tr><td>${h(x.sku)} ${h(x.desc)}</td><td class="num">${fmt(x.antes)}</td><td class="num"><b>${fmt(x.ahora)}</b> ${h(x.um)}</td></tr>`).join('')}</tbody></table></div>`;
   function comparacion(r) {
     const w = A().canW, x = E.cmp;
@@ -914,17 +966,17 @@
   }
   function tPedido() {
     if (!E.prog) return tResumen();
-    const c = cfg(), w = A().canW, D = datos(), st = stock(), r = P().calcular(E.prog, c, E.ajustes, E.manual, st), base = P().calcular(E.prog, c, {}, {}, st), conSt = c.descontarStock || hayStock(), pide = r.lineas.filter(l => l.cant > 0);
+    const c = cfg(), w = A().canW, D = datos(), dis = dispo(E.hoja), st = dis.stock, prev = dis.semanas, r = P().calcular(E.prog, c, E.ajustes, E.manual, st), base = P().calcular(E.prog, c, {}, {}, st), conSt = c.descontarStock || hayStock(), pide = r.lineas.filter(l => l.cant > 0);
     const sem = D.pan.semanas.find(x => x.hoja === E.hoja), ped = sem && sem.pedido, rec = ped && (ped.recibido || inv().aplicados[ped.id + ':recibido']), mismo = !!ped && P().mismoPedido(ped, r), av = avisosSemana(sem);
     if (rec && !mismo) av.push('Este pedido ya se recibió: el guardado no cambia. La ficha nueva trae el total, así que pide solo la diferencia.');
     const con = r.prods.filter(p => p.receta && (p.kg || p.tinas)), sin = r.prods.filter(p => !p.receta && p.kg && !p.tinas), otros = r.prods.filter(p => p.receta && !p.kg && !p.tinas), cortes = P().recortes(E.prog, c);
     const camT = r.prods.filter(p => p.receta && p.ajustado), camI = P().cambiosDe(base, r), aMano = r.lineas.filter(l => E.manual[l.id] != null), hay = camT.length || aMano.length;
     const estado = !ped ? ['warnc', 'Sin pedir'] : mismo ? ['okc', `Pedida el ${cuando(ped.ts)}`] : ['warnc', 'Cambios sin generar'];
-    const antes = Object.fromEntries(camI.map(x => [x.id, x.antes])), ceros = r.lineas.filter(l => !(l.cant > 0 || l.neto > 0 || l.consumo > 0 || E.manual[l.id] != null)).length;
+    const antes = Object.fromEntries(camI.map(x => [x.id, x.antes])), ceros = r.lineas.filter(l => !(l.cant > 0 || l.guia > 0 || l.neto > 0 || l.consumo > 0 || E.manual[l.id] != null)).length;
     let area = '';
-    const filas = r.lineas.filter(l => l.cant > 0 || l.neto > 0 || l.consumo > 0 || E.manual[l.id] != null || E.todos).map(l => {
+    const filas = r.lineas.filter(l => l.cant > 0 || l.neto > 0 || l.consumo > 0 || l.guia > 0 || E.manual[l.id] != null || E.todos).map(l => {
       const cab = l.area !== area ? (area = l.area, `<tr><th colspan="${conSt ? 5 : 4}" scope="rowgroup" class="pdarea">${h(l.area || 'Sin área')}</th></tr>`) : '', m = E.manual[l.id] != null, sm = m ? P().calcular(E.prog, c, E.ajustes, { ...E.manual, [l.id]: undefined }, st).lineas.find(x => x.id === l.id).cant : null, det = calculo(l);
-      return `${cab}<tr class="${l.cant > 0 ? 'pdon' : ''}${l.id in antes ? ' pdcam' : ''}"><td class="sm mut pdsku">${h(l.sku || '—')}</td><td>${h(l.desc)}${det ? `<div class="sm mut">${det}</div>` : ''}${m ? `<div class="sm"><span class="chip warnc">Escrito a mano</span>${w ? ` <button class="lnk" data-pd="mvolver" data-id="${h(l.id)}">Volver a ${fmt(sm)}</button>` : ''}</div>` : l.id in antes ? `<div class="sm"><span class="chip warnc">Programa: ${fmt(antes[l.id])}</span></div>` : ''}</td><td class="num">${w ? `<input type="number" min="0" step="any" inputmode="decimal" class="pdq" id="pdm-${h(l.id)}" data-pd="manual" data-id="${h(l.id)}" value="${l.cant}" aria-label="Cantidad de ${h(l.desc)}">` : `<b>${fmt(l.cant)}</b>`}</td><td class="pdum">${h(l.um)}</td>${conSt ? `<td class="num sm pdstk">${l.sku ? fmt(l.stock) : ''}</td>` : ''}</tr>`;
+      return `${cab}<tr class="${l.cant > 0 ? 'pdon' : ''}${l.id in antes ? ' pdcam' : ''}"><td class="sm mut pdsku">${h(l.sku || '—')}</td><td>${h(l.desc)}${det ? `<div class="sm mut">${det}</div>` : ''}${balance(l)}${l.guia > 0 ? `<div class="sm"><span class="chip warnc">Sin receta</span> Guía: ${fmt(l.guia)} ${h(l.um)}. Escribe la cantidad si falta.</div>` : ''}${m ? `<div class="sm"><span class="chip warnc">Escrito a mano</span>${w ? ` <button class="lnk" data-pd="mvolver" data-id="${h(l.id)}">Volver a ${fmt(sm)}</button>` : ''}</div>` : l.id in antes ? `<div class="sm"><span class="chip warnc">Programa: ${fmt(antes[l.id])}</span></div>` : ''}</td><td class="num">${w ? `<input type="number" min="0" step="any" inputmode="decimal" class="pdq" id="pdm-${h(l.id)}" data-pd="manual" data-id="${h(l.id)}" value="${l.cant}" aria-label="Cantidad de ${h(l.desc)}">` : `<b>${fmt(l.cant)}</b>`}</td><td class="pdum">${h(l.um)}</td>${conSt ? `<td class="num sm pdstk">${l.sku ? l.contenido ? `${fmt(l.stock * l.contenido)} ${h(l.umReceta || l.um)}` : fmt(l.stock) : ''}</td>` : ''}</tr>`;
     }).join('');
     return `<div class="row pdsel" id="pdsel" tabindex="-1"><div><h2 style="margin:0">Pedido de la ${h(sem ? nomSemana(sem).toLowerCase() : 'semana')} <span class="chip ${estado[0]}">${h(estado[1])}</span></h2>${sem && sem.lunes ? `<p class="sm mut" style="margin:4px 0 0">${h(rango(sem.lunes))}</p>` : ''}</div><div class="row">${E.cmp ? '' : '<button data-pd="abrir" data-f="pdcmp">Comparar con otra ficha</button>'}<button data-pd="otra">Volver a las semanas</button></div></div>
     ${listaAv(av)}
@@ -936,7 +988,7 @@
     ${hay ? `<section class="card pdres"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Tus cambios</h2>${w ? '<button data-pd="deshacer">Volver a lo del programa</button>' : ''}</div>
      <p>${[...camT.map(p => `${h(p.nombre || p.cod)}: <b>${p.tinasCalc} → ${p.tinas} tinas</b>`), ...aMano.map(l => `${h(l.desc)}: <b>${fmt(l.cant)} ${h(l.um)}</b> a mano`)].join('<br>')}</p>
      ${camI.length ? `<details data-pdt="camb" ${E.abiertos.has('camb') ? 'open' : ''}><summary>${camI.length === 1 ? 'Cambia 1 insumo' : `Cambian ${camI.length} insumos`}</summary>${tDif(camI, 'Programa', 'Ahora')}</details>` : '<p class="sm mut">No cambia ninguna cantidad de la ficha.</p>'}</section>` : ''}
-    <section class="card"><h2 style="margin-top:0">Insumos a pedir</h2><p class="sm mut">${w ? 'Puedes escribir otra cantidad en cualquiera: vale solo para este pedido.' : ''}${c.descontarStock ? ' A lo calculado se le descuenta el stock del inventario.' : ''}</p>
+    <section class="card"><h2 style="margin-top:0">Insumos a pedir</h2><p class="sm mut">${w ? 'Puedes escribir otra cantidad en cualquiera: vale solo para este pedido.' : ''}${c.descontarStock ? ' A lo calculado se le descuenta el stock del inventario.' : ''}${prev.length ? ` El stock es el que quedará al empezar esta semana: ya considera lo que llega y lo que se usa en la ${h(prev.join(' y la '))}, que aún no se cierra.` : ''}</p>
      <div class="tw"><table class="cqt pdt"><caption class="sr">Pedido de insumos</caption><thead><tr><th scope="col" class="pdsku">SKU</th><th scope="col">Descripción</th><th scope="col" class="num">Cantidad</th><th scope="col">U.M.</th>${conSt ? '<th scope="col" class="num">Stock</th>' : ''}</tr></thead><tbody>${filas}</tbody></table></div>
      ${ceros || E.todos ? `<label class="ck"><input type="checkbox" id="pdtodos" data-pd="todos" ${E.todos ? 'checked' : ''}> Mostrar también los que van en cero (${ceros})</label>` : ''}
      <details class="pde"><summary>Cómo se calcula</summary><p class="sm mut">${c.sobrante ? `Tinas × receta, más un sobrante de ${fmt(c.sobrante * 100)} %.` : 'Tinas × receta, sin sobrante.'} Las tinas son los kilos de la semana divididos por los kilos por tina, hacia arriba. Solo se redondea lo que tiene envase configurado (por ejemplo, sacos de 25 kg).${c.excluir.length ? ` No se piden las áreas: ${h(c.excluir.join(', ').toLowerCase())}.` : ''}${!c.descontarStock && hayStock() ? ' El stock se muestra como referencia; para descontarlo, actívalo en Configuración.' : ''}</p></details></section>
@@ -955,7 +1007,7 @@
   function verGuardado(id) {
     const p = guardados().find(x => x.id === id); if (!p) return; let area = '';
     A().modal(`Pedido semana ${p.semana || '—'}`, `<p class="sm mut">${h(cuando(p.ts))} · ${h(p.por || '')} · ${fmt(p.tinas)} tinas</p>
-     <div class="tw"><table class="cqt"><thead><tr><th>SKU</th><th>Descripción</th><th class="num">Cantidad</th><th>U.M.</th></tr></thead><tbody>${P().pedidas(p).map(l => `${l.area !== area ? (area = l.area, `<tr><th colspan="4" class="pdarea">${h(l.area)}</th></tr>`) : ''}<tr><td class="sm mut">${h(l.sku)}</td><td>${h(l.desc)}</td><td class="num"><b>${fmt(l.cant)}</b></td><td>${h(l.um)}</td></tr>`).join('')}</tbody></table></div>`,
+     <div class="tw"><table class="cqt"><thead><tr><th>SKU</th><th>Descripción</th><th class="num">Cantidad</th><th>U.M.</th></tr></thead><tbody>${(p.lineas || []).filter(l => l.cant > 0 || l.hay > 0 && l.neto > 0).map(l => `${l.area !== area ? (area = l.area, `<tr><th colspan="4" class="pdarea">${h(l.area)}</th></tr>`) : ''}<tr><td class="sm mut">${h(l.sku)}</td><td>${h(l.desc)}${l.hay > 0 || l.queda > 0 ? `<div class="sm mut">${l.hay > 0 ? `Había ${h(desg(l, l.hay) || fmt(l.hay) + ' ' + l.um)}. ` : ''}${l.queda > 0 ? `Quedará ${h(desg(l, l.queda) || fmt(l.queda) + ' ' + l.um)}.` : ''}</div>` : ''}</td><td class="num"><b>${fmt(l.cant)}</b></td><td>${h(l.um)}</td></tr>`).join('')}</tbody></table></div>`,
       `<button class="p" data-pd="hxls" data-id="${h(p.id)}">Descargar Excel</button>`, '#modal2');
   }
 
@@ -965,22 +1017,22 @@
     if (!arts.length) return '<div class="empty">El inventario usa la lista de insumos del pedido. Configúrala primero.</div>';
     const neg = arts.filter(x => I.stock[x.sku] && I.stock[x.sku].cant < 0).length, conteo = I.movs.find(m => m.tipo === 'conteo');
     let area = '';
-    const filas = arts.map(x => { const s = I.stock[x.sku];
+    const filas = arts.map(x => { const s = I.stock[x.sku], e = P().envaseDe(x), d = s && desg(x, s.cant);
       const cab = x.area !== area ? (area = x.area, `<tr><th colspan="${w ? 5 : 4}" scope="rowgroup" class="pdarea">${h(x.area || 'Sin área')}</th></tr>`) : '';
-      return `${cab}<tr><td class="sm mut">${h(x.sku)}</td><td>${h(x.desc)}${s ? `<div class="sm mut">${h(s.ts.slice(0, 16).replace('T', ' '))} · ${h(s.por)}</div>` : ''}</td><td class="num"><b class="${s && s.cant < 0 ? 'pdneg' : ''}">${s ? fmt(s.cant) : '—'}</b></td><td>${h(x.um)}</td>
-        ${w ? `<td class="num"><input type="number" min="0" step="any" inputmode="decimal" class="pdq" id="pdi-${h(x.sku)}" data-sku="${h(x.sku)}" aria-label="Conteo de ${h(x.desc)}"></td>` : ''}</tr>` }).join('');
+      return `${cab}<tr><td class="sm mut">${h(x.sku)}</td><td>${h(x.desc)}${d ? `<div class="sm"><b>${h(d)}</b></div>` : ''}${s ? `<div class="sm mut">${h(s.ts.slice(0, 16).replace('T', ' '))} · ${h(s.por)}</div>` : ''}</td><td class="num"><b class="${s && s.cant < 0 ? 'pdneg' : ''}">${s ? fmt(s.cant) : '—'}</b></td><td>${h(x.um)}</td>
+        ${w ? `<td class="num">${e ? `<label class="pdenv"><span>${h(e.nombre || 'Envases')} de ${fmt(e.por)} ${h(e.um)}, cerrados</span><input type="number" min="0" step="1" inputmode="numeric" class="pdq" id="pde-${h(x.sku)}" data-env="${h(x.sku)}" aria-label="Envases cerrados de ${h(x.desc)}"></label><label class="pdenv"><span>${h(e.um)} en abiertos</span>` : ''}<input type="number" min="0" step="any" inputmode="decimal" class="pdq" id="pdi-${h(x.sku)}" data-sku="${h(x.sku)}" aria-label="${e ? h(e.um) + ' sueltos de' : 'Conteo de'} ${h(x.desc)}">${e ? '</label>' : ''}</td>` : ''}</tr>` }).join('');
     return `<div class="kpis kpis-s"><div class="card"><span>Artículos</span><b>${arts.length}</b></div><div class="card"><span>Con stock registrado</span><b>${arts.filter(x => I.stock[x.sku]).length}</b></div><div class="card"><span>Stock negativo</span><b>${neg}</b></div><div class="card"><span>Última toma</span><b>${conteo ? h(a.fmtD ? a.fmtD(conteo.fecha) : conteo.fecha) : '—'}</b></div></div>
      ${neg ? '<p class="rec" role="note">Hay artículos con stock negativo: se descontó más de lo que había registrado. Haz un conteo para corregirlo.</p>' : ''}
      <section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Stock</h2><div class="row">${w ? '<button class="p" data-pd="iconteo">Guardar conteo</button>' : ''}<button data-pd="ixls">Descargar Excel</button></div></div>
-      <p class="sm mut">${w ? 'Toma de inventario: escribe lo contado en «Conteo» (solo los que contaste) y pulsa «Guardar conteo». El stock queda igual a lo contado. ' : ''}Lo recibido de un pedido suma y el consumo de la producción resta (desde Historial).</p>
+      <p class="sm mut">${w ? 'Toma de inventario: escribe lo contado en «Conteo» (solo los que contaste) y pulsa «Guardar conteo». El stock queda igual a lo contado. Si viene en bidón o saco, anota los cerrados y, aparte, cuánto queda en los abiertos. ' : ''}Lo recibido de un pedido suma y el consumo de la producción resta (desde Historial).</p>
       <div class="tw"><table class="cqt pdt"><caption class="sr">Stock de insumos</caption><thead><tr><th scope="col">SKU</th><th scope="col">Descripción</th><th scope="col" class="num">Stock</th><th scope="col">U.M.</th>${w ? '<th scope="col" class="num">Conteo</th>' : ''}</tr></thead><tbody>${filas}</tbody></table></div></section>
      ${w ? `<section class="card"><h2 style="margin-top:0">Entrada o salida</h2><p class="sm mut">Para lo que llega o sale fuera de un pedido (devolución, merma, préstamo a otra planta).</p>
       <div class="pdgrid"><label>Insumo<select id="pdmsku">${arts.map(x => `<option value="${h(x.sku)}">${h(x.sku)} · ${h(x.desc)}</option>`).join('')}</select></label>
       <label>Tipo<select id="pdmtipo"><option value="entrada">Entrada (suma)</option><option value="salida">Salida (resta)</option></select></label>
-      <label>Cantidad<input id="pdmcant" type="number" min="0" step="any" inputmode="decimal"></label><label>Nota<input id="pdmnota" placeholder="Motivo"></label></div>
+      <label>Cantidad<input id="pdmcant" type="number" min="0" step="any" inputmode="decimal"></label><label>Medida<select id="pdmen"><option value="">La del inventario (U.M.)</option><option value="suelto">Suelto: L o kg de un envase abierto</option></select></label><label>Nota<input id="pdmnota" placeholder="Motivo"></label></div>
       <button data-pd="imov" style="margin-top:10px">Registrar</button></section>` : ''}
      <section class="card"><h2 style="margin-top:0">Movimientos</h2>${I.movs.length ? `<div class="tw"><table class="cqt"><thead><tr><th scope="col">Fecha</th><th scope="col">Tipo</th><th scope="col">SKU</th><th scope="col" class="num">Cantidad</th><th scope="col" class="num">Saldo</th><th scope="col">Referencia</th></tr></thead><tbody>
-      ${I.movs.slice(0, 80).map(m => `<tr><td class="sm">${h(m.ts.slice(0, 16).replace('T', ' '))}<div class="sm mut">${h(m.por)}</div></td><td>${h(P().TIPOS_MOV[m.tipo])}</td><td class="sm">${h(m.sku)}</td><td class="num">${m.tipo === 'salida' ? '−' : m.tipo === 'entrada' ? '+' : '='}${fmt(m.cant)}</td><td class="num">${fmt(m.saldo)}</td><td class="sm">${h(m.ref || m.nota)}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Aún no hay movimientos. Parte con una toma de inventario.</p>'}</section>`;
+      ${I.movs.slice(0, 80).map(m => `<tr><td class="sm">${h(m.ts.slice(0, 16).replace('T', ' '))}<div class="sm mut">${h(m.por)}</div></td><td>${h(P().TIPOS_MOV[m.tipo])}</td><td class="sm">${h(m.sku)}</td><td class="num">${m.tipo === 'salida' ? '−' : m.tipo === 'entrada' ? '+' : '='}${fmt(m.cant)}</td><td class="num">${fmt(m.saldo)}</td><td class="sm">${h([m.ref, m.nota].filter(Boolean).join(' · '))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="mut">Aún no hay movimientos. Parte con una toma de inventario.</p>'}</section>`;
   }
 
   /* --- pestaña Configuración: tablas editables --- */
@@ -1019,6 +1071,7 @@
     return `<section class="card"><h2 style="margin-top:0">Cálculo y lectura del programa</h2><div class="pdgrid">
       ${campo('pd-sobrante', 'Sobrante (%)', Math.round(c.sobrante * 1000) / 10, 'type="number" min="0" step="any" inputmode="decimal"')}
       <label class="ck" style="align-self:end"><input type="checkbox" id="pd-desc" data-pd="par" ${c.descontarStock ? 'checked' : ''} ${w ? '' : 'disabled'}> Descontar el stock del inventario en lo calculado</label>
+      <label class="ck" style="align-self:end"><input type="checkbox" id="pd-solo" data-pd="par" ${c.soloRecetas ? 'checked' : ''} ${w ? '' : 'disabled'}> Pedir solo lo que sale de las recetas (las cantidades fijas quedan como guía)</label>
       <label class="ck" style="align-self:end"><input type="checkbox" id="pd-cerrar" data-pd="par" ${c.cerrarSolo ? 'checked' : ''} ${w ? '' : 'disabled'}> Cerrar solas las semanas terminadas (suma lo pedido y descuenta lo producido)</label>
       ${campo('pd-litros', 'Litros por tina (0 = no mostrar)', c.litrosTina, 'type="number" min="0" step="any" inputmode="decimal"')}
       ${campo('pd-excluir', 'Áreas que no se piden (separadas por coma)', c.excluir.join(', '))}
@@ -1089,7 +1142,7 @@
     else if (k === 'cel') cambiarCfg(c => { const f = t.dataset.f, x = c[t.dataset.t][+t.dataset.i]; if (!x) return; x[f] = t.type === 'number' ? (t.value === '' ? (VACIO.includes(f) ? null : 0) : Number(t.value)) : t.value; if (t.dataset.t === 'recetas') x.ok = false }, 'Guardado', releer);
     else if (k === 'par') cambiarCfg(c => {
       const v = id => (document.getElementById(id) || {}).value;
-      c.sobrante = Math.max(0, Number(v('pd-sobrante')) || 0) / 100; c.descontarStock = !!(document.getElementById('pd-desc') || {}).checked; c.cerrarSolo = !!(document.getElementById('pd-cerrar') || {}).checked; c.litrosTina = Math.max(0, Number(v('pd-litros')) || 0); c.excluir = String(v('pd-excluir') || '').split(',');
+      c.sobrante = Math.max(0, Number(v('pd-sobrante')) || 0) / 100; c.descontarStock = !!(document.getElementById('pd-desc') || {}).checked; c.soloRecetas = !!(document.getElementById('pd-solo') || {}).checked; c.cerrarSolo = !!(document.getElementById('pd-cerrar') || {}).checked; c.litrosTina = Math.max(0, Number(v('pd-litros')) || 0); c.excluir = String(v('pd-excluir') || '').split(',');
       c.programa = { hoja: v('pd-hoja'), colCodigo: v('pd-cod'), desde: v('pd-desde'), hasta: v('pd-hasta'), celdaSemana: v('pd-semana') };
     }, 'Guardado', releer);
   };
@@ -1130,17 +1183,20 @@
     }
     else if (k === 'iconteo') {
       e.preventDefault();
-      const ins = [...document.querySelectorAll('input[data-sku]')].filter(i => i.value.trim() !== '');
-      const malo = ins.find(i => !(Number(i.value) >= 0));
-      if (malo) { a.toast('Un conteo no puede ser negativo ni quedar mal escrito: revisa ' + malo.dataset.sku); malo.focus(); return }
-      const movs = ins.map(i => ({ tipo: 'conteo', sku: i.dataset.sku, cant: Number(i.value), ref: 'Toma de inventario' }));
+      const todos = [...document.querySelectorAll('input[data-sku],input[data-env]')], arts = P().articulos(cfg()), v = i => i && i.value.trim() !== '' ? Number(i.value) : null;
+      const malo = todos.find(i => i.validity.badInput || v(i) != null && !(v(i) >= 0));
+      if (malo) { a.toast('Un conteo no puede ser negativo ni quedar mal escrito: revisa ' + (malo.dataset.sku || malo.dataset.env)); malo.focus(); return }
+      const movs = arts.map(x => { const n = v(document.getElementById('pde-' + x.sku)), s = v(document.getElementById('pdi-' + x.sku)), e = P().envaseDe(x); if (n == null && s == null) return null;
+        return { tipo: 'conteo', sku: x.sku, cant: P().deEnvases(x, n, s), ref: 'Toma de inventario', nota: e ? `${fmt(n || 0)} cerrados + ${fmt(s || 0)} ${e.um} en abiertos` : '' } }).filter(Boolean);
       if (!movs.length) { a.toast('Escribe lo contado en la columna «Conteo»'); return }
       await guardarInv(movs, movs.length === 1 ? 'Conteo guardado' : `Conteo guardado: ${movs.length} artículos`);
     }
     else if (k === 'imov') {
       e.preventDefault(); const cant = Number(a.val('pdmcant'));
       if (!(cant > 0)) { a.toast('Indica la cantidad'); return }
-      await guardarInv([{ tipo: a.val('pdmtipo'), sku: a.val('pdmsku'), cant, nota: a.val('pdmnota') }], 'Movimiento registrado');
+      const x = P().articulos(cfg()).find(y => y.sku === a.val('pdmsku')), suelto = a.val('pdmen') === 'suelto';
+      if (suelto && !P().envaseDe(x)) { a.toast('No se sabe cuánto trae el envase de ese insumo: complétalo en Configuración o usa la U.M.'); return }
+      await guardarInv([{ tipo: a.val('pdmtipo'), sku: a.val('pdmsku'), cant: suelto ? P().deEnvases(x, 0, cant) : cant, nota: a.val('pdmnota') }], 'Movimiento registrado');
     }
     else if (k === 'ixls') {
       e.preventDefault(); if (!a.dl || !window.JSZip) return;

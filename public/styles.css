@@ -1657,7 +1657,8 @@ body:has(.pdbar) :is(.toast,#netst,#upd){bottom:calc(var(--bot) + 92px)}/* los a
  .pdt td:nth-child(2){grid-row:1/4}.pdt .num,.pdt .pdum{grid-column:2;text-align:right}.pdt .pdum{padding-top:0;font-size:.85rem;color:var(--mut)}.pdt .pdstk:not(:empty):before{content:"Stock "}.pdv .pdt .pdq{width:6em}.pdv tr.pdcam{box-shadow:inset 4px 0 var(--e-bor)}}
 .pdv .pdq{width:7.5em;min-height:40px;text-align:right}
 .pdv details.pdaj summary{cursor:pointer;color:var(--mut)}
-.pdv .pdneg{color:var(--red)}
+.pdv .pdneg{color:var(--red)}.pdv .pdbal{margin-top:4px}
+.pdenv{display:grid;gap:2px;justify-items:end;margin:0 0 6px;font-weight:400}.pdenv span{font-size:.8rem;color:var(--mut);white-space:normal}
 .pdsems{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr));gap:8px}
 .pdsems button{display:grid;gap:2px;justify-items:start;text-align:left;padding:10px 12px;min-height:64px;align-content:start;white-space:normal}
 .pdsems .pdojo{color:var(--red)}.pdsems .pdya{color:var(--ok)}
