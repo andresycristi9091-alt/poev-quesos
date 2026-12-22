@@ -114,7 +114,8 @@ test('Capturar conserva la máquina y la etapa de donde se abre', opc, async () 
 
 test('Nueva etapa: el nombre primero, código sugerido editable, etiquetas unidas y grupos plegados', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'demo.admin', '#procesos');
-  await page.click('[data-pa=nueva]');
+  await page.click('#main [data-px=nuevas]');
+  await page.click('#modal [data-pa=nueva]');
   await page.waitForSelector('#ped');
   await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'pe-nombre');
   assert.equal(await page.getAttribute('#pe-nombre', 'aria-required'), 'true');
@@ -145,6 +146,7 @@ test('Nueva etapa: el nombre primero, código sugerido editable, etiquetas unida
   const et = await page.evaluate(() => APP.S().etapas.ENVV);
   assert.equal(et.nombre, 'Envasado al vacío final');
   assert.equal(et.actividades.length, 1);
+  assert.equal(et.lev, 'En levantamiento', 'con el primer dato deja de estar por levantar');
   assert.equal('newId' in et, false);
   assert.deepEqual(errores, []);
   await ctx.close();

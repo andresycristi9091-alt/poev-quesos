@@ -15,8 +15,8 @@ const etapasS=()=>(A().S().etapas)||{};
 const opcion=()=>A()&&A().canW?`<option value="${NUEVA}">+ Crear etapa…</option>`:'';
 const sinTildes=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 /* código sugerido: tres primeras letras del nombre; si ya existe, iniciales y luego un número. Siempre de 2 a 6 */
-function sugerir(nombre){const E=etapasS(),pal=sinTildes(nombre).toUpperCase().replace(/[^A-Z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
-  if(!pal.length)return'';const libre=c=>/^[A-Z0-9]{2,6}$/.test(c)&&!E[c];
+function sugerir(nombre,usados){const E=etapasS(),pal=sinTildes(nombre).toUpperCase().replace(/[^A-Z0-9 ]/g,' ').split(/\s+/).filter(Boolean);
+  if(!pal.length)return'';const libre=c=>/^[A-Z0-9]{2,6}$/.test(c)&&!E[c]&&!(usados&&usados.has(c));
   const base=pal[0].slice(0,3).padEnd(2,'X'),ini=pal.map(p=>p[0]).join('').slice(0,4);
   for(const c of [base,pal[0].slice(0,4),ini.length>=2?ini:'',base.slice(0,2)+(pal[1]||'')[0]])if(c&&libre(c))return c;
   for(let i=2;i<100;i++){const c=base.slice(0,Math.min(base.length,6-String(i).length))+i;if(libre(c))return c}return''}

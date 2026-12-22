@@ -169,7 +169,7 @@ document.addEventListener('input',e=>{if(e.target.id!=='crq')return;C.q=e.target
 const prevAfter=window.XAFTER;
 window.XAFTER=function(r,m){if(prevAfter)prevAfter(r,m);
  if(C.pend==='maquina'&&r==='maquinas'){C.pend=null;const b=m.querySelector('[data-mq=nueva]');if(b)b.click()}
- else if(C.pend==='etapa'&&r==='procesos'){C.pend=null;if(window.PROC&&A().canW)PROC.openForm(null)}
+ else if(C.pend==='etapa'&&r==='procesos'){C.pend=null;if(window.PROCS)window.PROCS.nuevas()}
  else if(C.pend&&r!=='maquinas'&&r!=='procesos')C.pend=null};
 window.CREAR={abrir,rapido,material,aprender,adjuntar,etapaRapida};
 })();

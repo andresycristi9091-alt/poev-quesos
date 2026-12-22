@@ -45,6 +45,7 @@ public/              App (HTML, JS y CSS sin compilar)
   ajustes.js         Configuración
   borrar.js          Borrar datos y estado del sistema
   doc-simple.js      Documentos en pocos pasos: crear con la lista de pasos, varias fotos juntas, lo que falta por tarea
+  proceso-simple.js  Procesos en pocos pasos: varias etapas de una vez, actividades como lista y qué falta de cada etapa
   pedido.js          Pedido de insumos: lee el programa en Excel (JSZip), calcula tinas y recetas, y escribe el Excel del pedido
   maquinas.js        Fichas de máquinas: manuales, observación en planta, cruce y manual final
   cruce.js           Lógica del cruce manual ↔ planta y del reconocimiento de anotaciones (sin interfaz)
