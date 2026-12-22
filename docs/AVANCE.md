@@ -11,6 +11,14 @@ Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no 
 - **Qué no cambia:** servidor, base de datos, permisos, reglas de aprobación y documentos impresos.
 - **Pruebas:** `test/app-telefono.test.js` y `test-e2e/telefono.test.js`, más las que ya existían. Falta probarlo en un Android y un iPhone físicos, y con usuarios.
 
+## Revisión del cruce en el pedido de insumos (22-12-2026)
+
+- **Motivo:** el pedido se veía completo aunque algo no calzara. Las diferencias entre el programa, las recetas, el Libro de Producto y lo que se pide no se avisaban, o quedaban mezcladas con otros avisos.
+- **Qué cambia:** cada semana abre con «Revisión del cruce»: tinas contra el total del programa, leche disponible, kilos por tina, productos sin receta, receta contra Libro de Producto y consumo de lo que se pide en cantidad fija. Con algo que no cuadra, el clic de la semana la abre en vez de generar. Recetas: columna «Según el libro». Insumos: «Unidad de la receta» y «Contenido». Código en `public/pedido.js` (`revisar`).
+- **Qué no cambia:** servidor, base de datos, la fórmula del pedido, la ficha de Excel y los pedidos guardados. Sin datos nuevos en la configuración, el pedido sale igual que antes.
+- **Hay que** volver a subir el programa una vez para que se lean su total de tinas y la leche.
+- **Pruebas:** `test/pedido.test.js` y `test-e2e/pedido.test.js`, con datos ficticios. Falta probarlo en un teléfono físico y con usuarios.
+
 ## Procesos en pocos pasos (22-12-2026)
 
 - **Motivo:** las etapas se creaban de a una con un formulario largo, las actividades fila por fila, y la ficha vacía mostraba tablas en blanco sin decir qué hacer.
@@ -534,3 +542,10 @@ Rama `claude/serene-noether-npmvj1`. Detalle en [`docs/MOVIL.md`](MOVIL.md).
 - **Corregido:** el identificador del pedido llegaba solo al segundo; dos semanas guardadas en el mismo segundo se pisaban.
 - **Menú:** «Control y seguimiento» y «Administración» parten plegados y se recuerda cómo se dejan.
 - **Sin cambios** en el servidor ni en el esquema. Service worker `kairoth-v57`.
+
+## Pedido de insumos: ajustes a la vista y comparación de fichas (22-12-2026)
+
+- **Motivo:** la ficha hecha a mano y la del sistema no coincidían porque el programa traía producción restada a mano en dos celdas, y nada lo decía.
+- **Nuevo:** aviso de lo restado a mano, tinas con − y +, cambios marcados y reversibles, comparación con otra ficha que explica la diferencia y puede igualarla, «Pedidos hechos» y barra fija con el total.
+- **Corregido:** escribir un número y tocar enseguida «Generar» perdía el clic; una semana ya pedida se volvía a generar al hacerle clic; las horas salían en hora universal y no en la de la organización.
+- **Hay que** volver a subir el programa una vez para que se lean las restas. Sin cambios en el servidor ni en el esquema. Service worker `kairoth-v60`.

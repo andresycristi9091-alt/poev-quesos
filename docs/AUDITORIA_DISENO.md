@@ -15,16 +15,16 @@
 | | Antes | Después |
 |---|--:|--:|
 | **Teléfono (390 px)** | | |
-| Textos de menos de 12 px | 265 | 0 |
-| Botones y enlaces de menos de 44 px | 150 | 77 |
+| Textos de menos de 12 px | 261 | 0 |
+| Botones y enlaces de menos de 44 px | 150 | 54 |
 | Textos con contraste insuficiente (claro + oscuro) | 5 | 0 |
 | Alto de Inicio | 6.615 px | 4.787 px |
 | Pantallas sin título principal | 1 | 0 |
 | **Computador (1440 px)** | | |
-| Textos de menos de 12 px | 304 | 0 |
+| Textos de menos de 12 px | 300 | 0 |
 | Textos con contraste insuficiente (claro + oscuro) | 5 | 0 |
 
-De los 77 que siguen bajo 44 px, casi todos miden 38 px o más. El resto son las columnas del gráfico de actividad, los enlaces dentro de un diagrama que se amplía y títulos de tarjetas que tienen además un botón de tamaño completo.
+De los 54 que siguen bajo 44 px, 29 son enlaces de 38 a 42 px de alto. Los otros son las 14 columnas del gráfico de actividad (19 px de ancho por 169 de alto) y 11 enlaces dentro de un diagrama, que se amplía con los botones de zoom o a pantalla completa.
 
 **Ancho:** 43 pantallas en 11 tamaños (de 320×640 a 1920×1080, incluido el teléfono acostado) son 473 combinaciones, y ninguna se sale del ancho. También se probó con la letra al 125 %.
 

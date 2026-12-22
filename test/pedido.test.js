@@ -329,3 +329,104 @@ test('pedido: avisos de lo que falta pedir', () => {
   assert.deepEqual(av('2026-12-24', [pedir(L[1])]), ['Subir el programa de producción actualizado']);
   assert.deepEqual(av('2026-12-15', [], false), [], 'quien solo consulta no recibe estos avisos');
 });
+
+/* ---------- ajustes: recortes del Excel y comparación con otra ficha ---------- */
+test('pedido: una resta escrita con números en el Excel se reconoce como recorte', () => {
+  assert.equal(P.antesDe('9000-(1000*3)', 6000), 9000); assert.equal(P.antesDe('1000*10-1000', 9000), 10000); assert.equal(P.antesDe(' 8000 - 2000', 6000), 8000);
+  for (const f of ['5000', '1000*7', '7000+(1000*3)', 'E5-100', 'SUM(E1:E3)-2', '100-(-50)']) assert.equal(P.antesDe(f, 150), null, f);
+});
+
+test('pedido: recortes por producto, con las tinas de antes, también desde el programa guardado', async () => {
+  const c = P.limpiarConfig(CFG), z = await JSZip.loadAsync(await P.aXlsx(JSZip, [{ nombre: 'SEMANA 50', filas: semanaDe('2026-12-07', 3000) }])), r = 'xl/worksheets/sheet1.xml';
+  z.file(r, (await z.file(r).async('string')).replace('<v>3000</v>', '<f>5500-2500</f><v>3000</v>'));
+  const F = await (await P.abrirLibro(await JSZip.loadAsync(await z.generateAsync({ type: 'nodebuffer' })))).hoja('SEMANA 50');
+  const g = P.clasificar(P.limpiarPrograma(JSON.parse(JSON.stringify({ hojas: [P.extraer(F, c, 'SEMANA 50')] }))).hojas[0], c);
+  assert.equal(g.kg.QDUR_1, 3000); assert.equal(g.lun, 0, 'el lunes es la primera columna');
+  assert.deepEqual(P.recortes(g, c), [{ cod: 'QDUR_1', nombre: 'Queso duro', dias: [{ i: 1, antes: 5500, ahora: 3000 }], tinasAntes: 6, tinas: 3 }]);
+  assert.deepEqual(P.recortes(P.leerPrograma(FILAS, c), c), []);
+});
+
+test('pedido: comparar con otra ficha explica la diferencia y la deja igual', async () => {
+  const c = P.limpiarConfig(CFG), prog = P.leerPrograma(FILAS, c, 'SEMANA 7'), base = P.calcular(prog, c);
+  const hacer = async (aj, man, tinas) => { const r = P.calcular(prog, c, aj, man); return P.abrirPlantilla(JSZip, (await P.llenarPlantilla(JSZip, await ficha(), { semana: '7', tinas: tinas ?? r.tinas, litros: 0, lineas: r.lineas })).data) };
+  const listo = (T, i) => P.compararFicha(T, P.calcular(prog, c, i.ajustes, i.manual)); // «300» no tiene fila en la ficha de prueba y no se pide
+  assert.equal(P.compararFicha(await hacer({}, {}), base).dif.length, 0);
+  // otra cantidad de un solo queso
+  let T = await hacer({ QDUR_1: 13 }, {}), i = P.igualarFicha(T, prog, c, {}, {});
+  assert.deepEqual(P.compararFicha(T, base).tinas, { ficha: 16, sistema: 11 }); assert.equal(i.prod.nombre, 'Queso duro'); assert.deepEqual([i.prod.antes, i.prod.ahora], [8, 13]);
+  assert.deepEqual([i.ajustes, i.manual, i.tinasOk], [{ QDUR_1: 13 }, {}, true]); assert.ok(listo(T, i).igual);
+  // además, una cantidad fija distinta: se copia a mano
+  T = await hacer({ QDUR_1: 13 }, { d: 4 }); i = P.igualarFicha(T, prog, c, {}, {}); assert.deepEqual(i.manual, { d: 4 }); assert.ok(listo(T, i).igual);
+  // tinas que no calzan con ningún queso: no se inventa la causa
+  T = await hacer({}, {}, 40); i = P.igualarFicha(T, prog, c, {}, {}); assert.equal(i.prod, null); assert.equal(i.tinasOk, false); assert.equal(P.compararFicha(T, base).igual, false);
+  // otra unidad: no se copia; en cero da igual la unidad
+  const lin = q => ({ semana: '7', tinas: 11, litros: 0, lineas: base.lineas.map(l => l.id === 'd' ? { ...l, cant: q, um: 'LITRO' } : l) });
+  T = await P.abrirPlantilla(JSZip, (await P.llenarPlantilla(JSZip, await ficha(), lin(3))).data); i = P.igualarFicha(T, prog, c, {}, {});
+  assert.deepEqual(i.manual, {}); assert.equal(i.no[0].unidad, 'LITRO');
+});
+
+test('pedido: el pedido guardado se reconoce igual hasta que algo cambia', () => {
+  const c = P.limpiarConfig(CFG), prog = P.leerPrograma(FILAS, c, 'SEMANA 7'), r = P.calcular(prog, c), p = JSON.parse(JSON.stringify(P.resumen(prog, r, 'ana', '2026-02-10T10:00:00.000Z')));
+  assert.ok(P.mismoPedido(p, r)); assert.ok(!P.mismoPedido(p, P.calcular(prog, c, { QDUR_1: 9 }))); assert.ok(!P.mismoPedido(p, P.calcular(prog, c, {}, { d: 2 })));
+  assert.deepEqual(P.cambiosDe(r, P.calcular(prog, c, {}, { d: 2 })).map(x => [x.sku, x.antes, x.ahora]), [['400', 1, 2]]);
+});
+
+/* hoja con lo que el propio programa dice: total de tinas, litros de leche, crema y la división «kilos ÷ kilos por tina» (en N; el total, en M) */
+const conControl = ({ duro = 3000, blando = 2800, tinas = 5, leche = 62000, crema = 2000, extra = [] } = {}) => [[], [null, null, null, null, null, null, null, 7],
+  [null, 'TOTAL LITROS', null, null, 0, 0, 0, 0, 0, 0, 0, 0, leche], [null, 'QDUR_1', 'Queso duro', null, 0, duro, 0, 0, 0, 0, 0, 0, duro, duro / 1000], [null, 'QBLA_2', 'Queso blando', null, 0, blando, 0, 0, 0, 0, 0, 0, blando, blando / 1000],
+  ...extra, [null, null, 'TOTAL FABRICACIÓN TINAS', null, 0, 0, 0, 0, 0, 0, 0, 0, tinas], [null, null, 'Crema de leche', null, 0, 0, 0, 0, 0, 0, 0, 0, crema]];
+const COMPLETA = { ...CFG, insumos: [...CFG.insumos, { id: 'f', area: 'QUESERIA', sku: '300', desc: 'Colorante', um: 'L', tipo: 'receta', envase: 0 }] };
+const revisar = (F, c = COMPLETA, aj = {}, man = {}) => { const g = P.clasificar(P.limpiarPrograma(JSON.parse(JSON.stringify({ hojas: [P.extraer(F, P.limpiarConfig(c), 'SEMANA 7')] }))).hojas[0], P.limpiarConfig(c)); return P.revisar(g, c, P.calcular(g, c, aj, man)) };
+const niveles = R => R.map(x => x.nivel + ':' + x.id);
+
+test('pedido: del programa se leen su total de tinas, la leche sin crema y los kilos por tina, también de una fórmula copiada', async () => {
+  const z = await JSZip.loadAsync(await P.aXlsx(JSZip, [{ nombre: 'SEMANA 7', filas: conControl() }])), r = 'xl/worksheets/sheet1.xml'; let x = await z.file(r).async('string');
+  const poner = (ref, f) => { const a = x; x = x.replace(new RegExp(`(<c r="${ref}"[^>]*>)(<v>)`), `$1${f}$2`); assert.notEqual(x, a, ref) };
+  poner('N4', '<f t="shared" ref="N4:N5" si="0">+M4/1000</f>'); poner('N5', '<f t="shared" si="0"/>'); z.file(r, x);
+  const F = await (await P.abrirLibro(await JSZip.loadAsync(await z.generateAsync({ type: 'nodebuffer' })))).hoja('SEMANA 7');
+  const p = P.limpiarPrograma(JSON.parse(JSON.stringify({ control: true, hojas: [P.extraer(F, P.limpiarConfig(CFG), 'SEMANA 7')] })));
+  assert.equal(p.control, true); assert.deepEqual(p.hojas[0].control, { tinas: 5, leche: 60000, kgTina: { QDUR_1: 1000, QBLA_2: 1000 } });
+  // 2800 kg: con 1000 kg por tina son 3; con los 1400 de la configuración, 2
+  const g = P.clasificar(p.hojas[0], P.limpiarConfig(COMPLETA)), R = P.revisar(g, COMPLETA, P.calcular(g, COMPLETA)), k = R.find(q => q.id === 'kgtina');
+  assert.equal(k.nivel, 'ojo'); assert.match(k.texto, /Queso blando: el programa divide por 1000 kg por tina y aquí está en 1400\. Con lo del programa serían 3 tinas y no 2/);
+  assert.equal(P.limpiarPrograma({ hojas: [] }).control, false, 'un programa guardado antes no trae el contraste');
+});
+
+test('pedido: la revisión contrasta tinas y leche con el programa', () => {
+  assert.deepEqual(niveles(revisar(conControl())), ['ok:tinas', 'ok:leche']);
+  const falta = revisar(conControl({ tinas: 8 })); assert.equal(falta[0].nivel, 'error'); assert.match(falta[0].texto, /dice 8 tinas en total y los productos suman 5/);
+  assert.match(revisar(conControl({ leche: 40000 })).find(x => x.id === 'leche').texto, /5 tinas usan 50000 litros y el programa tiene 38000 litros de leche: alcanza para 3/);
+  assert.deepEqual(niveles(revisar(FILAS, COMPLETA)), ['ojo:nuevo'], 'un producto que no ocupa tinas (kg por tina en 0) no es error');
+});
+
+test('pedido: la revisión no deja pasar lo que faltaría en el pedido', () => {
+  const sin = { ...COMPLETA, recetas: COMPLETA.recetas.map(r => r.prod === 'QBLA_2' ? { ...r, cant: 0 } : r) }, R = revisar(conControl(), sin);
+  assert.deepEqual(niveles(R).slice(0, 1), ['error:sinreceta'], 'una receta con todo en cero es lo mismo que no tenerla'); assert.match(R[0].texto, /Queso blando: 2 tinas/);
+  assert.equal(revisar(conControl(), CFG).find(x => x.id === 'sinlinea').nivel, 'error', 'el 300 no tiene línea en el pedido');
+  assert.equal(revisar(conControl(), { ...COMPLETA, grupos: [] }).find(x => x.id === 'singrupo').nivel, 'error');
+  // un producto nuevo que el programa divide en tinas sí es un error; una barra o un subproducto, no
+  const F = conControl({ extra: [[null, 'QNUEVO_3', 'Queso nuevo', null, 0, 2000, 0, 0, 0, 0, 0, 0, 2000, 2], [null, 'BARRA_4', 'Barra', null, 0, 500, 0, 0, 0, 0, 0, 0, 500]], tinas: 5 }); F.divide = { 5: [12, 1000] };
+  const N = revisar(F).filter(x => x.id === 'nuevo'); assert.deepEqual(N.map(x => x.nivel), ['error', 'info']); assert.match(N[0].texto, /QNUEVO_3/); assert.match(N[1].texto, /BARRA_4/);
+});
+
+test('pedido: la receta se contrasta con el Libro de Producto y se puede confirmar', () => {
+  const con = m => ({ ...COMPLETA, recetas: COMPLETA.recetas.map((r, i) => ({ ...r, ...m[i] })) });
+  assert.equal(P.limpiarConfig(CFG).recetas[0].libro, null, 'sin dato no es lo mismo que cero'); assert.equal(P.limpiarConfig(con({ 0: { libro: 0 } })).recetas[0].libro, 0); assert.equal(P.limpiarConfig(con({ 0: { libro: '' } })).recetas[0].libro, null);
+  let R = revisar(conControl(), con({ 0: { libro: 3 } })), x = R.find(q => q.id === 'libro');
+  assert.deepEqual([x.nivel, x.i, x.libro, x.cant], ['ojo', 0, 3, 2]); assert.match(x.texto, /Queso duro: el Libro de Producto pide 3 UND de Cultivo B por tina y la receta usa 2\. Para 3 tinas son 3 UND que hoy no se piden/);
+  assert.ok(R.some(q => q.id === 'sinlibro' && /Queso blando/.test(q.texto)));
+  R = revisar(conControl(), con({ 1: { libro: 0 } })); assert.match(R.find(q => q.id === 'libro').texto, /no lleva Sal de calcio y la receta usa 2.*que se piden de más/);
+  assert.equal(revisar(conControl(), con({ 0: { libro: 3, ok: true } })).find(q => q.id === 'libro').nivel, 'info', 'confirmada en planta: queda a la vista, sin alarmar');
+  assert.equal(revisar(conControl(), con({ 0: { libro: 2 } })).find(q => q.id === 'libro').nivel, 'ok');
+  assert.ok(!revisar(conControl({ duro: 0, tinas: 2 }), con({ 0: { libro: 3 } })).some(q => q.id === 'libro'), 'solo lo que se produce esa semana');
+});
+
+test('pedido: receta en litros y pedido en bidones; lo fijo avisa si no alcanza', () => {
+  const cuajo = m => ({ ...COMPLETA, recetas: [...COMPLETA.recetas, { prod: 'QDUR_1', insumo: '400', cant: 0.3 }], insumos: COMPLETA.insumos.map(x => x.id === 'd' ? { ...x, umReceta: 'l', ...m } : x) });
+  const linea = c => { const g = P.leerPrograma(FILAS, P.limpiarConfig(c)); return P.calcular(g, c).lineas.find(l => l.id === 'd') };
+  let l = linea(cuajo({ tipo: 'receta', contenido: 2 })); assert.equal(l.consumo, 2.4, '8 tinas × 0,3 L'); assert.equal(l.cant, 2, '1,2 bidones → 2'); assert.equal(l.umReceta, 'L');
+  l = linea(cuajo({})); assert.deepEqual([l.calculado, l.cant, l.consumo], [false, 1, 2.4], 'la cantidad fija se respeta');
+  const aviso = (c, man) => revisar(conControl(), c, {}, man).find(x => x.id === 'consumo'); // 3 tinas: 0,9 L
+  assert.equal(aviso(cuajo({ contenido: 1 })), undefined, '1 bidón de 1 L alcanza'); assert.match(aviso(cuajo({ contenido: 0.5 })).texto, /la semana usa 0.9 L y se piden 1 BIDON \(0.5 L\)/);
+  assert.equal(aviso(cuajo({})), undefined, 'si no se sabe cuánto trae, no se inventa'); assert.match(aviso(cuajo({}), { d: 0 }).texto, /no se pide\. Revisa que haya en bodega/);
+});
