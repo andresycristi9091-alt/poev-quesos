@@ -3,6 +3,14 @@
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
 Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
+## Revisión del cruce en el pedido de insumos (22-12-2026)
+
+- **Motivo:** el pedido se veía completo aunque algo no calzara. Las diferencias entre el programa, las recetas, el Libro de Producto y lo que se pide no se avisaban, o quedaban mezcladas con otros avisos.
+- **Qué cambia:** cada semana abre con «Revisión del cruce»: tinas contra el total del programa, leche disponible, kilos por tina, productos sin receta, receta contra Libro de Producto y consumo de lo que se pide en cantidad fija. Con algo que no cuadra, el clic de la semana la abre en vez de generar. Recetas: columna «Según el libro». Insumos: «Unidad de la receta» y «Contenido». Código en `public/pedido.js` (`revisar`).
+- **Qué no cambia:** servidor, base de datos, la fórmula del pedido, la ficha de Excel y los pedidos guardados. Sin datos nuevos en la configuración, el pedido sale igual que antes.
+- **Hay que** volver a subir el programa una vez para que se lean su total de tinas y la leche.
+- **Pruebas:** `test/pedido.test.js` y `test-e2e/pedido.test.js`, con datos ficticios. Falta probarlo en un teléfono físico y con usuarios.
+
 ## Procesos en pocos pasos (22-12-2026)
 
 - **Motivo:** las etapas se creaban de a una con un formulario largo, las actividades fila por fila, y la ficha vacía mostraba tablas en blanco sin decir qué hacer.
