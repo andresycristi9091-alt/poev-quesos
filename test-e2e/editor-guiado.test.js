@@ -18,11 +18,11 @@ test.after(async () => { if (E) await E.cerrar() });
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 const pregunta = page => texto(page, '#edg-q');
 const siguiente = async page => { await page.click('#ed .edg-nav [data-act=edpa][data-d="1"]'); await page.waitForTimeout(120) };
-/* «Nuevo documento» pide primero tipo, etapa y título (formulario corto) y después abre el editor */
+/* «Nuevo documento» pide nombre y etapa; «Seguir en el editor» lo abre con esos datos */
 const nuevo = async (page, titulo = 'Documento de prueba guiada') => {
   await page.click('[data-act=nuevo]'); await page.waitForSelector('#nd-f');
   await page.selectOption('#nd-e', { index: 1 }); await page.fill('#nd-ti', titulo);
-  await page.click('#nd-f button[type=submit]');
+  await page.click('#nd-ed');
 };
 /* en el editor completo las secciones van en grupos plegados: se abre el del paso a paso */
 const abrirGrupo = async (page, g) => { if (!(await page.locator(`#eg-${g}[open]`).count())) await page.click(`#eg-${g} > summary`) };

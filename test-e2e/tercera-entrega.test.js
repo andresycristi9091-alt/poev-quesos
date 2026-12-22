@@ -77,7 +77,7 @@ test('documento nuevo: «De plantilla: revisar» y el diagrama en vivo aparece a
   await page.click('#main [data-act=nuevo]');
   await page.selectOption('#nd-e', 'REC');
   await page.fill('#nd-ti', 'Prueba de grupos');
-  await page.click('#nd-f button[type=submit]');
+  await page.click('#nd-ed');
   await page.waitForSelector('#ed details.edg');
   assert.ok(await page.locator('#edx a.e-tpl').count() >= 1, 'responsables y EPP vienen de la plantilla');
   assert.match(await texto(page, '#edx .edp'), /de plantilla por revisar/);

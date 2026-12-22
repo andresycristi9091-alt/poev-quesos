@@ -159,6 +159,7 @@ test('las pantallas existentes siguen abriendo sin errores (prueba de humo)', op
   // pestañas del documento: ficha, diagrama, documento completo, evaluación y versiones
   await page.goto(E.url + '/#poev-poev-rec-001');
   for (const t of ['ficha', 'flujo', 'completo', 'eval', 'hist', 'pasos']) {
+    if (!['pasos', 'completo'].includes(t) && !(await page.locator('.ds-vistas[open]').count())) await page.click('.ds-vistas > summary');
     await page.click(`[data-act="ptab"][data-t="${t}"]`);
     await page.waitForTimeout(200);
     assert.doesNotMatch(await texto(page, '#main'), /Error al dibujar/, 'pestaña ' + t);

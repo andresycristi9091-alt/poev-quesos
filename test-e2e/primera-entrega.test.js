@@ -70,7 +70,7 @@ test('Nuevo documento sin etapas: se crea la etapa ahí mismo, queda elegida y e
   assert.equal(await page.inputValue('#nd-e'), 'ENV');
   assert.equal(await page.inputValue('#nd-ti'), 'Cambio de bobina');
   assert.match(await texto(page, '#nd-cod'), /POEV-ENV-001/);
-  await page.click('#nd-f button[type=submit]');
+  await page.click('#nd-ed');
   await page.waitForSelector('#ed [data-k=titulo]');
   assert.equal(await page.inputValue('#ed [data-k=titulo]'), 'Cambio de bobina');
   assert.equal(await page.inputValue('#ed [data-k=etapa]'), 'ENV');
@@ -128,10 +128,9 @@ test('Documentos: los filtros no se recortan a 390 y 1024 px y «Sin resultados�
     await page.evaluate(() => { location.hash = '#inicio' });
     await page.evaluate(() => { location.hash = '#manuales' });
     await page.waitForSelector('#list a.drow');
-    if (w < 820) {
-      assert.match(await texto(page, '.fbox > summary'), /Filtros/);
-      await page.click('.fbox > summary');
-    }
+    // plegados en todo ancho mientras no haya un filtro puesto
+    assert.match(await texto(page, '.fbox > summary'), /Filtros/);
+    await page.click('.fbox > summary');
     const r = await page.evaluate(() => {
       const de = document.documentElement;
       /* el texto visible de cada selector cabe: ancho del texto de la opción elegida frente al ancho útil */
