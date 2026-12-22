@@ -18,6 +18,9 @@
   /* ---------- configuración ---------- */
   const LAVADOS = { aclarado: 'Aclarado', tina: 'Cip Tina', final: 'CIP Final Diario', semana: 'Cip Final Semana' };
   const CODIGOS_DEF = [[302, 'Sin programa'], [501, 'Aseo'], [502, 'Inicio de producción'], [504, 'Cambio de formato'], [507, 'Espera de producto programada'], [601, 'Espera de producto'], [606, 'Falla de máquina']];
+  /* el Excel busca el tiempo estándar con código y equipo: sin el equipo de la lista (501, 504), o con equipo donde no va, queda en #N/A */
+  const DE_LISTA = [501, 504], CON_EQUIPO = [...DE_LISTA, 606, 609], CON_PROGRAMA = [303, 304, 401], SIN_EQUIPO = [503, 505, 506, 507, 508];
+  const aEspera = c => c.codigos.filter(x => !CON_EQUIPO.includes(x.cod) && !CON_PROGRAMA.includes(x.cod));
   const TINAS_DEF = [{ id: 'Tina_1', cip: 60 }, { id: 'Tina_2', cip: 60 }, { id: 'Tina_3', cip: 60 }];
   const lista = x => Array.isArray(x) ? x : [];
   const unicos = (L, k) => { const v = new Set(); return L.filter(x => x[k] && !v.has(x[k]) && v.add(x[k])) };
@@ -135,8 +138,9 @@
       const k = p.prod + '|' + p.n; if (p.n && ns[k]) pon('error', `${q}: el número está repetido.`); ns[k] = 1;
     }
     for (const f of d.fallas) {
-      const q = `Detención ${f.cod || '?'}${f.ini != null ? ' de las ' + hh(f.ini) : ''}`, falta = [[!f.tinas.length, 'la tina'], [f.ini == null, 'el inicio'], [f.fin == null, 'el término'], [!f.cod, 'el código'], [[501, 504, 606, 609].includes(f.cod) && !f.equipo, f.cod === 501 ? 'el tipo de lavado' : 'el equipo'], [f.cod === 606 && !f.detalle, 'el detalle'], [[303, 304, 401].includes(f.cod) && f.prog == null, 'el tiempo programado']].filter(x => x[0]).map(x => x[1]);
+      const q = `Detención ${f.cod || '?'}${f.ini != null ? ' de las ' + hh(f.ini) : ''}`, falta = [[!f.tinas.length, 'la tina'], [f.ini == null, 'el inicio'], [f.fin == null, 'el término'], [!f.cod, 'el código'], [CON_EQUIPO.includes(f.cod) && !f.equipo, f.cod === 501 ? 'el tipo de lavado' : 'el equipo'], [f.cod === 606 && !f.detalle, 'el detalle'], [CON_PROGRAMA.includes(f.cod) && f.prog == null, 'el tiempo programado']].filter(x => x[0]).map(x => x[1]);
       if (falta.length) pon('error', `${q}: falta ${falta.join(', ')}.`); else if (f.fin <= f.ini) pon('error', `${q}: termina antes de empezar. Si pasa de las 24:00, anótala en dos días.`);
+      const op = c.equipos.filter(x => x.cod === f.cod).map(x => x.nombre); if (DE_LISTA.includes(f.cod) && f.equipo && op.length && !op.includes(f.equipo)) pon('error', `${q}: «${f.equipo}» no está en la lista del Excel. Elige ${op.join(' o ')}.`);
     }
     for (const g of generar(dias, c, fecha)) { for (const a of g.avisos) pon(/antes de que termine/.test(a) ? 'error' : 'ojo', nomTina(g.tina) + ': ' + a); for (const f of g.filas) if (f.revisar) pon('ojo', `${nomTina(g.tina)} ${hh(f.ini)}–${hFin(f.fin)}: ${f.revisar}`) }
     return L;
@@ -170,22 +174,23 @@
   /* ---------- salida al Excel ---------- */
   const paraExcel = d => d.prods.filter(listo).sort((a, b) => a.ini - b.ini), fCL = f => f.split('-').reverse().join('-');
   const tsv = (L, filas, cols) => { L = L.map(r => r.map(x => cut(x, 200)).join('\t')); while (L.length < filas) L.push('\t'.repeat(cols - 1)); return L.join('\r\n') };
+  const enExcel = x => SIN_EQUIPO.includes(x.cod) && x.equipo ? { ...x, equipo: '', nota: [x.equipo, x.nota].filter(Boolean).join('. ') } : x;
   /* un solo bloque para la hoja «Kairoth» del Excel; fechas AAAAMMDD, horas en minutos y kilos en gramos: así no depende
      del idioma ni del calendario del libro. Las filas vacías del final borran lo que quedó de un día más largo. */
   function bloqueMacro(dias, cfgIn, fecha) {
     const c = limpiarConfig(cfgIn), f8 = f => f.replace(/-/g, ''), en = m => [f8(mas(fecha, Math.floor(m / DIA))), ((m % DIA) + DIA) % DIA], L = [['KAIROTH', 1, f8(fecha), c.planta, c.area]];
     for (const p of paraExcel(dias[fecha] || limpiarDia(null, fecha))) L.push(['P', p.n, p.tina, p.prod, ...en(p.ini), ...en(p.fin), Math.round((p.kg || 0) * 1000), p.mq, p.obs]);
-    for (const g of generar(dias, c, fecha)) for (const x of g.filas) L.push(['D', g.tina, x.ini, x.fin, x.cod, x.equipo, x.detalle, x.nota, x.prog ?? '']);
+    for (const g of generar(dias, c, fecha)) for (const x of g.filas.map(enExcel)) L.push(['D', g.tina, x.ini, x.fin, x.cod, x.equipo, x.detalle, x.nota, x.prog ?? '']);
     return tsv(L.map(r => [...r, ...Array(12).fill('')].slice(0, 12)), 200, 12);
   }
   /* sin macro: las celdas de las hojas de ingreso, en su orden */
   const bloqueProduccion = (dias, fecha) => tsv(paraExcel(dias[fecha] || limpiarDia(null, fecha)).map(p => [p.n, p.tina, p.prod, fCL(mas(fecha, Math.floor(p.ini / DIA))), hh(p.ini), fCL(mas(fecha, Math.floor(p.fin / DIA))), hh(p.fin), String(p.kg ?? '').replace('.', ','), p.mq, p.obs]), 35, 10);
   function bloquesIngreso(dias, cfgIn, fecha, tina) {
-    const F = (generar(dias, cfgIn, fecha).find(g => g.tina === tina) || { filas: [] }).filas;
+    const F = (generar(dias, cfgIn, fecha).find(g => g.tina === tina) || { filas: [] }).filas.map(enExcel);
     return { n: F.length, horas: tsv(F.map(x => [hh(x.ini), hFin(x.fin), x.cod]), 35, 3), detalle: tsv(F.map(x => [x.equipo, x.detalle, x.prog == null ? '' : hh(x.prog), '', '', x.nota]), 35, 6) };
   }
 
-  const api = { DIA, PRE, LAVADOS, limpiarConfig, vacia, nomTina, hora, hh, hFin, despues, limpiarDia, vacioDia, diasDe, tipoLavado, generar, cierres, revision, sugerir, kgDe, numeroDe, llenado, fusionar, bloqueMacro, bloqueProduccion, bloquesIngreso, dur, mas, listo };
+  const api = { DIA, PRE, LAVADOS, limpiarConfig, vacia, nomTina, hora, hh, hFin, despues, limpiarDia, vacioDia, diasDe, tipoLavado, generar, cierres, revision, sugerir, kgDe, numeroDe, llenado, fusionar, bloqueMacro, bloqueProduccion, bloquesIngreso, dur, mas, listo, aEspera, CON_PROGRAMA };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.Detenciones = api;
 })(typeof window === 'undefined' ? globalThis : window);
 
@@ -265,7 +270,7 @@
        <label class="dtg"><span>Código</span><select ${at('cod')} ${dis()}>${opc(c.codigos.map(x => [x.cod, x.cod + ' ' + x.nombre]), f.cod, 'Elegir')}</select></label>
        <label class="dtg"><span>Equipo o tipo</span><input ${at('equipo')} value="${h(f.equipo)}" list="dte-${h(f.id)}" autocomplete="off" ${dis()}></label><datalist id="dte-${h(f.id)}">${eq.map(x => `<option value="${h(x.nombre)}">`).join('')}</datalist>
        <label class="dtg"><span>Detalle</span><input ${at('detalle')} value="${h(f.detalle)}" list="dtd-${h(f.id)}" autocomplete="off" ${dis()}></label><datalist id="dtd-${h(f.id)}">${det.map(x => `<option value="${h(x)}">`).join('')}</datalist>
-       ${[303, 304, 401].includes(f.cod) ? `<label><span>Programado (min)</span><input ${at('prog')} value="${h(f.prog ?? '')}" inputmode="numeric" ${dis()}></label>` : ''}<label class="dtg"><span>Comentario</span><input ${at('nota')} value="${h(f.nota)}" ${dis()}></label>
+       ${D().CON_PROGRAMA.includes(f.cod) ? `<label><span>Programado (min)</span><input ${at('prog')} value="${h(f.prog ?? '')}" inputmode="numeric" ${dis()}></label>` : ''}<label class="dtg"><span>Comentario</span><input ${at('nota')} value="${h(f.nota)}" ${dis()}></label>
        ${w ? `<button class="x sm" data-dt="fdel" data-id="${h(f.id)}" aria-label="Quitar la ${h(q)}">Quitar</button>` : ''}</div>` }).join('')}
      ${w ? '<p style="margin:12px 0 0"><button data-dt="fadd">+ Agregar detención</button></p>' : ''}</section>`;
   }
@@ -273,7 +278,7 @@
     const c = cfg(), G = D().generar(dias(), c, E.fecha), R = D().revision(dias(), c, E.fecha), er = R.filter(r => r.nivel === 'error'), n = G.reduce((s, g) => s + g.filas.length, 0), nom = cod => (c.codigos.find(x => x.cod === cod) || {}).nombre || '';
     if (!E.d.prods.some(D().listo) && !n) return '';
     return `${R.length ? `<section class="card" id="dtrev" tabindex="-1"><h2 style="margin-top:0">${er.length ? 'Falta corregir' : 'Para revisar'}</h2><ul class="pdrev">${[...er, ...R.filter(r => r.nivel !== 'error')].map(r => `<li class="pdr-${r.nivel}">${h(r.t)}</li>`).join('')}</ul></section>` : ''}
-     <section class="card"><h2 style="margin-top:0">Planilla de detenciones</h2><div class="dtp">${G.map(g => `<div><h3>${h(D().nomTina(g.tina))}</h3>${g.filas.length ? `<table class="cqt"><thead><tr><th scope="col">Inicio</th><th scope="col">Término</th><th scope="col">Código</th><th scope="col">Descripción</th></tr></thead><tbody>${g.filas.map(x => `<tr class="${x.revisar ? 'dtoj' : ''}"><td>${D().hh(x.ini)}</td><td>${D().hFin(x.fin)}</td><td>${A().canW && !x.falla && x.cod !== 501 ? `<select data-dt="aj" data-id="${h(x.clave)}" aria-label="Código de las ${D().hh(x.ini)}, ${h(D().nomTina(g.tina))}">${opc(c.codigos.filter(y => y.cod !== 501).map(y => [y.cod, y.cod]), x.cod)}</select>` : x.cod}</td><td>${h(x.equipo || nom(x.cod))}${x.detalle ? ` <span class="sm mut">${h(x.detalle)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="sm mut">Sin detenciones.</p>'}</div>`).join('')}</div>
+     <section class="card"><h2 style="margin-top:0">Planilla de detenciones</h2><div class="dtp">${G.map(g => `<div><h3>${h(D().nomTina(g.tina))}</h3>${g.filas.length ? `<table class="cqt"><thead><tr><th scope="col">Inicio</th><th scope="col">Término</th><th scope="col">Código</th><th scope="col">Descripción</th></tr></thead><tbody>${g.filas.map(x => `<tr class="${x.revisar ? 'dtoj' : ''}"><td>${D().hh(x.ini)}</td><td>${D().hFin(x.fin)}</td><td>${A().canW && !x.falla && x.cod !== 501 ? `<select data-dt="aj" data-id="${h(x.clave)}" aria-label="Código de las ${D().hh(x.ini)}, ${h(D().nomTina(g.tina))}">${opc(D().aEspera(c).map(y => [y.cod, y.cod]), x.cod)}</select>` : x.cod}</td><td>${h(x.equipo || nom(x.cod))}${x.detalle ? ` <span class="sm mut">${h(x.detalle)}</span>` : ''}</td></tr>`).join('')}</tbody></table>` : '<p class="sm mut">Sin detenciones.</p>'}</div>`).join('')}</div>
      <details class="pdvie" data-dtd="partes" ${E.partes ? 'open' : ''}><summary>Pegar sin la macro</summary><p class="sm mut">Copia cada parte y pégala en la celda que dice el botón, en este orden. Antes elige la fecha, el área y la línea en esa hoja.</p>
       <div class="row"><button data-dt="cp" data-q="prod">Producción → C12</button></div>${G.filter(g => g.filas.length).map(g => `<div class="row" style="margin-top:8px"><b>${h(D().nomTina(g.tina))}</b><button data-dt="cp" data-q="horas" data-id="${h(g.tina)}">Ingreso Datos → C12</button><button data-dt="cp" data-q="detalle" data-id="${h(g.tina)}">Ingreso Datos → H12</button></div>`).join('')}</details></section>
      <div class="pdbar dtbar"><div><b>${n} detenciones</b> <span class="sm mut">${E.d.prods.filter(D().listo).length} producciones${er.length ? ' · falta corregir ' + er.length : ''}</span></div><div class="row"><button data-dt="imp">Imprimir planilla</button><button class="p" data-dt="cp" data-q="macro">Copiar para Excel</button></div></div>`;

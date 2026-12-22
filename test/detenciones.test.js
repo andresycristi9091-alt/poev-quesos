@@ -82,6 +82,14 @@ test('detenciones: bloques para el Excel', () => {
   const i = D.bloquesIngreso(x, CFG, f, 'Tina_1'); assert.equal(i.horas.split('\r\n')[0], '11:32\t12:32\t501'); assert.equal(i.detalle.split('\r\n')[0], 'CIP Final Diario\t\t\t\t\t'); assert.equal(i.detalle.split('\r\n').length, 35);
 });
 
+test('detenciones: el equipo va solo donde el Excel lo busca', () => {
+  const f = '2026-03-10', c = { ...CFG, equipos: [{ cod: 504, nombre: 'Chico a grande' }], codigos: [302, 501, 504, 505, 507, 601, 606, 401].map(cod => ({ cod })) }, F = (cod, equipo) => ({ id: 'f' + cod, tinas: ['Tina_1'], ini: 600, fin: 610, cod, equipo });
+  const x = dia(f, [P(1, 'Tina_1', '0000', '0900'), P(2, 'Tina_1', '1100', '2400')], { fallas: [F(505, 'Tablero'), { ...F(504, 'Otro'), ini: 620, fin: 640 }] });
+  assert.ok(D.bloqueMacro(x, c, f).split('\r\n').some(l => l.startsWith('D\tTina_1\t600\t610\t505\t\t\tTablero')), 'donde no va, pasa al comentario');
+  assert.match(D.revision(x, c, f).map(r => r.t).join(' '), /«Otro» no está en la lista del Excel\. Elige Chico a grande/);
+  assert.deepEqual(D.aEspera(D.limpiarConfig(c)).map(k => k.cod), [302, 505, 507, 601], 'una espera no se cambia a un código que exige más datos');
+});
+
 test('detenciones: datos raros no rompen nada', () => {
   assert.equal(D.vacia(D.limpiarConfig(null)), true); assert.equal(D.limpiarConfig(null).tinas.length, 3);
   assert.deepEqual(D.diasDe({ detenciones: {}, 'detenciones-2026-03-10': { prods: [null, { ini: 'x' }], fallas: 3 }, 'detenciones-x': {} })['2026-03-10'].prods.length, 2);
