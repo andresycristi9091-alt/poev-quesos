@@ -40,15 +40,15 @@ test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hay
     assert.match(await texto(page, '.rec'), /dice semana 7\. Se usa la del nombre de la hoja: 8/);
     await page.click('[data-pd=otra]'); assert.match(await sem(8).innerText(), /Pedida/); await Promise.all([page.waitForEvent('download'), sem(7).click()]); await page.waitForSelector('.pdt');
     await page.waitForFunction(() => window.APP.S().config.pedidos.lista.length === 2);
-    const k = await texto(page, '.kpis');
-    assert.match(k, /Semana 7/); assert.match(k, /Tinas 11/); assert.match(k, /Litros 110\.000/);
+    assert.match(await texto(page, '#pdsel'), /semana 7 Pedida el/); assert.match(await texto(page, '.pdbar'), /11 tinas 110\.000 litros · 3 insumos/);
     const fila = d => page.locator('.pdt tr', { hasText: d }).first();
-    assert.match(await fila('Cultivo B').innerText(), /19/);
-    assert.match(await fila('Sal de calcio').innerText(), /25/, '22 kg → un saco de 25');
+    const cant = d => fila(d).locator('.pdq').inputValue();
+    assert.equal(await cant('Cultivo B'), '19');
+    assert.equal(await cant('Sal de calcio'), '25', '22 kg → un saco de 25');
     await page.fill('#pdt-QDUR_1', '10'); await page.locator('#pdt-QDUR_1').dispatchEvent('change');
-    await page.waitForFunction(() => /Tinas\s*13/.test(document.querySelector('.kpis').innerText));
-    assert.match(await fila('Cultivo B').innerText(), /23/);
-    assert.match(await texto(page, '.rec'), /Queso duro 10 \(programa 8\)/);
+    await page.waitForFunction(() => /13 tinas/.test(document.querySelector('.pdbar').innerText));
+    assert.equal(await cant('Cultivo B'), '23'); assert.match(await texto(page, '#pdsel'), /Cambios sin generar/);
+    assert.match(await texto(page, '.pdres'), /Queso duro: 8 → 10 tinas/);
     const [baja] = await Promise.all([page.waitForEvent('download'), page.locator('[data-pd=excel]').first().click()]);
     assert.equal(baja.suggestedFilename(), 'Insumos_semana_7.xlsx');
     const pla = await (await P.abrirLibro(await JSZip.loadAsync(require('node:fs').readFileSync(await baja.path())))).hoja('semanal');
@@ -79,10 +79,55 @@ test('pedido de insumos: del programa en Excel al pedido guardado', { skip: !hay
     const [sel] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-pd=abrir]')]);
     await page.evaluate(() => window.APP.render()); // la pantalla se redibuja con el selector abierto
     await sel.setFiles({ name: 'Programa.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: xlsx });
-    await page.waitForSelector('.pdsems'); await sem(7).click(); await page.waitForSelector('text=se conserva el pedido ya recibido');
-    await page.fill('#pdt-QDUR_1', ''); await page.locator('#pdt-QDUR_1').dispatchEvent('change');
-    assert.equal((await fila('Sal de calcio').locator('td').nth(2).innerText()).split('\n')[0].trim(), '0', '22 kg de consumo con 40 en bodega: no se pide');
+    await page.waitForSelector('.pdsems'); await sem(7).click(); await page.waitForSelector('.pdbar'); await page.click('.pdbar [data-pd=excel]'); await page.waitForSelector('text=se conserva el pedido ya recibido');
+    await page.fill('#pdt-QDUR_1', ''); await page.locator('#pdt-QDUR_1').dispatchEvent('change'); await page.waitForFunction(() => /11 tinas/.test(document.querySelector('.pdbar').innerText));
+    assert.equal(await cant('Sal de calcio'), '0', '22 kg de consumo con 40 en bodega: no se pide');
     assert.match(await fila('Sal de calcio').innerText(), /40/, 'muestra el stock');
+    assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});
+
+test('pedido de insumos: ajustar tinas, comparar con otra ficha y dejarla igual', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar(), XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  try {
+    const { page, errores } = await entrar(E, 'demo.editor', '#pedido?ver=config');
+    await page.setInputFiles('#pdcfgimp', { name: 'pedido.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(CFG)) });
+    await page.waitForSelector('text=Configuración importada');
+    // el programa trae el queso duro del segundo día con una resta escrita a mano: 9.500 − 5.000 = 4.500
+    const z = await JSZip.loadAsync(await P.aXlsx(JSZip, [{ nombre: 'SEMANA 7', filas: [...FILAS, [null, null, null, null, 46060, 46061, 46062, 46063, 46064, 46065]] }])), r = 'xl/worksheets/sheet1.xml';
+    const xml = await z.file(r).async('string'), con = xml.replace(/<v>4500<\/v>/, '<f>9500-(1000*5)</f><v>4500</v>'); assert.notEqual(con, xml); z.file(r, con);
+    await page.goto(E.url + '/#pedido');
+    await page.setInputFiles('#pdfile', { name: 'Programa.xlsx', mimeType: XLSX, buffer: await z.generateAsync({ type: 'nodebuffer' }) });
+    await page.waitForSelector('.pdsems button');
+    await Promise.all([page.waitForEvent('download'), page.locator('.pdsems button').first().click()]);
+    await page.waitForSelector('text=Pedida el');
+    assert.match(await texto(page, '.pdp'), /viene restado a mano: \S+ 9\.500 → 4\.500 kg\. Antes eran 13 tinas/);
+    // − y +, el foco se queda en el botón y volver a lo del programa borra los cambios
+    await page.click('#pdp1-QDUR_1'); await page.click('#pdp1-QDUR_1'); assert.equal(await page.inputValue('#pdt-QDUR_1'), '10');
+    assert.equal(await page.evaluate(() => document.activeElement.id), 'pdp1-QDUR_1');
+    await page.click('[data-pd=otra]'); assert.match(await texto(page, '#main'), /Con cambios sin generar/, 'los cambios no se pierden al salir');
+    await page.locator('.pdsems button').first().click(); assert.equal(await page.inputValue('#pdt-QDUR_1'), '10');
+    await page.click('[data-pd=deshacer]'); assert.equal(await page.inputValue('#pdt-QDUR_1'), '8'); assert.equal(await page.locator('.pdres').count(), 0);
+    // escribir y tocar «Actualizar ficha» sin salir antes del campo: el clic no se pierde
+    await page.locator('#pdt-QDUR_1').fill('9');
+    const caja = await page.locator('.pdbar [data-pd=excel]').boundingBox();
+    await Promise.all([page.waitForEvent('download'), page.mouse.click(caja.x + caja.width / 2, caja.y + caja.height / 2, { delay: 120 })]);
+    await page.waitForFunction(() => window.APP.S().config.pedidos.lista[0].tinas === 12);
+    await page.click('text=Volver a 8');
+    // la ficha de otra persona cuenta 13 tinas de queso duro: lo explica y deja el pedido igual
+    const otra = await P.llenarPlantilla(JSZip, await ficha(), { semana: '7', tinas: 16, litros: 160000, lineas: [{ sku: '101', desc: 'Cultivo B', cant: 29, um: 'UND' }, { sku: '200', desc: 'Sal de calcio', cant: 50, um: 'KG' }, { sku: '400', desc: 'Cuajo', cant: 2, um: 'BIDON' }] });
+    await page.setInputFiles('#pdcmp', { name: 'Ficha de otra persona.xlsx', mimeType: XLSX, buffer: Buffer.from(otra.data) });
+    await page.waitForSelector('#pdcomp >> text=Por qué');
+    assert.match(await texto(page, '#pdcomp'), /para 16 tinas y este pedido para 11\. Cambian 3 insumos[\s\S]*Queso duro: esa ficha cuenta 13 tinas y aquí hay 8/);
+    await page.click('[data-pd=igualar]'); assert.match(await texto(page, '#pdcomp'), /Son iguales/);
+    assert.equal(await page.inputValue('#pdt-QDUR_1'), '13'); assert.equal(await page.inputValue('#pdm-c'), '2');
+    assert.match(await texto(page, '.pdbar'), /16 tinas/);
+    await Promise.all([page.waitForEvent('download'), page.click('.pdbar [data-pd=excel]')]);
+    await page.waitForFunction(() => window.APP.S().config.pedidos.lista[0].tinas === 16);
+    await page.setInputFiles('#pdcmp', { name: 'x.xlsx', mimeType: XLSX, buffer: Buffer.from(await P.aXlsx(JSZip, [{ nombre: 'x', filas: [['hola']] }])) });
+    await page.waitForSelector('text=No se pudo leer la ficha');
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'cabe en el celular');
     assert.deepEqual(errores, []);
   } finally { await E.cerrar() }
 });
@@ -136,6 +181,7 @@ test('pedido de insumos: el programa queda guardado; Inicio pide la semana con u
     await page.waitForSelector('text=Programa guardado');
     // otra sesión: no hay que volver a subirlo; un clic en Inicio genera, descarga y guarda
     await page.goto(E.url + '/#inicio'); await page.reload(); await page.waitForSelector('text=Siguiente pedido de insumos');
+    await page.click('#main [data-pd=detalle]'); await page.waitForSelector('.pdbar'); await page.goBack(); await page.waitForSelector('text=Siguiente pedido de insumos');
     const [baja] = await Promise.all([page.waitForEvent('download'), page.click('#main [data-pd=semana]')]);
     assert.equal(baja.suggestedFilename(), `Insumos_semana_${sem}_${anio}.xlsx`);
     await page.waitForFunction(() => (window.APP.S().config.pedidos || { lista: [] }).lista.length === 1);

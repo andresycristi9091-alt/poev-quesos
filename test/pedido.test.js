@@ -329,3 +329,44 @@ test('pedido: avisos de lo que falta pedir', () => {
   assert.deepEqual(av('2026-12-24', [pedir(L[1])]), ['Subir el programa de producción actualizado']);
   assert.deepEqual(av('2026-12-15', [], false), [], 'quien solo consulta no recibe estos avisos');
 });
+
+/* ---------- ajustes: recortes del Excel y comparación con otra ficha ---------- */
+test('pedido: una resta escrita con números en el Excel se reconoce como recorte', () => {
+  assert.equal(P.antesDe('9000-(1000*3)', 6000), 9000); assert.equal(P.antesDe('1000*10-1000', 9000), 10000); assert.equal(P.antesDe(' 8000 - 2000', 6000), 8000);
+  for (const f of ['5000', '1000*7', '7000+(1000*3)', 'E5-100', 'SUM(E1:E3)-2', '100-(-50)']) assert.equal(P.antesDe(f, 150), null, f);
+});
+
+test('pedido: recortes por producto, con las tinas de antes, también desde el programa guardado', async () => {
+  const c = P.limpiarConfig(CFG), z = await JSZip.loadAsync(await P.aXlsx(JSZip, [{ nombre: 'SEMANA 50', filas: semanaDe('2026-12-07', 3000) }])), r = 'xl/worksheets/sheet1.xml';
+  z.file(r, (await z.file(r).async('string')).replace('<v>3000</v>', '<f>5500-2500</f><v>3000</v>'));
+  const F = await (await P.abrirLibro(await JSZip.loadAsync(await z.generateAsync({ type: 'nodebuffer' })))).hoja('SEMANA 50');
+  const g = P.clasificar(P.limpiarPrograma(JSON.parse(JSON.stringify({ hojas: [P.extraer(F, c, 'SEMANA 50')] }))).hojas[0], c);
+  assert.equal(g.kg.QDUR_1, 3000); assert.equal(g.lun, 0, 'el lunes es la primera columna');
+  assert.deepEqual(P.recortes(g, c), [{ cod: 'QDUR_1', nombre: 'Queso duro', dias: [{ i: 1, antes: 5500, ahora: 3000 }], tinasAntes: 6, tinas: 3 }]);
+  assert.deepEqual(P.recortes(P.leerPrograma(FILAS, c), c), []);
+});
+
+test('pedido: comparar con otra ficha explica la diferencia y la deja igual', async () => {
+  const c = P.limpiarConfig(CFG), prog = P.leerPrograma(FILAS, c, 'SEMANA 7'), base = P.calcular(prog, c);
+  const hacer = async (aj, man, tinas) => { const r = P.calcular(prog, c, aj, man); return P.abrirPlantilla(JSZip, (await P.llenarPlantilla(JSZip, await ficha(), { semana: '7', tinas: tinas ?? r.tinas, litros: 0, lineas: r.lineas })).data) };
+  const listo = (T, i) => P.compararFicha(T, P.calcular(prog, c, i.ajustes, i.manual)); // «300» no tiene fila en la ficha de prueba y no se pide
+  assert.equal(P.compararFicha(await hacer({}, {}), base).dif.length, 0);
+  // otra cantidad de un solo queso
+  let T = await hacer({ QDUR_1: 13 }, {}), i = P.igualarFicha(T, prog, c, {}, {});
+  assert.deepEqual(P.compararFicha(T, base).tinas, { ficha: 16, sistema: 11 }); assert.equal(i.prod.nombre, 'Queso duro'); assert.deepEqual([i.prod.antes, i.prod.ahora], [8, 13]);
+  assert.deepEqual([i.ajustes, i.manual, i.tinasOk], [{ QDUR_1: 13 }, {}, true]); assert.ok(listo(T, i).igual);
+  // además, una cantidad fija distinta: se copia a mano
+  T = await hacer({ QDUR_1: 13 }, { d: 4 }); i = P.igualarFicha(T, prog, c, {}, {}); assert.deepEqual(i.manual, { d: 4 }); assert.ok(listo(T, i).igual);
+  // tinas que no calzan con ningún queso: no se inventa la causa
+  T = await hacer({}, {}, 40); i = P.igualarFicha(T, prog, c, {}, {}); assert.equal(i.prod, null); assert.equal(i.tinasOk, false); assert.equal(P.compararFicha(T, base).igual, false);
+  // otra unidad: no se copia; en cero da igual la unidad
+  const lin = q => ({ semana: '7', tinas: 11, litros: 0, lineas: base.lineas.map(l => l.id === 'd' ? { ...l, cant: q, um: 'LITRO' } : l) });
+  T = await P.abrirPlantilla(JSZip, (await P.llenarPlantilla(JSZip, await ficha(), lin(3))).data); i = P.igualarFicha(T, prog, c, {}, {});
+  assert.deepEqual(i.manual, {}); assert.equal(i.no[0].unidad, 'LITRO');
+});
+
+test('pedido: el pedido guardado se reconoce igual hasta que algo cambia', () => {
+  const c = P.limpiarConfig(CFG), prog = P.leerPrograma(FILAS, c, 'SEMANA 7'), r = P.calcular(prog, c), p = JSON.parse(JSON.stringify(P.resumen(prog, r, 'ana', '2026-02-10T10:00:00.000Z')));
+  assert.ok(P.mismoPedido(p, r)); assert.ok(!P.mismoPedido(p, P.calcular(prog, c, { QDUR_1: 9 }))); assert.ok(!P.mismoPedido(p, P.calcular(prog, c, {}, { d: 2 })));
+  assert.deepEqual(P.cambiosDe(r, P.calcular(prog, c, {}, { d: 2 })).map(x => [x.sku, x.antes, x.ahora]), [['400', 1, 2]]);
+});

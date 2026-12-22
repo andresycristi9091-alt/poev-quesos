@@ -526,3 +526,10 @@ Rama `claude/serene-noether-npmvj1`. Detalle en [`docs/MOVIL.md`](MOVIL.md).
 - **Corregido:** el identificador del pedido llegaba solo al segundo; dos semanas guardadas en el mismo segundo se pisaban.
 - **Menú:** «Control y seguimiento» y «Administración» parten plegados y se recuerda cómo se dejan.
 - **Sin cambios** en el servidor ni en el esquema. Service worker `kairoth-v57`.
+
+## Pedido de insumos: ajustes a la vista y comparación de fichas (22-12-2026)
+
+- **Motivo:** la ficha hecha a mano y la del sistema no coincidían porque el programa traía producción restada a mano en dos celdas, y nada lo decía.
+- **Nuevo:** aviso de lo restado a mano, tinas con − y +, cambios marcados y reversibles, comparación con otra ficha que explica la diferencia y puede igualarla, «Pedidos hechos» y barra fija con el total.
+- **Corregido:** escribir un número y tocar enseguida «Generar» perdía el clic; una semana ya pedida se volvía a generar al hacerle clic; las horas salían en hora universal y no en la de la organización.
+- **Hay que** volver a subir el programa una vez para que se lean las restas. Sin cambios en el servidor ni en el esquema. Service worker `kairoth-v60`.
