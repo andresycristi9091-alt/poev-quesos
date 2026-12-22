@@ -9,6 +9,8 @@
 |---|---|
 | [`docs/SUPERVISION.md`](docs/SUPERVISION.md) | Permisos, revisiones, chat y fichas públicas por QR |
 | [`docs/FUNCIONES.md`](docs/FUNCIONES.md) | Qué hace cada pantalla |
+| [`docs/MOVIL.md`](docs/MOVIL.md) | Las dos apps del teléfono: Kairoth completa y Kairoth Terreno |
+| [`docs/AUDITORIA_DISENO.md`](docs/AUDITORIA_DISENO.md) | Diseño y experiencia de uso: hallazgos medidos, cambios y pendientes |
 | [`docs/IMPLEMENTACION.md`](docs/IMPLEMENTACION.md) | Instalación, alta de empresas y configuración estándar |
 | [`docs/SUPERSUITE.md`](docs/SUPERSUITE.md) | Órdenes de la Supersuite y migración multiempresa |
 | [`docs/AUDITORIA_TECNICA.md`](docs/AUDITORIA_TECNICA.md) | Seguridad, rendimiento, dependencias y operación: hallazgos, cambios y pendientes |
@@ -20,7 +22,8 @@
 - **Control documental**: lista maestra, aprobación con firma electrónica, versión vigente, comparación de versiones y revisión periódica. Las reglas las aplica el servidor.
 - **Diagramas**: se dibujan solos, se ven en vertical u horizontal BPMN y se descargan en SVG, PNG, BPMN 2.0 (Bizagi, Camunda, bpmn.io) o en un ZIP. La revisión del modelo indica qué le falta a cada flujo.
 - **Máquinas**: una ficha por máquina que cruza sus manuales con lo observado en planta y genera el manual de operación final. Se anota rápido con texto o fotos; la app reconoce qué es cada cosa y a qué máquina va.
-- **App del celular (Kairoth Terreno, `/movil/`)**: se instala aparte en el teléfono para anotar en planta con una mano: foto, nota, proceso paso a paso con fotos o archivo. Guarda todo primero en el teléfono, también sin señal, y lo envía solo a «Por clasificar», donde se ordena en el PC. Ver [`docs/MOVIL.md`](docs/MOVIL.md).
+- **App del teléfono**: todo Kairoth instalado en Android o iPhone, a pantalla completa y con los mismos permisos. Se instala desde *Menú → App del teléfono* o con el archivo de Android ([`android/`](android/README.md)).
+- **App para anotar en planta (Kairoth Terreno, `/movil/`)**: se instala aparte en el teléfono para anotar en planta con una mano: foto, nota, proceso paso a paso con fotos o archivo. Guarda todo primero en el teléfono, también sin señal, y lo envía solo a «Por clasificar», donde se ordena en el PC. Ver [`docs/MOVIL.md`](docs/MOVIL.md).
 - **Pedido de insumos**: guarda el programa semanal de producción en Excel, propone la semana que falta pedir (en Inicio, con un clic) y avisa si el programa cambia después; calcula el pedido por SKU con las recetas por tina (tinas por producto, sobrante y envases), con desglose, historial y descarga en Excel. Lleva el inventario de esos insumos: tomas de inventario, recepción de pedidos, descuento del consumo y, si se activa, pedir solo lo que falta.
 - **Auditoría, respaldo y uso sin conexión**: todo cambio queda registrado; respaldo completo en ZIP; consulta en modo lectura si se corta la red.
 
@@ -31,7 +34,8 @@ public/              App (HTML, JS y CSS sin compilar)
   app.js             Pantallas principales, rutas y editor de documentos
   inicio.js          Inicio (próxima acción, bienvenida, indicadores, mapa de etapas) y Pendientes
   etapa-rapida.js    Crear etapa sin salir de la pantalla (Inicio, Nuevo documento, editor, Subir y armar)
-  navegacion.js      Lateral (224/64 px), panel superpuesto, barra inferior del celular y ruta en la cabecera
+  navegacion.js      Lateral (224/64 px), menú y barra inferior del teléfono, cabecera y botón «atrás» de Android (estilos en navegacion.css)
+  instalar.js        App del teléfono: botón, pasos por equipo, código QR y tarjeta en Inicio
   capturar.js        Capturar: foto, nota, archivo o análisis, con la máquina o etapa de donde se abre
   evaluacion.js      Evaluación común de requisitos: qué impide enviar, qué impide aprobar y sugerencias (compartida con el servidor)
   shim.js            Inicio de sesión, Mi cuenta, sincronización y copia sin conexión
@@ -54,6 +58,10 @@ public/              App (HTML, JS y CSS sin compilar)
   secciones.js       Estructura de secciones (compartida con el servidor)
   vendor/            Librerías y tipografía de terceros, con sus licencias
   marca/             Logos de Kairoth (solo para la interfaz)
+  capturas/          Pantallas de ejemplo que muestran el manifiesto y la página para instalar la app
+  descargas/         App de Android firmada (kairoth.apk)
+  .well-known/       Certificado de la app de Android que el sitio reconoce
+android/             Proyecto de la app de Android (abre el sitio a pantalla completa)
 api/                 Funciones de servidor (Vercel), todas filtradas por la empresa de la sesión
   auth.js            Usuarios, roles, activación, contraseñas (scrypt), bloqueo y sesión
   db.js              Datos, permisos, control documental y sincronización incremental

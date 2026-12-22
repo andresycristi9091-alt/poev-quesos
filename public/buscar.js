@@ -93,7 +93,7 @@ function pintar(){
 }
 function abrir(){
   const a=A();if(!a||$('#lg')||$('#modal').innerHTML||$('#modal2').innerHTML)return;
-  a.modal('Buscar en toda la app',`<input id="gsq" type="search" autocomplete="off" placeholder="Documento, máquina, etapa o sección…" aria-label="Buscar" role="combobox" aria-autocomplete="list" aria-controls="gs-lista" aria-expanded="false" value="${esc(Q)}"><div id="gsr" class="gsr"></div><p class="sm mut" style="margin:10px 2px 0">↑ ↓ para moverse · Enter para abrir · Esc para cerrar</p>`,'','#modal2','gsbox');
+  a.modal('Buscar en toda la app',`<input id="gsq" type="search" autocomplete="off" placeholder="Documento, etapa, máquina…" aria-label="Buscar" role="combobox" aria-autocomplete="list" aria-controls="gs-lista" aria-expanded="false" value="${esc(Q)}"><div id="gsr" class="gsr"></div><p class="sm mut con-raton" style="margin:10px 2px 0">↑ ↓ para moverse · Enter para abrir · Esc para cerrar</p>`,'','#modal2','gsbox');
   pedirRemotos(Q,pintar);pintar();setTimeout(()=>{const i=$('#gsq');if(i){i.focus();i.select()}},40);
 }
 function cerrar(){A().closeModal('#modal2')}

@@ -36,9 +36,14 @@ function marcar(){pon(KV(),lista().map(x=>x.id).slice(0,500))}
 /* notificaciones del navegador */
 const hayNotif=()=>typeof window.Notification==='function';
 const activas=()=>hayNotif()&&Notification.permission==='granted'&&lee(KON)===true;
+/* En Android los avisos solo los puede mostrar el service worker (new Notification() falla); en el computador sirve igual. */
+async function mostrar(x){const o={body:x.d||'',tag:x.id,icon:'/icons/icon-192.png',badge:'/icons/aviso.png',data:{href:x.href}};
+  try{const r=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration();if(r&&r.active){await r.showNotification(x.t,o);return}}catch(e){}
+  try{const m=new Notification(x.t,o);m.onclick=()=>{window.focus();location.hash=x.href}}catch(e){}}
+if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',e=>{const d=e.data||{};if(d.t==='ir'&&/^#[\w-]/.test(d.href))location.hash=d.href});
 function chequear(){if(!activas()||!A()||!A().yo||!A().yo())return;
   const ya=lee(KN())||[],nuevos=AV().nuevos(lista(),ya);if(!nuevos.length)return;
-  for(const x of nuevos.slice(0,3)){try{const m=new Notification(x.t,{body:x.d||'',tag:x.id,icon:'/icons/icon-192.png'});m.onclick=()=>{window.focus();location.hash=x.href}}catch(e){}}
+  nuevos.slice(0,3).forEach(mostrar);
   pon(KN(),[...ya,...nuevos.map(x=>x.id)].slice(-500))}
 async function activar(si){if(!si){pon(KON,false);A().toast('Avisos del navegador desactivados en este equipo');A().render();return}
   if(!hayNotif()){A().toast('Este navegador no permite notificaciones');return}

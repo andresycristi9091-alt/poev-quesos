@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/acceso_capturar"
+        android:shortcutId="capturar"
+        android:shortcutLongLabel="@string/acceso_capturar_largo"
+        android:shortcutShortLabel="@string/acceso_capturar">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:data="https://www.kairoth.online/#capturar"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetPackage="online.kairoth.app" />
+        <categories android:name="android.intent.category.LAUNCHER" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/acceso_pendientes"
+        android:shortcutId="pendientes"
+        android:shortcutLongLabel="@string/acceso_pendientes"
+        android:shortcutShortLabel="@string/acceso_pendientes">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:data="https://www.kairoth.online/#pendientes"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetPackage="online.kairoth.app" />
+        <categories android:name="android.intent.category.LAUNCHER" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/acceso_documentos"
+        android:shortcutId="documentos"
+        android:shortcutLongLabel="@string/acceso_documentos"
+        android:shortcutShortLabel="@string/acceso_documentos">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:data="https://www.kairoth.online/#manuales"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetPackage="online.kairoth.app" />
+        <categories android:name="android.intent.category.LAUNCHER" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@drawable/acceso_terreno"
+        android:shortcutId="terreno"
+        android:shortcutLongLabel="@string/acceso_terreno_largo"
+        android:shortcutShortLabel="@string/acceso_terreno">
+        <intent
+            android:action="android.intent.action.MAIN"
+            android:data="https://www.kairoth.online/movil/"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:targetPackage="online.kairoth.app" />
+        <categories android:name="android.intent.category.LAUNCHER" />
+    </shortcut>
+</shortcuts>

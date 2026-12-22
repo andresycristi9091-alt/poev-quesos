@@ -18,7 +18,7 @@ const { crearDAF } = require('../test/fixtures/daf');
 
 const RAIZ = path.join(__dirname, '..', 'public');
 const VERCEL = require('../vercel.json');
-const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
+const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.webp': 'image/webp', '.apk': 'application/vnd.android.package-archive', '.webmanifest': 'application/manifest+json', '.json': 'application/json', '.woff2': 'font/woff2', '.txt': 'text/plain; charset=utf-8' };
 const CABECERAS = (VERCEL.headers.find(x => x.source === '/(.*)') || { headers: [] }).headers.filter(h => h.key !== 'Strict-Transport-Security');
 
 /* la misma forma de pedido y respuesta que las funciones de Vercel */

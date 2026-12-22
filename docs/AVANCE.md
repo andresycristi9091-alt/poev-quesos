@@ -3,6 +3,14 @@
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
 Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
+## Diseño completo y app del teléfono (22-12-2026)
+
+- **Motivo:** llevar todo el sistema a un mismo nivel de diseño, que se vea bien en cualquier equipo, y tener en el teléfono una app con todo (Kairoth Terreno solo captura).
+- **Qué cambia:** auditoría de las 43 pantallas con medidas antes y después, en [`AUDITORIA_DISENO.md`](AUDITORIA_DISENO.md); navegación propia para teléfono, tablet y computador; formularios, tablas y colores; Kairoth instalable en Android y iPhone, con archivo de Android firmado (`android/`).
+- **Errores corregidos:** el cursor que saltaba al primer campo y juntaba dos respuestas; los avisos que nunca llegaban en Android; «atrás» de Android que cerraba la pantalla con un formulario abierto. El primero también explicaba las fallas intermitentes de `test-e2e/proceso-simple.test.js`.
+- **Qué no cambia:** servidor, base de datos, permisos, reglas de aprobación y documentos impresos.
+- **Pruebas:** `test/app-telefono.test.js` y `test-e2e/telefono.test.js`, más las que ya existían. Falta probarlo en un Android y un iPhone físicos, y con usuarios.
+
 ## Procesos en pocos pasos (22-12-2026)
 
 - **Motivo:** las etapas se creaban de a una con un formulario largo, las actividades fila por fila, y la ficha vacía mostraba tablas en blanco sin decir qué hacer.

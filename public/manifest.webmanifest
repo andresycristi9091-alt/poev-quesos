@@ -1,1 +1,145 @@
-{"name":"Kairoth","short_name":"Kairoth","description":"Estandarización y eficiencia operativa. Un proyecto de Aether.","start_url":"/","display":"standalone","background_color":"#0e1a3a","theme_color":"#0e1a3a","lang":"es","icons":[{"src":"/icons/icon-192.png","sizes":"192x192","type":"image/png","purpose":"any maskable"},{"src":"/icons/icon-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"},{"src":"/marca/favicon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]}
+{
+ "id": "/",
+ "name": "Kairoth",
+ "short_name": "Kairoth",
+ "description": "Procesos, procedimientos visuales, control de documentos, máquinas y supervisión de tu planta. Un proyecto de Aether.",
+ "lang": "es",
+ "dir": "ltr",
+ "start_url": "/",
+ "scope": "/",
+ "display": "standalone",
+ "orientation": "any",
+ "background_color": "#0e1a3a",
+ "theme_color": "#0e1e3c",
+ "categories": [
+  "business",
+  "productivity"
+ ],
+ "launch_handler": {
+  "client_mode": "navigate-existing"
+ },
+ "icons": [
+  {
+   "src": "/icons/icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "/icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "/icons/icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "/icons/icono-mono.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "monochrome"
+  },
+  {
+   "src": "/marca/favicon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
+  }
+ ],
+ "shortcuts": [
+  {
+   "name": "Capturar foto o nota",
+   "short_name": "Capturar",
+   "url": "/#capturar",
+   "icons": [
+    {
+     "src": "/icons/acceso-capturar.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Pendientes",
+   "url": "/#pendientes",
+   "icons": [
+    {
+     "src": "/icons/acceso-pendientes.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Documentos",
+   "url": "/#manuales",
+   "icons": [
+    {
+     "src": "/icons/acceso-documentos.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  },
+  {
+   "name": "Anotar sin señal",
+   "short_name": "Terreno",
+   "url": "/movil/",
+   "icons": [
+    {
+     "src": "/icons/acceso-terreno.png",
+     "sizes": "192x192",
+     "type": "image/png"
+    }
+   ]
+  }
+ ],
+ "screenshots": [
+  {
+   "src": "/capturas/inicio.webp",
+   "sizes": "824x1784",
+   "type": "image/webp",
+   "form_factor": "narrow",
+   "label": "Inicio con tu siguiente tarea"
+  },
+  {
+   "src": "/capturas/menu.webp",
+   "sizes": "824x1784",
+   "type": "image/webp",
+   "form_factor": "narrow",
+   "label": "Todas las secciones en el menú"
+  },
+  {
+   "src": "/capturas/documento.webp",
+   "sizes": "824x1784",
+   "type": "image/webp",
+   "form_factor": "narrow",
+   "label": "Procedimientos paso a paso"
+  },
+  {
+   "src": "/capturas/procesos.webp",
+   "sizes": "824x1784",
+   "type": "image/webp",
+   "form_factor": "narrow",
+   "label": "Procesos y su avance"
+  },
+  {
+   "src": "/capturas/capturar.webp",
+   "sizes": "824x1784",
+   "type": "image/webp",
+   "form_factor": "narrow",
+   "label": "Fotos y notas en terreno"
+  },
+  {
+   "src": "/capturas/escritorio.webp",
+   "sizes": "1440x900",
+   "type": "image/webp",
+   "form_factor": "wide",
+   "label": "Kairoth en el computador"
+  }
+ ]
+}

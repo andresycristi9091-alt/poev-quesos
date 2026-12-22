@@ -1,7 +1,13 @@
 /* Kairoth · capa de conexión: sesión, base de datos (sincronización incremental), copia local sin conexión, fotos y descargas */
 (function(){
 /* Ajustes de lectura guardados y etiquetas de tablas apiladas en celular (antes era un script en línea; la CSP no lo permite) */
-new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while((p=p.previousElementSibling))i+=p.colSpan;const t=c.closest('table');c.dataset.l=(t&&t.rows[0]&&t.rows[0].cells[i]&&t.rows[0].cells[i].textContent)||''}}).observe(document,{childList:true,subtree:true});
+/* La etiqueta sale solo de un encabezado de verdad (<thead>). Una tabla sin encabezado no lleva etiquetas: tomar su primera fila
+   ponía, en «Borrar datos», el nombre de un documento junto al botón «Borrar» de otro. */
+new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){
+  const cab=c.closest('table')?.tHead?.rows[0];let i=0,p=c;
+  while((p=p.previousElementSibling))i+=p.colSpan;
+  c.dataset.l=cab?.cells[i]?.textContent.trim()||'';
+}}).observe(document,{childList:true,subtree:true});
 try{const f=localStorage.getItem('poev.fs'),t=localStorage.getItem('poev.th');if(f)document.documentElement.style.setProperty('--fs',f);if(t)document.documentElement.dataset.theme=t}catch(e){}
 
 const ROLES={supervisor:'Supervisión de práctica',admin:'Supervisor',aprobador:'Aprobador',editor:'Creador de documentos',validador:'Validador / Operador',lector:'Solo lectura'};
@@ -102,6 +108,7 @@ function loginUI(info){return new Promise(res=>{
      <details name="lg-ayuda"><summary>¿Olvidaste tu contraseña?</summary>
        <p>Pide al administrador de tu empresa que restablezca tu contraseña. Si administras la cuenta, solicita un nuevo enlace de acceso a quien la habilitó.</p>
      </details>
+     ${window.INSTALAR?INSTALAR.ayudaEntrada():''}
    </div>
    <p class="fine lg-info"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q0 6 9 10 9-4 9-10V6Z"/><path d="m8 12 3 3 5-6"/></svg>Solo para personal autorizado. Cada cambio se registra con tu usuario, la fecha y la hora.</p></form>
    ${LGF()}</div>`;
@@ -231,7 +238,7 @@ function userMenu(){
   box.innerHTML=`<button id="ub" class="sm" aria-haspopup="dialog" aria-label="Mi cuenta: ${esc(ME.name)}, ${esc(ROLES[ME.role]||ME.role)}"><span class="av" aria-hidden="true">${esc(ini(ME.name))}</span><span class="un">${esc(ME.name)}<small>${esc(ROLES[ME.role]||ME.role)}</small></span></button>`;
   box.querySelector('#ub').onclick=abrirCuenta;
 }
-function cerrarCuenta(){const m=document.querySelector('.um'),bg=document.querySelector('.umbg');if(m)m.remove();if(bg)bg.remove();const b=document.getElementById('ub');if(b)b.focus()}
+function cerrarCuenta(){const m=document.querySelector('.um'),bg=document.querySelector('.umbg');if(m)m.remove();if(bg)bg.remove();const b=document.getElementById('ub'),f=b&&b.offsetWidth?b:document.querySelector('#bot [data-nav=abrir]');if(f)f.focus()} /* en el teléfono la cuenta se abre desde el menú */
 function abrirCuenta(){
   if(document.querySelector('.um')){cerrarCuenta();return}
   if(DEMO){const bg=document.createElement('div');bg.className='umbg';bg.onclick=cerrarCuenta;const m=document.createElement('div');m.className='um';m.setAttribute('role','dialog');m.setAttribute('aria-modal','true');m.setAttribute('aria-labelledby','umt');m.tabIndex=-1;
@@ -266,7 +273,7 @@ function abrirCuenta(){
   document.body.append(bg,m);m.focus();
   wirePw(m);if(window.PREFS)PREFS.wire(m.querySelector('#pfu'));
   const msg=(t,ok)=>{const e=m.querySelector('#me');e.textContent=t||'';e.classList.toggle('ok2',!!ok)};
-  m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();cerrarCuenta()}});
+  m.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cerrarCuenta()}});
   m.querySelector('#cl').onclick=cerrarCuenta;
   m.querySelector('#lo').onclick=salir;
   const lo2=m.querySelector('#lo2');if(lo2)lo2.onclick=async()=>{if(!confirm('¿Cerrar tu sesión en todos los demás equipos? Este equipo seguirá conectado.'))return;try{await post('/api/auth',{action:'logout_others'});msg('Listo: se cerró tu sesión en los demás equipos.',true)}catch(e){msg(e.message)}};
@@ -517,7 +524,7 @@ async function arranque(){
 }
 /* aviso permanente mientras se practica, con el camino de vuelta */
 function demoBanner(){if(document.getElementById('demob'))return;const b=document.createElement('div');b.id='demob';b.setAttribute('role','region');b.setAttribute('aria-label','Demostración');
-  b.innerHTML=`<span><b>Demostración · Quesería de Ejemplo.</b> Practica tranquilo: nada de lo que hagas aquí se guarda en ${esc((ME.real&&ME.real.nombre)||'tu empresa')} ni cuenta en sus indicadores, y se borra al salir.</span><button type="button" class="sm" data-demo="salir">Volver a mi empresa</button>`;
+  b.innerHTML=`<span><b>Demostración · Quesería de Ejemplo.</b> <span class="dl">Practica tranquilo: nada de lo que hagas aquí se guarda en ${esc((ME.real&&ME.real.nombre)||'tu empresa')} ni cuenta en sus indicadores, y se borra al salir.</span></span><button type="button" class="sm" data-demo="salir">Volver a mi empresa</button>`;
   document.body.prepend(b);document.body.classList.add('demo')}
 window.DEMO={get activa(){return DEMO},
   entrar(){try{sessionStorage.setItem('kairoth.demo','1')}catch(e){return}location.hash='#inicio';location.reload()},
@@ -539,7 +546,7 @@ window.claude={async use(n){
 }};
 fetch('/styles.css').then(r=>r.text()).then(t=>{window.CSSTXT=t}).catch(()=>{});
 /* versión nueva: el service worker se actualiza solo; se avisa para recargar (útil en tablets que quedan abiertas todo el turno) */
-const APPV='2026.12.18';
+const APPV='2026.12.22';
 if('serviceWorker'in navigator)addEventListener('load',()=>{
   const had=!!navigator.serviceWorker.controller;let last=Date.now(),shown=false;
   navigator.serviceWorker.register('/sw.js').then(r=>{const up=()=>{if(Date.now()-last<6e5)return;last=Date.now();r.update().catch(()=>{})};setInterval(up,36e5);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')up()})}).catch(()=>{});

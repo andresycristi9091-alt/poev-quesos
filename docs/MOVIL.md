@@ -1,4 +1,30 @@
-# Kairoth Terreno · la app del celular
+# Kairoth en el teléfono
+
+Hay dos apps y se pueden tener las dos:
+
+| | **Kairoth** | **Kairoth Terreno** |
+|---|---|---|
+| Para qué | Ver y hacer todo: documentos, procesos, máquinas, supervisión, aprobaciones, configuración | Anotar en planta con una mano |
+| Dirección | https://www.kairoth.online | https://www.kairoth.online/movil/ |
+| Sin señal | Consulta lo último descargado | Anota igual y lo envía cuando vuelve la conexión |
+| Cómo se instala | *Menú → App del teléfono*, o el archivo `/descargas/kairoth.apk` en Android | Abriendo su dirección |
+
+Se entra con el mismo usuario y la misma contraseña del computador, y cada persona ve lo que su permiso le deja ver.
+
+## Kairoth, la app completa
+Es el mismo sitio, adaptado: no hay una versión aparte que mantener. Lo que se publica en `main` llega al teléfono solo.
+
+- **Pantalla para instalarla** (`public/instalar.js`): detecta Android, iPhone o computador y muestra el botón, los pasos o el código QR.
+- **Manifiesto** (`public/manifest.webmanifest`): identidad, íconos (normal, adaptable y monocromo), atajos y capturas. Las capturas (`public/capturas/`) son de la empresa de ejemplo, sin datos reales, y se usan también en la pantalla para instalarla.
+- **Archivo de Android** (`public/descargas/kairoth.apk`): abre el sitio a pantalla completa. Proyecto, firma y cuándo hay que generarlo de nuevo: [`android/README.md`](../android/README.md).
+- **Lo propio del teléfono** (`public/navegacion.js` y `navegacion.css`): cabecera con «volver», barra inferior, menú que sube desde abajo, zonas seguras del borde de la pantalla y botón «atrás» de Android.
+- **Avisos** (`public/avisos-ui.js` y `public/sw.js`): Android solo acepta notificaciones desde el service worker.
+
+Pruebas: `test-e2e/telefono.test.js` (todas las secciones abren y caben en el teléfono, de 320 a 1920 px, «atrás», avisos e instalación) y `test/app-telefono.test.js` (íconos, capturas y firma del APK).
+
+**Falta comprobar en equipos físicos**: la instalación y los avisos en un Android y un iPhone reales. Se probó en Chromium con pantalla táctil simulada.
+
+# Kairoth Terreno · la app para anotar
 
 Dirección: **`/movil/`** (en producción, https://www.kairoth.online/movil/). En el PC, **Capturar** muestra un código QR que abre esta dirección.
 
@@ -14,7 +40,7 @@ En el celular se anota. En el PC se ordena.
 
 «Anotando para» fija una etapa o máquina para lo que se anote después. Lo mismo se puede cambiar en cada registro.
 
-## Cómo instalarla
+## Cómo instalar Terreno
 - **Android (Chrome):** abre `/movil/` y toca «Instalar en el teléfono» o, en el menú del navegador, «Agregar a la pantalla principal».
 - **iPhone (Safari):** botón Compartir → «Agregar a inicio».
 

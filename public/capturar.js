@@ -49,10 +49,9 @@ function vCapturar(){const a=A(),S=a.S(),c=ctx();
  <details class="card cpx" ${mq||et?'open':''}><summary>${NAVEG.icono('procesos')}<span>${para}</span></summary>
   <div class="cpx-s"><label>Máquina<select ${M.length?'':'disabled'} id="cp-m">${optM}</select></label><label>Etapa<select id="cp-e">${optE}</select></label></div>${M.length?'':'<a class="sm ux-link" href="#maquinas">Agregar la primera máquina</a>'}</details>
  <ul class="cpos">${L.join('')}</ul>
- <section class="card cpcel" aria-labelledby="cpcel-h"><div class="cpcel-t"><h2 id="cpcel-h" style="margin:0 0 4px">En el celular, usa Kairoth Terreno</h2>
-  <p class="mut">Registra fotos, notas, procesos y archivos incluso sin señal. Al volver a conectarte, los verás en «Por clasificar».</p>
-  <a class="btn sm" href="/movil/" target="_blank" rel="noopener">Abrir Kairoth Terreno ${NAVEG.icono('flecha')}</a>
-  <span class="sm">Instálala con «Agregar a inicio».</span></div><div id="cp-qr" class="cpcel-qr" aria-hidden="true"></div></section>
+ <section class="card cpcel" aria-labelledby="cpcel-h"><div class="cpcel-t"><h2 id="cpcel-h">¿Sin señal en planta? Usa Kairoth Terreno</h2>
+  <p class="mut">Guarda fotos, notas, procesos y archivos en el teléfono y los envía al volver la conexión. Los verás en «Por clasificar».</p>
+  <div class="row"><a class="btn sm" href="/movil/">Abrir Kairoth Terreno ${NAVEG.icono('flecha')}</a><a class="sm" href="#instalar">Instalar Kairoth en el teléfono</a></div></div><div id="cp-qr" class="cpcel-qr" aria-hidden="true"></div></section>
  <section class="card cpm" aria-labelledby="cpm-h"><div class="row" style="justify-content:space-between"><h2 id="cpm-h" style="margin:0">Anotar en una máquina</h2><a href="#maquinas">Ver todas las máquinas</a></div>
   ${M.length?`<div class="row" style="margin-top:10px">${M.slice(0,8).map(m=>`<button class="sm" data-mq="anotar" data-id="${esc(m.id)}">${esc(m.nombre||m.id)}</button>`).join('')}</div>`:'<p class="mut" style="margin:8px 0 0">Aún no hay máquinas. <a href="#maquinas">Agregar una máquina</a>: solo pide el nombre.</p>'}
   ${n?`<p class="sm" style="margin:10px 0 0"><b>${n} ${n===1?'anotación por ordenar':'anotaciones por ordenar'}.</b> <a href="#maquinas">Ordenarlas</a></p>`:''}</section>`}

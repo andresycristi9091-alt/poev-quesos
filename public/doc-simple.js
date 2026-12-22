@@ -43,7 +43,7 @@ if(typeof module==='object'&&module.exports){module.exports=PURO;return}
 const A=()=>window.APP,h=window.escapeHTML,$=s=>document.querySelector(s);
 const n1=(n,u,v)=>n===1?u:v;
 let ocupado=false,FT=null;
-const foco=sel=>setTimeout(()=>{const b=$(sel);if(b)b.focus()},40);
+const foco=sel=>A().foco(sel);
 const borrador=code=>{const a=A(),p=a.S().poev[code];return p&&a.editable(p)&&(p.estado||'Borrador')==='Borrador'?p:null};
 const ver=code=>{const a=A();return a.db&&a.db.ver?a.db.ver('poev/'+code):undefined};
 const nota=(p,desc)=>[...(p.cambios||[]),{v:p.version||0,fecha:A().today(),desc,resp:A().yo()||A().G().elab}];

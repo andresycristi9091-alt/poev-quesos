@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "online.kairoth.app",
+      "sha256_cert_fingerprints": [
+        "C8:95:50:17:17:D4:83:AA:8D:49:1D:D8:1A:5D:62:C7:EB:08:A8:47:1C:91:2D:D5:26:3E:29:A2:E2:EE:6F:3A"
+      ]
+    }
+  }
+]

@@ -46,7 +46,8 @@ function puedeFirmar({cfg,doc,persona,personas,hoy,separar}){
   for(const d of delegantes(cfg,persona.n,hoy)){const q=(personas||{})[String(d).toLowerCase()];
     if(q&&cumple(N,q)&&!firmo(F,d)&&!(separar&&[(doc.envioRevision||{}).usr,doc.asignado].some(x=>x&&mismo(x,d))))return{nivel:E.actual,flujo:f,por:q.n}}
   return{error:'El nivel «'+N.nombre+'» lo firma '+quienTxt(N)+'.'}}
-function quienTxt(N){const L=[...N.roles.map(r=>'rol '+r),...N.perfiles.map(p=>'perfil '+p),...N.personas];return(L.length?L.join(', '):'nadie (revisa la configuración)')+(N.quorum>1?' ('+N.quorum+' personas)':'')}
+const NOMROL={admin:'Supervisor',aprobador:'Aprobador',validador:'Validador / Operador',editor:'Creador de documentos'};
+function quienTxt(N){const L=[...N.roles.map(r=>NOMROL[r]||r),...N.perfiles.map(p=>'perfil '+p),...N.personas];return(L.length?L.join(', '):'nadie (revisa la configuración)')+(N.quorum>1?' ('+N.quorum+' personas)':'')}
 /* aplica el visto bueno: devuelve el campo «aprobaciones» nuevo */
 function firmar(args){const r=puedeFirmar(args);if(r.error)return r;const{doc,persona,ts,comentario}=args;
   const F=[...ronda(doc),{nivel:r.nivel,usr:persona.n,rol:persona.r,ts,...(r.por?{por:r.por}:{}),...(comentario?{comentario:txt(comentario,400)}:{})}];

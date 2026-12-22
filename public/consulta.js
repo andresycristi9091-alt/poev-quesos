@@ -31,7 +31,7 @@ function buscar(){return`<div class="pgh"><h1>Consultar un procedimiento</h1></d
   <form class="row" data-cq="buscar"><label for="cqc" class="sr">Código del documento</label><input id="cqc" placeholder="POEV-REC-001" style="max-width:260px;text-transform:uppercase" autocomplete="off"><button class="p">Abrir</button></form>`}
 function vConsulta(code,q){const a=A();if(typeof code!=='string')return buscar();
   q=q||new URLSearchParams();const R=resolver(code),p=a.S().poev[code],lista=a.volverLista('buscar');
-  const volver=`<p class="sm">${lista!=='#buscar'?`<a href="${h(lista)}">← Resultados</a> · `:'← '}<a href="#consulta">Buscar otro código</a>${p&&a.canW?` · <a href="#poev-${h(code.toLowerCase())}">Vista de autor</a>`:''}</p>`;
+  const volver=`<p class="sm">${lista!=='#buscar'?`<a href="${h(lista)}">← Resultados</a> · <a href="#consulta">Buscar otro código</a>`:'<a href="#consulta">← Buscar otro código</a>'}${p&&a.canW?` · <a href="#poev-${h(code.toLowerCase())}">Vista de autor</a>`:''}</p>`;
   if(R.estado==='no-existe')return volver+`<div class="card" role="alert"><h1 style="font-size:1.5rem">No existe el documento ${h(code)}</h1><p>Revisa el código bajo el QR. ${h(canal())}</p></div>`;
   // Si se está editando otra versión, tampoco se debe usar su título para operar o imprimir.
   const titulo=R.d?R.d.titulo:R.estado==='sin-vigente'?p.titulo:'';
