@@ -610,10 +610,11 @@
   /* stock que habrá al empezar la semana del lunes «lunes»: el de hoy, más lo pedido que falta recibir y menos lo que usarán
      las semanas anteriores que aún no se cierran. Sin esto, dos semanas seguidas descontarían el mismo stock.
      Solo toca los SKU con stock registrado y respeta los conteos, igual que el cierre de semana. */
-  function disponible(invIn, pedidos, lunes) {
+  function disponible(invIn, pedidos, lunes, hoy) {
     const I = limpiarInventario(invIn), stock = stockMapa(I), semanas = []; if (!lunes) return { stock, semanas };
+    const desde = masDias(lunesHoy(hoy || lunes), -28); // las mismas semanas que se proponen para cerrar (panorama), contadas desde hoy y no desde la semana que se pide
     for (const p of pedidos || []) {
-      const l = p.lunes || lunesDe(p.anio || +String(lunes).slice(0, 4), +p.semana); if (!l || l >= lunes || masDias(l, 28) < lunes) continue;
+      const l = p.lunes || lunesDe(p.anio || +String(lunes).slice(0, 4), +p.semana); if (!l || l >= lunes || l < desde) continue;
       const falta = k => !(p[k] || I.aplicados[p.id + ':' + k]), m = cierreDe({ pedido: p, lunes: l, recibir: falta('recibido'), consumir: falta('consumido') }, I); let toca = false;
       for (const x of [...m.entra, ...m.sale]) if (x.sku in stock) { stock[x.sku] = r6(stock[x.sku] + (x.tipo === 'entrada' ? x.cant : -x.cant)); toca = true }
       if (toca) semanas.push(String(p.semana));
@@ -699,7 +700,7 @@
     MEMO.k = k; MEMO.v = { pr, progs, pan: P().panorama(progs, c, guardados(), a.today(), C.inventario), viejo: !!pr.hojas.length && pr.columnas !== P().columnasDe(c) };
     return MEMO.v;
   }
-  const dispo = hoja => P().disponible((A().S().config || {}).inventario, guardados(), (datos().pan.semanas.find(x => x.hoja === hoja) || {}).lunes);
+  const dispo = hoja => P().disponible((A().S().config || {}).inventario, guardados(), (datos().pan.semanas.find(x => x.hoja === hoja) || {}).lunes, A().today());
   const stock = hoja => dispo(hoja || E.hoja).stock;
   const desg = (x, n) => P().textoDesglose(P().desglose(x, n), fmt);
   const cuando = ts => window.Region ? Region.fmt(ts, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : String(ts || '').slice(0, 16).replace('T', ' ');

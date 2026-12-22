@@ -467,6 +467,8 @@ test('inventario: dos semanas seguidas no descuentan el mismo stock', () => {
   const cuenta = (sku, cant, ts) => P.aplicar(null, [{ tipo: 'conteo', sku, cant }], 'ana', ts), p = { id: 'P1', semana: '51', anio: 2026, lunes: '2026-12-14', lineas: [{ sku: '101', cant: 5, neto: 19 }, { sku: '200', cant: 25, neto: 22 }] };
   const inv = cuenta('101', 20, '2026-12-11T10:00:00.000Z'), d = P.disponible(inv, [p], '2026-12-21');
   assert.deepEqual(d, { stock: { 101: 6 }, semanas: ['51'] }, '20 + 5 − 19; lo que nunca se contó no se supone');
+  assert.equal(P.disponible(inv, [p], '2027-01-25', '2026-12-15').stock['101'], 6, 'pidiendo con más de cuatro semanas de anticipación, la semana en curso igual cuenta');
+  assert.equal(P.disponible(inv, [p], '2027-01-25', '2027-01-20').stock['101'], 20, 'una semana vieja que ya no se propone cerrar no se supone');
   assert.equal(P.disponible(inv, [p], '2026-12-14').stock['101'], 20, 'su propia semana no se cuenta');
   assert.equal(P.disponible(inv, [{ ...p, recibido: {}, consumido: {} }], '2026-12-21').stock['101'], 20, 'cerrada: el stock ya lo trae');
   assert.equal(P.disponible(cuenta('101', 20, '2026-12-21T07:00:00.000Z'), [p], '2026-12-21').stock['101'], 20, 'contado después: ya incluye esa semana');
