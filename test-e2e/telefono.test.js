@@ -16,11 +16,15 @@ const TEL = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: t
 let E;
 test.before(async () => { if (hayNavegador) E = await preparar() });
 test.after(async () => { if (E) await E.cerrar() });
-const ir = async (page, ruta) => {
-  await page.evaluate(r => { location.hash = r }, ruta);
-  await page.waitForFunction(r => APP.cur() === r, ruta.split('?')[0], { timeout: 5000 });
-  await page.evaluate(() => new Promise(ok => requestAnimationFrame(() => requestAnimationFrame(() => ok()))));
-};
+/* cambia de pantalla y espera a que esté dibujada: el manejador de la app corre antes que este */
+const ir = (page, ruta) => page.evaluate(r => new Promise(ok => {
+  if (location.hash === '#' + r) return ok();
+  addEventListener('hashchange', function listo(e) {
+    if (!e.newURL.endsWith('#' + r)) return;
+    removeEventListener('hashchange', listo); requestAnimationFrame(() => requestAnimationFrame(() => ok()));
+  });
+  location.hash = r;
+}), ruta);
 const secciones = page => page.evaluate(() => [...new Set([...document.querySelectorAll('#lat a[href^="#"],#bot a[href^="#"]')].map(a => a.getAttribute('href')))].sort());
 
 test('el menú del teléfono tiene todas las secciones del computador y cada una abre', opc, async () => {

@@ -43,9 +43,11 @@ test('Procesos en móvil permite cambiar de vista y filtrar desde el resumen sin
     assert.equal(await estado.getAttribute('aria-pressed'), 'true');
     const hash = new URL(p.url()).hash;
     await p.click('#main a[href="#proceso-REC"]');
+    await p.waitForSelector('#vol:visible');
     assert.equal(await p.locator('#main a[href^="#procesos?"]').isVisible(), false, 'en el teléfono se vuelve desde la cabecera');
     assert.match(await p.getAttribute('#vol', 'aria-label'), /Procesos/);
     await p.click('#vol');
+    await p.waitForSelector('#lista-q');
     assert.equal(new URL(p.url()).hash, hash);
     assert.equal(await estado.getAttribute('aria-pressed'), 'true');
     await estado.click();
