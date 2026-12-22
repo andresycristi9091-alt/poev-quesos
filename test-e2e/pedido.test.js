@@ -244,3 +244,39 @@ test('pedido de insumos: el lector consulta pero no cambia la configuración', {
     assert.deepEqual(errores, []);
   } finally { await E.cerrar() }
 });
+
+test('pedido de insumos: la revisión del cruce contrasta programa, recetas y Libro de Producto antes de pedir', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar(), XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  try {
+    const { page, errores } = await entrar(E, 'demo.editor', '#pedido?ver=config');
+    const cfg = { pedido: { ...CFG.pedido, recetas: CFG.pedido.recetas.map((r, i) => i === 0 ? { ...r, libro: 3 } : i === 1 ? { ...r, libro: 0 } : r) } };
+    await page.setInputFiles('#pdcfgimp', { name: 'pedido.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(cfg)) });
+    await page.waitForSelector('text=Configuración importada');
+    // total del programa en la columna M: 5 tinas; los productos suman 5 en la semana 8 y 3 en la 9
+    const hoja = blando => [[], [null, null, null, null, null, null, null, null], [null, 'QDUR_1', 'Queso duro', null, 0, 3000], [null, 'QBLA_2', 'Queso blando', null, 0, blando], [null, null, 'TOTAL FABRICACION TINAS', null, 0, 0, 0, 0, 0, 0, 0, 0, 5]];
+    await page.goto(E.url + '/#pedido');
+    await page.setInputFiles('#pdfile', { name: 'Programa.xlsx', mimeType: XLSX, buffer: Buffer.from(await P.aXlsx(JSZip, [{ nombre: 'SEMANA 9', filas: hoja(0) }, { nombre: 'SEMANA 8', filas: hoja(2800) }])) });
+    await page.waitForSelector('text=Programa guardado');
+    // la 9 no cuadra: el clic la abre para revisarla, sin descargar ni guardar nada
+    let bajadas = 0; page.on('download', () => bajadas++);
+    await page.locator('.pdsems button', { hasText: 'Semana 9' }).click(); await page.waitForSelector('#pdrev');
+    await page.waitForSelector('text=No se generó'); assert.match(await texto(page, '#pdrev'), /No cuadra[\s\S]*El programa dice 5 tinas en total y los productos suman 3/);
+    assert.equal(bajadas, 0); assert.equal(await page.evaluate(() => ((window.APP.S().config.pedidos || {}).lista || []).length), 0);
+    // la 8 cuadra; quedan las dos diferencias con el libro
+    await page.click('[data-pd=otra]'); await Promise.all([page.waitForEvent('download'), page.locator('.pdsems button', { hasText: 'Semana 8' }).click()]);
+    await page.waitForSelector('#pdrev'); assert.match(await texto(page, '#pdrev'), /2 por confirmar/);
+    const cant = d => page.locator('.pdt tr', { hasText: d }).first().locator('.pdq').inputValue(); assert.equal(await cant('Cultivo B'), '8', '3 tinas × 2 + 2 tinas × 1');
+    await page.locator('#pdrev li', { hasText: 'Cultivo B' }).locator('button', { hasText: 'Usar lo del libro' }).click();
+    await page.waitForFunction(() => /1 por confirmar/.test(document.querySelector('#pdrev').innerText)); assert.equal(await cant('Cultivo B'), '11', '3 × 3 + 2');
+    await page.locator('#pdrev li', { hasText: 'Sal de calcio' }).locator('button', { hasText: 'La receta está bien' }).click();
+    await page.waitForFunction(() => /Todo cuadra/.test(document.querySelector('#pdrev').innerText)); assert.equal(await cant('Sal de calcio'), '25', 'confirmar no cambia el pedido');
+    const R = await page.evaluate(() => window.APP.S().config.pedido.recetas); assert.deepEqual([R[0].cant, R[0].libro, R[1].cant, R[1].ok], [3, 3, 2, true]);
+    // al cambiar la receta confirmada, vuelve a contrastarse
+    await page.goto(E.url + '/#pedido?ver=config'); await page.locator('details', { hasText: 'Recetas por tina' }).locator('summary').click();
+    const c = page.locator('[data-t=recetas][data-f=cant]').nth(1); await c.fill('4'); await c.dispatchEvent('change');
+    await page.waitForFunction(() => { const r = window.APP.S().config.pedido.recetas[1]; return r.cant === 4 && r.ok === false });
+    const l = page.locator('[data-t=recetas][data-f=libro]').nth(1); await l.fill(''); await l.dispatchEvent('change');
+    await page.waitForFunction(() => window.APP.S().config.pedido.recetas[1].libro === null);
+    assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});
