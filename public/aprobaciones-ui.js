@@ -25,20 +25,20 @@ async function visto(code,btn){const a=A();btn.disabled=true;
 
 /* #aprobaciones: configuración (solo quien cambia la configuración) */
 let C=null;
-const ROLES=['admin','aprobador','validador','editor'];
+const ROLES={admin:'Supervisor',aprobador:'Aprobador',validador:'Validador / Operador',editor:'Creador de documentos'};
 function vConfig(){const a=A();if(!a.isAdmin)return'<div class="card" role="alert">Solo quien administra la configuración define los flujos de aprobación.</div>';
   if(!C)C=structuredClone(AP().limpiarCfg(cfg()));
   const lista=v=>h((v||[]).join(', '));
   return`<div class="pgh"><h1>Flujos de aprobación</h1></div>
   <p class="mut">Un documento enviado a revisión al que se aplica un flujo junta vistos buenos nivel por nivel. Cada nivel se completa con su quórum de personas distintas, y recién entonces se puede aprobar. Una persona firma un solo nivel por ronda; si el documento se devuelve, empieza de cero. Se aplica el primer flujo que calce con el tipo y la etapa.</p>
-  ${C.flujos.map((f,i)=>`<section class="card apf" data-fi="${i}"><div class="row"><label>Nombre <input data-af="nombre" value="${h(f.nombre)}" maxlength="80"></label>
-    <label>Tipos de documento (vacío = todos) <input data-af="tipos" value="${lista(f.tipos)}" placeholder="POEV, INS" style="text-transform:uppercase"></label>
-    <label>Etapas (vacío = todas) <input data-af="etapas" value="${lista(f.etapas)}" placeholder="REC, COC" style="text-transform:uppercase"></label>
+  ${C.flujos.map((f,i)=>`<section class="card apf" data-fi="${i}"><div class="apf-c"><label>Nombre del flujo <input data-af="nombre" value="${h(f.nombre)}" maxlength="80"></label>
+    <label>Tipos de documento <input data-af="tipos" value="${lista(f.tipos)}" placeholder="Todos (o POEV, INS)" style="text-transform:uppercase"></label>
+    <label>Etapas <input data-af="etapas" value="${lista(f.etapas)}" placeholder="Todas (o REC, COC)" style="text-transform:uppercase"></label>
     <button class="sm x" data-ap="flujo-del" data-i="${i}">Quitar flujo</button></div>
-   <ol class="apn">${f.niveles.map((n,j)=>`<li data-ni="${j}"><div class="row"><label>Nivel <input data-an="nombre" value="${h(n.nombre)}" maxlength="80"></label><label>Quórum <input data-an="quorum" type="number" min="1" max="20" value="${h(n.quorum)}" style="width:5em"></label>
-     <span>${ROLES.map(r=>`<label class="ck"><input type="checkbox" data-an="rol" value="${r}"${n.roles.includes(r)?' checked':''}> ${r}</label>`).join('')}</span></div>
-     <div class="row"><label>Perfiles (clave) <input data-an="perfiles" value="${lista(n.perfiles)}"></label><label>Personas (usuario) <input data-an="personas" value="${lista(n.personas)}"></label>
-     <button class="sm" data-ap="nivel-up" data-i="${i}" data-j="${j}" ${j?'':'disabled'} aria-label="Subir nivel">↑</button><button class="sm x" data-ap="nivel-del" data-i="${i}" data-j="${j}">Quitar nivel</button></div></li>`).join('')}</ol>
+   <ol class="apn">${f.niveles.map((n,j)=>`<li data-ni="${j}"><div class="apf-c"><label>Nombre del nivel <input data-an="nombre" value="${h(n.nombre)}" maxlength="80"></label><label>Firmas necesarias <input data-an="quorum" type="number" min="1" max="20" value="${h(n.quorum)}"></label></div>
+     <div class="apf-r" role="group" aria-label="Permisos que pueden firmar"><b class="sm">Puede firmar</b>${Object.entries(ROLES).map(([r,t])=>`<label class="ck"><input type="checkbox" data-an="rol" value="${r}"${n.roles.includes(r)?' checked':''}> ${t}</label>`).join('')}</div>
+     <div class="apf-c"><label>También estos perfiles (clave) <input data-an="perfiles" value="${lista(n.perfiles)}"></label><label>También estas personas (usuario) <input data-an="personas" value="${lista(n.personas)}"></label></div>
+     <div class="row"><button class="sm" data-ap="nivel-up" data-i="${i}" data-j="${j}" ${j?'':'disabled'} aria-label="Subir nivel">↑ Subir</button><button class="sm x" data-ap="nivel-del" data-i="${i}" data-j="${j}">Quitar nivel</button></div></li>`).join('')}</ol>
    <button class="sm" data-ap="nivel-add" data-i="${i}">+ Nivel</button></section>`).join('')}
   <p><button data-ap="flujo-add">+ Flujo</button></p>
   <section class="card"><h2 style="margin-top:0">Delegaciones</h2><p class="sm mut">Mientras está vigente, la persona que recibe la delegación puede dar el visto bueno en nombre de quien delega (queda escrito así).</p>

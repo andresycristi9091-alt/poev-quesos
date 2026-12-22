@@ -1,15 +1,8 @@
 /* Acceso personal y estado de red */
-#j-ir:not([hidden]){display:inline-flex;position:relative;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;padding:0 10px;border-radius:10px;font-weight:650;white-space:nowrap;font-size:.86rem;color:var(--mut);text-decoration:none}
-#j-ir:is(:hover,[aria-current]){background:var(--soft);color:var(--blue)}
-#j-ir:after,#j-fase:before{content:"";width:8px;height:8px;display:inline-block;background:var(--gold);border-radius:50%;flex:none}
-#j-ir:after{position:absolute;left:26px;top:8px;box-shadow:0 0 0 2px var(--surf)}
-#j-ir[data-fase=conectado]:after{background:light-dark(#078462,#62e2b1)}
+#j-fase:before{content:"";width:8px;height:8px;display:inline-block;background:var(--gold);border-radius:50%;flex:none}
 #j-fase[data-fase=conectado]:before{background:#72eed1}
-#j-ir[data-fase=error]:after,#j-fase[data-fase=error]:before{background:#f06f70}
-#j-ir[aria-current] svg,#j-pin[aria-pressed=true] svg,.j-star svg{fill:var(--gold);stroke:light-dark(#82520b,#f6ce73)}
-.j-volver{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;margin-block:10px}
-.j-volver #j-pin{margin-left:auto;display:inline-flex;align-items:center;min-height:44px;gap:6px}
-#j-pin svg,.j-star svg,.j-aviso svg{width:18px;height:18px}
+#j-fase[data-fase=error]:before{background:#f06f70}
+.j-star svg,.j-aviso svg{width:18px;height:18px}
 .j-aviso{display:inline-flex;align-items:center;text-decoration:none;gap:8px;min-height:44px;padding:6px 12px;margin-bottom:10px;border-radius:10px;color:#51320b!important;background:#fff1cb;font-size:.85rem;font-weight:700;line-height:1.45}
 .j-aviso:hover{text-decoration:underline}
 .j-area{margin:22px 0 46px;overflow-wrap:anywhere;--j-pad:clamp(16px,2vw,26px)}
@@ -52,14 +45,8 @@
 .j-rutas{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(195px,100%),1fr));gap:10px;margin-top:16px}
 .j-rutas :is(a,button){display:flex;align-items:center;gap:10px;text-align:left;justify-content:flex-start;padding:14px;font-size:.92rem;font-weight:650;line-height:1.45;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:12px;text-decoration:none}
 .j-rutas :is(a,button):hover{border-color:var(--blue);color:var(--blue)}
-.j-area :focus-visible,.j-volver :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+.j-area :focus-visible{outline:3px solid var(--blue);outline-offset:3px}
 .j-sinc :focus-visible{outline-color:var(--gold)}
-@media(max-width:1390px){#j-ir span{display:none}}
-@media(max-width:1199px){
- header.top #j-ir:not([hidden]){color:white}
- header.top #j-ir:after{box-shadow:0 0 0 2px var(--navy)}
- header.top #j-ir:is(:hover,[aria-current]){background:#ffffff1c}
-}
 @media(min-width:940px) and (max-width:1119px){
  #main .fxbar{gap:6px}
  #main .fxbar :is(button,summary){font-size:.84rem;padding-inline:8px;min-height:44px}
@@ -79,18 +66,9 @@
  .j-item>a{gap:9px}
  .j-atraso>a{flex-wrap:wrap}
 }
-@media(max-width:435px){
- header.top .logo .lg-full{display:none}
- header.top .logo .lg-sym{display:block}
-}
-@media(max-width:349px){
- header.top #j-ir:not([hidden]){display:none}
-}
-@media print{#j-ir,.j-volver #j-pin,.j-aviso,.j-acciones,.j-sinc button{display:none!important}}
+@media print{.j-aviso,.j-acciones,.j-sinc button{display:none!important}}
 
 /* Paneles de tareas y consulta de documentos */
-.j-volver>span{min-width:0;flex:1}
-.j-volver>span a{display:inline-flex;align-items:center;min-height:44px}
 .bd-busca{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:16px 0}
 .bd-busca .buscar-local{flex:1 1 270px;min-width:0;margin:0}
 .bd-busca input{width:100%}
@@ -98,7 +76,7 @@
 .bd-busca :empty:not(svg,path,circle,input){display:none}
 #main .bdt a{flex:1 1 auto;gap:4px;padding-inline:10px}
 #main .bdt .chip{font-variant-numeric:tabular-nums}
-#main :is(.bdi,.trn){border-radius:14px;background:var(--surf);padding:16px;overflow-wrap:anywhere}
+#main :is(.bdi,li.trn){border-radius:14px;background:var(--surf);padding:16px;overflow-wrap:anywhere}
 #main .bdv{border-left:4px solid var(--red)}
 #main .bdv>div:first-child>p:first-child:before{content:"Plazo vencido";display:block;font-size:.78rem;font-weight:700;color:var(--red);margin-bottom:4px}
 #main :is(.trn,.bdi)[hidden],#bd-vacio[hidden],#bd-clear[hidden]{display:none}

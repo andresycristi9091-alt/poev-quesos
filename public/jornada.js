@@ -54,7 +54,7 @@
     const si=lista('fijos').some(i=>i.r===x.r);
     b.setAttribute('aria-pressed',String(si));
     b.title=si?'Quitar de Mi espacio':'Fijar en Mi espacio';
-    b.innerHTML=ic('espacio')+'<span>'+(si?'Fijado':'Fijar')+'</span>';
+    b.innerHTML=ic('fijar')+'<span class="sr">'+(si?'Fijado':'Fijar')+' en Mi espacio</span>';
   }
   function accesos(){
     const f=lista('fijos');
@@ -63,7 +63,7 @@
   }
   function acceso(x,fijo){
     return `<li class="j-item"><a href="#${h(x.r)}">${ic(x.ic)}<span><b>${h(x.tit)}</b><small>${h(x.sub)}</small></span></a>
-    ${fijo?`<button class="j-star" data-j="fijar" data-id="${h(x.r)}" aria-label="Quitar ${h(x.tit)} de fijados" title="Quitar de fijados">${ic('espacio')}</button>`:''}</li>`;
+    ${fijo?`<button class="j-star" data-j="fijar" data-id="${h(x.r)}" aria-label="Quitar ${h(x.tit)} de fijados" title="Quitar de fijados">${ic('fijar')}</button>`:''}</li>`;
   }
   function tareas(){
     if(!A().canW&&!A().canAprob)return '';
@@ -108,8 +108,8 @@
       ${window.KDEMO?'':'<button class="sm" data-j="actualizar">Actualizar</button>'}</div></section>
       <div class="j-columnas"><div>${copias()}${tareas()}
       <section class="j-panel">${primera()}</section></div>
-      <div><section class="j-panel"><h2 id="j-fijos" tabindex="-1">${ic('espacio')} Fijados</h2>${f.length?`<ul>${f.map(x=>acceso(x,true)).join('')}</ul>`:
-      `<p>${window.KDEMO?'La práctica no guarda accesos personales.':'Usa «Fijar» en un documento, una etapa o una máquina para tenerla a mano en este navegador.'}</p>`}</section>
+      <div><section class="j-panel"><h2 id="j-fijos" tabindex="-1">${ic('fijar')} Fijados</h2>${f.length?`<ul>${f.map(x=>acceso(x,true)).join('')}</ul>`:
+      `<p>${window.KDEMO?'La práctica no guarda accesos personales.':'Toca la estrella de la cabecera en un documento, una etapa o una máquina para tenerla a mano en este navegador.'}</p>`}</section>
       ${window.KDEMO?'':`<section class="j-panel"><div class="j-fila"><h2>Recientes</h2>
         ${r.length?'<button class="sm" data-j="limpiar">Limpiar</button>':''}</div>
         ${r.length?`<ul>${r.map(x=>acceso(x,false)).join('')}</ul>`:'<p>Aquí verás las últimas fichas que abriste en este navegador.</p>'}</section>`}</div></div></div>`;
@@ -130,7 +130,8 @@
     c.textContent=window.KDEMO?'':s.fase==='consulta'?'Solo lectura':s.copia==='error'?'No se pudo actualizar la copia de consulta.':s.copia==='lista'?'Copia de datos en este navegador':'Preparando copia de datos…';
   }
   function despues(r,m){
-    const a=A();
+    const a=A(),acciones=$('#pag-acc');
+    acciones?.replaceChildren();
     if(!a.me().name||a.me().role==='supervisor')return;
     const b=$('#j-ir');
     if(b){b.hidden=false;if(r==='espacio')b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')}
@@ -141,15 +142,8 @@
       const prev=local().obtener('recientes');
       if(!Array.isArray(prev)||prev[0]!==x.r)
         local().preferir('recientes',[x.r,...(Array.isArray(prev)?prev.filter(i=>typeof i==='string'&&i!==x.r):[])].slice(0,8));
-      const pin=`<button id="j-pin" class="sm" data-j="fijar" data-id="${h(x.r)}"></button>`;
-      const barra=m.querySelector(':scope > p.sm:has(a[href^="#"]), :scope > p:first-child:has(a)');
-      if(barra){
-        barra.classList.add('j-volver');
-        const texto=document.createElement('span');
-        texto.append(...barra.childNodes);barra.append(texto);barra.insertAdjacentHTML('beforeend',pin)
-      }
-      else m.insertAdjacentHTML('afterbegin',`<div class="j-volver">${pin}</div>`);
-      actualizarPin(x);
+      /* fijar es una acción de la pantalla: va en la cabecera, junto a la ruta, y no ocupa una línea del contenido */
+      if(acciones){acciones.innerHTML=`<button type="button" id="j-pin" data-j="fijar" data-id="${h(x.r)}"></button>`;actualizarPin(x)}
     }else if(r==='inicio'){
       const n=a.canW?local().lista().length:0,c=a.canW?TERRENO.cola().length:0;
       const aviso=[n?cuenta(n,'borrador local','borradores locales'):'',c?cuenta(c,'nota sin enviar','notas sin enviar'):''].filter(Boolean).join(' · ');

@@ -153,7 +153,7 @@ function avisoParecidos(n,C,o={}){return new Promise(res=>{
   DUP={fin,n,C,lote:!!o.lote,alElegir:o.alElegir};
   const fila=x=>`<li class="dupi"><div><b>${h(x.codigo)}</b> · ${h(x.titulo||'(sin título)')} <span class="chip">${h(x.estado)} v${x.version}</span><ul class="sm">${x.razones.map(r=>`<li>${h(r)}</li>`).join('')}</ul></div><div class="row"><button class="p sm" data-act="dup-abrir" data-c="${h(x.codigo)}">${o.lote?'Usar el existente y no crear este':'Continuar existente'}</button><button class="sm" data-act="dup-dif" data-c="${h(x.codigo)}" aria-expanded="false">Ver diferencias</button></div><div class="dupd" id="dupd-${h(x.codigo)}" hidden></div></li>`;
   modal('Ya existe algo parecido',`<p>Antes de crear «${h(n.titulo||'(sin título)')}»${n.etapa?` en ${h(n.etapa)} ${h(etName(n.etapa))}`:''}, revisa ${C.length===1?'este documento':'estos documentos'} de tu empresa. Así no quedan dos procedimientos para la misma operación.</p><ul class="dupl">${C.map(fila).join('')}</ul>${o.nota?`<p class="sm mut">${o.nota}</p>`:''}<p class="sm mut">Nada se fusiona solo: si son operaciones distintas aunque se llamen parecido, crea otro.</p>`,`<button data-act="dup-otro">Crear otro de todas formas</button><button data-act="dup-no">${o.lote?'Volver sin crear nada':'Volver sin crear'}</button>`,'#modal2');
-  setTimeout(()=>{const b=document.querySelector('#modal2 [data-act=dup-abrir]');if(b)b.focus()},40);
+  foco('#modal2 [data-act=dup-abrir]');
 })}
 let DUP=null;
 function dupDif(code,btn){const p=S.poev[code],el=$('#dupd-'+code);if(!p||!el||!DUP)return;const ab=el.hidden;el.hidden=!ab;btn.setAttribute('aria-expanded',ab);if(!ab)return;
@@ -226,6 +226,7 @@ function render(){
   if(r==='procesos'||r==='maquinas')filtrarLista();
   if(window.XAFTER)try{window.XAFTER(r,m)}catch(e){console.error(e);window.reportErr&&reportErr(e.message,'después de '+r,e.stack)}
   if(window.Jornada)safe(Jornada.despues,r,m);
+  if(window.NAVEG)safe(NAVEG.cabecera,r,m);
   if(r==='bandeja'||r==='notas')window.TERRENO?.filtrar();
 }
 const POS={},PILA=[location.hash||'#inicio'];
@@ -235,6 +236,8 @@ addEventListener('hashchange',()=>{const hs=location.hash||'#inicio',atras=PILA.
 /* cambiar la dirección sin dibujar de nuevo (búsqueda en curso) o dejar un punto de regreso antes de salir de un diálogo */
 const rutaReemplazar=hs=>{history.replaceState(history.state,'',hs);PILA[PILA.length-1]=hs};
 const rutaApilar=hs=>{if((location.hash||'#inicio')===hs)return;history.pushState(null,'',hs);PILA.push(hs)};
+/* pantalla anterior en este recorrido, con sus filtros ('' si se entró directo) */
+const previa=()=>PILA.at(-2)||'';
 /* Las fichas vuelven a la lista que las abrió, incluidos búsqueda y filtros. */
 function volverLista(base){
   const previa=PILA.at(-2);
@@ -494,7 +497,7 @@ function marcarNA(code){
 function vPoev(code){
   const p=S.poev[code];if(!p)return`<p>No existe el documento ${h(code)}. <a href="#manuales">Volver</a></p>`;
   const P={...p,codigo:code},tab=PEST.poevTab,est=p.estado||'Borrador';
-  const tabs=[['pasos','Paso a paso'],['completo','Documento completo'],['ficha','Ficha rápida'],['flujo','Diagrama de flujo'],['eval','Evaluación'],['hist','Versiones']],tabB=([k,t])=>`<button class="${k===tab?'on':''}" data-act="ptab" aria-pressed="${k===tab}" data-t="${k}">${t}</button>`;
+  const tabs=[['pasos','Paso a paso'],['completo','Documento<span class="anc"> completo</span>'],['ficha','Ficha rápida'],['flujo','Diagrama de flujo'],['eval','Evaluación'],['hist','Versiones']],tabB=([k,t])=>`<button class="${k===tab?'on':''}" data-act="ptab" aria-pressed="${k===tab}" data-t="${k}">${t}</button>`;
   const acts=[],more=[];
   if(canW){
     if(est==='Borrador'||est==='En revisión')acts.push('<button class="d" data-act="editar">Editar</button>');
@@ -512,7 +515,7 @@ function vPoev(code){
   const PR=window.PRO||{},body=tab==='ficha'?(PR.ficha?PR.ficha(P):fichaHTML(P)):tab==='flujo'?flowTab(P):tab==='completo'?(PR.paper?PR.paper(P):blocksHTML(model(P))):tab==='eval'?evalHTML(P):tab==='hist'?histHTML(P):pasosHTML(P);
   const vg=vigenteDe(p);
   const ban=est==='Aprobado'?'':`<div class="card aviso-version ${est==='Obsoleto'?'retirado':''}"><b>${est==='Obsoleto'?'OBSOLETO':'BORRADOR v'+h(p.version||0)}</b> · ${est==='Obsoleto'?'no usar, solo referencia':est==='En revisión'?'en revisión: no vigente hasta su aprobación':'no vigente hasta su aprobación'}</div>${vg?`<div class="card vig" role="note"><b>En planta rige la v${h(vg.v)}</b>, aprobada${vg.fecha?' el '+fmtD(vg.fecha):''}${vg.n?' por '+h(vg.n):''}. ${canW?'Lo que ves aquí es la versión nueva en preparación.':'Para operar usa la versión vigente.'} <button class="p sm" data-act="vervig">Ver versión vigente (v${h(vg.v)})</button> <button class="sm" data-act="cmpvig">⇄ Qué cambia</button></div>`:''}`;
-  return`<p class="sm"><a href="${h(volverLista('manuales'))}">← Documentos</a> · ${h(p.etapa)} ${h(etName(p.etapa))}</p>
+  return`<p class="sm"><a href="${h(volverLista('manuales'))}">← Documentos</a>${p.etapa?` · ${S.etapas[p.etapa]?`<a href="${rutaEtapa(p.etapa)}">${h(p.etapa)} · ${h(etName(p.etapa))}</a>`:h(p.etapa)}`:''}</p>
   <div class="doc-cab"><div class="row"><b>${h(code)}</b><span class="${stCls(est)}">${h(est)} · v${h(p.version||0)}</span><span class="chip">${h(tipoNom(tipoDe(p)))}</span>${p.nuevaLinea?'<span class="chip">Nueva línea</span>':''}</div><h1>${h(p.titulo)}</h1><p class="mut">${(p.productos||[]).map(qName).map(h).join(', ')||'Sin producto asignado'}${p.actualizado?' · actualizado '+fmtD(p.actualizado):''}</p></div>
   ${ban}
   ${window.APROB_UI?safe(window.APROB_UI.panel,P):''}
@@ -522,7 +525,7 @@ function vPoev(code){
     </details>
   </div>
   ${window.SUP?safe(SUP.panelDoc,P):''}${est==='Aprobado'||est==='Obsoleto'?'':panelReq(P)}
-  <div class="subtabs" role="group" aria-label="Contenido del documento">${tabs.slice(0,2).map(tabB).join('')}<details class="ds-vistas" ${tabs.slice(2).some(([k])=>k===tab)?'open':''}><summary>Más vistas</summary>${tabs.slice(2).map(tabB).join('')}</details></div>${tab==='pasos'&&window.DOCS?window.DOCS.barra(P):''}${tab==='pasos'&&!(P.pasos||[]).length&&est==='Borrador'&&editable(P)?'':body}`;
+  <div class="subtabs" role="group" aria-label="Contenido del documento">${tabs.slice(0,2).map(tabB).join('')}<details class="ds-vistas" ${tabs.slice(2).some(([k])=>k===tab)?'open':''}><summary>Más<span class="anc">&nbsp;vistas</span></summary>${tabs.slice(2).map(tabB).join('')}</details></div>${tab==='pasos'&&window.DOCS?window.DOCS.barra(P):''}${tab==='pasos'&&!(P.pasos||[]).length&&est==='Borrador'&&editable(P)?'':body}`;
 }
 function flowTab(p){if(!window.FLOW)return'<p class="mut">El generador de diagramas no se cargó.</p>';if(!(p.pasos||[]).length)return'<div class="empty">El diagrama de flujo se dibuja solo cuando el documento tiene pasos. Toca Editar para agregarlos.</div>';
   return`${p.diagrama?'<p class="sm mut">Este documento tiene además una imagen de diagrama subida a mano (se usa en el documento completo). Abajo, el diagrama automático.</p>':''}${revHTML(p,'doc')}
@@ -615,7 +618,7 @@ function fichaHTML(p,forPrint){
   ${(p.pasos||[]).length>NF?`<p class="sm" style="margin:0 12px 8px">Tiene más de ${NF} pasos: la ficha muestra los ${NF} primeros. Revisar el documento completo o hacer dos fichas.</p>`:''}
   <div class="bx"><div class="b1"><b>★ PUNTOS CRÍTICOS</b>${li(f.crit)}${f.fuera?`<p class="sm"><b>Si está fuera de rango:</b> ${pc(f.fuera.accion)}</p>`:''}</div><div class="b2"><b>⚠ SEGURIDAD</b>${li(f.seg)}<p class="sm"><b>EPP:</b> ${f.epp.map(h).join(' · ')||'–'}</p></div><div class="b3"><b>✋ PUNTOS CLAVE / ERRORES</b>${li(f.cla)}</div></div></div>`;
 }
-function tbl(head,rows){return rows.length?`<div class="scroll"><table class="stack"><thead><tr>${head.map(x=>'<th>'+h(x)+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`:'<p class="mut sm">No aplica / sin datos.</p>'}
+function tbl(head,rows){return rows.length?`<div class="scroll"><table class="stack${head[0]==='Dato'&&head.length===2?' datos':''}"><thead><tr>${head.map(x=>'<th>'+h(x)+'</th>').join('')}</tr></thead><tbody>${rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')}</tbody></table></div>`:'<p class="mut sm">No aplica / sin datos.</p>'}
 /* modelo del documento: una sola lista de bloques que alimenta la vista, el HTML para PDF y el Word */
 function model(p){
   const tipo=tipoDe(p),sc=secciones(tipo),B=[],qs=(p.productos||[]).filter(q=>q!=='TOD'),F2=p.firmas||{};
@@ -730,6 +733,13 @@ function modal(title,body,foot,id='#modal',cls=''){
     caja.focus({preventScroll:true});
   });
 }
+/* Lleva el cursor a un campo de un cuadro recién dibujado. Si la persona ya empezó a escribir en otro se lo deja ahí:
+   quitárselo juntaba dos respuestas en un mismo campo. */
+function foco(destino,ms=40){setTimeout(()=>{
+  const b=typeof destino==='string'?$(destino):destino,ya=document.activeElement;
+  if(!b||(ya&&ya!==b&&ya.matches('input,textarea,select')&&b.closest('.box,main')?.contains(ya)))return;
+  b.focus();
+},ms)}
 document.addEventListener('keydown',e=>{
   if(e.key!=='Tab'||e.defaultPrevented)return;
   const caja=$('#modal2 .box')||$('#modal .box');
@@ -775,7 +785,7 @@ function nuevoDoc(o={}){
   <p class="sm mut" id="nd-cod" aria-live="polite"></p><p class="pc sm" id="nd-err" role="alert"></p>
   <div class="row"><button class="p" type="submit">Guardar</button><button type="button" id="nd-ed">Seguir en el editor</button><button type="button" data-act="cerrar" data-m="#modal">Cancelar</button></div>
   <p class="sm mut">¿Tienes fotos, un manual o una máquina que registrar? <button type="button" class="lnk" data-cr="abrir">Ver otras formas de empezar</button></p></form>`);
-  ndCod();setTimeout(()=>{const f=$('#nd-ti'),a=document.activeElement;if(f&&!(a&&a.closest&&a.closest('#nd-f')))f.focus()},30)}
+  ndCod();foco('#nd-ti')}
 function ndCod(){const e=$('#nd-e'),t=$('#nd-t'),c=$('#nd-cod');if(!e||!c)return;const av=$('#nd-sinet');if(av&&e.value)av.remove();
   c.textContent=e.value?`Se guardará con el código ${codeFor(e.value,t.value||'POEV')}. Se asigna solo.`:''}
 document.addEventListener('change',e=>{if(e.target.id==='nd-e'||e.target.id==='nd-t'){ndCod();const r=$('#nd-err');if(r)r.textContent='';e.target.removeAttribute('aria-invalid')}});
@@ -1256,7 +1266,7 @@ function vProductos(){
   <tr><th>Documentos asociados</th>${Q.map(q=>`<td>${activos().filter(p=>(p.productos||[]).includes(q.id)).map(p=>`<a href="#poev-${h(p.codigo.toLowerCase())}">${h(p.codigo)}</a>`).join('<br>')||'–'}</td>`).join('')}</tr></tbody></table></div>`:'<div class="empty">Sin tipos de producto. Agrega el primero.</div>'}`;
 }
 function productoForm(id){const q=id?S.productos[id]:{},et=etapas(),sel=q.etapas||[];
-  modal(id?'Editar '+(q.nombre||id):'Nuevo tipo de producto',`<div class="row" style="flex-wrap:nowrap"><div style="flex:1"><label for="qc">Código (2 a 6 letras/números)</label><input id="qc" value="${h(id||'')}" maxlength="6" style="text-transform:uppercase"></div><div style="flex:3"><label for="qn">Nombre</label><input id="qn" value="${h(q.nombre)}"></div><div style="flex:1"><label for="qo">Orden</label><input id="qo" type="number" value="${h(q.orden||Object.keys(S.productos).length+1)}"></div></div>
+  modal(id?'Editar '+(q.nombre||id):'Nuevo tipo de producto',`<label for="qn">Nombre</label><input id="qn" value="${h(q.nombre)}"><div class="row campos"><label>Código<input id="qc" aria-describedby="qc-h" value="${h(id||'')}" maxlength="6" autocapitalize="characters" style="text-transform:uppercase"></label><label>Orden<input id="qo" type="number" min="1" value="${h(q.orden||Object.keys(S.productos).length+1)}"></label></div><p class="sm mut" id="qc-h">El código lleva de 2 a 6 letras o números.</p>
   ${id?'<p class="sm mut">Si cambias el código, se actualizan los documentos y fuentes que lo usan.</p>':''}
   ${qf().map(f=>fieldInput(f,q[f.k],'q_')).join('')}
   <fieldset><legend>Etapas por las que pasa este producto (en orden)</legend><p class="sm mut">Deja todo sin marcar si pasa por todas las etapas principales. Se usa para dibujar su diagrama de flujo.</p><div class="row">${et.map(e=>`<label class="ck"><input type="checkbox" data-qe="${h(e.id)}" ${sel.includes(e.id)?'checked':''}> ${h(e.id+' · '+e.nombre)}</label>`).join('')}</div></fieldset>
@@ -1406,7 +1416,7 @@ document.addEventListener('click',e=>{
     if(guardando&&b.closest('#modal'))return;
     if(D&&['rowadd','rowdel','pqadd','pqdel','padd','pdel','mv','fotodel','edundo'].includes(a))Ddirty=true;if(a==='nuevo'&&cur()!=='manuales'){location.hash='manuales'}M[a]()}
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(window.TERRENO?.ocupado())return;if($('#modal2').innerHTML)closeModal('#modal2');else if($('#modal').innerHTML){if(!leaveEditor())return;const ed=!!D;closeModal();D=null;if(ed)volverOrigen()}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(window.TERRENO?.ocupado())return;if($('#modal2').innerHTML){e.preventDefault();closeModal('#modal2')}else if($('#modal').innerHTML){e.preventDefault();if(!leaveEditor())return;const ed=!!D;closeModal();D=null;if(ed)volverOrigen()}}});
 function leaveEditor(){if(guardando)return false;if(!D||!Ddirty)return true;sync();if(!edStore())return confirm('No hay copia local de los cambios. Si sales ahora se perderán. ¿Salir de todas formas?');return confirm('Tienes cambios sin guardar.\n\nSi sales, quedan respaldados en este equipo y podrás recuperarlos al volver a abrir el editor. ¿Salir sin guardar?')}
 addEventListener('beforeunload',e=>{if(guardando||PH?.enviando||window.TERRENO?.ocupado()||(D&&Ddirty)){if(D){sync();edStore()}e.preventDefault();e.returnValue=''}});
 
@@ -1420,7 +1430,7 @@ document.addEventListener('keydown',e=>{
 function agregarPaso(code,paso){if(!(D&&$('#ed')&&D.codigo===code))openEditor(code);if(!D)return;sync();D.pasos.push({id:rid(),accion:'',punto:'',sim:'',control:'',...paso});Ddirty=true;
   if(EDM==='guiado'&&window.PasoAPaso)EDP=window.PasoAPaso.indice('describir');drawEditor();const n=D.pasos.length-1;edStore();
   setTimeout(()=>{const f=document.querySelector(`#ed [data-k="pasos.${n}.accion"]`);if(f){f.focus();f.scrollIntoView({block:'center'})}},120);toast(`Nota agregada como paso ${n+1}. Revísala y toca Guardar.`)}
-window.APP={nuevoDoc,banner,RESPALDO,revisarCopia,buscadorLista,volverLista,flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,consultaDocs,filtroDocumentos,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{PEST.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,productos,qName,etName,nextF,crearFuente,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
+window.APP={foco,previa,nuevoDoc,banner,RESPALDO,revisarCopia,buscadorLista,volverLista,flujo,agregarPaso,archivo,pasosHTML,flowTab,crearDoc,codigoNuevo,parecidosA,rutaReemplazar,rutaApilar,avisoParecidos,hueco,codeFor,EVAL,panelReq,reqLista,reqItem,irCampo,enfocar,editable,etTitulo,rutaEtapa,rutaDocsEtapa,rutaDocs,consultaDocs,filtroDocumentos,qp,plq,get VOLVER(){return VOLVER},get F(){return F},get loaded(){return loaded},setTab:t=>{PEST.poevTab=t},vigenteDe,me:()=>ME,yo,EMP,model,blocksHTML,fichaParts,fichaHTML,evalQs,symHTML,SYMX,destino,partes,canEdit:editable,revHTML,inlineImgs,progreso,pgBar,sx,tipoDe,stCls,openEditor,etOrd,S:()=>S,h,$,pc,toast,write,del,modal,closeModal,val,etapas,productos,qName,etName,nextF,crearFuente,nextCode,today,fmtD,parseD,addBiz,rid,img,blankDoc,calidad,pendCount,vacio,get TIPOS(){return tiposL()},tiposL,tipoNom,ORIG,PC,CT,ESTADOS,SYMS,render,G,qf,ffields,tablas,plant,guia,secciones,fieldInput,fieldVal,fieldShow,tbl,poevs,activos,EVT,safe,cur,DEF:{general:DEF_GENERAL,tipos:DEF_TIPOS,qf:DEF_QF,ff:DEF_FF,tablas:DEF_TABLAS,sec:DEFAULT_SEC,plant:DEF_PLANT,guia:DEF_GUIA},get isAdmin(){return isAdmin},get canAprob(){return canAprob},get audit(){return audit},conflicto,get db(){return db},get assets(){return assets},get canW(){return canW},get dl(){return dl},get ready(){return loaded}};
 render();
 (async()=>{
   if(!window.claude||!claude.use){banner('No se pudo cargar la app.');return}

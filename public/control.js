@@ -60,7 +60,7 @@ function vMaestra(){
   <div class="kpis2">${kpi(c.total,'documentos','')}${kpi(c.Aprobado,'aprobados','est:Aprobado','okk')}${c['En validación']?kpi(c['En validación'],'en validación','est:En validación'):''}${kpi(c['En revisión'],'en revisión','est:En revisión')}${kpi(c.Borrador,'borradores','est:Borrador')}${kpi(c.Obsoleto,'obsoletos','est:Obsoleto')}${kpi(c.Vencida,'revisiones vencidas','rev:Vencida',c.Vencida?'bad':'')}${kpi(c['Por vencer'],'por vencer','rev:Por vencer',c['Por vencer']?'warn':'')}</div>
   <div class="row filt"><label class="sr" for="cmq">Buscar</label><input id="cmq" data-cm="cmq" type="search" placeholder="Buscar código, título, etapa, aprobador…" value="${esc(ST.q)}">${sel('cmest',ST.est,[['','Todos los estados'],...Estados.TODOS.map(e=>[e,e])],'Estado')}${sel('cmrev',ST.rev,[['','Toda revisión'],['Vencida','Vencida'],['Por vencer','Por vencer'],['Vigente','Vigente']],'Revisión')}${sel('cmtipo',ST.tipo,[['','Todos los tipos'],...tipos.map(t=>[t,t])],'Tipo')}${ST.q||ST.est||ST.rev||ST.tipo?'<button class="sm" data-cm-x="clear">Quitar filtros</button>':''}</div>
   <p class="sm mut" aria-live="polite">${L.length} de ${R.length} documentos${MR.cargando?" · cargando los procesos importados…":""}</p>${MR.err?`<p class="pc sm">No se pudieron cargar los procesos importados: ${esc(MR.err)}</p>`:""}
-  ${L.length?`<div class="tw"><table class="stack mtab"><thead><tr>${COLS.filter(x=>x!=='Versión vigente'&&x!=='Origen').map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`:'<div class="empty">No hay documentos con esos filtros.</div>'}`;
+  ${L.length?`<div class="tw"><table class="stack mtab maes"><thead><tr>${COLS.filter(x=>x!=='Versión vigente'&&x!=='Origen').map(x=>`<th scope="col">${x}</th>`).join('')}</tr></thead><tbody>${body}</tbody></table></div>`:'<div class="empty">No hay documentos con esos filtros.</div>'}`;
 }
 function csvOut(){
   const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"';
@@ -110,7 +110,7 @@ function vAuditoria(){
   
   <form class="row filt" id="auf"><label>Qué<select name="col">${opt([['','Todo'],['poev','Documentos'],['etapas','Etapas'],['productos','Productos'],['personas','Personas'],['capac','Capacitación'],['tareas','Tareas'],['config','Configuración'],['fuentes','Fuentes'],['users','Usuarios'],['blobs','Archivos'],['app','Errores de la app']],f.col)}</select></label><label>Usuario<select name="usr">${opt([['','Todos'],...AU.users.map(u=>[u,u])],f.usr)}</select></label><label>Acción<select name="op">${opt([['','Todas'],...Object.entries(OPS)],f.op)}</select></label><label>Desde<input type="date" name="desde" value="${esc(f.desde)}"></label><label>Hasta<input type="date" name="hasta" value="${esc(f.hasta)}"></label><label>Texto<input type="search" name="q" value="${esc(f.q)}" placeholder="código, título…"></label><button class="p">Filtrar</button></form>
   ${AU.err?`<p class="pc">${esc(AU.err)}</p>`:''}
-  ${AU.rows.length?`<div class="tw"><table class="stack mtab"><thead><tr><th scope="col">Fecha y hora</th><th scope="col">Usuario</th><th scope="col">Acción</th><th scope="col">Dónde</th><th scope="col">Registro</th><th scope="col">Detalle</th>${a.isAdmin?'<th scope="col">IP</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`:AU.loading?'':'<div class="empty">Sin registros con esos filtros.</div>'}
+  ${AU.rows.length?`<div class="tw"><table class="stack mtab audt"><thead><tr><th scope="col">Fecha y hora</th><th scope="col">Usuario</th><th scope="col">Acción</th><th scope="col">Dónde</th><th scope="col">Registro</th><th scope="col">Detalle</th>${a.isAdmin?'<th scope="col">IP</th>':''}</tr></thead><tbody>${rows}</tbody></table></div>`:AU.loading?'':'<div class="empty">Sin registros con esos filtros.</div>'}
   ${AU.loading?'<p class="mut" aria-live="polite">Cargando…</p>':AU.more?'<p><button data-au="more">Cargar más</button></p>':''}`;
 }
 function auCsv(){const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',a=A();
@@ -129,7 +129,7 @@ function home(){
   if(rv.length)li.push(`<li>${a.canAprob?'<b>Tienes que aprobar</b>':'Esperan aprobación'}: ${rv.slice(0,5).map(r=>`<a href="#poev-${esc(r.code.toLowerCase())}">${esc(r.code)}</a>`).join(', ')}${rv.length>5?' y '+(rv.length-5)+' más':''}</li>`);
   if(c.Vencida)li.push(`<li class="pc"><b>${c.Vencida}</b> documento${c.Vencida>1?'s':''} con la revisión periódica vencida</li>`);
   if(c['Por vencer'])li.push(`<li><b>${c['Por vencer']}</b> documento${c['Por vencer']>1?'s':''} por revisar en los próximos ${a.G().avisoRevision} días</li>`);
-  return`<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Control de documentos</h2><a href="#maestra">Lista maestra</a></div><ul style="margin:8px 0 0;padding-left:20px">${li.join('')}</ul></section>`;
+  return`<section class="card" aria-labelledby="hc-h"><div class="tareas-h"><h2 id="hc-h">Control de documentos</h2><a href="#maestra">Lista maestra ${NAVEG.icono('flecha')}</a></div><ul class="avl">${li.join('')}</ul></section>`;
 }
 
 /* ---------- eventos ---------- */

@@ -578,7 +578,7 @@ async function paquete(){
 /* ---------- visor de diagramas ----------
    El mismo modelo se ve de arriba a abajo (flujo) o de izquierda a derecha (BPMN, como en Bizagi).
    Ajustar al ancho, ver todo o 100 %, y pantalla completa. Un clic en un paso lo abre (lo resuelve app.js). */
-const VW={o:'v',zv:typeof innerWidth==='number'&&innerWidth<700?'100':'ancho',zh:'100'};// en el teléfono, a tamaño real para leerlo y desplazarse
+const VW={o:'v',zv:'ancho',zh:'100'};// el vertical entra completo a lo ancho y se recorre con la página; el horizontal se desplaza a tamaño real
 try{Object.assign(VW,JSON.parse(localStorage.getItem('poev.vista')||'{}'))}catch(e){}
 const vwSave=()=>{try{localStorage.setItem('poev.vista',JSON.stringify(VW))}catch(e){}};
 const ZOOM=[['ancho','Ajustar al ancho','Ancho'],['todo','Ver todo','Todo'],['100','100 %','100 %']];
@@ -600,7 +600,7 @@ function viewer(m,name,o){
 const exportar=(k,name,bp)=>`<details class="fxexp"><summary class="btn sm">Exportar</summary><div class="fxmenu" role="group" aria-label="Exportar el diagrama"><button class="sm" data-fx="svg" data-src="#${k}" data-name="${esc(name)}">SVG · imagen que se puede ampliar</button><button class="sm" data-fx="png" data-src="#${k}" data-name="${esc(name)}">PNG · imagen</button>${bp}</div></details>`;
 document.addEventListener('click',e=>{document.querySelectorAll('details.fxexp[open]').forEach(d=>{if(!d.contains(e.target)||e.target.closest('.fxmenu button'))d.open=false})});
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const d=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('details.fxexp[open]');if(d){e.stopPropagation();d.open=false;d.querySelector('summary').focus()}},true);
-function setFull(v,on){v.classList.toggle('max',on);document.documentElement.classList.toggle('fxfull',on);const b=v.querySelector('[data-fx=full]');if(b){b.setAttribute('aria-pressed',on?'true':'false');b.textContent=on?'✕ Salir de pantalla completa':b.title&&b.closest('.edlive')?'⛶':'⛶ Pantalla completa'}if(on)b&&b.focus()}
+function setFull(v,on){v.classList.toggle('max',on);document.documentElement.classList.toggle('fxfull',on);const b=v.querySelector('[data-fx=full]');if(b){b.setAttribute('aria-pressed',on?'true':'false');b.textContent=on?'✕ Salir de pantalla completa':b.title&&b.closest('.edlive')?'⛶':'⛶ Pantalla completa'}if(on)b&&b.focus();window.NAVEG?.vigilar()}
 document.addEventListener('keydown',e=>{if(e.key!=='Escape')return;const v=document.querySelector('.fxv.max');if(v){e.stopPropagation();setFull(v,false)}},true);
 
 /* ---------- pantalla Diagramas ---------- */

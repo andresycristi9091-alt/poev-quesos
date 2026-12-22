@@ -6,6 +6,7 @@ const A=()=>window.APP,K=()=>window.CRUCE,esc=window.escapeHTML,$=s=>document.qu
 const M={tab:{},texts:null,loading:false,busy:'',lastF:0,form:null,ver:{}};
 const SV=p=>'<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+p+'</svg>';
 const ICF=SV('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/>'),ICN=SV('<path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>');
+const icObs=t=>NAVEG.icono(t.ic)||t.ic; // el tipo de observación trae el nombre del icono; el texto de un manual, su dibujo
 const TABS=[['docs','1. Manuales'],['planta','2. En planta'],['cruce','3. Comparar'],['final','4. Manual final'],['mant','Mantención']];
 const tabT=(k,t)=>k==='planta'?'2. En '+T('lugar'):t; // la palabra del lugar sale del vocabulario del rubro
 const S=()=>A().S();
@@ -133,11 +134,11 @@ function tPlanta(m,an){
  const nPaso=o=>pasos.indexOf(o)+1;
  const fila=o=>{const t=K().tipoObs(o.tipo),cz=K().cruzar(an,o);
   const extra=[o.tipo==='paso'?`Paso ${nPaso(o)}`:'',o.codigo?'Código '+o.codigo:'',o.paso&&o.tipo==='error'?'En el paso '+o.paso:'',o.valor?'Valor: '+o.valor:'',o.resultado?'Qué pasa: '+o.resultado:'',o.accion?(o.tipo==='malUso'?'Cómo se volvió: ':o.tipo==='riesgo'?'Cómo evitarlo: ':o.tipo==='control'?'Qué hace: ':'Qué hizo el operador: ')+o.accion:''].filter(Boolean);
-  return`<li class="mqo"><div class="ic" aria-hidden="true">${t.ic}</div><div class="tx"><div class="sm mut">${esc(t.t)} · ${esc(hora(o.ts))}${o.usr?' · '+esc(o.usr):''} · N.º ${esc(o.n||'')}</div><div>${esc(o.texto)}</div>${extra.length?`<div class="sm">${extra.map(esc).join(' · ')}</div>`:''}
+  return`<li class="mqo"><div class="ic" aria-hidden="true">${icObs(t)}</div><div class="tx"><div class="sm mut">${esc(t.t)} · ${esc(hora(o.ts))}${o.usr?' · '+esc(o.usr):''} · N.º ${esc(o.n||'')}</div><div>${esc(o.texto)}</div>${extra.length?`<div class="sm">${extra.map(esc).join(' · ')}</div>`:''}
   <div class="row sm" style="margin-top:4px">${chipCruce(cz)}${a.canW?`${o.tipo==='paso'?`<button class="sm" data-mq="sube" data-id="${esc(m.id)}" data-o="${esc(o.id)}" aria-label="Subir el paso">↑</button><button class="sm" data-mq="baja" data-id="${esc(m.id)}" data-o="${esc(o.id)}" aria-label="Bajar el paso">↓</button>`:''}<button class="sm" data-mq="obsed" data-id="${esc(m.id)}" data-o="${esc(o.id)}">Editar</button><button class="sm x" data-mq="obsdel" data-id="${esc(m.id)}" data-o="${esc(o.id)}">Borrar</button>`:''}</div></div>
   ${o.foto?`<a href="${esc(a.img(o.foto))}" target="_blank" rel="noopener" class="ph"><img src="${esc(a.img(o.foto))}" alt="Foto de la observación ${esc(o.n||'')}" loading="lazy"></a>`:''}</li>`};
  return`${a.canW?`<h2 style="margin-top:8px">¿Qué estás viendo?</h2><p class="sm mut">Usa «Anotar texto o fotos» para registrar una observación por línea. Si prefieres un formulario, elige una categoría. Se guardan la hora y tu usuario.</p>
- <div class="mqtipos">${K().TIPOS_OBS.map(t=>`<button data-mq="obs" data-id="${esc(m.id)}" data-tipo="${t.id}"><span aria-hidden="true">${t.ic}</span>${esc(t.t)}</button>`).join('')}</div>`:''}
+ <div class="mqtipos">${K().TIPOS_OBS.map(t=>`<button data-mq="obs" data-id="${esc(m.id)}" data-tipo="${t.id}"><span aria-hidden="true">${icObs(t)}</span>${esc(t.t)}</button>`).join('')}</div>`:''}
  <h2>Lo anotado (${obs.length})</h2>
  ${obs.length?`<ul class="mqol">${obs.map(fila).join('')}</ul>`:'<div class="empty">Todavía no hay observaciones. Aquí podrás consultar los pasos, las alarmas y las fallas registradas.</div>'}`;
 }
@@ -170,7 +171,7 @@ function obsForm(id,o,tipo){
  <div class="row" style="margin-top:10px"><button type="button" data-mq="ofoto">${M.form.foto?'Cambiar foto':'Agregar foto'}</button><span id="mofs" class="sm mut">${M.form.foto?'Foto lista ✓':''}</span></div>
  <details class="more"><summary>Más opciones</summary><label for="mo_tema">Tema del manual</label><select id="mo_tema">${opt(temas,o?o.tema||'':'')}</select></details></div>`,
  `<button class="p" data-mq="osave" data-v="1">Guardar</button>${o?'':'<button data-mq="osave" data-v="2">Guardar y anotar otra</button>'}`);
- setTimeout(()=>{const e=document.getElementById(f[0][3]==='ta'||!f[0][3]?'mo_'+f[0][0]:'mo_texto');if(e)e.focus()},50);
+ a.foco('#'+(f[0][3]==='ta'||!f[0][3]?'mo_'+f[0][0]:'mo_texto'));
 }
 async function obsSave(otra){
  const a=A(),F=M.form;if(!F)return;const m=getM(F.id);if(!m)return;
@@ -204,7 +205,7 @@ function tCruce(m,an,cov){
   <td>${a.canW?`<div class="row"><button class="sm" data-mq="obs" data-id="${esc(m.id)}" data-tipo="${c.id==='errores'?'error':c.id==='malUso'?'malUso':c.id==='controles'?'control':c.id==='parametros'?'dato':c.id==='seguridad'?'riesgo':c.id==='operacion'||c.id==='arranque'?'paso':'nota'}" data-tema="${esc(c.id)}">Anotar</button><button class="sm" data-mq="na" data-id="${esc(m.id)}" data-t="${esc(c.id)}">${c.estado==='na'?'Sí aplica':'No aplica'}</button></div>`:''}</td></tr>`;
  const efila=e=>`<tr><td><b>${esc(e.codigo)}</b></td><td class="sm">${e.manual?esc(e.manual)+` <span class="chip">${esc(e.f)}</span>`:'<span class="pc">No está en el manual</span>'}</td><td style="text-align:center">${e.obs.length||'—'}</td><td class="sm">${e.accion?esc(e.accion):'<span class="pc">Falta</span>'}</td></tr>`;
  const ofila=o=>{const cz=K().cruzar(an,o),t=K().tipoObs(o.tipo);
-  return`<li class="mqx"><div><span aria-hidden="true">${t.ic}</span> <b>N.º ${esc(o.n||'')}</b> · ${esc(o.texto)}${o.codigo?' <span class="chip">'+esc(o.codigo)+'</span>':''}</div>
+  return`<li class="mqx"><div><span class="ic" aria-hidden="true">${icObs(t)}</span> <b>N.º ${esc(o.n||'')}</b> · ${esc(o.texto)}${o.codigo?' <span class="chip">'+esc(o.codigo)+'</span>':''}</div>
   <div class="sm mqcmp"><div><b>En ${esc(T('lugar'))}</b><br>${esc([o.texto,o.accion].filter(Boolean).join(' → '))}</div><div><b>Lo más parecido en el manual</b><br>${cz.match?esc(cz.match.t)+` <span class="chip">${esc(cz.match.f)}</span> <span class="sm mut">${Math.round(cz.match.s*100)}% de palabras en común</span>`:'<span class="mut">Nada parecido en los manuales subidos.</span>'}</div></div>
   <div class="row">${chipCruce(cz)}${a.canW?Object.entries(K().CRUCE).map(([k,l])=>`<button class="sm${o.cruce===k?' on':''}" aria-pressed="${o.cruce===k}" data-mq="cz" data-id="${esc(m.id)}" data-o="${esc(o.id)}" data-v="${k}">${esc(l)}</button>`).join(''):''}</div></li>`};
  const obs=[...m.obs].sort((x,y)=>(+x.n||0)-(+y.n||0));
@@ -349,7 +350,7 @@ function anotar(id){
  <input id="capcamf" type="file" accept="image/*" capture="environment" hidden><input id="capgalf" type="file" accept="image/*" multiple hidden><input id="capdocf" type="file" accept=".pdf,.doc,.docx,.txt,.md,.csv" multiple hidden>
  <div id="capprev" aria-live="polite"></div></div>`,
  `<button class="p big" data-mq="capsave" id="capok">Guardar</button>`,'#modal','mcap');
- capPrev();setTimeout(()=>{const t=document.getElementById('capt');if(t)t.focus()},60);
+ capPrev();a.foco('#capt');
 }
 function capPrev(){
  const el=document.getElementById('capprev');if(!el||!CAP)return;
@@ -357,7 +358,7 @@ function capPrev(){
  const fila=(it,i)=>{const t=it.tipo==='documento'?{ic:ICF,t:'Texto de manual'}:K().tipoObs(it.tipo);
   const det=[it.codigo&&'Código '+it.codigo,it.accion&&(it.tipo==='control'?'Qué hace: ':it.tipo==='riesgo'?'Cómo evitarlo: ':'Qué hacer: ')+it.accion,it.resultado&&'Qué pasó: '+it.resultado,it.valor&&'Valor '+it.valor,it.rango&&'Normal '+it.rango,it.manualDice&&'Manual dice: '+it.manualDice,it.critico&&'★ crítico'].filter(Boolean);
   const fotos=CAP.fotos.filter(f=>f.tipo==='obs'&&f.va===i).length;
-  return`<li class="capi"><div class="ic" aria-hidden="true">${t.ic}</div><div class="tx"><div class="capt">${esc(it.tipo==='documento'?it.texto.slice(0,160)+'…':it.texto)}</div>
+  return`<li class="capi"><div class="ic" aria-hidden="true">${icObs(t)}</div><div class="tx"><div class="capt">${esc(it.tipo==='documento'?it.texto.slice(0,160)+'…':it.texto)}</div>
   ${det.length?`<div class="sm">${det.map(esc).join(' · ')}</div>`:''}${fotos?`<div class="sm mut">${fotos} foto(s)</div>`:''}
   <div class="capsel"><select data-capo="tipo" data-k="${i}" aria-label="Qué es la línea ${i+1}">${opt(tipoOpts(),it.tipo)}</select><select data-capo="maq" data-k="${i}" aria-label="Máquina de la línea ${i+1}">${maqOpts(it.maq)}</select></div>
   ${it.reconocida?'<div class="sm mut">La app reconoció la máquina en lo que escribiste.</div>':''}</div></li>`};
@@ -424,7 +425,7 @@ async function capGuardar(){
 /* bandeja: lo que quedó sin máquina */
 function tBandeja(){
  const a=A(),L=lista(),it=bandeja();if(!it.length||!a.canW)return'';
- const fila=x=>{const sug=K().maquinaDe(x.texto||'',L);return`<li class="capi"><div class="ic" aria-hidden="true">${x.tipo==='fuente'?ICF:K().tipoObs(x.tipo).ic}</div><div class="tx"><div class="capt">${esc(x.texto||'')}</div><div class="sm mut">${esc(hora(x.ts))}${x.usr?' · '+esc(x.usr):''}</div>
+ const fila=x=>{const sug=K().maquinaDe(x.texto||'',L);return`<li class="capi"><div class="ic" aria-hidden="true">${x.tipo==='fuente'?ICF:icObs(K().tipoObs(x.tipo))}</div><div class="tx"><div class="capt">${esc(x.texto||'')}</div><div class="sm mut">${esc(hora(x.ts))}${x.usr?' · '+esc(x.usr):''}</div>
   <div class="capsel">${x.tipo==='fuente'?'':`<select data-bdt="${esc(x.id)}" aria-label="Qué es">${opt(K().TIPOS_OBS.map(t=>[t.id,t.t]),x.tipo)}</select>`}<select data-bdm="${esc(x.id)}" aria-label="Máquina">${opt(L.map(m=>[m.id,(m.nombre||m.id)]),sug,'¿A qué máquina va?')}</select><button class="sm x" data-mq="bdx" data-o="${esc(x.id)}">Borrar</button></div></div>
   ${x.foto?`<a class="ph" href="${esc(a.img(x.foto))}" target="_blank" rel="noopener"><img src="${esc(a.img(x.foto))}" alt="Foto" loading="lazy"></a>`:''}</li>`};
  return`<section class="card mqband"><h2 style="margin-top:0">Por ordenar (${it.length})</h2><p class="sm mut">Lo que anotaste sin decir de qué máquina. Elige la máquina y toca «Ordenar»; lo que no tenga máquina se queda aquí.</p>
@@ -531,7 +532,7 @@ document.addEventListener('click',async e=>{
  if(k==='vtxt'){a.modal('Texto leído de '+b.dataset.f,`<pre class="txt">${esc(((M.texts||{})[b.dataset.f]||{}).texto||'(vacío)')}</pre>`);return}
  if(k==='desv'&&m){if(await guardarM(id,d=>({fuentes:d.fuentes.filter(f=>f!==b.dataset.f)}))){a.toast(b.dataset.f+' ya no se usa en esta máquina (sigue en Fuentes)');a.render()}return}
  if(k==='vincular'&&m){const ids=[...document.querySelectorAll('[data-mqlink]:checked')].map(x=>x.dataset.mqlink);if(!ids.length){a.toast('Marca al menos uno');return}if(await guardarM(id,d=>({fuentes:[...new Set([...d.fuentes,...ids])]}))){a.toast('Agregado(s) ✓');a.render()}return}
- if(k==='obs'&&m){let t=b.dataset.tipo;if(!t){a.modal('¿Qué estás viendo?',`<div class="mqtipos">${K().TIPOS_OBS.map(x=>`<button data-mq="obs" data-id="${esc(id)}" data-tipo="${x.id}"><span aria-hidden="true">${x.icon||x.ic}</span>${esc(x.t)}</button>`).join('')}</div>`);return}
+ if(k==='obs'&&m){let t=b.dataset.tipo;if(!t){a.modal('¿Qué estás viendo?',`<div class="mqtipos">${K().TIPOS_OBS.map(x=>`<button data-mq="obs" data-id="${esc(id)}" data-tipo="${x.id}"><span aria-hidden="true">${icObs(x)}</span>${esc(x.t)}</button>`).join('')}</div>`);return}
   obsForm(id,null,t);if(b.dataset.tema){const s=document.getElementById('mo_tema');if(s)s.value=b.dataset.tema}return}
  if(k==='obsed'&&m){const o=m.obs.find(x=>x.id===b.dataset.o);if(o)obsForm(id,o,o.tipo);return}
  if(k==='osave'){obsSave(b.dataset.v);return}

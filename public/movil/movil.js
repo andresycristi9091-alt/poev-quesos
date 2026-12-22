@@ -235,7 +235,7 @@ function pintarRed(){
   else if(!navigator.onLine){t=n?`Sin red · ${n} por enviar`:'Sin red';c='off'}
   else if(ME&&!VERIFICADA&&n){t=`${n} por enviar · entrar`;c='off'}
   else if(n){t=`${n} por enviar`;c='pen'}
-  else{t='Todo enviado';c='ok'}
+  else{t=ME?'Todo enviado':'';c='ok'}
   b.textContent=t;b.className='mv-red '+c;
   b.setAttribute('aria-label',t+(n?'. Toca para enviar ahora':''));
 }
@@ -276,7 +276,7 @@ function listaHTML(){
 
 /* ---------- pantallas ---------- */
 function vLogin(msg){
-  app.innerHTML=`<section class="mv-card mv-login"><img src="/marca/kairoth-vertical.svg" alt="Kairoth" width="150">
+  app.innerHTML=`<section class="mv-card mv-login"><img src="/icons/icon-192.png" alt="" width="72" height="72">
   <h1>Entrar a Terreno</h1><p class="mv-mut">Usa el mismo usuario y contraseña que en el PC.</p>
   <form id="mv-lf" autocomplete="on">
     <label for="mv-u">Usuario</label><input id="mv-u" name="username" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" required>

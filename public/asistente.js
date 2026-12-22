@@ -63,7 +63,7 @@ function vista(q){
   <form id="as-form" class="as-form" novalidate><label for="as-q" class="sr">Tu pregunta</label>
    <textarea id="as-q" rows="2" maxlength="${MAX}" placeholder="Ej.: ¿Cómo devuelvo un documento con observaciones?" aria-describedby="as-ay"></textarea>
    <button type="submit" class="p" id="as-env">Preguntar</button></form>
-  <p class="sm mut" id="as-ay">Enter envía · Mayús + Enter agrega una línea.</p></section>`}
+  <p class="sm mut con-raton" id="as-ay">Enter envía · Mayús + Enter agrega una línea.</p></section>`}
 
 async function estado(){
   try{const r=await fetch('/api/asistente',{credentials:'same-origin'});if(!r.ok)return;const j=await r.json();E.ia=!!j.ia;E.proveedor=j.proveedor||null;const el=$('#as-av');if(el)el.innerHTML=aviso()}catch(e){}

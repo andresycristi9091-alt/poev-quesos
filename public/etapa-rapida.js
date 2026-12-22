@@ -35,7 +35,7 @@ function abrir(o={}){
    <p class="sm mut" id="er-ch">El código se propone solo a partir del nombre (2 a 6 letras o números) y se usa en los códigos de documento, por ejemplo POEV-<span id="er-cx">ENV</span>-001. Puedes cambiarlo ahora. El resto de la ficha (SIPOC, actividades, responsables) se completa después en Procesos.</p>
    <p class="pc sm" id="er-e" role="alert" aria-live="assertive"></p>
    <div class="row"><button class="p" type="submit" id="er-ok">Crear etapa</button><button type="button" data-act="cerrar" data-m="#modal2">Cancelar</button></div></form>`,'','#modal2');
-  const n=document.getElementById('er-n');if(o.nombre)actualizar();setTimeout(()=>n&&n.focus(),30)}
+  const n=document.getElementById('er-n');if(o.nombre)actualizar();a.foco(n)}
 function actualizar(){const n=document.getElementById('er-n'),c=document.getElementById('er-c'),x=document.getElementById('er-cx');if(!n||!c)return;
   if(!editado)c.value=sugerir(n.value);if(x)x.textContent=c.value.toUpperCase()||'…';document.getElementById('er-e').textContent=''}
 async function crear(){const a=A(),n=(document.getElementById('er-n').value||'').trim(),id=(document.getElementById('er-c').value||'').trim().toUpperCase(),ord=+document.getElementById('er-o').value||ordenSig(),err=document.getElementById('er-e');

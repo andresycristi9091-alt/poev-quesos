@@ -72,7 +72,7 @@ const ctxTxt=c=>{const a=A();if(!c)return'';if(c.doc){const p=a.S().poev[c.doc];
 const fotosDe=n=>Array.isArray(n.fotos)&&n.fotos.length?n.fotos:n.foto?[n.foto]:[];
 const esProceso=n=>n.tipo==='proceso'&&Array.isArray(n.pasos)&&n.pasos.length>0;
 const tamTxt=b=>b>1e6?(b/1e6).toFixed(1)+' MB':Math.max(1,Math.round((b||0)/1e3))+' KB';
-const archivoHTML=n=>n.archivo&&n.archivo.id?`<p style="margin:6px 0 0"><a href="${h(A().img(n.archivo.id))}" target="_blank" rel="noopener">📎 ${h(n.archivo.nombre||'Archivo')}</a> <span class="sm mut">${h(tamTxt(n.archivo.tam))}</span></p>`:'';
+const archivoHTML=n=>n.archivo&&n.archivo.id?`<p style="margin:6px 0 0"><a href="${h(A().img(n.archivo.id))}" target="_blank" rel="noopener">${NAVEG.icono('adjunto')} ${h(n.archivo.nombre||'Archivo')}</a> <span class="sm mut">${h(tamTxt(n.archivo.tam))}</span></p>`:'';
 function contenidoNota(n,grande){const a=A(),px=grande?120:72,img=f=>`<img src="${h(a.img(f))}" alt="Foto de la nota" loading="lazy" style="width:${px}px;height:${px}px;object-fit:cover;border-radius:8px">`;
   if(esProceso(n))return`<p style="margin:0"><b>Proceso: ${h(n.titulo||'(sin nombre)')}</b> <span class="sm mut">· ${n.pasos.length} ${plq(n.pasos.length,'paso','pasos')}</span></p>
    <ol style="margin:6px 0 0;padding-left:22px">${n.pasos.map(p=>`<li style="margin-bottom:6px"><span style="white-space:pre-wrap">${h(p.texto)||'<i>Solo foto</i>'}</span>${(p.fotos||[]).length?`<div class="row" style="gap:6px;margin-top:4px">${p.fotos.map(img).join('')}</div>`:''}</li>`).join('')}</ol>`;
@@ -88,7 +88,7 @@ function anotar(ctx){const a=A();if(!a.canW){a.toast('Tu usuario es de solo lect
    <textarea id="trt" rows="4" aria-describedby="tr-lim" placeholder="Ej.: el operador abre primero la válvula de vapor y después la de agua"></textarea><p class="sm mut" id="tr-lim">Máximo 2.000 caracteres</p><div id="tr-error" role="alert" class="pc"></div>
    <div class="row" style="margin-top:8px">${red?'<button type="button" data-tn="foto">Agregar una foto</button><input id="trf" type="file" accept="image/*" capture="environment" hidden>':'<p class="sm warn" role="note">Sin conexión: la nota se guarda en este equipo y se envía sola cuando vuelva la red. La foto necesita conexión; agrégala después.</p>'}</div>
    <div id="trfp" aria-live="polite"></div></div>`,`<button class="p" data-tn="guardar">Guardar nota</button>`,'#modal2');
-  setTimeout(()=>{const t=$('#trt');if(t)t.focus()},60)}
+  a.foco('#trt')}
 async function subirFoto(file){const a=A(),X=window.XTRA;if(!file||!N)return;const p=$('#trfp'),actual=N;if(N.subiendo||N.guardando)return;N.subiendo=true;if(p)p.textContent='Subiendo foto…';
   try{const b=X&&X.shrink?await X.shrink(file):file,r=await a.assets.upload(b);if(actual!==N)return;actual.foto=r.id;if(p)p.innerHTML=`<img src="${h(a.img(r.id))}" alt="Foto de la nota" style="max-width:160px;border-radius:10px">`}
   catch(e){if(p)p.textContent='No se pudo subir la foto: '+(e&&e.message||e)+'. La nota se puede guardar sin foto.'}finally{actual.subiendo=false}}
@@ -206,7 +206,7 @@ function nuevaTarea(doc){const a=A();
    <label for="tkp">Plazo (opcional)</label><input id="tkp" type="date">
    <label for="tkd">Documento relacionado (opcional)</label><select id="tkd"><option value="">Ninguno</option>${a.activos().map(p=>`<option value="${h(p.codigo)}" ${p.codigo===doc?'selected':''}>${h(p.codigo+' · '+(p.titulo||''))}</option>`).join('')}</select>
    <p class="sm mut">Una tarea no cambia el estado de ningún documento ni concede permisos.</p>`,`<button class="p" data-tn="tarea-ok">Crear tarea</button>`,'#modal2');
-  setTimeout(()=>{const t=$('#tkt');if(t)t.focus()},60)}
+  a.foco('#tkt')}
 async function tareaOk(){const a=A(),t=($('#tkt').value||'').trim();if(!t){a.toast('Escribe qué hay que hacer');return}
   const x={id:'t'+a.rid(),titulo:t.slice(0,200),asignado:($('#tka').value||'').trim(),plazo:$('#tkp').value||'',doc:$('#tkd').value||'',estado:'abierta',por:yo(),creada:new Date().toISOString()};
   const b=$('[data-tn=tarea-ok]');if(!b||b.disabled)return;b.disabled=true;

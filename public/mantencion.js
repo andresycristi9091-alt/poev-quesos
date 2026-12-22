@@ -111,7 +111,7 @@
     const a = A(), m = equipos()[id] || {}, p = pid ? MT().limpiarPlan((m.planes || []).find(x => x.id === pid), 0) : { tipo: 'preventivo', tarea: '', cada: 1, unidad: 'meses', responsable: '', poev: '', desde: a.today() };
     a.modal(pid ? 'Editar plan' : 'Nuevo plan de ' + (m.nombre || id), `<label for="mtt">Tipo</label><select id="mtt">${opt(MT().TIPOS, p.tipo)}</select>
      <label for="mtd">Qué se hace</label><input id="mtd" value="${h(p.tarea)}" placeholder="Ej.: cambiar filtros y revisar correas">
-     <div class="row"><label>Cada <input id="mtc" type="number" min="1" max="999" value="${h(p.cada)}" style="width:6em"></label><label>Unidad <select id="mtu">${opt({ dias: 'días', semanas: 'semanas', meses: 'meses' }, p.unidad)}</select></label></div>
+     <div class="row"><label>Cada <input id="mtc" type="number" min="1" max="999" value="${h(p.cada)}"></label><label>Unidad <select id="mtu">${opt({ dias: 'días', semanas: 'semanas', meses: 'meses' }, p.unidad)}</select></label></div>
      <label for="mtr">Responsable (opcional)</label><input id="mtr" value="${h(p.responsable)}" placeholder="Persona o cargo">
      <label for="mtp">Procedimiento (código, opcional)</label><input id="mtp" value="${h(p.poev)}" placeholder="POEV-MAN-001" style="text-transform:uppercase">
      <label for="mtf">Primera vez (si nunca se ha hecho)</label><input id="mtf" type="date" value="${h(p.desde)}">`,

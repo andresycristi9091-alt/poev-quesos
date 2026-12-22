@@ -36,6 +36,7 @@ const HELP={
  auditoria:'El servidor registra cada cambio, ingreso e intento fallido. Nadie puede editarlo ni borrarlo desde la app.',
  maquinas:'Una ficha por máquina: sus manuales y lo que se observa en planta. Lo más rápido es «Anotar»: escribe o sube fotos y la app decide a qué máquina va; lo que no reconoce queda en «Por ordenar».',
  maquina:'1) Sube el manual. 2) En planta, toca «Anotar» y escribe una cosa por línea o saca fotos. 3) En «Cruce» revisa los huecos. 4) En «Manual final» genera el borrador. «Sacar información» descarga el informe, el diagrama y la planilla.',
+ instalar:'La app del teléfono es la misma de este computador: mismos datos, mismo usuario y mismos permisos. No tienes que volver a cargar nada.',
  ajustes:'Tipos de documento, secciones, tablas, campos y plantillas. Los cambios rigen para todos los usuarios de la empresa.'
 };
 const helpKey=r=>r.startsWith('maquina-')?'maquina':r.startsWith('poev-')?'poev':r.startsWith('proceso-')?'proceso':r.startsWith('puesta-')?'puesta1':r;
@@ -149,7 +150,7 @@ function vSubir(){
  return `<p class="sm"><a href="${qe?'#capturar?etapa='+encodeURIComponent(qe):'#capturar'}">← Capturar</a></p><h1>Subir material</h1>
  <p class="sm mut" style="margin-top:0">Lo que subas queda guardado como fuente de su etapa y sirve para armar un borrador nuevo. ¿La foto es de un documento que ya existe? <button class="lnk" data-cr="mat-doc">Agrégala directo a su paso</button>, sin crear otro. ¿Es el manual de una máquina? Súbelo en su ficha, en <a href="#maquinas">Máquinas</a>.</p>
  <section aria-labelledby="h-up"><h2 id="h-up">1. Sube tu material</h2>
- <div class="dz" id="dz"><div class="dzi" aria-hidden="true"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg></div><div class="big2">Arrastra aquí tus archivos</div><p class="mut">Fotos, PDF, Word y notas de texto. Puedes soltar varios a la vez. Cada archivo puede pesar hasta 4 MB (las fotos se reducen solas).</p>
+ <div class="dz" id="dz"><div class="dzi" aria-hidden="true"><svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M4 20h16"/></svg></div><div class="big2"><span class="con-raton">Arrastra aquí tus archivos</span><span class="con-dedo">Elige tus archivos</span></div><p class="mut">Fotos, PDF, Word y notas de texto. Puedes <span class="con-raton">soltar</span><span class="con-dedo">elegir</span> varios a la vez. Cada archivo puede pesar hasta 4 MB (las fotos se reducen solas).</p>
  <div class="row" style="justify-content:center"><button class="p" data-xa="pick">Elegir archivos</button><button data-xa="cam">Tomar foto</button><button data-xa="note">Escribir una nota</button></div>
  <input id="xf" type="file" multiple accept="image/*,.pdf,.doc,.docx,.txt,.md,.csv,.xlsx" hidden><input id="xcam" type="file" accept="image/*" capture="environment" hidden></div>
  ${X.q.length?`<div class="bulk"><b>Aplicar a todos los archivos de la lista</b><div class="tg row" style="margin-top:6px;align-items:end">

@@ -103,16 +103,19 @@ test('Subir material: el material, el título y el tipo se conservan al crear la
   await ctx.close();
 });
 
-test('Inicio con etapas y sin documentos: el panel azul con enlaces legibles y «Nuevo documento» sin etapa elegida', opc, async () => {
+test('Inicio con etapas y sin documentos: el panel de etapas con enlaces legibles y «Nuevo documento» sin etapa elegida', opc, async () => {
   const { page, ctx, errores } = await entrar(E, 'vacia.admin');
   // la tarjeta de Inicio sin documentos es la de la fase 2 («¿Qué operación vas a documentar?»); ver bienvenida.test.js
   assert.equal(await page.locator('#nx-go').innerText(), 'Registrar mi primera operación');
   assert.equal(await page.locator('.kpis').count(), 0);
   assert.doesNotMatch(await texto(page, '#main'), /Nada pendiente/);
-  const color = await page.locator('.metro .etl a').first().evaluate(a => getComputedStyle(a).color);
-  assert.notEqual(color, 'rgb(43, 76, 155)', 'sin el azul #2B4C9B sobre el panel');
-  const metro = await page.locator('.metro p a').count();
-  if (metro) assert.equal(await page.locator('.metro p a').first().evaluate(a => getComputedStyle(a).color), 'rgb(255, 255, 255)');
+  const enlaces = await page.locator('.metro a').evaluateAll(L => {
+    const rgb = c => (c.match(/[\d.]+/g) || []).map(Number), lum = c => { const [r, g, b] = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4 }); return .2126 * r + .7152 * g + .0722 * b };
+    const fondo = e => { for (; e; e = e.parentElement) { const c = rgb(getComputedStyle(e).backgroundColor); if (c.length < 4 || c[3] === 1) return c.slice(0, 3) } return [255, 255, 255] };
+    return L.map(a => { const x = lum(rgb(getComputedStyle(a).color).slice(0, 3)), y = lum(fondo(a)); return { t: a.textContent.trim(), c: (Math.max(x, y) + .05) / (Math.min(x, y) + .05) } });
+  });
+  assert.ok(enlaces.length >= 2, 'cada etapa lleva a su ficha');
+  assert.deepEqual(enlaces.filter(x => x.c < 4.5), [], 'los enlaces del panel de etapas se leen sobre su fondo');
   await page.evaluate(() => { location.hash = '#manuales' });
   await page.click('#list [data-act=nuevo]');
   await page.waitForSelector('#nd-f');

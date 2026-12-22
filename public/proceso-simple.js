@@ -58,7 +58,7 @@ if(typeof module==='object'&&module.exports){module.exports=PURO;return}
 
 /* ---------- pantallas ---------- */
 const A=()=>window.APP,h=window.escapeHTML,$=s=>document.querySelector(s),n1=(n,u,v)=>n===1?u:v;
-const foco=sel=>setTimeout(()=>{const b=$(sel);if(b)b.focus()},40);
+const foco=sel=>A().foco(sel);
 const et=id=>(A().S().etapas||{})[id];
 const ver=id=>{const a=A();return a.db&&a.db.ver?a.db.ver('etapas/'+id):undefined};
 const docsDe=id=>A().activos().filter(p=>p.etapa===id);

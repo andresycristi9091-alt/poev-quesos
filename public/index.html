@@ -2,22 +2,24 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0e1e3c"><link rel="icon" href="/marca/favicon.svg" type="image/svg+xml"><link rel="icon" href="/icons/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="application-name" content="Kairoth"><meta name="apple-mobile-web-app-title" content="Kairoth"><script src="/region.js"></script><script src="/idioma.js"></script><script src="/permisos.js"></script><script src="/estados.js"></script><script src="/compat.js"></script><script src="/vocab.js"></script><script src="/continuidad.js"></script><script src="/copia-local.js"></script><script src="/claves.js"></script><script src="/shim.js"></script><title>Kairoth</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<link rel="manifest" href="/manifest.webmanifest"><meta name="theme-color" content="#0e1e3c"><link rel="icon" href="/marca/favicon.svg" type="image/svg+xml"><link rel="icon" href="/icons/icon-192.png" type="image/png"><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"><meta name="application-name" content="Kairoth"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Kairoth"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="format-detection" content="telephone=no"><script src="/region.js"></script><script src="/idioma.js"></script><script src="/permisos.js"></script><script src="/estados.js"></script><script src="/compat.js"></script><script src="/vocab.js"></script><script src="/continuidad.js"></script><script src="/copia-local.js"></script><script src="/claves.js"></script><script src="/shim.js"></script><title>Kairoth</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="Kairoth · Estandarización y eficiencia operativa. Levantamiento de procesos, procedimientos estándar visuales (POEV), control documental, diagramas de flujo y material de capacitación. Un proyecto de Aether.">
-<link rel="preload" href="/vendor/fonts/inter-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/vendor/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/navegacion.css">
 <link rel="stylesheet" href="/jornada.css">
 </head>
 <body>
 <a class="skip" href="#main">Saltar al contenido</a>
 <header class="top" role="banner"><div class="in">
 <button type="button" id="mnu" class="mnu" data-nav="abrir" aria-controls="lat" aria-expanded="false" aria-label="Abrir el menú"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg><span>Menú</span></button>
+<a class="vol" id="vol" href="#inicio" hidden><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14.5 5-7 7 7 7"/></svg></a>
 <a class="logo" href="#inicio" aria-label="Kairoth, ir al inicio"><img class="lg-full" src="/marca/kairoth-compacto.svg" alt="" width="124" height="35"><img class="lg-sym" src="/marca/kairoth-simbolo.svg" alt="" width="38" height="38"></a><span class="org" id="org" hidden></span>
-<nav class="miga" id="tabs" aria-label="Estás en"></nav>
+<nav class="miga" id="tabs" aria-label="Estás en"></nav><div class="tit" id="tit" aria-hidden="true"></div><span id="pag-acc"></span>
 <button id="gsb" type="button" aria-label="Buscar en toda la app (tecla /)" title="Buscar (tecla / o Ctrl+K)"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.6-3.6"/></svg><span>Buscar en Kairoth</span><kbd aria-hidden="true">Ctrl K</kbd></button>
-<a href="#espacio" id="j-ir" hidden aria-label="Mi espacio"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.9 5.9 6.6.9-4.8 4.7 1.2 6.5-5.9-3.1L6.1 21l1.2-6.5-4.8-4.7 6.6-.9z"/></svg><span>Mi espacio</span></a>
+<a href="#espacio" id="j-ir" hidden aria-label="Mi espacio"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 4.5h12v16l-6-4-6 4z"/><path d="M9.5 9h5"/></svg><span>Mi espacio</span></a>
 <button id="ayuda-pagina" type="button" popovertarget="pista" aria-label="Ayuda de esta pantalla" title="Ayuda de esta pantalla" hidden><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg></button>
 <div id="usr"></div>
 </div></header>
@@ -66,6 +68,7 @@
 <script src="/inicio.js"></script>
 <script src="/etapa-rapida.js"></script>
 <script src="/navegacion.js"></script>
+<script src="/instalar.js"></script>
 <script src="/capturar.js"></script>
 <script src="/cruce.js"></script>
 <script src="/maquinas.js"></script>

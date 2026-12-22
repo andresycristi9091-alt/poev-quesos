@@ -6,7 +6,7 @@ const globals = require('globals');
 const APP = Object.fromEntries(['APP', 'Origen', 'Region', 'FLOW', 'T', 'NAVEG', 'Continuidad', 'TERRENO', 'claude', 'SUP', 'reportErr',
   'PRO', 'ETAPA', 'Vocab', 'XTRA', 'JSZip', 'Estados', 'BORRAR', 'blobUrl', 'CREAR', 'Parecidos', 'Redaccion', 'Permisos', 'MRUI',
   'pdfjsLib', 'Asistencia', 'INICIO', 'qrcode', 'Claves', 'PREFS', 'Compat', 'Jornada', 'Comparar', 'Conversion', 'PROC', 'XV',
-  'KDEMO_FOTOS', 'CONTROL', 'CONSULTA', 'Bpmn', 'CopiaLocal', 'Respaldo', 'WORD'].map(k => [k, 'readonly']));
+  'KDEMO_FOTOS', 'CONTROL', 'CONSULTA', 'Bpmn', 'CopiaLocal', 'Respaldo', 'WORD', 'INSTALAR'].map(k => [k, 'readonly']));
 module.exports = [
   { ignores: ['node_modules/**', 'public/vendor/**', 'dist/**', '.vercel/**', 'public/visual/**'] },
   js.configs.recommended,

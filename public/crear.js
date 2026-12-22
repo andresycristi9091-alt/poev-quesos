@@ -21,8 +21,7 @@ function abrir(){const a=A();
  a.modal('Crear o registrar',`<p class="sm mut" style="margin-top:0">Elige qué quieres hacer. Antes de crear un documento se revisa si ya existe uno parecido, para que no queden dos de lo mismo.</p>
  <ul class="crl">${opciones().map(([k,t,d])=>`<li><button class="cro" data-cr="${k}"><b>${esc(t)}</b><span>${esc(d)}</span></button></li>`).join('')}</ul>`);
  foco('#modal [data-cr]')}
-/* foco diferido: no saca a la persona de un campo donde ya está escribiendo dentro del mismo cuadro (tras «Guardar» el foco está en el botón y sí va al campo que falta) */
-const foco=sel=>setTimeout(()=>{const b=$(sel);if(!b)return;const ya=document.activeElement,box=b.closest('.box');if(ya&&ya!==b&&box&&box.contains(ya)&&ya.matches('input,textarea,select'))return;b.focus()},40);
+const foco=sel=>A().foco(sel);
 const docsDe=et=>A().activos().filter(p=>p.etapa===et&&(p.estado||'Borrador')!=='Obsoleto').sort((x,y)=>x.codigo.localeCompare(y.codigo));
 const estado=p=>`<span class="${A().stCls(p.estado||'Borrador')}">${esc(p.estado||'Borrador')} v${+p.version||0}</span>`;
 

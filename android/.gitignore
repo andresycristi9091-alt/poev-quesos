@@ -1,0 +1,7 @@
+# compilación y llave de firma: nunca se suben
+.gradle/
+build/
+local.properties
+firma.properties
+*.keystore
+*.jks

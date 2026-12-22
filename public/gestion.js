@@ -84,8 +84,8 @@ function vKpi(){const a=A(),L=kpis(),D=datosAuto(),w=a.canW||a.canAprob;
 function formKpi(id){const a=A(),k=id?kpis().find(x=>x.id===id)||{}:RK().limpiarKpi({});FK={id};
   a.modal(id?'Editar indicador':'Nuevo indicador',`<label for="kpn">Nombre</label><input id="kpn" maxlength="120" value="${h(k.nombre)}" placeholder="Ej.: Reclamos de clientes por mes">
    <label for="kpf">Fuente</label><select id="kpf">${opt(RK().FUENTES,k.fuente)}</select>
-   <div class="row"><label>Meta <input id="kpm" inputmode="decimal" value="${k.meta==null?'':h(k.meta)}" style="width:8em"></label><label>Unidad <input id="kpu" maxlength="20" value="${h(k.unidad)}" placeholder="%, h, n°" style="width:6em"></label>
-   <label>Sentido <select id="kps">${opt(RK().SENTIDOS,k.sentido)}</select></label><label>Tolerancia (% de la meta) <input id="kpt" type="number" min="0" max="100" value="${h(k.tolerancia)}" style="width:6em"></label></div>
+   <div class="row"><label>Meta <input id="kpm" inputmode="decimal" value="${k.meta==null?'':h(k.meta)}"></label><label>Unidad <input id="kpu" maxlength="20" value="${h(k.unidad)}" placeholder="%, h, n°"></label>
+   <label>Sentido <select id="kps">${opt(RK().SENTIDOS,k.sentido)}</select></label><label>Tolerancia (% de la meta) <input id="kpt" type="number" min="0" max="100" value="${h(k.tolerancia)}"></label></div>
    <div class="row"><label>Frecuencia <select id="kpq">${opt(RK().FRECUENCIAS,k.frecuencia)}</select></label><label>Responsable <input id="kpr" maxlength="80" value="${h(k.responsable)}"></label></div>`,
    `${id?'<button class="x" data-kp="quitar">Quitar</button>':''}<button class="p" data-kp="ok">Guardar</button>`,'#modal2')}
 async function kpiOk(){const a=A(),v=x=>a.val(x),id=FK.id||'k'+rid(),prev=FK.id?(kpis().find(x=>x.id===FK.id)||{}):{};
@@ -95,7 +95,7 @@ async function kpiOk(){const a=A(),v=x=>a.val(x),id=FK.id||'k'+rid(),prev=FK.id?
   delete x.id;if(await guardar('kpi',id,x)){a.closeModal('#modal2');a.toast('Indicador guardado');a.render()}}
 function formMedir(id){const a=A(),k=kpis().find(x=>x.id===id);if(!k)return;FK={id};
   a.modal('Registrar valor',`<p><b>${h(k.nombre)}</b>${k.meta!=null?` · meta ${k.sentido==='menor'?'≤':'≥'} ${h(fmtV(k.meta,k.unidad))}`:''}</p>
-   <div class="row"><label>Fecha del periodo <input id="kpd" type="date" value="${h(a.today())}"></label><label>Valor <input id="kpv" inputmode="decimal" style="width:8em"> ${h(k.unidad)}</label></div>
+   <div class="row"><label>Fecha del periodo <input id="kpd" type="date" value="${h(a.today())}"></label><label>Valor${k.unidad?` (${h(k.unidad)})`:''} <input id="kpv" inputmode="decimal"></label></div>
    <label for="kpo">Nota (opcional)</label><input id="kpo" maxlength="300">
    <p class="sm mut">Se guarda en el periodo ${h(RK().FRECUENCIAS[k.frecuencia].toLowerCase())} de esa fecha; si ya había un valor para ese periodo, se reemplaza.</p>
    ${k.mediciones.length?`<details><summary class="sm">Valores anteriores (${k.mediciones.length})</summary><ul class="tl">${[...k.mediciones].reverse().slice(0,24).map(m=>`<li>${h(m.periodo)}: <b>${h(fmtV(m.valor,k.unidad))}</b>${m.por?' · '+h(m.por):''}${m.nota?' · '+h(m.nota):''}</li>`).join('')}</ul></details>`:''}`,

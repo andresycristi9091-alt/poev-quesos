@@ -4,9 +4,9 @@ const A=()=>window.APP;
 const esc=window.escapeHTML;
 const $=s=>document.querySelector(s);
 const LEVS=['Por levantar','En levantamiento','Levantado','Validado'];
-const LEVC={'Por levantar':'#6b747c','En levantamiento':'#8a6a00','Levantado':'#1f5fbf','Validado':'#157347'};
+const LEVC={'Por levantar':'e-sin','En levantamiento':'e-bor','Levantado':'e-rev','Validado':'e-ok'};
 const levE=e=>e.lev||'Por levantar';
-const levChip=l=>`<span class="chip" style="background:${LEVC[l]||'#6b747c'};color:#fff">${esc(l)}</span>`;
+const levChip=l=>`<span class="chip lv${Math.max(0,LEVS.indexOf(l))}">${esc(l)}</span>`;
 const isApoyo=e=>window.FLOW?FLOW.esApoyo(e):e.tipo==='apoyo';
 const lines=t=>String(t||'').split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
 const efields=()=>{const c=(A().S().config.campos||{}).etapa;return Array.isArray(c)?c:[]};
@@ -18,7 +18,7 @@ function vProcesos(){
  const a=A(),ORD=ORDENAR&&a.canW,E=a.etapas(),st=window.FLOW?FLOW.stats():{done:0,total:E.length,final:false},pct=st.total?Math.round(st.done/st.total*100):0,act=a.activos();
  const cnt={};LEVS.forEach(l=>cnt[l]=E.filter(e=>levE(e)===l).length);
  const row=(e,i,arr)=>{const ds=act.filter(p=>p.etapa===e.id),ap=ds.filter(p=>p.estado==='Aprobado').length,na=(e.actividades||[]).filter(x=>x.desc).length;
-  return`<tr data-buscar="${esc([e.id,e.nombre,e.resp,e.descripcion].join(' '))}" data-estado="${esc(levE(e))}"><td class="ord" style="white-space:nowrap">${ORD?`<button class="sm" data-pa="up" data-orden="${i?'':'limite'}" data-id="${esc(e.id)}" ${i?'':'disabled'} aria-label="Subir ${esc(e.id)}">↑</button><button class="sm" data-pa="down" data-orden="${i<arr.length-1?'':'limite'}" data-id="${esc(e.id)}" ${i<arr.length-1?'':'disabled'} aria-label="Bajar ${esc(e.id)}">↓</button>`:''}</td><td><a href="#proceso-${enc(e.id)}"><b>${esc(e.id)}</b> · ${esc(e.nombre||'')}</a>${e.descripcion||e.resp?`<div class="sm mut">${esc([e.descripcion,e.resp?'Responsable: '+e.resp:''].filter(Boolean).join(' · '))}</div>`:''}</td><td>${ORD?`<select data-pl="${esc(e.id)}" aria-label="Estado del levantamiento de ${esc(e.id)}" style="min-width:170px">${LEVS.map(l=>`<option ${levE(e)===l?'selected':''}>${l}</option>`).join('')}</select>`:levChip(levE(e))}</td><td>${na||'<span class="mut">–</span>'}</td><td>${ds.length?`<a href="${A().rutaDocsEtapa(e.id)}" aria-label="Ver los ${ds.length} documentos de ${esc(e.nombre||e.id)}">${ds.length} · ${ap} aprob.</a>`:'<span class="mut">–</span>'}</td><td>${window.PROCS.celda(e,ds.length)}</td></tr>`};
+  return`<tr data-buscar="${esc([e.id,e.nombre,e.resp,e.descripcion].join(' '))}" data-estado="${esc(levE(e))}"><td class="ord" style="white-space:nowrap">${ORD?`<button class="sm" data-pa="up" data-orden="${i?'':'limite'}" data-id="${esc(e.id)}" ${i?'':'disabled'} aria-label="Subir ${esc(e.id)}">↑</button><button class="sm" data-pa="down" data-orden="${i<arr.length-1?'':'limite'}" data-id="${esc(e.id)}" ${i<arr.length-1?'':'disabled'} aria-label="Bajar ${esc(e.id)}">↓</button>`:''}</td><td><a href="#proceso-${enc(e.id)}"><b>${esc(e.id)}</b> · ${esc(e.nombre||'')}</a>${e.descripcion||e.resp?`<div class="sm mut">${esc([e.descripcion,e.resp?'Responsable: '+e.resp:''].filter(Boolean).join(' · '))}</div>`:''}</td><td>${ORD?`<select data-pl="${esc(e.id)}" aria-label="Estado del levantamiento de ${esc(e.id)}" style="min-width:170px">${LEVS.map(l=>`<option ${levE(e)===l?'selected':''}>${l}</option>`).join('')}</select>`:levChip(levE(e))}</td><td${na?'':' class="nada"'}>${na||'<span class="mut">–</span>'}</td><td${ds.length?'':' class="nada"'}>${ds.length?`<a href="${A().rutaDocsEtapa(e.id)}" aria-label="Ver los ${ds.length} documentos de ${esc(e.nombre||e.id)}">${ds.length} · ${ap} aprob.</a>`:'<span class="mut">–</span>'}</td><td>${window.PROCS.celda(e,ds.length)}</td></tr>`};
  const tb=(list,t)=>list.length?`<section class="grupo-etapas${ORD?' ordenando':''}"><h2>${t}</h2><div class="scroll"><table class="stack"><thead><tr><th class="ord">Orden</th><th>Etapa</th><th>Levantamiento</th><th>Actividades</th><th>Documentos</th><th>Qué sigue</th></tr></thead><tbody>${list.map(row).join('')}</tbody></table></div></section>`:'';
  const puesta=window.XV&&XV.puesta;
  const n=Object.keys((a.S().config.procesos||{}).items||{}).length;
@@ -35,8 +35,8 @@ function vProcesos(){
  </nav>
  ${E.length?`
  <div class="card etapas-avance ${st.final?'okc':''}"><div class="row" style="justify-content:space-between"><b>${st.final?'✔ Levantamiento terminado: todas las etapas están levantadas o validadas':`Levantamiento · ${st.done} de ${st.total} etapas listas (${pct} %)`}</b>${st.final?'<button class="p sm" data-fx="pack">Descargar paquete final de diagramas</button>':''}</div>
- <div class="bar lt" style="margin-top:10px">${LEVS.map(l=>`<span style="width:${st.total?cnt[l]/st.total*100:0}%;background:${LEVC[l]}" title="${l}: ${cnt[l]}"></span>`).join('')}</div>
- <div class="etapas-estados" role="group" aria-label="Filtrar etapas por estado">${LEVS.map(l=>`<button type="button" data-estado-etapa="${l}" aria-pressed="false"><i style="background:${LEVC[l]}"></i>${l}<b>${cnt[l]}</b></button>`).join('')}</div>
+ <div class="sbar" aria-hidden="true">${LEVS.filter(l=>cnt[l]).map(l=>`<span class="${LEVC[l]}" style="flex:${cnt[l]}" title="${l}: ${cnt[l]}"></span>`).join('')}</div>
+ <div class="etapas-estados" role="group" aria-label="Filtrar etapas por estado">${LEVS.map(l=>`<button type="button" data-estado-etapa="${l}" aria-pressed="false"><i class="${LEVC[l]}"></i>${l}<b>${cnt[l]}</b></button>`).join('')}</div>
 </div>
  ${a.buscadorLista('Etapa, código o responsable',LEVS)}
  ${tb(E.filter(e=>!isApoyo(e)),'Etapas principales')}${tb(E.filter(isApoyo),'Procesos de apoyo')}`:
@@ -65,7 +65,7 @@ function vProceso(id){
  const TT=window.FLOW?FLOW.TACT:[],hayS=['proveedores','entradas','salidas','clientes'].some(k=>lines(e[k]).length);
  const migas=window.Mapa?window.Mapa.ruta((a.S().config||{}).mapa||{},a.S().etapas||{},id):[],subs=Object.entries(a.S().etapas||{}).filter(([k,x])=>k!==id&&x&&x.padre===id);
  return`<p class="sm"><a href="${esc(a.volverLista('procesos'))}">← Procesos</a>${migas.length>1?` · <a href="#mapa">Mapa</a> › ${migas.slice(0,-1).map(m=>m.k==='macro'?esc(m.nombre):`<a href="#proceso-${enc(m.id)}">${esc(m.id)}</a>`).join(' › ')}`:''}</p>${subs.length?`<p class="sm">Subprocesos: ${subs.map(([k,x])=>`<a href="#proceso-${enc(k)}">${esc(k)} · ${esc(x.nombre||'')}</a>`).join(', ')}</p>`:''}
- <div class="row" style="justify-content:space-between"><div><div class="row"><b>${esc(id)}</b>${levChip(levE(E))}<span class="chip">${isApoyo(E)?'Proceso de apoyo':'Etapa principal'} · orden ${esc(e.orden)}</span></div><h1 style="margin-top:6px">${esc(e.nombre||id)}</h1><p class="mut" style="margin:0">${esc(e.descripcion||'')}</p></div>
+ <div class="pgh et-cab"><div><div class="row"><b>${esc(id)}</b>${levChip(levE(E))}<span class="chip">${isApoyo(E)?'Proceso de apoyo':'Etapa principal'} · orden ${esc(e.orden)}</span></div><h1>${esc(e.nombre||id)}</h1>${e.descripcion?`<p class="mut">${esc(e.descripcion)}</p>`:''}</div>
  <div class="row">${a.canW?`<button data-px="doc" data-id="${esc(id)}">+ Documento de esta etapa</button>
  <details class="ds-vistas px-mas"><summary>Más acciones</summary><div class="px-mm"><button data-pa="editar" data-id="${esc(id)}">Editar ficha completa</button><button data-tn="anotar" data-etapa="${esc(id)}">Anotar en terreno</button><label for="plv">Estado del levantamiento</label><select id="plv" data-pl="${esc(id)}">${LEVS.map(l=>`<option ${levE(E)===l?'selected':''}>${l}</option>`).join('')}</select><button class="x" data-pa="borrar" data-id="${esc(id)}">Borrar etapa</button></div></details>`:''}</div></div>
  ${window.PROCS.panel(E,ds.length)}
@@ -88,7 +88,7 @@ function openForm(id){
  EDbase=id&&a.db&&a.db.ver?a.db.ver('etapas/'+id):0;EDlev=levE(ED);
  ED.newId=ED.id;CODED=!!id;ABIERTOS=new Set(id&&(ED.actividades||[]).length?['act']:[]);if(!Array.isArray(ED.actividades))ED.actividades=[];if(!ED.tipo)ED.tipo=isApoyo({...ED,id:ED.id})?'apoyo':'principal';
  a.modal(id?'Editar etapa '+id:'Nueva etapa','<div id="ped"></div>','<button class="p" data-pa="guardar">'+(id?'Guardar':'Crear etapa')+'</button>');draw();
- if(!id)setTimeout(()=>{const n=document.getElementById(pid('nombre'));if(n)n.focus()},40);
+ if(!id)a.foco('#'+pid('nombre'));
 }
 const pid=k=>'pe-'+String(k).replace(/[^a-z0-9]/gi,'-');
 const pin=(k,v,l,t,req,ex)=>{const lb=`<label for="${pid(k)}">${esc(l)}${req?' <span class="req" aria-hidden="true">*</span>':''}</label>`,rq=req?' required aria-required="true"':'',dx=ex||'';
@@ -191,10 +191,6 @@ function vSipoc(){const a=A(),hay=a.etapas().length,conD=e=>['proveedores','entr
 async function sipocCSV(){const a=A(),q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',L=[['Código','Etapa','Tipo','Levantamiento','Proveedores','Entradas','Actividades','Salidas','Clientes','Responsable'].map(q).join(';'),...a.etapas().map(e=>[e.id,e.nombre,isApoyo(e)?'Apoyo':'Principal',levE(e),lines(e.proveedores).join(' | '),lines(e.entradas).join(' | '),(e.actividades||[]).filter(x=>x.desc).map((x,i)=>(i+1)+'. '+x.desc).join(' | '),lines(e.salidas).join(' | '),lines(e.clientes).join(' | '),e.resp].map(q).join(';'))];
  try{await a.dl.save({filename:'SIPOC_'+a.today()+'.csv',data:'﻿'+L.join('\r\n')})}catch(e){if(!e||e.code!=='declined')a.toast(e.message)}}
 
-/* inicio: avance del levantamiento */
-function home(){const a=A(),E=a.etapas();if(!E.length)return'';const st=window.FLOW?FLOW.stats():{done:0,total:E.length},pct=st.total?Math.round(st.done/st.total*100):0,next=E.find(e=>levE(e)==='En levantamiento')||E.find(e=>levE(e)==='Por levantar');
- return`<section class="card"><div class="row" style="justify-content:space-between"><h2 style="margin:0">Levantamiento de procesos</h2><a href="#procesos">Ver todos</a></div><div class="bar lt" style="margin:10px 0"><span style="width:${pct}%;background:var(--ok)"></span></div><p style="margin:0">${st.done} de ${st.total} etapas levantadas o validadas (${pct} %).${st.final?' <b class="good">¡Listo! <a href="#diagramas">Descarga los diagramas finales</a>.</b>':next?` Siguiente: <a href="${a.rutaEtapa(next.id)}">Continuar levantamiento de ${esc(next.nombre||next.id)}</a> (${esc(levE(next))}).`:''}</p></section>`}
-
 /* ---------- eventos ---------- */
 document.addEventListener('click',async ev=>{
  const b=ev.target.closest('[data-pa]');if(!b)return;const k=b.dataset.pa,id=b.dataset.id;
@@ -223,6 +219,5 @@ document.addEventListener('change',ev=>{const t=ev.target;
  if(t.matches&&t.matches('#ped [data-pk$=".tipo"]')){sync();draw();return}
 });
 window.XV=Object.assign(window.XV||{},{procesos:vProcesos,proceso:vProceso,sipoc:vSipoc});
-(window.XHOMES=window.XHOMES||[]).push(home);
 window.PROC={LEVS,levE,openForm,setLev};
 })();

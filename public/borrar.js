@@ -116,7 +116,7 @@ function vSistema(){const a=A();
  const fila=x=>[/^image\//.test(x.mime)?`<img src="${a.img(x.id)}" alt="" loading="lazy" style="width:72px;height:54px;object-fit:cover;border-radius:6px">`:'<svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M6 2h8l4 4v16H6z"/><path d="M14 2v4h4"/></svg>',esc(x.mime),tam(x.bytes),fch(x.creado),x.borrable?'<span class="chip">sin uso</span>':`<span class="chip warnc">reciente: se conserva</span>`];
  return top+`${ST.err?`<p class="pc" role="alert">${esc(ST.err)}</p>`:''}
  <p class="mut">Espacio que ocupa tu empresa en Kairoth (la plataforma la comparten varias empresas: cada una ve solo lo suyo). Si crece mucho, libera los archivos sin uso o borra lo que ya no sirva.</p>
- <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:12px">
+ <div class="cifras">
   ${k('Espacio de tu empresa',tam(d.db))}${d.accesos?k('Accesos',d.accesos.usados+' de '+d.accesos.max,'máximo 3 por empresa'):''}${k('Fotos y archivos',tam(d.archivos.bytes),d.archivos.n+' archivo(s)')}${k('Documentos',d.docs.poev,'+ '+d.docs.versiones+' versión(es) archivada(s) · '+tam(d.tablas.docs))}${k('Registro de auditoría',d.audit.n+' evento(s)','desde '+fch(d.audit.desde)+' · '+tam(d.tablas.audit))}
  </div>
  <section class="card" style="margin:16px 0"><h2 style="margin-top:0">Archivos sin uso <span class="chip">${su.n}</span></h2>

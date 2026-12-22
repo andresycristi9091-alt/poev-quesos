@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Kairoth</string>
+    <string name="sitio" translatable="false">https://www.kairoth.online/</string>
+    <string name="archivos" translatable="false">online.kairoth.app.archivos</string>
+    <string name="asset_statements" translatable="false">[{\"relation\":[\"delegate_permission/common.handle_all_urls\"],\"target\":{\"namespace\":\"web\",\"site\":\"https://www.kairoth.online\"}}]</string>
+    <string name="acceso_capturar">Capturar</string>
+    <string name="acceso_capturar_largo">Capturar foto o nota</string>
+    <string name="acceso_pendientes">Pendientes</string>
+    <string name="acceso_documentos">Documentos</string>
+    <string name="acceso_terreno">Terreno</string>
+    <string name="acceso_terreno_largo">Anotar sin señal</string>
+</resources>

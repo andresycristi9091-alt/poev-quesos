@@ -1,2 +1,4 @@
 User-agent: *
+# Android comprueba aquí que la app instalada es de este sitio. No expone nada más.
+Allow: /.well-known/assetlinks.json
 Disallow: /

@@ -95,7 +95,7 @@ function vIndicadores(q){const a=A();if(!a.canW&&!a.canAprob)return`<div class="
     ${et?`<a class="btn" href="#indicadores?periodo=${per}">Ver todas las etapas</a>`:a.canW?'<a class="btn p" href="#manuales">Ir a Documentos</a>':''}</section>`:''}
    ${grupo(disponibles)}
    ${faltan.length?`<details class="card ux-info"><summary>Indicadores sin datos disponibles (${faltan.length})</summary>${grupo(faltan)}</details>`:''}
-   <p class="sm mut">Para estimar el ahorro, compara con una línea base de trabajo manual en operaciones de complejidad similar, usando la misma definición.</p>
+   <p class="sm mut notap">Para estimar el ahorro, compara con una línea base de trabajo manual en operaciones de complejidad similar, usando la misma definición.</p>
    <p class="sm mut">Para medir no se guarda el texto, las fotos ni el audio de la operación: solo fechas, estados y conteos que la app ya registra.</p>`}
 document.addEventListener('change',e=>{if(e.target.id!=='mdp'&&e.target.id!=='mde')return;const p=document.getElementById('mdp').value,et=document.getElementById('mde').value;location.hash='indicadores?periodo='+p+(et?'&etapa='+encodeURIComponent(et):'')});
 window.XV=Object.assign(window.XV||{},{indicadores:vIndicadores});

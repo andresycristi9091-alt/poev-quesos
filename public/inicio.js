@@ -1,7 +1,7 @@
 /* Inicio y Pendientes.
-   Inicio: próxima acción (arriba del mapa), bienvenida según el estado real y los permisos, cuatro indicadores que
-   llevan a su tarea, estado documental separado del avance de captura, mapa de etapas en filas (sin desplazamiento
-   horizontal) y lo que falta hacer. Todo se calcula con la evaluación común (public/evaluacion.js), la misma de la
+   Inicio: próxima acción, cuatro indicadores que llevan a su tarea y dos columnas: el trabajo (pendientes y etapas, con
+   el estado documental separado del avance de captura) y los accesos (acciones, supervisión, primeros pasos). En el
+   teléfono es una sola columna en el orden en que se usa. Todo se calcula con la evaluación común (public/evaluacion.js), la misma de la
    ficha, el editor, el diagrama, la lista y el servidor.
    Pendientes (#pendientes?tipo=datos|fotos): cada fila lleva al campo o paso exacto y, al guardar, vuelve aquí. */
 (function(){
@@ -11,7 +11,7 @@ const enc=encodeURIComponent;
 const icono=k=>NAVEG.icono(k);
 const plq=(n,u,v)=>n===1?u:v;
 const sk=id=>String(id).replace(/^\d+$/,'s$&');
-const LEVC={'Por levantar':'lv0','En levantamiento':'lv1','Levantado':'lv2','Validado':'lv3'};
+const LEVN={'Por levantar':0,'En levantamiento':1,'Levantado':2,'Validado':3};
 const levE=e=>e.lev||'Por levantar';
 const esApoyo=e=>window.FLOW&&FLOW.esApoyo?FLOW.esApoyo(e):e.tipo==='apoyo';
 const docH=c=>'#poev-'+String(c).toLowerCase();
@@ -64,9 +64,10 @@ function ultimoPaso(){const a=A(),L=a.activos(),apr=L.filter(p=>p.estado==='Apro
 function bienvenida(){const a=A(),E=a.etapas(),L=a.poevs(),pr=pref();if(pr.contraida)return'';
   const u=ultimoPaso();
   const pasos=a.canW?[...(a.isAdmin?[['#empresa','Datos de la empresa','Logo y firmantes de los documentos',!!a.S().config.empresa]]:[]),['#procesos','Etapas del proceso','Las etapas que vas a levantar',E.length>0],['#subir','Primer documento','Sube material o crea un documento',L.length>0]]:[];
-  const li=pasos.map(([href,t,d,ok])=>`<li class="${ok?'ok':''}"><a href="${href}"><i aria-hidden="true">${ok?'✓':''}</i><span><b>${t}</b>${ok?'<span class="sr"> (listo)</span>':''}<small>${d}</small></span></a></li>`).join('');
-  const ult=`<li class="ult ${u.ok?'ok':''}"><div class="bv-u"><i aria-hidden="true">${u.ok?'✓':''}</i><span><b>${u.ok?'Primera aprobación':'Último paso'}: ${esc(u.t)}</b>${u.ok?'<span class="sr"> (listo)</span>':''}<small>${u.d}</small>${u.sel||''}<span class="row" style="margin-top:8px">${u.btn}</span></span></div></li>`;
-  return`<section class="card start" aria-labelledby="st-h"><div class="row" style="justify-content:space-between"><h2 id="st-h" style="margin:0">Primeros pasos</h2>${u.ok?'':'<button class="sm" data-in="contraer" title="Puedes volver a mostrarla al final de Inicio">Contraer</button>'}</div><ol style="margin-top:12px">${li}${ult}</ol><p class="sm mut" style="margin:10px 0 0">Ningún atajo aprueba un documento: la aprobación se hace dentro del documento, con firma electrónica, por un aprobador o el supervisor.</p></section>`}
+  /* lo hecho se resume en una línea; lo que falta se muestra completo */
+  const li=pasos.map(([href,t,d,ok])=>`<li class="${ok?'ok':''}"><a href="${href}"><i aria-hidden="true">${ok?'✓':''}</i><span><b>${t}</b>${ok?'<span class="sr"> (listo)</span>':`<small>${d}</small>`}</span></a></li>`).join('');
+  const ult=`<li class="ult ${u.ok?'ok':''}"><div class="bv-u"><i aria-hidden="true">${u.ok?'✓':''}</i><div><b>${u.ok?'Primera aprobación':'Último paso'}: ${esc(u.t)}</b>${u.ok?'<span class="sr"> (listo)</span>':''}<small>${u.d}</small>${u.sel||''}<div class="row">${u.btn}</div></div></div></li>`;
+  return`<section class="card start" aria-labelledby="st-h"><div class="tareas-h"><h2 id="st-h">Primeros pasos</h2>${u.ok?'':'<button class="sm lnk" data-in="contraer" title="Puedes volver a mostrarla al final de Inicio">Contraer</button>'}</div><ol>${li}${ult}</ol><p class="sm mut">Ningún atajo aprueba un documento: la aprobación se hace dentro del documento, con firma electrónica, por un aprobador o el supervisor.</p></section>`}
 
 /* ---------- próxima acción ---------- */
 /* primera tarea de un documento: primero lo que falta escribir (pasos, criterios, datos, fuentes, secciones) y al final
@@ -107,10 +108,11 @@ function proxima(){const a=A(),L=a.activos(),rev=L.filter(p=>p.estado==='En revi
   return card('Todo al día','No hay documentos pendientes de completar, enviar ni aprobar.',`<a class="btn" href="#buscar?vig=1">Ver documentos vigentes</a>`,rev.length?`${rev.length} en revisión, a la espera de un aprobador.`:'')}
 
 /* ---------- mapa de etapas ---------- */
+/* La fila completa abre la etapa; el enlace a sus documentos queda aparte. El nombre accesible dice qué hace cada uno. */
 function filaEtapa(e,ds,i){const a=A(),ap=ds.filter(p=>p.estado==='Aprobado').length,lev=levE(e),sigue=['Por levantar','En levantamiento'].includes(lev);
-  const lbl=a.canW&&sigue?'Continuar levantamiento':'Ver levantamiento';
-  return`<li class="etr"><span class="etn" aria-hidden="true">${i}</span><div class="etb"><b class="etnm">${esc(e.nombre||e.id)}</b><span class="etmeta"><span class="chip ${LEVC[lev]||'lv0'}">${esc(lev)}</span> <span>${esc(e.id)} · ${ds.length?`${ds.length} ${plq(ds.length,'documento','documentos')} · ${ap} ${plq(ap,'aprobado','aprobados')}`:'sin documentos'}</span></span>
-  <span class="etl"><a href="${a.rutaEtapa(e.id)}" aria-label="${lbl}: ${esc(e.nombre||e.id)}">${lbl}</a>${ds.length?`<a href="${a.rutaDocsEtapa(e.id)}" aria-label="Ver documentos de la etapa ${esc(e.nombre||e.id)}">Ver documentos de la etapa</a>`:''}</span></div></li>`}
+  const lbl=a.canW&&sigue?'Continuar levantamiento':'Ver levantamiento',n=`${ds.length} ${plq(ds.length,'documento','documentos')}`;
+  return`<li class="etr et${LEVN[lev]||0}"><span class="etn" aria-hidden="true">${i}</span><div class="etb"><a class="eta" href="${a.rutaEtapa(e.id)}" aria-label="${lbl}: ${esc(e.nombre||e.id)}"><b class="etnm">${esc(e.nombre||e.id)}</b></a><span class="etmeta"><span class="chip lv${LEVN[lev]||0}">${esc(lev)}</span> <span>${esc(e.id)}${ds.length?ap?` · ${ap} ${plq(ap,'aprobado','aprobados')}`:'':' · sin documentos'}</span></span></div>
+  ${ds.length?`<a class="etd" href="${a.rutaDocsEtapa(e.id)}" aria-label="Ver documentos de la etapa ${esc(e.nombre||e.id)}: ${n}">${icono('manuales')}<span>${ds.length}<span class="etdt"> ${plq(ds.length,'documento','documentos')}</span></span></a>`:''}<span class="etf" aria-hidden="true">${icono('flecha')}</span></li>`}
 function mapa(){const a=A(),E=a.etapas(),L=a.activos();if(!E.length&&!L.length)return`<p>Aún no hay etapas.${a.canW?' <a href="#procesos">Ir a Procesos para crear la primera</a>':''}</p>`;
   const pri=E.filter(e=>!esApoyo(e)),apo=E.filter(esApoyo),fila=(e,i)=>filaEtapa(e,L.filter(p=>p.etapa===e.id),i);
   const hu={};L.forEach(p=>{if(p.etapa&&!a.S().etapas[p.etapa])(hu[p.etapa]=hu[p.etapa]||[]).push(p)});const sinE=L.filter(p=>!p.etapa);
@@ -159,9 +161,6 @@ function misPendientes(){
     ${lista(M.length?M:O)}
     ${M.length&&O.length?`<details class="pde"><summary>Pendientes del equipo (${O.length})</summary>${lista(O)}</details>`:''}</section>`}
 
-function admin(){const a=A();if(!a.isAdmin)return'';
-  return`<section class="card" aria-labelledby="ad-h"><h2 id="ad-h">Administración</h2><p class="sm mut" style="margin-top:0">Datos de la empresa, formato y respaldos. Para eliminar registros, entra en Gestión de datos.</p><div class="row"><a class="btn sm" href="#empresa">Datos de la empresa</a><a class="btn sm" href="#ajustes">Configuración</a><a class="btn sm" href="#respaldo">Respaldo</a>${a.canAprob?'<a class="btn sm" href="#auditoria">Auditoría</a>':''}</div></section>`}
-
 /* consulta: lo vigente primero */
 const esVigente=p=>p.estado==='Aprobado'||!!(p.vigente&&+p.vigente.v&&p.estado!=='Obsoleto'); // con un borrador nuevo en preparación sigue rigiendo la versión aprobada
 function consulta(){const a=A(),L=a.activos(),V=L.filter(esVigente).sort((x,y)=>a.etOrd(x.etapa)-a.etOrd(y.etapa)||x.codigo.localeCompare(y.codigo)),rev=L.filter(p=>p.estado==='En revisión'),n=V.length;
@@ -204,36 +203,36 @@ function indicadores(){const a=A(),L=a.poevs(),Act=a.activos(),cnt={};a.ESTADOS.
    ${kpi('datos','#pendientes?tipo=datos','Datos por validar',`<span class="${datos?'pc':''}">${datos}</span>`,datos?`en ${conDatos.length} ${plq(conDatos.length,'documento','documentos')} · Ver cuáles`:'Nada por validar',`Datos por validar: ${datos} en ${conDatos.length} ${plq(conDatos.length,'documento','documentos')}. Ver cuáles`)}
    ${kpi('capturar','#pendientes?tipo=fotos','Pasos con foto',ps.length?`${conFoto}<small> de ${ps.length}</small>`:'–',ps.length?(ps.length-conFoto?'Ver pasos sin foto':'Todos tienen foto'):'Aún no hay pasos registrados',ps.length?`Pasos con foto: ${conFoto} de ${ps.length}. Ver pasos sin foto`:'Aún no hay pasos registrados')}
   </div>`}
-function avance(){const a=A(),L=a.poevs(),Act=a.activos(),cnt={};a.ESTADOS.forEach(e=>cnt[e]=0);L.forEach(p=>cnt[p.estado||'Borrador']++);
+/* Dos medidas distintas de los mismos documentos: qué está aprobado y cuánto contenido tiene lo que falta.
+   Cada estado conserva su color en toda la app (--e-*); los números y nombres van en la leyenda, no en la barra. */
+function barra(partes,total){return`<div class="sbar" aria-hidden="true">${partes.filter(([,v])=>v).map(([n,v,c])=>`<span class="${c}" style="flex:${v}" title="${n}: ${v} de ${total}"></span>`).join('')}</div>
+  <ul class="lgd">${partes.map(([n,v,c])=>`<li><i class="${c}" aria-hidden="true"></i>${n} <b>${v}</b></li>`).join('')}</ul>`}
+function avance(){const a=A(),L=a.poevs(),Act=a.activos(),E=a.etapas(),cnt={};a.ESTADOS.forEach(e=>cnt[e]=0);L.forEach(p=>cnt[p.estado||'Borrador']++);
   const cap={sin:0,captura:0,completo:0};Act.filter(p=>p.estado!=='Aprobado').forEach(p=>cap[captura(p)]++);
-  const enCurso=Act.length-cnt['Aprobado'];
-  const bor=Act.filter(p=>(p.estado||'Borrador')==='Borrador'),borSin=bor.filter(p=>captura(p)==='sin').length;
-  const seg=(n,v,c,total=Act.length)=>`<span style="width:${v/(total||1)*100}%;background:${c}" title="${n}: ${v}"></span>`,lg=(n,v,c)=>`<span><i style="background:${c}"></i>${n} ${v}</span>`;
-  if(!Act.length)return`<div class="metro"><div class="mh"><div><h2>Etapas del proceso</h2><p>Cada fila lleva a la etapa.</p></div></div>${mapa()}</div>`;
-  return`<div class="metro"><div class="mh"><div><h2>Etapas del proceso</h2><p>Cada fila lleva a la etapa o a sus documentos.</p></div>
-   <div class="mbar"><div class="estd"><b>Estado documental</b> <span class="sm">(aprobación)</span><div class="bar">${seg('Aprobados',cnt['Aprobado'],'var(--ok)')}${seg('En revisión',cnt['En revisión'],'var(--val)')}${seg('Borradores',bor.length,'var(--y)')}</div>
-   <div class="lgd">${lg('Aprobados',cnt['Aprobado'],'var(--ok)')}${lg('En revisión',cnt['En revisión'],'var(--val)')}${lg('Borradores',bor.length,'var(--y)')}</div>
-   ${borSin?`<p class="sm" style="margin:4px 0 0">Los ${bor.length} borradores incluyen ${borSin} sin iniciar (creados en la carga inicial, todavía sin contenido).</p>`:''}</div>
-   <div class="estd"><b>Avance de captura</b> <span class="sm">(contenido de los ${Act.length-cnt['Aprobado']} no aprobados)</span><div class="bar">${seg('Completos',cap.completo,'#4cc38a',enCurso)}${seg('En captura',cap.captura,'var(--y)',enCurso)}${seg('Sin iniciar',cap.sin,'#9aa7b2',enCurso)}</div>
-   <div class="lgd">${lg('Completos: nada impide aprobar',cap.completo,'#4cc38a')}${lg('En captura',cap.captura,'var(--y)')}${lg('Sin iniciar',cap.sin,'#9aa7b2')}</div>
-   <p class="sm" style="margin:4px 0 0">Mide el contenido, no la aprobación: un documento completo puede seguir en borrador.</p></div></div></div>
-  ${mapa()}</div>`}
+  const enCurso=Act.length-cnt['Aprobado'],bor=Act.filter(p=>(p.estado||'Borrador')==='Borrador'),borSin=bor.filter(p=>captura(p)==='sin').length;
+  const st=window.FLOW&&E.length?FLOW.stats():null;
+  return`<section class="card metro" aria-labelledby="et-h"><div class="tareas-h"><h2 id="et-h">Etapas del proceso</h2><a href="#procesos">Ver procesos ${icono('flecha')}</a></div>
+   ${st?`<p class="sm mut met-r">${st.done} de ${st.total} etapas levantadas o validadas.${st.final?' <a href="#diagramas">Descarga los diagramas finales</a>.':''}</p>`:''}
+   ${Act.length?`<div class="mbar"><div class="estd"><h3>Estado documental</h3>${barra([['Aprobados',cnt['Aprobado'],'e-ok'],['En revisión',cnt['En revisión'],'e-rev'],['Borradores',bor.length,'e-bor']],Act.length)}
+   ${borSin?`<p class="sm mut">Los ${bor.length} borradores incluyen ${borSin} sin iniciar.</p>`:''}</div>
+   ${enCurso?`<div class="estd"><h3>Avance de captura</h3>${barra([['Completos',cap.completo,'e-com'],['En captura',cap.captura,'e-bor'],['Sin iniciar',cap.sin,'e-sin']],enCurso)}
+   <p class="sm mut">Mide el contenido, no la aprobación: un documento completo puede seguir en borrador.</p></div>`:''}</div>`:''}
+  ${mapa()}</section>`}
 
 function vInicio(){CACHE=null;
   const a=A(),emp=a.EMP(),v=vistaActual(),L=a.activos(),E=a.etapas(),pr=pref();
   const head=`<div class="pgh portada"><div><h1>Inicio</h1><p class="mut">${esc(emp.nombre||'Kairoth')}</p></div>${selector(v)}</div>${window.PEDIDO_UI?a.safe(window.PEDIDO_UI.tarjeta):''}`;
-  const demo=window.KDEMO?practica():'',extra=(window.XHOMES||[]).map(f=>a.safe(f)).join(''),otra=pr.contraida&&v==='documentar'&&L.length?'<p class="sm"><button class="sm" data-in="mostrar">Mostrar otra vez la bienvenida</button></p>':'';
-  if(v==='consultar')return`${head}${consulta()}${demo}${guiaCard()}${E.length?avance():''}${extra?`<div class="dash">${extra}</div>`:''}`;
-  if(v==='revisar')return`${head}${revision()}${demo}${guiaCard()}${L.length?indicadores()+avance():''}${admin()}`;
+  const demo=window.KDEMO?practica():'',app=window.INSTALAR?a.safe(INSTALAR.tarjeta):'',extra=(window.XHOMES||[]).map(f=>a.safe(f)).join(''),otra=pr.contraida&&v==='documentar'&&L.length?'<p class="sm"><button class="sm" data-in="mostrar">Mostrar otra vez la bienvenida</button></p>':'';
+  if(v==='consultar')return`${head}${consulta()}${demo}${app}<div class="home"><div class="home-a">${E.length?avance():''}</div><div class="home-b">${extra}${guiaCard()}</div></div>`;
+  if(v==='revisar')return`${head}${revision()}${demo}${L.length?indicadores():''}${app}<div class="home"><div class="home-a">${L.length?avance():''}</div><div class="home-b">${extra}${guiaCard()}</div></div>`;
   if(!L.length)return`${head}${vacia()}${window.KDEMO?'':`<section class="k-inicio" aria-label="Otros puntos de partida">
   <a href="#procesos">${icono('procesos')}<span><b>Procesos</b><small>Ordenar las etapas</small></span></a>
   ${NAVEG.oculto('maquinas')?'':`<a href="#maquinas">${icono('maquinas')}<span><b>${esc(T('Equipos'))}</b><small>Crear una ficha de equipo</small></span></a>`}
   ${NAVEG.oculto('capturar')?'':`<a href="#capturar">${icono('capturar')}<span><b>Capturar</b><small>Guardar una nota o foto</small></span></a>`}</section>`}
-  <div class="inicio-ayuda">${guiaCard()}${window.KDEMO?'':`<aside class="card" aria-label="Práctica"><h2>Practica con un ejemplo</h2><p class="sm mut" id="demo-note">Explora una quesería ficticia sin modificar los datos de tu empresa.</p><button class="sm" data-demo="entrar" aria-describedby="demo-note">Ver un ejemplo</button></aside>`}</div>${demo}${E.length?avance():''}${despues()}`;
-  return`${head}${proxima()}${demo}${indicadores()}
-  <div class="home-work">${misPendientes()}${acciones()}</div>
-  ${extra?`<div class="dash">${extra}</div>`:''}
-  ${guiaCard()}${avance()}${bienvenida()}${admin()}${otra}`}
+  <div class="inicio-ayuda">${guiaCard()}${window.KDEMO?'':`<aside class="card" aria-label="Práctica"><h2>Practica con un ejemplo</h2><p class="sm mut" id="demo-note">Explora una quesería ficticia sin modificar los datos de tu empresa.</p><button class="sm" data-demo="entrar" aria-describedby="demo-note">Ver un ejemplo</button></aside>`}</div>${demo}${E.length?avance():''}${app}${despues()}`;
+  return`${head}${proxima()}${demo}${indicadores()}${app}
+  <div class="home"><div class="home-a">${misPendientes()}${avance()}</div>
+  <div class="home-b">${acciones()}${extra}${bienvenida()}${guiaCard()}</div></div>${otra}`}
 
 /* filas pendientes: una por documento, con el botón que lleva a la primera tarea */
 function filas(){const a=A(),L=a.activos(),rows=[];
@@ -245,15 +244,18 @@ function filas(){const a=A(),L=a.activos(),rows=[];
   const vac=L.filter(p=>(p.estado||'Borrador')==='Borrador'&&captura(p)==='sin');
   if(vac.length){const p=vac.find(mio)||vac[0];rows.push([p,`Sin iniciar${vac.length>1?` · <a href="${a.rutaDocs({estado:'Borrador'})}">Ver borradores</a>`:''}`,a.canW?`<a class="btn sm" href="#subir${p.etapa?'?etapa='+enc(p.etapa):''}">Subir material</a>`:''])}
   return rows}
+const EN_INICIO=4; // filas a la vista en Inicio; el resto se despliega ahí mismo
 function lista(rows){if(!rows.length)return'<p class="mut">Nada pendiente.</p>';
-  return`<ul class="tl">${rows.slice(0,10).map(([p,t,b])=>`<li><a href="${docH(p.codigo)}"><b>${esc(p.codigo)}</b> ${esc(p.titulo||'')}</a><span>${t}</span>${b?`<span class="tlb">${b}</span>`:''}</li>`).join('')}</ul>${rows.length>10?`<p class="sm mut">y ${rows.length-10} más en <a href="#manuales">Documentos</a>.</p>`:''}`}
+  const fila=([p,t,b])=>`<li><a href="${docH(p.codigo)}"><b>${esc(p.codigo)}</b> ${esc(p.titulo||'')}</a><span>${t}</span>${b?`<span class="tlb">${b}</span>`:''}</li>`;
+  const mas=rows.slice(EN_INICIO,30);
+  return`<ul class="tl">${rows.slice(0,EN_INICIO).map(fila).join('')}</ul>${mas.length?`<details class="pde"><summary>Ver ${mas.length} más</summary><ul class="tl">${mas.map(fila).join('')}</ul></details>`:''}${rows.length>30?`<p class="sm mut">y ${rows.length-30} más en <a href="#manuales">Documentos</a>.</p>`:''}`}
 
 /* ---------- Pendientes: datos por validar y pasos sin foto ---------- */
 function vPendientes(){CACHE=null;
   const a=A(),q=a.qp(),tipo=q.get('tipo')==='fotos'?'fotos':'datos',L=a.activos();
   const D=L.map(p=>({p,m:window.Evaluacion.marcas(p,ctxDe(p))})).filter(x=>x.m.length),nd=D.reduce((s,x)=>s+x.m.length,0);
   const ps=L.flatMap(p=>(p.pasos||[]).map((s,i)=>({p,s,i}))),sf=ps.filter(x=>!x.s.foto);
-  const tab=(t,lbl,n)=>`<a class="btn sm ${t===tipo?'on':''}" href="#pendientes?tipo=${t}" ${t===tipo?'aria-current="page"':''}>${lbl} (${n})</a>`;
+  const tab=(t,lbl,n)=>`<a class="btn ${t===tipo?'on':''}" href="#pendientes?tipo=${t}" ${t===tipo?'aria-current="page"':''}>${lbl} (${n})</a>`;
   const boton=(p,k,an,lbl,id)=>{const ed=a.editable(p);return`<button class="sm" data-act="ircampo" data-c="${esc(p.codigo)}" data-k="${esc(k)}" data-a="${esc(an)}" data-volver id="${id}">${ed?lbl:'Ver dónde'}</button>`};
   let body;
   if(tipo==='datos'){
@@ -263,7 +265,7 @@ function vPendientes(){CACHE=null;
     `<p><b>Pasos con foto: ${ps.length-sf.length} de ${ps.length}.</b> ${plq(sf.length,'Falta','Faltan')} ${sf.length}.</p>${[...new Set(sf.map(x=>x.p))].map(p=>{const r=sf.filter(x=>x.p===p);return`<section class="card pdg"><h2 class="pdh"><a href="${docH(p.codigo)}">${esc(p.codigo)}</a> · ${esc(p.titulo||'')} <span class="chip">${r.length} sin foto</span></h2><ul class="rq">${r.map(x=>`<li><span class="rq-u">Paso ${x.i+1}</span><span class="rq-m">${esc(x.s.accion||'(sin acción escrita)')}</span>${boton(p,`pasos.${x.i}.foto`,`ep-${x.i}`,'Agregar foto',`pf-${esc(p.codigo)}-${x.i}`)}</li>`).join('')}</ul></section>`}).join('')}`;
   }
   return`<p class="sm"><a href="#inicio">← Inicio</a></p><div class="pgh"><h1 id="pend-h" tabindex="-1">${tipo==='datos'?'Datos por validar':'Pasos sin foto'}</h1></div>
-  <div class="row tipos-pendientes" role="navigation" aria-label="Tipo de pendiente">${tab('datos','Datos por validar',nd)}${tab('fotos','Pasos sin foto',sf.length)}</div>
+  <div class="seg tipos-pendientes" role="navigation" aria-label="Tipo de pendiente">${tab('datos','Datos por validar',nd)}${tab('fotos','Pasos sin foto',sf.length)}</div>
   <p class="sm mut">${a.canW?'Al guardar, volverás a esta lista en el mismo lugar.':'Tu usuario es de consulta: «Ver dónde» muestra el lugar; lo completa quien edita.'}</p>${body}`}
 
 /* ---------- guía de 1 minuto ---------- */

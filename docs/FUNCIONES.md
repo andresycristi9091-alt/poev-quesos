@@ -8,9 +8,19 @@ Detalle de lo que hace la plataforma, pantalla por pantalla. Para instalar y ope
 - A partir de 1200 px, el **menú lateral** reúne el trabajo diario, la gestión documental, la administración y la ayuda. Según tu perfil, puedes entrar directamente en la bandeja, el tablero, la capacitación y los indicadores. El botón **Capturar** queda a mano mientras recorres la lista.
 - Los grupos **Control y seguimiento** y **Administración** parten plegados; el equipo recuerda cuáles dejas abiertos. Con el pedido de insumos configurado, su acceso está en **Trabajo diario**.
 - **Plegar menú** reduce el ancho de 224 a 64 px. El equipo recuerda tu preferencia. En los diagramas y durante una capacitación el menú se pliega temporalmente.
-- **Entre 768 y 1199 px**: el botón **Menú** de la cabecera abre el mismo lateral superpuesto, con nombres. El foco entra al panel; Escape, tocar fuera o elegir una sección lo cierran y el foco vuelve al botón.
-- **En el celular** (menos de 768 px): barra inferior con **Inicio**, **Procesos**, **Capturar**, **Documentos** y **Menú** (que abre el panel). Para un usuario de consulta, Capturar se reemplaza por Máquinas.
+- **Entre 768 y 1199 px** (y en el teléfono acostado): una columna de accesos a la izquierda lleva a Capturar, Inicio, Procesos, Máquinas, Documentos e Indicadores (según tu permiso), y el botón **Menú** de la cabecera abre el lateral completo, con nombres. El foco entra al panel; Escape, tocar fuera o elegir una sección lo cierran y el foco vuelve al botón.
+- **En el celular** (menos de 768 px): barra inferior con **Inicio**, **Procesos**, **Capturar**, **Documentos** y **Menú**. El menú sube desde abajo con todas las secciones que tu perfil puede abrir, el buscador y tu cuenta; se cierra arrastrando su encabezado hacia abajo, tocando fuera o con «atrás». Dentro de una ficha, la flecha de la cabecera vuelve a su lista con los mismos filtros. Para un usuario de consulta, Capturar se reemplaza por Máquinas.
 - Las direcciones de siempre siguen funcionando (`#mas`, `#subir`, `#borrar`, etc.) y los permisos no cambian: el lateral solo muestra lo que cada perfil ya podía abrir.
+
+## App del teléfono: instalarla en Android o iPhone
+Kairoth se instala como una app: tiene su ícono, se abre a pantalla completa y muestra **todo el sistema**, con el mismo usuario, los mismos permisos y los mismos datos del computador. Se actualiza sola.
+- **Dónde está**: *Menú → App del teléfono* (`#instalar`). En el computador muestra un código QR para abrirla con la cámara del teléfono. En el teléfono, Inicio lo ofrece en una tarjeta que se puede ocultar, y el inicio de sesión trae los pasos.
+- **Android**: toca **Instalar la app** y confirma. Si el botón no aparece: menú ⋮ de Chrome → **Instalar app**. También hay un **archivo APK** para cuando la empresa instala las apps en los equipos; Android pide permiso porque no viene de Play Store.
+- **iPhone y iPad**: en Safari, **Compartir → Agregar a inicio**. Si abriste el enlace desde WhatsApp, ábrelo primero en Safari.
+- **Atajos del ícono** (Android, dejándolo presionado): Capturar foto o nota, Pendientes, Documentos y Anotar sin señal.
+- **Botón «atrás» de Android**: cierra lo que está abierto encima (menú, búsqueda, cuenta, un formulario o un diagrama a pantalla completa) antes de cambiar de pantalla. Si un documento tiene cambios sin guardar, pregunta.
+- **Avisos**: si los activas en *Avisos*, llegan como notificación del teléfono mientras la app está abierta, y al tocarlos llevan a su pantalla.
+- **Sin señal** abre con lo último que se descargó, para consultar. Para **anotar** sin señal se usa **Kairoth Terreno** (`/movil/`), una app aparte que solo captura.
 
 ## Capturar
 Una sola entrada (`#capturar`) para **Foto**, **Nota**, **Archivo** (o **Manual de la máquina**) y **Analizar procedimientos**. Cada opción dice antes de elegir qué admite (formatos y límite de 4 MB), qué se guarda (el original se conserva y nunca se edita) y si algo se envía a una IA externa (solo en Analizar, si la organización lo habilitó y se marca en esa carga; el consentimiento sigue aparte). Abierto desde una máquina viene con esa máquina y su etapa elegidas (`#capturar?maquina=…`); desde una etapa o un documento, con su etapa (`#capturar?etapa=…`), que pasa también a Subir y armar. Abajo, «Anotar en una máquina» deja anotar en otra con un toque. Un usuario de consulta ve a quién pedir permiso.
@@ -170,7 +180,7 @@ Para cuando no recuerdas cómo se hace algo. Se abre desde **Ayuda y guía → P
 
 ## Uso sin conexión y actualizaciones
 - Cada equipo descarga solo lo que cambió y guarda una copia local: si se corta la red en planta, se siguen consultando los documentos en modo lectura.
-- Cuando se publica una versión nueva, las tablets abiertas muestran «Hay una versión nueva · Actualizar».
+- Cuando se publica una versión nueva, los equipos abiertos muestran «Hay una versión nueva · Actualizar». La app instalada en el teléfono se actualiza igual: no hay que volver a descargarla.
 
 ## Privacidad y seguridad
 - Sin dependencias externas: librerías y tipografía alojadas en `public/vendor/`; la CSP solo permite el propio dominio.

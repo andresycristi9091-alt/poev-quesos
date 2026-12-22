@@ -19,16 +19,16 @@ const TEMAS=[
 ];
 const temaDe=id=>TEMAS.find(t=>t.id===id)||null;
 
-/* Qué se anota en planta. Cada tipo cae en un tema por defecto (se puede cambiar). */
+/* Qué se anota en planta. Cada tipo cae en un tema por defecto (se puede cambiar); ic es el nombre del icono en navegacion.js. */
 const TIPOS_OBS=[
- {id:'paso',t:'Paso que hace el operador',ic:'👣',tema:'operacion'},
- {id:'error',t:'Error, alarma o falla',ic:'🚨',tema:'errores'},
- {id:'malUso',t:'Botón o acción equivocada',ic:'✋',tema:'malUso'},
- {id:'control',t:'Botón, perilla o luz',ic:'🎛',tema:'controles'},
- {id:'dato',t:'Valor o parámetro',ic:'🌡',tema:'parametros'},
- {id:'riesgo',t:'Riesgo o peligro',ic:'⚠',tema:'seguridad'},
- {id:'diferencia',t:'Distinto a lo que dice el manual',ic:'≠',tema:''},
- {id:'nota',t:'Otra nota',ic:'📝',tema:''}
+ {id:'paso',t:'Paso que hace el operador',ic:'pisadas',tema:'operacion'},
+ {id:'error',t:'Error, alarma o falla',ic:'alarma',tema:'errores'},
+ {id:'malUso',t:'Botón o acción equivocada',ic:'evitar',tema:'malUso'},
+ {id:'control',t:'Botón, perilla o luz',ic:'perilla',tema:'controles'},
+ {id:'dato',t:'Valor o parámetro',ic:'termometro',tema:'parametros'},
+ {id:'riesgo',t:'Riesgo o peligro',ic:'riesgos',tema:'seguridad'},
+ {id:'diferencia',t:'Distinto a lo que dice el manual',ic:'distinto',tema:''},
+ {id:'nota',t:'Otra nota',ic:'notas',tema:''}
 ];
 const tipoObs=id=>TIPOS_OBS.find(t=>t.id===id)||TIPOS_OBS[TIPOS_OBS.length-1];
 

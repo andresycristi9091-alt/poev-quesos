@@ -8,15 +8,15 @@ const docs=()=>Object.entries(A().S().poev||{}).map(([c,p])=>({...p,codigo:c}));
 const esApoyo=e=>window.FLOW&&FLOW.esApoyo?FLOW.esApoyo(e):e.tipo==='apoyo';
 const vig=d=>d.estado==='Aprobado'||!!A().vigenteDe(d);
 const cuenta=d=>d.total?`<span class="sm mut">${d.vigentes}/${d.total} vigentes</span>`:'<span class="sm mut">sin documentos</span>';
-function nodoHTML(n,nivel){return`<li class="mpn mpn${nivel}"><a href="#proceso-${encodeURIComponent(n.id)}"><b>${h(n.id)}</b> · ${h(n.nombre)}</a> ${cuenta(n.docsTotal)}${n.resp?` <span class="sm mut">· ${h(n.resp)}</span>`:''}
+function nodoHTML(n,nivel){return`<li class="mpn mpn${nivel}"><a href="#proceso-${encodeURIComponent(n.id)}"><b>${h(n.id)}</b> <span>${h(n.nombre)}</span></a> ${cuenta(n.docsTotal)}${n.resp?` <span class="sm mut">· ${h(n.resp)}</span>`:''}
   ${n.hijos.length?`<ul>${n.hijos.map(x=>nodoHTML(x,nivel+1)).join('')}</ul>`:''}</li>`}
-function macroHTML(m,cadena){const t=m.procesos.reduce((s,p)=>({total:s.total+p.docsTotal.total,vigentes:s.vigentes+p.docsTotal.vigentes}),{total:0,vigentes:0});
-  return`<div class="mpm${cadena?' mpchev':''}"><div class="mph"><b>${h(m.nombre)}</b> ${cuenta(t)}${m.dueno?`<div class="sm mut">Dueño: ${h(m.dueno)}</div>`:''}</div>
+function macroHTML(m,cadena,igual){const t=m.procesos.reduce((s,p)=>({total:s.total+p.docsTotal.total,vigentes:s.vigentes+p.docsTotal.vigentes}),{total:0,vigentes:0});
+  return`<div class="mpm${cadena?' mpchev':''}"><div class="mph">${igual?'':`<b>${h(m.nombre)}</b> `}${cuenta(t)}${m.dueno?`<div class="sm mut">Dueño: ${h(m.dueno)}</div>`:''}</div>
   ${m.procesos.length?`<ul class="mpl">${m.procesos.map(p=>nodoHTML(p,1)).join('')}</ul>`:'<p class="sm mut">Sin procesos asignados.</p>'}</div>`}
 function vMapa(q){const a=A();if(q&&q.get('organizar')&&a.canW)return vOrganizar();
   const T=MP().arbol({macros:macros(),etapas:etapas(),docs:docs(),esApoyo,vigente:vig});
   const banda=(c,cadena)=>{const B=T[c],otros=B.sueltos.length?[{id:'',nombre:B.macros.length?'Sin macroproceso':MP().CATEGORIAS[c],procesos:B.sueltos,dueno:''}]:[];const L=[...B.macros,...otros];
-    return`<section class="mpb mp-${c}" aria-label="Procesos ${h(MP().CATEGORIAS[c].toLowerCase())}"><h2>${h(MP().CATEGORIAS[c])}</h2>${L.length?`<div class="mpr${cadena?' mpcad':''}">${L.map(m=>macroHTML(m,cadena)).join('')}</div>`:'<p class="sm mut">Ninguno todavía.</p>'}</section>`};
+    return`<section class="mpb mp-${c}" aria-label="Procesos ${h(MP().CATEGORIAS[c].toLowerCase())}"><h2>${h(MP().CATEGORIAS[c])}</h2>${L.length?`<div class="mpr${cadena?' mpcad':''}">${L.map(m=>macroHTML(m,cadena,m.nombre===MP().CATEGORIAS[c])).join('')}</div>`:'<p class="sm mut">Ninguno todavía.</p>'}</section>`};
   const vacio=!Object.keys(etapas()).length;
   return`<div class="pgh"><h1>Mapa de procesos</h1>${a.canW?'<a class="btn p" href="#mapa?organizar=1">Organizar</a>':''}</div>
   <p class="mut">Macroproceso → proceso → subproceso → procedimiento. Los operativos se leen de izquierda a derecha como la cadena de valor. Cada caja indica cuántos documentos tienen versión vigente.</p>
