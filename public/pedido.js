@@ -390,7 +390,7 @@
       prods: res.prods.filter(p => p.tinas || p.kg).map(p => ({ cod: p.cod, nombre: p.nombre, kg: p.kg, tinas: p.tinas, tinasCalc: p.tinasCalc })),
       lineas: res.lineas.map(l => ({ area: l.area, item: l.item, sku: l.sku, desc: l.desc, cant: l.cant, um: l.um, origen: l.origen, neto: l.calculado ? l.neto : null,
         ...(l.calculado && l.neto > 0 ? { hay: l.hay, queda: l.queda, envase: l.envase, contenido: l.contenido, umReceta: l.umReceta } : {}),
-        ...(l.umReceta && l.det.length ? { umDet: l.umReceta } : {}), det: l.det.map(d => ({ nombre: d.nombre, tinas: d.tinas, cant: d.cant })) })) };
+        ...(l.umReceta && l.det.length ? { umDet: l.umReceta } : {}), det: l.det.map(d => ({ cod: d.cod, nombre: d.nombre, tinas: d.tinas, cant: d.cant })) })) };
   }
   const pedidas = p => ((p && p.lineas) || []).filter(l => l.cant > 0);
   /* un pedido por semana: generar otra vez la ficha actualiza el que había. Si ya se recibió (o se descontó su consumo),
@@ -610,12 +610,12 @@
   /* stock que habrá al empezar la semana del lunes «lunes»: el de hoy, más lo pedido que falta recibir y menos lo que usarán
      las semanas anteriores que aún no se cierran. Sin esto, dos semanas seguidas descontarían el mismo stock.
      Solo toca los SKU con stock registrado y respeta los conteos, igual que el cierre de semana. */
-  function disponible(invIn, pedidos, lunes, hoy, progs) {
+  function disponible(invIn, pedidos, lunes, hoy, progs, zona) {
     const I = limpiarInventario(invIn), stock = stockMapa(I), semanas = []; if (!lunes) return { stock, semanas };
     const desde = masDias(lunesHoy(hoy || lunes), -28); // las mismas semanas que se proponen para cerrar (panorama), contadas desde hoy y no desde la semana que se pide
     for (const p of pedidos || []) {
       const l = p.lunes || lunesDe(p.anio || +String(lunes).slice(0, 4), +p.semana); if (!l || l >= lunes || l < desde) continue;
-      const falta = k => !(p[k] || I.aplicados[p.id + ':' + k]), m = cierreDe({ pedido: p, lunes: l, recibir: falta('recibido'), consumir: falta('consumido') }, I, progs); let toca = false;
+      const falta = k => !(p[k] || I.aplicados[p.id + ':' + k]), m = cierreDe({ pedido: p, lunes: l, recibir: falta('recibido'), consumir: falta('consumido') }, I, progs, zona); let toca = false;
       for (const x of [...m.entra, ...m.sale]) if (x.sku in stock) { stock[x.sku] = r6(stock[x.sku] + (x.tipo === 'entrada' ? x.cant : -x.cant)); toca = true }
       if (toca) semanas.push(String(p.semana));
     }
@@ -650,26 +650,27 @@
   /* cerrar una semana terminada: entra lo pedido y sale lo producido. Un conteo posterior ya incluye esos movimientos, así
      que lo contado desde el lunes de esa semana no vuelve a sumar la entrega, y lo contado después de ella no se descuenta.
      Contado a mitad de semana, solo sale lo de los días que faltaban (progs: las hojas del programa, clasificar()). */
-  function cierreDe(x, invIn, progs) {
-    const conteo = {}, ts = {}; for (const m of limpiarInventario(invIn).movs) if (m.tipo === 'conteo' && !(conteo[m.sku] >= m.fecha)) { conteo[m.sku] = m.fecha; ts[m.sku] = m.ts }
+  function cierreDe(x, invIn, progs, zona) {
+    const conteo = {}, ts = {}; for (const m of limpiarInventario(invIn).movs) if (m.tipo === 'conteo' && !(conteo[m.sku] >= m.fecha)) { conteo[m.sku] = m.fecha; ts[m.sku] = m.ts || m.fecha }
     return { entra: x.recibir ? entradaDe(x.pedido).filter(m => !(conteo[m.sku] >= x.lunes)) : [], sale: x.consumir ? consumoDe(x.pedido).filter(m => !(conteo[m.sku] >= masDias(x.lunes, 7)))
-      .map(m => conteo[m.sku] >= x.lunes ? { ...m, cant: r6(m.cant * porUsar(x.pedido, m.sku, x.lunes, sinProducir(ts[m.sku]), progs)) } : m).filter(m => m.cant > 0) : [] };
+      .map(m => conteo[m.sku] >= x.lunes ? { ...m, cant: r6(m.cant * porUsar(x.pedido, m.sku, x.lunes, sinProducir(ts[m.sku], zona), progs)) } : m).filter(m => m.cant > 0) : [] };
   }
   /* primer día cuya producción no alcanzó a salir de lo contado. Contado en la jornada, ese día aún cuenta entero: más vale que
-     sobre un poco a que falte. Desde las 18:00 el día se da por producido. */
-  function sinProducir(ts) {
-    const t = new Date(ts), d = [t.getFullYear(), t.getMonth() + 1, t.getDate()].map(n => String(n).padStart(2, '0')).join('-');
-    return t.getHours() >= 18 ? masDias(d, 1) : d;
+     sobre un poco a que falte. Desde las 18:00 el día se da por producido (la fecha
+     de seis horas después ya es la siguiente). La hora es la de la organización, no la del equipo de quien mira */
+  function sinProducir(ts, zona) {
+    const t = Date.parse(ts); return Number.isFinite(t) ? new Intl.DateTimeFormat('en-CA', { timeZone: zona || 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(t + 6 * 36e5) : '';
   }
   /* qué parte del consumo del insumo queda desde el día «desde», según los kilos por día del programa. Sin el programa de esa
      semana, o si el producto no está en él, la semana completa */
   function porUsar(p, sku, lunes, desde, progs) {
     const g = (progs || []).find(q => q.hoja === p.hoja && String(q.semana) === String(p.semana) && Number.isInteger(q.lun)); if (!g) return 1;
-    const parte = {}; for (const x of p.prods || []) {
+    const parte = {}, porNombre = {}; for (const x of p.prods || []) {
       const D = g.dias[x.cod] || [], t = D.reduce((a, n) => a + n, 0);
-      parte[x.nombre] = t > 0 ? D.reduce((a, n, i) => masDias(lunes, i - g.lun) >= desde ? a + n : a, 0) / t : 1;
+      parte[x.cod] = t > 0 ? D.reduce((a, n, i) => masDias(lunes, i - g.lun) >= desde ? a + n : a, 0) / t : 1;
+      porNombre[x.nombre] = Math.max(porNombre[x.nombre] || 0, parte[x.cod]); // los pedidos antiguos no guardaban el código: con dos del mismo nombre, el que más falta
     }
-    let total = 0, queda = 0; for (const l of p.lineas || []) if (l.sku === sku && l.neto > 0) for (const d of l.det || []) { total += d.cant; queda += d.cant * (parte[d.nombre] ?? 1) }
+    let total = 0, queda = 0; for (const l of p.lineas || []) if (l.sku === sku && l.neto > 0) for (const d of l.det || []) { total += d.cant; queda += d.cant * (parte[d.cod] ?? porNombre[d.nombre] ?? 1) }
     return total > 0 ? queda / total : 1;
   }
   function hojasInventario(inv, cfg, empresa, hoy) {
@@ -719,7 +720,7 @@
     MEMO.k = k; MEMO.v = { pr, progs, pan: P().panorama(progs, c, guardados(), a.today(), C.inventario), viejo: !!pr.hojas.length && pr.columnas !== P().columnasDe(c) };
     return MEMO.v;
   }
-  const dispo = hoja => P().disponible((A().S().config || {}).inventario, guardados(), (datos().pan.semanas.find(x => x.hoja === hoja) || {}).lunes, A().today(), datos().progs);
+  const dispo = hoja => P().disponible((A().S().config || {}).inventario, guardados(), (datos().pan.semanas.find(x => x.hoja === hoja) || {}).lunes, A().today(), datos().progs, Region.zona());
   const stock = hoja => dispo(hoja || E.hoja).stock;
   const desg = (x, n) => P().textoDesglose(P().desglose(x, n), fmt);
   const cuando = ts => window.Region ? Region.fmt(ts, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false }) : String(ts || '').slice(0, 16).replace('T', ' ');
@@ -781,7 +782,7 @@
   }
   /* pone al día el inventario de una semana terminada; repetirlo no mueve nada dos veces */
   async function cerrarSemana(x) {
-    const m = P().cierreDe(x, (A().S().config || {}).inventario, datos().progs), id = x.pedido.id;
+    const m = P().cierreDe(x, (A().S().config || {}).inventario, datos().progs, Region.zona()), id = x.pedido.id;
     if (x.recibir && !await guardarInv(m.entra, '', id + ':recibido', true)) return false;
     if (x.consumir && !await guardarInv(m.sale, '', id + ':consumido', true)) return false;
     return cambiarPedidos(L => L.map(p => p.id === id ? { ...p, ...Object.fromEntries([['recibido', x.recibir], ['consumido', x.consumir]].filter(c => c[1]).map(([c]) => [c, { ts: new Date().toISOString(), por: A().yo ? A().yo() : '' }])) } : p), `Semana ${x.pedido.semana} cerrada: inventario al día`);
