@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const L = require('./_lib');
 const Reg = require('../public/registros');
+const Det = require('../public/detenciones');
 /* Fase 4.7 · API pública de solo lectura, con claves por organización.
    Claves (con sesión, quien cambia la configuración):
      GET  /api/v1?claves=1                         lista (nombre, creada, último uso, revocada); nunca la clave
@@ -10,6 +11,7 @@ const Reg = require('../public/registros');
      GET /api/v1?r=documentos                      lista maestra: código, título, tipo, etapa, estado, versión vigente y fecha
      GET /api/v1?r=documento&codigo=X              la versión VIGENTE del documento (nunca un borrador)
      GET /api/v1?r=registros&desde=AAAA-MM-DD      registros en terreno firmados (hasta 1000, del más nuevo)
+     GET /api/v1?r=detenciones&desde=AAAA-MM-DD    para la macro del Excel: texto con los días marcados «listo» (hasta 31)
      GET /api/v1?r=kpi | r=riesgos                 indicadores con sus mediciones y matriz de riesgos
    Límite: 600 consultas cada 10 minutos por clave. Cada consulta actualiza «último uso». */
 const PREFIJO = 'kai_';
@@ -74,12 +76,20 @@ async function datos(req, res, token) {
       order by data#>>'{firma,ts}' desc limit 1000`;
     return res.json({ registros: rows.map(x => ({ id: x.id, ...x.data, cuenta: Reg.cuenta(x.data) })) });
   }
+  if (r === 'detenciones') {
+    const desde = String(req.query.desde || '');
+    if (!FECHA.test(desde) || isNaN(Date.parse(desde))) return res.status(400).json({ error: 'Falta desde=AAAA-MM-DD' });
+    const rows = await L.sql`select id, data from docs where emp = ${emp} and col = 'config' and (id = 'detenciones' or (id >= ${Det.PRE + Det.mas(desde, -21)} and id <= ${Det.PRE + '9999-12-31'}))`;
+    const c = Object.fromEntries(rows.map(x => [x.id, x.data])); if (!c.detenciones) return res.status(404).json({ error: 'Detenciones no está configurado' });
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    return res.send(Det.paraExcelDesde(Det.diasDe(c), c.detenciones, desde, 31));
+  }
   if (r === 'kpi' || r === 'riesgos') {
     const [c] = await L.sql`select data from docs where emp = ${emp} and col = 'config' and id = ${r}`;
     const o = Object.entries((c && c.data) || {}).filter(([id, x]) => id[0] !== '_' && x && typeof x === 'object').map(([id, x]) => ({ id, ...x }));
     return res.json({ [r]: o });
   }
-  res.status(400).json({ error: 'Recurso desconocido. Usa r=documentos, documento, registros, kpi o riesgos.' });
+  res.status(400).json({ error: 'Recurso desconocido. Usa r=documentos, documento, registros, detenciones, kpi o riesgos.' });
 }
 
 module.exports = async (req, res) => {

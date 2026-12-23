@@ -65,3 +65,25 @@ test('detenciones: en el teléfono no se sale de la pantalla, y quien solo consu
     assert.equal(await l.page.locator('.dtt :is(input,select):enabled').count(), 0); assert.equal(await l.page.locator('#dtadd').count(), 0);
   } finally { await E.cerrar() }
 });
+
+test('detenciones: de la foto al día, confirmar lo dudoso y dejarlo listo para el Excel', { skip: !hayNavegador && 'sin Playwright' }, async () => {
+  const E = await preparar();
+  try {
+    const { page, errores } = await entrar(E, 'demo.editor', '#detenciones', { viewport: { width: 390, height: 844 } });
+    await importar(page); await page.goto(E.url + '/#detenciones'); await page.waitForSelector('#dtadd');
+    const fecha = await page.inputValue('#dtfecha'), f = (n, tina, a, b, x) => ({ n, tina, sku: '', inicio: a, termino: b, quesero: '', dudas: [], ...x }), pedidos = [];
+    // la IA se simula: la primera respuesta dice que la hoja está de lado; después, dos lecturas que difieren en una hora
+    await page.route('**/api/asistente', async r => { const b = r.request().postDataJSON(); pedidos.push(b); await r.fulfill({ json: { hoja: 'produccion', giro: pedidos.length === 1 ? 90 : 0, fecha, aseos: [], fallas: [], producciones: [f('1', '1', 243, 455, { sku: 'QDUR_1', quesero: 'Ana Arce' }), f('2', '2', 280, 515), f('3', '1', 480, b.segunda ? 682 : 692)] } }) });
+    await page.setInputFiles('#dtfotos', 'public/icons/icon-512.png'); await page.waitForSelector('text=Confirma 1 dato en amarillo');
+    assert.equal(pedidos.length, 3, 'derecha: una lectura para girarla y dos para contrastar'); assert.deepEqual(pedidos.map(p => p.segunda), [false, false, true]); assert.deepEqual(pedidos[0].pistas.queseros, ['AA', 'BB']);
+    assert.deepEqual(await page.evaluate(() => [...document.querySelectorAll('.dtt tbody tr')].map(r => [...r.querySelectorAll('input,select')].map(x => x.value).join(' '))), ['1 Tina_1 04:03 07:35 QDUR_1 1000 AA ', '2 Tina_2 04:40 08:35 QDUR_1 1000 AA ', '3 Tina_1 08:00 11:32 QDUR_1 1000 AA ']);
+    assert.match(await texto(page, '#dtrev'), /Falta confirmar N\.º 3 \(Tina 1\): confirma el fin de moldeado, 11:32 o 11:22/);
+    await page.click('[data-dt=listo]'); await page.waitForSelector('text=Antes hay que revisar 1 dato');
+    await page.click('[data-dt=duno]'); await page.waitForFunction(() => !document.querySelector('.dtdu')); assert.equal(await page.locator('.dtt tbody tr').nth(2).locator('[data-f=fin]').inputValue(), '11:22');
+    await page.click('[data-dt=listo]'); await page.waitForSelector('text=✓ Listo para el Excel'); await page.waitForFunction(() => document.getElementById('dtest').textContent === 'Guardado');
+    // un cambio quita la marca, y la lectura se puede deshacer
+    await page.locator('.dtt tbody tr').first().locator('[data-f=kg]').fill('900'); await page.locator('.dtt tbody tr').first().locator('[data-f=kg]').press('Tab'); await page.waitForSelector('text=Dejar listo para el Excel');
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'no se sale de la pantalla');
+    await page.click('[data-dt=deshacer]'); await page.waitForFunction(() => !document.querySelector('.dtt')); assert.deepEqual(errores, []);
+  } finally { await E.cerrar() }
+});

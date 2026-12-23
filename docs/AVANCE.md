@@ -3,6 +3,12 @@
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
 Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
+## Detenciones: leer las planillas de una foto y traerlas desde el Excel (22-12-2026)
+
+- **Motivo:** aun con `#detenciones`, había que digitar las horas de las hojas y copiar y pegar al Excel.
+- **Qué cambia:** «Leer de las planillas» (`public/planillas.js`, `lib/planillas.js`, dentro de `api/asistente.js` por el límite de 12 funciones), datos dudosos por confirmar, marca «listo» y `r=detenciones` en la API pública para la macro.
+- **Pruebas:** `test/planillas.test.js` y `test-e2e/detenciones.test.js`, con datos ficticios y la IA simulada. Falta medir la lectura con fotos reales y la macro en Excel de escritorio.
+
 ## Detenciones diarias (22-12-2026)
 
 - **Motivo:** la misma hora se escribía en la ficha, en producciones diarias, en la planilla de detenciones y en el Excel.

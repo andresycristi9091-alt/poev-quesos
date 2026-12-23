@@ -25,7 +25,7 @@
 - **App del teléfono**: todo Kairoth instalado en Android o iPhone, a pantalla completa y con los mismos permisos. Se instala desde *Menú → App del teléfono* o con el archivo de Android ([`android/`](android/README.md)).
 - **App para anotar en planta (Kairoth Terreno, `/movil/`)**: se instala aparte en el teléfono para anotar en planta con una mano: foto, nota, proceso paso a paso con fotos o archivo. Guarda todo primero en el teléfono, también sin señal, y lo envía solo a «Por clasificar», donde se ordena en el PC. Ver [`docs/MOVIL.md`](docs/MOVIL.md).
 - **Pedido de insumos**: guarda el programa semanal de producción en Excel, propone la semana que falta pedir (en Inicio, con un clic) y avisa si el programa cambia después; calcula el pedido por SKU con las recetas por tina (tinas por producto, sobrante y envases), con desglose, historial y descarga en Excel. Antes de pedir contrasta el programa, las recetas, el Libro de Producto y lo que se pide, y dice qué no cuadra. Lleva el inventario de esos insumos: tomas de inventario, recepción de pedidos, descuento del consumo y, si se activa, pedir solo lo que falta.
-- **Detenciones**: se escriben las horas de llenado y fin de moldeado de cada producción y sale la planilla diaria de detenciones por tina (aclarado, CIP, esperas y fallas), con lo que falta por revisar. Se copia de una vez para el Excel de la planta y se imprime.
+- **Detenciones**: se escriben las horas de llenado y fin de moldeado de cada producción y sale la planilla diaria de detenciones por tina (aclarado, CIP, esperas y fallas), con lo que falta por revisar. Las horas también se leen de la foto de las planillas, con lo dudoso marcado para confirmar. El Excel de la planta trae los días listos con su macro, o se copian, y se imprime.
 - **Auditoría, respaldo y uso sin conexión**: todo cambio queda registrado; respaldo completo en ZIP; consulta en modo lectura si se corta la red.
 
 ## Estructura
@@ -52,6 +52,7 @@ public/              App (HTML, JS y CSS sin compilar)
   doc-simple.js      Documentos en pocos pasos: crear con la lista de pasos, varias fotos juntas, lo que falta por tarea
   proceso-simple.js  Procesos en pocos pasos: varias etapas de una vez, actividades como lista y qué falta de cada etapa
   pedido.js          Pedido de insumos: lee el programa en Excel (JSZip), calcula tinas y recetas, y escribe el Excel del pedido
+  planillas.js       De la foto de las planillas al día de Detenciones: contraste de dos lecturas y reglas
   detenciones.js     Detenciones diarias por tina: de las horas de producción a la planilla, la copia para el Excel y la impresión
   maquinas.js        Fichas de máquinas: manuales, observación en planta, cruce y manual final
   cruce.js           Lógica del cruce manual ↔ planta y del reconocimiento de anotaciones (sin interfaz)
@@ -124,6 +125,7 @@ En Vercel, de tipo «sensible»; nunca en el código.
 | `SUPERSUITE_URL`, `SUPERSUITE_KEY` | Opcionales: telemetría hacia la Supersuite (solo ids) |
 | `KAIROTH_URL` | Opcional: dirección pública para los enlaces de activación |
 | `GEMINI_API_KEY`, `GROQ_API_KEY` | Opcionales y gratuitas: con una de ellas el **Asistente** redacta las respuestas (sin ellas muestra las secciones de la ayuda). Gemini: crear la clave en https://aistudio.google.com/apikey · Groq: https://console.groq.com/keys. Si el Asistente dice que la clave fue rechazada, la columna `estado` de `mr_llamadas_ia` (operación `asistente`) guarda el motivo, p. ej. `403:API_KEY_SERVICE_BLOCKED`. También las usa el análisis de procedimientos (ver [Arquitectura](ARQUITECTURA.md)) |
+| `GEMINI_PLANILLAS_MODEL` | Opcional: modelo que lee las fotos de planillas en **Detenciones** (por defecto `GEMINI_MODEL` o `gemini-flash-latest`; si no hay cuota, `gemini-flash-lite-latest`). Usa `GEMINI_API_KEY` |
 | `GEMINI_ASISTENTE_MODEL`, `GROQ_ASISTENTE_MODEL` | Opcionales: modelo del Asistente (por defecto `gemini-flash-lite-latest` y `openai/gpt-oss-20b`). `KAIROTH_AI_PROVIDER=groq` prueba Groq primero. `KAIROTH_ASISTENTE=0` apaga la IA del Asistente (sigue con la ayuda local) |
 | `KAIROTH_S3_ENDPOINT`, `KAIROTH_S3_BUCKET`, `KAIROTH_S3_KEY`, `KAIROTH_S3_SECRET` | Opcionales: guardan los archivos (fotos, PDF) en un almacenamiento S3-compatible (S3, R2, MinIO) en vez de en Postgres; `KAIROTH_S3_REGION` y `KAIROTH_S3_PREFIX` también opcionales. Los archivos antiguos se mueven con `npm run mover:archivos` (ver `lib/archivos.js`) |
 
