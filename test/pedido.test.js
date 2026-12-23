@@ -473,3 +473,19 @@ test('inventario: dos semanas seguidas no descuentan el mismo stock', () => {
   assert.equal(P.disponible(inv, [{ ...p, recibido: {}, consumido: {} }], '2026-12-21').stock['101'], 20, 'cerrada: el stock ya lo trae');
   assert.equal(P.disponible(cuenta('101', 20, '2026-12-21T07:00:00.000Z'), [p], '2026-12-21').stock['101'], 20, 'contado después: ya incluye esa semana');
 });
+
+test('inventario: contado a mitad de semana, solo se descuentan los días que faltan', () => {
+  const g = { hoja: 'SEMANA 51', semana: 51, lun: 1, dias: { A: [0, 1000, 1000, 1000, 0, 1000, 0, 0], B: [0, 3000, 0, 0, 0, 0, 0, 0] } };
+  const p = { id: 'P1', semana: '51', hoja: 'SEMANA 51', anio: 2026, lunes: '2026-12-14', prods: [{ cod: 'A', nombre: 'Queso A' }, { cod: 'B', nombre: 'Queso B' }],
+    lineas: [{ sku: '101', cant: 5, neto: 1, det: [{ nombre: 'Queso A', cant: 8 }, { nombre: 'Queso B', cant: 12 }] }] };
+  const st = (d, h, gs = [g], q = p) => P.disponible(P.aplicar(null, [{ tipo: 'conteo', sku: '101', cant: 3 }], 'ana', new Date(2026, 11, d, h).toISOString()), [q], '2026-12-21', '2026-12-17', gs).stock['101'];
+  assert.equal(st(16, 13), 2.8, 'miércoles en la jornada: faltan miércoles y viernes de A (4 de 20)');
+  assert.equal(st(16, 19), 2.9, 'miércoles en la tarde: falta solo el viernes');
+  assert.equal(st(19, 13), 3, 'sábado: ya se produjo todo');
+  assert.equal(st(11, 13), 7, 'contado antes de la semana: entra el pedido y sale todo');
+  assert.equal(st(16, 13, []), 2, 'sin el programa de esa semana, la semana completa');
+  assert.equal(st(16, 13, [{ ...g, lun: null }]), 2, 'sin saber qué columna es el lunes, tampoco se reparte');
+  assert.equal(st(16, 13, [g], { ...p, lineas: [{ sku: '101', cant: 5, neto: 1 }] }), 2, 'un pedido sin detalle por producto');
+  const I = P.aplicar(null, [{ tipo: 'conteo', sku: '101', cant: 3 }], 'ana', new Date(2026, 11, 16, 13).toISOString());
+  assert.deepEqual(P.cierreDe({ pedido: p, lunes: p.lunes, recibir: true, consumir: true }, I, [g]).sale.map(m => m.cant), [0.2], 'cerrar la semana usa la misma regla');
+});
