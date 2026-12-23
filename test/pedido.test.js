@@ -473,3 +473,26 @@ test('inventario: dos semanas seguidas no descuentan el mismo stock', () => {
   assert.equal(P.disponible(inv, [{ ...p, recibido: {}, consumido: {} }], '2026-12-21').stock['101'], 20, 'cerrada: el stock ya lo trae');
   assert.equal(P.disponible(cuenta('101', 20, '2026-12-21T07:00:00.000Z'), [p], '2026-12-21').stock['101'], 20, 'contado después: ya incluye esa semana');
 });
+
+test('inventario: contado a mitad de semana, solo se descuentan los días que faltan', () => {
+  const g = { hoja: 'SEMANA 51', semana: 51, lun: 1, dias: { A: [0, 1000, 1000, 1000, 0, 1000, 0, 0], B: [0, 3000, 0, 0, 0, 0, 0, 0] } };
+  const p = { id: 'P1', semana: '51', hoja: 'SEMANA 51', anio: 2026, lunes: '2026-12-14', prods: [{ cod: 'A', nombre: 'Queso A' }, { cod: 'B', nombre: 'Queso B' }],
+    lineas: [{ sku: '101', cant: 5, neto: 1, det: [{ nombre: 'Queso A', cant: 8 }, { nombre: 'Queso B', cant: 12 }] }] };
+  const st = (d, h, gs = [g], q = p) => P.disponible(P.aplicar(null, [{ tipo: 'conteo', sku: '101', cant: 3 }], 'ana', new Date(Date.UTC(2026, 11, d, h + 3)).toISOString()), [q], '2026-12-21', '2026-12-17', gs).stock['101'];
+  assert.equal(st(16, 13), 2.8, 'miércoles en la jornada: faltan miércoles y viernes de A (4 de 20)');
+  assert.equal(st(16, 19), 2.9, 'miércoles en la tarde: falta solo el viernes');
+  assert.equal(st(16, 17), 2.8, 'la hora es la de Chile: a las 17:00 el miércoles aún cuenta, aunque en UTC ya sean las 20:00');
+  assert.equal(P.disponible(P.aplicar(null, [{ tipo: 'conteo', sku: '101', cant: 3 }], 'ana', '2026-12-16T20:00:00.000Z'), [p], '2026-12-21', '2026-12-17', [g], 'Europe/Madrid').stock['101'], 2.9, 'otra zona horaria: allá ya son las 21:00');
+  assert.equal(st(19, 13), 3, 'sábado: ya se produjo todo');
+  assert.equal(st(11, 13), 7, 'contado antes de la semana: entra el pedido y sale todo');
+  assert.equal(st(16, 13, []), 2, 'sin el programa de esa semana, la semana completa');
+  assert.equal(st(16, 13, [{ ...g, lun: null }]), 2, 'sin saber qué columna es el lunes, tampoco se reparte');
+  assert.equal(st(16, 13, [g], { ...p, lineas: [{ sku: '101', cant: 5, neto: 1 }] }), 2, 'un pedido sin detalle por producto');
+  const I = P.aplicar(null, [{ tipo: 'conteo', sku: '101', cant: 3 }], 'ana', '2026-12-16T16:00:00.000Z');
+  assert.deepEqual(P.cierreDe({ pedido: p, lunes: p.lunes, recibir: true, consumir: true }, I, [g]).sale.map(m => m.cant), [0.2], 'cerrar la semana usa la misma regla');
+  /* dos productos con el mismo nombre: A ya se produjo el lunes y B falta el viernes */
+  const g2 = { ...g, dias: { A: [0, 1000, 0, 0, 0, 0, 0, 0], B: [0, 0, 0, 0, 0, 1000, 0, 0] } }, det = [{ cod: 'A', nombre: 'Queso', cant: 5 }, { cod: 'B', nombre: 'Queso', cant: 15 }];
+  const q = d => ({ ...p, prods: [{ cod: 'B', nombre: 'Queso' }, { cod: 'A', nombre: 'Queso' }], lineas: [{ sku: '101', cant: 5, neto: 1, det: d }] });
+  assert.equal(st(16, 13, [g2], q(det)), 2.25, 'se distinguen por código');
+  assert.equal(st(16, 13, [g2], q(det.map(({ cod, ...d }) => d))), 2, 'pedido antiguo, sin código: se supone el que más falta');
+});

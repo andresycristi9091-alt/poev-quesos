@@ -3,6 +3,12 @@
 Registro para retomar el trabajo desde el último resultado comprobado, sin repetir la auditoría completa.
 Todo se hizo y probó en desarrollo, con datos ficticios; durante el trabajo no se tocaron datos reales. Las fases 1 y 2 se publicaron en producción el 17-12-2026, a pedido del responsable del proyecto (ver «Publicación en producción» y «Publicación de la fase 2 en producción»). **La supervisión se publicó el mismo día, también a pedido del responsable del proyecto** (pull request #22, ver «Supervisión · Publicación en producción»).
 
+## Pedido de insumos: conteo a mitad de semana (23-12-2026)
+
+- **Motivo:** al contar un miércoles se descontaba la semana completa, incluso lo ya producido, y la ficha pedía de más.
+- **Qué cambia:** se descuentan solo los días que faltan, según el programa. Código en `public/pedido.js` (`cierreDe`, `porUsar`, `sinProducir`).
+- **Pruebas:** `test/pedido.test.js`.
+
 ## Detenciones: leer las planillas de una foto y traerlas desde el Excel (22-12-2026)
 
 - **Motivo:** aun con `#detenciones`, había que digitar las horas de las hojas y copiar y pegar al Excel.
