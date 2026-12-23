@@ -89,7 +89,7 @@ function vClaves(){const a=A();if(!a.isAdmin)return'<div class="card" role="aler
   <section class="card"><h2 style="margin-top:0">Claves activas</h2>${act.length?`<ul class="tl">${act.map(c=>`<li><b>${h(c.nombre)}</b> <span class="sm mut">· creada ${h(fecha(c.creada))}${c.por?' por '+h(c.por):''} · último uso ${h(fecha(c.ultimo))}</span> <button class="sm" data-av="revocar" data-id="${h(c.id)}">Revocar</button></li>`).join('')}</ul>`:'<p class="mut">No hay claves activas.</p>'}</section>
   ${rev.length?`<section class="card"><h2 style="margin-top:0">Revocadas</h2><ul class="tl">${rev.map(c=>`<li class="mut">${h(c.nombre)} · revocada ${h(fecha(c.revocada))}</li>`).join('')}</ul></section>`:''}
   <section class="card"><h2 style="margin-top:0">Cómo se usa</h2><p class="sm">Envía la clave en la cabecera <code>Authorization: Bearer kai_…</code>.</p>
-   <ul class="sm"><li><code>GET /api/v1?r=documentos</code> lista maestra</li><li><code>GET /api/v1?r=documento&amp;codigo=POEV-001</code> versión vigente</li>
+   <ul class="sm"><li><code>GET /api/v1?r=documentos</code> lista maestra</li><li><code>GET /api/v1?r=documento&amp;codigo=POEV-001</code> versión vigente</li><li><code>GET /api/v1?r=detenciones&amp;desde=2026-01-01</code> días listos para la macro del Excel</li>
    <li><code>GET /api/v1?r=registros&amp;desde=2026-01-01</code> registros firmados</li><li><code>GET /api/v1?r=kpi</code> y <code>GET /api/v1?r=riesgos</code></li></ul>
    <p class="sm mut">Límite: 600 consultas cada 10 minutos por clave.</p></section>`}
 async function post(body){const r=await fetch('/api/v1',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});

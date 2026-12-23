@@ -101,6 +101,8 @@ Una ficha por máquina (`#maquinas`), en cuatro pasos:
 - **Término del CIP**: se pide solo donde hace falta. Sin ese dato se usa el tiempo habitual y queda avisado. Una tina puede esperar además el lavado de líneas.
 - **Fallas y otras detenciones** (606, 504, 502…): le quitan su tiempo a la espera, no al lavado.
 - **Revisión**: horas cruzadas, duraciones raras, números repetidos y datos que faltan. En la planilla se puede cambiar el código de una espera.
+- **Leer de las planillas**: se suben las fotos de producciones diarias (o las fichas de cada tina), de aseos CIP y de fallas, y las horas se anotan solas. Cada foto se lee dos veces; lo que no coincide, o no es posible, queda en amarillo con la otra lectura al lado para confirmarlo con un toque. Una rayita vale como la fila de arriba. Si la hoja dice otra fecha, se abre ese día. «Deshacer la lectura» vuelve atrás. Las lee la IA de Google (Gemini, clave gratuita) y Kairoth no guarda las fotos.
+- **Dejar listo para el Excel**: solo se puede cuando no queda nada por corregir ni confirmar y el día terminó. Con esa marca, la macro del Excel trae el día con «Traer de Kairoth» (`GET /api/v1?r=detenciones&desde=…`, con una clave de **API pública** que crea quien supervisa). Cualquier cambio quita la marca; si el día ya se registró en el Excel, hay que corregirlo también allá.
 - **Salida**: «Copiar para Excel» lleva producciones y detenciones en un solo bloque a la hoja «Kairoth» del Excel de la planta, que las registra con su macro. «Pegar sin la macro» copia por partes. También se imprime.
 - **Datos**: `config/detenciones` y un documento por día (`config/detenciones-AAAA-MM-DD`). Si dos personas anotan el mismo día, se juntan los cambios.
 
@@ -199,5 +201,5 @@ Para cuando no recuerdas cómo se hace algo. Se abre desde **Ayuda y guía → P
 
 ## Privacidad y seguridad
 - Sin dependencias externas: librerías y tipografía alojadas en `public/vendor/`; la CSP solo permite el propio dominio.
-- El servidor solo habla con la Supersuite de Aether, si se configura, y solo envía ids (nunca nombres, correos ni contenido). Con una clave de IA configurada, también con Google Gemini o Groq: el Asistente envía solo la pregunta y la ayuda de Kairoth, y el análisis de procedimientos, el material que la organización autorizó enviar.
+- El servidor solo habla con la Supersuite de Aether, si se configura, y solo envía ids (nunca nombres, correos ni contenido). Con una clave de IA configurada, también con Google Gemini o Groq: el Asistente envía solo la pregunta y la ayuda de Kairoth, la lectura de planillas envía la foto y las listas de productos, queseros y equipos, y el análisis de procedimientos, el material que la organización autorizó enviar.
 - `robots.txt`, cabecera `X-Robots-Tag` y meta `noindex` evitan que los buscadores indexen la plataforma.
